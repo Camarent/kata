@@ -70,8 +70,22 @@ class CoreErrorRouter:
         raise CoreError("ledger down")
 
 
+def _concept_line(concept: dict[str, Any]) -> str:
+    line = f"CONCEPT: {concept['word']} | {concept['name']} | {concept['definition']}"
+    for candidate in concept["candidates"]:
+        line += f" | candidate: {candidate}"
+    same_as = concept.get("same_as")
+    if same_as is not None:
+        line += f" | same_as: {same_as['name']} | confidence: {same_as['confidence']}"
+    return line
+
+
 def _reply(blocks: list[dict[str, Any]]) -> str:
-    return json.dumps({"blocks": blocks})
+    lines: list[str] = []
+    for block in blocks:
+        lines.append(f"BLOCK: {block['id']}")
+        lines.extend(_concept_line(concept) for concept in block["concepts"])
+    return "\n".join(lines)
 
 
 def _job() -> Job:
@@ -104,64 +118,156 @@ def test_success_posts_blocks_with_engine_and_sends_scan_prompt() -> None:
     assert local.calls == [(scan_handler.SCAN_SYSTEM_PROMPT, PAYLOAD)]
 
 
-def _reply_with_same_as(same_as: object, *, present: bool = True) -> str:
-    concept = _concept()
-    if present:
-        concept["same_as"] = same_as
-    return json.dumps({"blocks": [{"id": 1, "concepts": [concept]}]})
-
-
-def _decoded(reply: str) -> Any:
-    return json.loads(reply)
+def _same_as_reply(suffix: str) -> str:
+    return (
+        "BLOCK: 1\nCONCEPT: Three-way handshake | Three-way handshake | "
+        f"Connection setup in three steps.{suffix}"
+    )
 
 
 def test_concept_without_same_as_still_parses() -> None:
-    blocks = scan_handler.parse_extraction(_decoded(_reply_with_same_as(None, present=False)))
+    blocks = scan_handler.parse_extraction(_same_as_reply(""))
 
     assert blocks[0]["concepts"][0]["name"] == "Three-way handshake"
+    assert "same_as" not in blocks[0]["concepts"][0]
 
 
-def test_same_as_null_parses() -> None:
-    blocks = scan_handler.parse_extraction(_decoded(_reply_with_same_as(None)))
-
-    assert blocks[0]["concepts"][0]["same_as"] is None
-
-
-@pytest.mark.parametrize("confidence", [0, 0.5, 1, 1.0], ids=["zero", "half", "one-int", "one"])
-def test_same_as_with_confidence_in_range_parses(confidence: float) -> None:
-    same_as = {"name": "Three-way handshake", "confidence": confidence}
-
-    blocks = scan_handler.parse_extraction(_decoded(_reply_with_same_as(same_as)))
-
-    assert blocks[0]["concepts"][0]["same_as"] == same_as
-
-
-@pytest.mark.parametrize(
-    "same_as",
-    [
-        pytest.param("Three-way handshake", id="not-an-object"),
-        pytest.param({"name": 3, "confidence": 0.9}, id="name-not-text"),
-        pytest.param({"confidence": 0.9}, id="name-missing"),
-        pytest.param({"name": "Three-way handshake", "confidence": True}, id="confidence-bool"),
-        pytest.param({"name": "Three-way handshake", "confidence": "0.9"}, id="confidence-text"),
-        pytest.param({"name": "Three-way handshake"}, id="confidence-missing"),
-        pytest.param(
-            {"name": "Three-way handshake", "confidence": float("nan")}, id="confidence-nan"
-        ),
-        pytest.param({"name": "Three-way handshake", "confidence": 1.5}, id="confidence-above-one"),
-        pytest.param(
-            {"name": "Three-way handshake", "confidence": -0.1}, id="confidence-below-zero"
-        ),
-        pytest.param({"name": "", "confidence": 0.9}, id="name-empty"),
-        pytest.param({"name": "x" * 201, "confidence": 0.9}, id="name-over-200"),
-    ],
-)
-def test_bad_same_as_is_dropped_and_concept_still_parses(same_as: object) -> None:
-    blocks = scan_handler.parse_extraction(_decoded(_reply_with_same_as(same_as)))
+def test_same_as_without_confidence_is_dropped_and_concept_stays() -> None:
+    blocks = scan_handler.parse_extraction(_same_as_reply(" | same_as: Three-way handshake"))
 
     concept = blocks[0]["concepts"][0]
     assert "same_as" not in concept
     assert concept["name"] == "Three-way handshake"
+
+
+@pytest.mark.parametrize(
+    "confidence", ["0", "0.5", "1", "1.0"], ids=["zero", "half", "one-int", "one"]
+)
+def test_same_as_with_confidence_in_range_parses(confidence: str) -> None:
+    reply = _same_as_reply(f" | same_as: Three-way handshake | confidence: {confidence}")
+
+    blocks = scan_handler.parse_extraction(reply)
+
+    same_as = {"name": "Three-way handshake", "confidence": float(confidence)}
+    assert blocks[0]["concepts"][0]["same_as"] == same_as
+
+
+@pytest.mark.parametrize(
+    "suffix",
+    [
+        pytest.param(" | same_as: ", id="name-empty"),
+        pytest.param(" | same_as: " + "x" * 201 + " | confidence: 0.9", id="name-over-200"),
+        pytest.param(" | same_as: Three-way handshake | confidence: high", id="confidence-text"),
+        pytest.param(" | same_as: Three-way handshake | confidence: nan", id="confidence-nan"),
+        pytest.param(" | same_as: Three-way handshake | confidence: inf", id="confidence-inf"),
+        pytest.param(
+            " | same_as: Three-way handshake | confidence: 1.5", id="confidence-above-one"
+        ),
+        pytest.param(
+            " | same_as: Three-way handshake | confidence: -0.1", id="confidence-below-zero"
+        ),
+        pytest.param(" | confidence: 0.9", id="confidence-without-name"),
+    ],
+)
+def test_bad_same_as_is_dropped_and_concept_still_parses(suffix: str) -> None:
+    blocks = scan_handler.parse_extraction(_same_as_reply(suffix))
+
+    concept = blocks[0]["concepts"][0]
+    assert "same_as" not in concept
+    assert concept["name"] == "Three-way handshake"
+
+
+def test_concept_before_any_block_is_dropped_and_counted(caplog: pytest.LogCaptureFixture) -> None:
+    reply = "CONCEPT: a | b | c\nBLOCK: 1\nCONCEPT: x | y | z"
+
+    with caplog.at_level("WARNING"):
+        blocks = scan_handler.parse_extraction(reply)
+
+    assert blocks == [
+        {"id": 1, "concepts": [{"word": "x", "name": "y", "definition": "z", "candidates": []}]}
+    ]
+    assert "1 line(s) dropped" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("body", "definition"),
+    [
+        pytest.param(
+            "OR | Logical OR | a || b is true when a or b is true",
+            "a || b is true when a or b is true",
+            id="double-pipe-kept",
+        ),
+        pytest.param(
+            "pipe | Shell pipe | The | operator joins commands.",
+            "The | operator joins commands.",
+            id="spaced-pipe-joined-back",
+        ),
+        pytest.param(
+            "pipe | Shell pipe | The | operator | candidate: Unix pipe",
+            "The | operator",
+            id="spaced-pipe-before-candidate",
+        ),
+    ],
+)
+def test_pipe_inside_definition_keeps_the_whole_definition(body: str, definition: str) -> None:
+    blocks = scan_handler.parse_extraction(f"BLOCK: 1\nCONCEPT: {body}")
+
+    assert blocks[0]["concepts"][0]["definition"] == definition
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param("word |  | definition", id="name-empty"),
+        pytest.param("word | name |  | candidate: x", id="definition-empty"),
+    ],
+)
+def test_concept_with_an_empty_field_is_dropped_and_counted(
+    body: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level("WARNING"), pytest.raises(TypeError):
+        scan_handler.parse_extraction(f"BLOCK: 1\nCONCEPT: {body}")
+
+    assert "1 line(s) dropped" in caplog.text
+
+
+def test_concept_line_with_two_fields_raises_type_error() -> None:
+    with pytest.raises(TypeError):
+        scan_handler.parse_extraction("BLOCK: 1\nCONCEPT: word | name")
+
+
+def test_block_without_concept_line_returns_empty_concepts() -> None:
+    blocks = scan_handler.parse_extraction("BLOCK: 1")
+
+    assert blocks == [{"id": 1, "concepts": []}]
+
+
+def test_non_integer_block_id_drops_its_concepts() -> None:
+    with pytest.raises(TypeError):
+        scan_handler.parse_extraction("BLOCK: 1\nBLOCK: one\nCONCEPT: a | b | c")
+
+
+def test_repeated_block_line_adds_to_the_same_block() -> None:
+    reply = "BLOCK: 1\nCONCEPT: a | b | c\nBLOCK: 2\nBLOCK: 1\nCONCEPT: d | e | f"
+
+    blocks = scan_handler.parse_extraction(reply)
+
+    assert [block["id"] for block in blocks] == [1, 2]
+    assert [concept["word"] for concept in blocks[0]["concepts"]] == ["a", "d"]
+    assert blocks[1]["concepts"] == []
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "CONCEPT: a | b | c",
+        "BLOCK: one",
+        "no line at all",
+    ],
+)
+def test_no_valid_block_line_raises_type_error(reply: str) -> None:
+    with pytest.raises(TypeError):
+        scan_handler.parse_extraction(reply)
 
 
 def test_scan_prompt_states_the_short_concept_name_rule() -> None:
@@ -213,13 +319,13 @@ def test_candidates_reply_keeps_candidate_names() -> None:
     assert client.failed == []
 
 
-def test_empty_blocks_reply_posts_empty_output() -> None:
-    local = FakeProvider(name="local", script=[_reply([])])
+def test_block_without_concepts_posts_an_empty_concept_list() -> None:
+    local = FakeProvider(name="local", script=[_reply([{"id": 1, "concepts": []}])])
     client = FakeClient()
 
     scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
 
-    assert client.outputs == [(12, {"blocks": [], **OUTPUT_META})]
+    assert client.outputs == [(12, {"blocks": [{"id": 1, "concepts": []}], **OUTPUT_META})]
 
 
 @pytest.mark.parametrize(
@@ -244,22 +350,9 @@ def test_fenced_or_plain_reply_posts_blocks(reply: str) -> None:
     "reply",
     [
         "not json",
-        json.dumps(["a"]),
-        json.dumps({"blocks": "nope"}),
-        json.dumps({"blocks": [1]}),
-        json.dumps({"blocks": [{"concepts": []}]}),
-        json.dumps({"blocks": [{"id": "1", "concepts": []}]}),
-        json.dumps({"blocks": [{"id": True, "concepts": []}]}),
-        json.dumps({"blocks": [{"id": 1, "concepts": "nope"}]}),
-        json.dumps({"blocks": [{"id": 1, "concepts": [1]}]}),
-        json.dumps({"blocks": [{"id": 1, "concepts": [_concept(word=7)]}]}),
-        json.dumps({"blocks": [{"id": 1, "concepts": [_concept(name=None)]}]}),
-        json.dumps({"blocks": [{"id": 1, "concepts": [_concept(definition=["x"])]}]}),
-        json.dumps({"blocks": [{"id": 1, "concepts": [_concept(candidates="Bridge")]}]}),
-        json.dumps({"blocks": [{"id": 1, "concepts": [_concept(candidates=[3])]}]}),
-        json.dumps(
-            {"blocks": [{"id": 1, "concepts": [{"word": "x", "name": "y", "definition": "z"}]}]}
-        ),
+        "",
+        "BLOCK: one",
+        "CONCEPT: Three-way handshake | Three-way handshake | Connection setup.",
     ],
 )
 def test_bad_shape_fails_job(reply: str) -> None:
@@ -299,22 +392,62 @@ def example_config(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(model_retry, "worker_config", lambda: cfg)
 
 
-@pytest.mark.parametrize(
-    "reply",
+GOLDEN_REPLY = "\n".join(
     [
-        pytest.param(_reply(BLOCKS)[:-2], id="missing-]}"),
-        pytest.param(_reply(BLOCKS)[:-1], id="missing-final-brace"),
-        pytest.param(_reply(BLOCKS)[:-2] + "}", id="missing-only-bracket"),
-    ],
+        "BLOCK: 1",
+        "CONCEPT: SYN-ACK | Three-way handshake | Connection setup in three steps. "
+        "| candidate: Bridge pattern | same_as: Three-way handshake | confidence: 0.9",
+        "BLOCK: 2",
+        "CONCEPT: Bridge | Network bridge | Joins two network segments. "
+        "| candidate: Network bridge | candidate: Bridge pattern",
+        "BLOCK: 3",
+    ]
 )
-def test_reply_missing_closers_is_repaired_and_flagged(reply: str) -> None:
-    local = FakeProvider(name="local", script=[reply])
+GOLDEN_OUTPUT = (
+    '{"blocks": [{"concepts": [{"candidates": ["Bridge pattern"], '
+    '"definition": "Connection setup in three steps.", "name": "Three-way handshake", '
+    '"same_as": {"confidence": 0.9, "name": "Three-way handshake"}, "word": "SYN-ACK"}], "id": 1}, '
+    '{"concepts": [{"candidates": ["Network bridge", "Bridge pattern"], '
+    '"definition": "Joins two network segments.", "name": "Network bridge", "word": "Bridge"}], "id": 2}, '
+    '{"concepts": [], "id": 3}], "engine": "local"}'
+)
+
+
+def test_golden_good_reply_posts_the_expected_serialised_output() -> None:
+    local = FakeProvider(name="local", script=[GOLDEN_REPLY])
     client = FakeClient()
 
     scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
 
-    assert client.outputs == [(12, {"blocks": BLOCKS, **OUTPUT_META, "repaired": True})]
     assert client.failed == []
+    _, output = client.outputs[0]
+    assert json.dumps(output, sort_keys=True) == GOLDEN_OUTPUT
+
+
+def test_golden_partial_reply_drops_the_bad_concept_line_and_keeps_the_rest(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    reply = GOLDEN_REPLY.replace("BLOCK: 3", "CONCEPT: only | two\nBLOCK: 3")
+    local = FakeProvider(name="local", script=[reply])
+    client = FakeClient()
+
+    with caplog.at_level("WARNING"):
+        scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
+
+    assert client.failed == []
+    _, output = client.outputs[0]
+    assert json.dumps(output, sort_keys=True) == GOLDEN_OUTPUT
+    assert "1 line(s) dropped" in caplog.text
+
+
+def test_golden_garbled_reply_fails_the_job() -> None:
+    local = FakeProvider(name="local", script=["BLOCK one\nCONCEPT: a | b | c"] * 2)
+    client = FakeClient()
+
+    scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
+
+    assert client.outputs == []
+    assert client.failed == [12]
 
 
 def test_garbage_first_reply_then_valid_retries_with_hint() -> None:
@@ -326,7 +459,7 @@ def test_garbage_first_reply_then_valid_retries_with_hint() -> None:
     # The retry after a bad local reply goes to the cloud, so the output names the cloud engine.
     assert client.outputs == [(12, {"blocks": BLOCKS, "engine": "cloud"})]
     assert client.failed == []
-    assert model_retry.RETRY_HINT in local.calls[1][0]
+    assert model_retry.LINE_RETRY_HINT in local.calls[1][0]
 
 
 def test_all_garbage_replies_fail_with_parse_error_and_no_block_text() -> None:
@@ -373,21 +506,6 @@ def test_two_block_job_with_invalid_first_attempt_answers_both_blocks() -> None:
     assert local.calls[1][1] != local.calls[0][1]
     merged = [{"id": 1, "concepts": []}, {"id": 2, "concepts": []}]
     assert client.outputs == [(12, {"blocks": merged, **OUTPUT_META})]
-    assert client.failed == []
-
-
-def test_closers_needed_by_a_failed_first_attempt_still_flag_the_output() -> None:
-    # The first reply needs closers, then its shape fails; the valid second reply is clean.
-    local = FakeProvider(
-        name="local", script=['{"blocks": [{"id": 1, "concepts": "x"', _reply(BLOCKS)]
-    )
-    client = FakeClient()
-
-    scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
-
-    assert len(local.calls) == 2
-    # The retry after a bad local reply goes to the cloud, so the output names the cloud engine.
-    assert client.outputs == [(12, {"blocks": BLOCKS, "engine": "cloud", "repaired": True})]
     assert client.failed == []
 
 

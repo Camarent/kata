@@ -120,7 +120,7 @@
       "min_items": null,
       "max_items": null,
       "script": "latin",
-      "min_chars": 40,
+      "min_chars": 15,
       "max_chars": 2000,
       "max_seconds": 120,
       "model": "kata-l",

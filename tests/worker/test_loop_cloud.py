@@ -49,7 +49,7 @@ def _config(core_url: str) -> Config:
 
 
 def _tag_reply(category: str, topic: str) -> str:
-    return json.dumps({"category": category, "topic": topic})
+    return f"TAG: {category} | {topic}"
 
 
 def _requests(fake_core: FakeCore, method: str) -> list[tuple[str, bytes]]:

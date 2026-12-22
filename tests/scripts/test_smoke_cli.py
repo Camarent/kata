@@ -65,10 +65,16 @@ def test_load_cases_lists_three_cases_with_inputs(smoke: ModuleType) -> None:
 
 def test_run_case_json_shape_checks(smoke: ModuleType) -> None:
     cases = (
-        ("generate_course", '{"items": []}', True),
-        ("generate_course", '{"items": "not a list"}', False),
+        ("generate_course", "ITEM: 7 | What is TCP? | A transport protocol.", True),
+        (
+            "generate_course",
+            "ITEM: 7 | What is TCP? | A transport protocol.\nITEM: x | bad | row",
+            True,
+        ),
+        ("generate_course", "ITEM: x | bad | row", False),
         ("generate_course", "not json", False),
-        ("generate_course", '```json\n{"items": []}\n```', True),
+        ("generate_course", "", False),
+        ("generate_course", "```\nITEM: 7 | What is TCP? | A transport protocol.\n```", True),
     )
     for case_id, reply, expected in cases:
         result = smoke.run_case(_case(smoke, case_id), FakeComplete(reply))

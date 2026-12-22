@@ -2,6 +2,7 @@
 
 The payload carries the area, the topic, the blocks ({id, text}) and `known`, the concept names of that topic.
 A word that is an alias maps to one concept: its `name` is the canonical concept name, not the word.
+The model answers in tagged lines: BLOCK: <id>, then CONCEPT: <word> | <name> | <definition> lines.
 """
 
 from __future__ import annotations
@@ -9,13 +10,15 @@ from __future__ import annotations
 import json
 import logging
 import math
+import re
 from typing import TYPE_CHECKING, Any
 
 from kata_worker.chunk import request_bytes
 from kata_worker.config import worker_config
 from kata_worker.core_client import CoreError
-from kata_worker.model_retry import ask_json
+from kata_worker.model_retry import ask_lines
 from kata_worker.providers.base import failure_detail, reason_code
+from kata_worker.reply_lines import split_fields, tagged_lines
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -28,17 +31,28 @@ SCAN_CLASS = "scan_extract"
 SCAN_SYSTEM_PROMPT = (
     "You read the blocks of a course page for a trainer. The user message is one JSON object with "
     "area, topic, blocks ([{id, text}]) and known (the concept names of this topic). "
-    "For each block, list the concepts it teaches. Reply with one JSON object only, shaped as "
-    '{"blocks": [{"id": <block id>, "concepts": [{"word": <text as written in the block>, '
-    '"name": <canonical concept name>, "definition": <one sentence of at most 25 words>, "candidates": [<concept name>]}]}]}. '
-    "Use the name from known when the concept is there. A synonym or alias is one concept: "
-    "name it with the canonical concept name, not with the word. "
+    "For each block, reply with a line BLOCK: <block id>, then a line "
+    "CONCEPT: <word> | <name> | <one sentence of at most 25 words> for each concept it teaches; "
+    "a block with no concept gets only its BLOCK line. "
+    "The word is the text as written in the block. "
+    "Optional fields after the definition: | candidate: <name> (repeat), | same_as: <known name> | "
+    "confidence: <0 to 1>. "
+    "Use the name from known when the concept is there. "
+    "A synonym or alias is one concept: name it with the canonical concept name, not with the word. "
     "A concept name is a short noun phrase of at most 4 words, never a sentence or a definition. "
-    "Fill candidates only when the word could mean several concepts; otherwise use an empty list. "
-    'Optionally add "same_as": {"name": <known concept name>, "confidence": <number 0 to 1>} '
-    "when the word clearly names a known concept under another name; omit same_as when unsure. "
-    "Do not wrap the JSON in a code fence."
+    "Fill candidates only when the word could mean several concepts. "
+    "Add same_as with confidence only when the word clearly names a known concept under another name; "
+    "omit them when unsure. "
+    "Write only those lines: no prose, no code fence."
 )
+
+BLOCK_TAG = "BLOCK"
+CONCEPT_TAG = "CONCEPT"
+CONCEPT_FIELDS = 3  # word, name, definition
+CANDIDATE_LABEL = "candidate"
+SAME_AS_LABEL = "same_as"
+CONFIDENCE_LABEL = "confidence"
+BLOCK_ID = re.compile(r"[0-9]+")
 
 log = logging.getLogger(__name__)
 
@@ -46,52 +60,123 @@ log = logging.getLogger(__name__)
 MAX_NAME_CHARS = 200
 
 
-def _text_list(value: object, what: str) -> None:
-    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
-        raise TypeError(f"{what} is not a list of text")
+def _block_id(body: str) -> int | None:
+    """The integer id of a BLOCK line, or None when the body is not a plain integer."""
+    if not BLOCK_ID.fullmatch(body):
+        return None
+    return int(body)
 
 
-def _is_valid_same_as(value: object) -> bool:
-    """True when `same_as` is absent or null, or an object with a text name of 1..MAX_NAME_CHARS and a confidence in 0..1."""
-    if value is None:
-        return True
-    if not isinstance(value, dict):
-        return False
-    name = value.get("name")
-    if not isinstance(name, str) or not 1 <= len(name) <= MAX_NAME_CHARS:
-        return False
-    confidence = value.get("confidence")
-    if isinstance(confidence, bool) or not isinstance(confidence, int | float):
-        return False
-    return not math.isnan(confidence) and 0 <= confidence <= 1
+def _confidence(text: str) -> float | None:
+    """A confidence in 0..1, or None when the text is not a number there."""
+    try:
+        value = float(text)
+    except ValueError:
+        return None
+    if math.isnan(value) or not 0 <= value <= 1:
+        return None
+    return value
 
 
-def parse_extraction(data: Any) -> list[dict[str, Any]]:
-    """Read the decoded model reply: one JSON object whose `blocks` list holds the concepts of each block.
+def _same_as(name: str | None, confidence: float | None) -> dict[str, Any] | None:
+    """The same_as hint, or None when the name is missing or not 1..MAX_NAME_CHARS, or the confidence is missing."""
+    if name is None or confidence is None or not 1 <= len(name) <= MAX_NAME_CHARS:
+        return None
+    return {"name": name, "confidence": confidence}
 
-    `ask_json` decodes the reply (fence strip, closer repair) and passes the value here. Every field is
-    checked for its type; a bad shape raises TypeError. A bad `same_as` hint is an optional
-    extra: it is removed from its concept and the concept keeps its other fields.
+
+def _optional_fields(fields: list[str]) -> tuple[list[str], list[str], str | None, float | None]:
+    """Split the fields after the head into (definition parts, candidates, same_as name, confidence).
+
+    A field that is not a known label is a definition part; an empty candidate is dropped.
     """
-    if not isinstance(data, dict) or not isinstance(data.get("blocks"), list):
-        raise TypeError("reply is not an object with a blocks list")
-    blocks: list[dict[str, Any]] = data["blocks"]
-    for block in blocks:
-        if not isinstance(block, dict) or not isinstance(block.get("concepts"), list):
-            raise TypeError("a block in the reply is not an object with a concepts list")
-        if isinstance(block.get("id"), bool) or not isinstance(block.get("id"), int):
-            raise TypeError("a block in the reply lacks an integer id")
-        for concept in block["concepts"]:
-            if not isinstance(concept, dict):
-                raise TypeError("a concept in the reply is not an object")
-            for key in ("word", "name", "definition"):
-                if not isinstance(concept.get(key), str):
-                    raise TypeError(f"a concept in the reply lacks a text {key}")
-            _text_list(concept.get("candidates"), "a concept's candidates")
-            if not _is_valid_same_as(concept.get("same_as")):
-                log.warning("dropped a bad same_as hint of concept %s", concept["word"])
-                del concept["same_as"]
-    return blocks
+    definition_parts: list[str] = []
+    candidates: list[str] = []
+    same_as_name: str | None = None
+    confidence: float | None = None
+    for field in fields:
+        label, sep, value = field.partition(":")
+        key = label.strip().lower()
+        value = value.strip()
+        if sep and key == CANDIDATE_LABEL:
+            if value:
+                candidates.append(value)
+        elif sep and key == SAME_AS_LABEL:
+            same_as_name = value
+        elif sep and key == CONFIDENCE_LABEL:
+            confidence = _confidence(value)
+        elif field:
+            definition_parts.append(field)
+    return definition_parts, candidates, same_as_name, confidence
+
+
+def _concept(body: str) -> dict[str, Any] | None:
+    """Read the body of a CONCEPT line; None when it has fewer than three fields or an empty word, name or definition.
+
+    Fields split on a spaced pipe only, so `a || b` stays in one field. A field after the definition that is
+    not a known label (candidate, same_as, confidence) is part of the definition, joined back with ` | `.
+    An optional field that is not valid is dropped; a bad same_as hint leaves the concept in place without it.
+    """
+    fields = split_fields(body)
+    if len(fields) < CONCEPT_FIELDS:
+        return None
+    word, name, head = fields[:CONCEPT_FIELDS]
+    extra_parts, candidates, same_as_name, confidence = _optional_fields(fields[CONCEPT_FIELDS:])
+    definition = " | ".join(part for part in [head, *extra_parts] if part)
+    if not (word and name and definition):
+        return None
+    concept: dict[str, Any] = {
+        "word": word,
+        "name": name,
+        "definition": definition,
+        "candidates": candidates,
+    }
+    same_as = _same_as(same_as_name, confidence)
+    if same_as is not None:
+        concept["same_as"] = same_as
+    elif same_as_name is not None:
+        log.warning("dropped a bad same_as hint of concept %s", word)
+    return concept
+
+
+def parse_extraction(reply: str) -> list[dict[str, Any]]:
+    """Read the reply lines: each BLOCK line starts a block, each CONCEPT line after it adds a concept to that block.
+
+    A repeated BLOCK id goes on with the same block; blocks keep the order of their first BLOCK line.
+
+    A CONCEPT line before any valid BLOCK line, a BLOCK line whose id is not an integer, and a CONCEPT line
+    with too few fields are dropped and counted in one log line that holds no reply text.
+    Raise TypeError when the reply has no valid BLOCK line, or when it has a CONCEPT line and no block keeps
+    a concept, so ask_lines asks again.
+    """
+    blocks: dict[int, dict[str, Any]] = {}
+    current: dict[str, Any] | None = None
+    dropped = 0
+    has_concept_line = False
+    for tag, body in tagged_lines(reply):
+        if tag == BLOCK_TAG:
+            block_id = _block_id(body)
+            if block_id is None:
+                dropped += 1
+                current = None
+                continue
+            current = blocks.setdefault(block_id, {"id": block_id, "concepts": []})
+        elif tag == CONCEPT_TAG:
+            has_concept_line = True
+            concept = _concept(body)
+            if current is None or concept is None:
+                dropped += 1
+                continue
+            current["concepts"].append(concept)
+    if dropped:
+        log.warning(
+            "scan extract reply: %d line(s) dropped for a bad BLOCK or CONCEPT line", dropped
+        )
+    if not blocks:
+        raise TypeError("reply has no valid BLOCK line")
+    if has_concept_line and not any(block["concepts"] for block in blocks.values()):
+        raise TypeError("reply has CONCEPT lines and no block keeps a concept")
+    return list(blocks.values())
 
 
 def _check_block(data: dict[str, Any], block: dict[str, Any], cap: int) -> None:
@@ -138,7 +223,7 @@ def _payloads(payload: str, cap: int) -> list[str]:
 
 
 def _half_shrink(dropped: list[dict[str, Any]]) -> Callable[[str], str]:
-    """A shrink for `ask_json`: keep the first half of the blocks, append the rest to `dropped`."""
+    """A shrink for `ask_lines`: keep the first half of the blocks, append the rest to `dropped`."""
 
     def shrink(payload: str) -> str:
         data = json.loads(payload)
@@ -152,14 +237,14 @@ def _half_shrink(dropped: list[dict[str, Any]]) -> Callable[[str], str]:
     return shrink
 
 
-def _ask_request(router: Router, payload: str) -> tuple[list[dict[str, Any]], str, bool]:
+def _ask_request(router: Router, payload: str) -> tuple[list[dict[str, Any]], str]:
     """Ask for one request's blocks. Blocks cut by a shrunk retry get one more request, so none is lost.
 
-    Returns (blocks, engine, repaired): repaired is True when any reply of the request needed closers.
+    Returns (blocks, engine).
     """
     data = json.loads(payload)
     dropped: list[dict[str, Any]] = []
-    first = ask_json(
+    first = ask_lines(
         router,
         SCAN_CLASS,
         SCAN_SYSTEM_PROMPT,
@@ -168,34 +253,31 @@ def _ask_request(router: Router, payload: str) -> tuple[list[dict[str, Any]], st
         shrink=_half_shrink(dropped),
     )
     blocks: list[dict[str, Any]] = list(first.value)
-    engine, repaired = first.engine, first.repaired
+    engine = first.engine
     if dropped:
         rest_payload = json.dumps({**data, "blocks": dropped})
-        rest = ask_json(router, SCAN_CLASS, SCAN_SYSTEM_PROMPT, rest_payload, parse_extraction)
+        rest = ask_lines(router, SCAN_CLASS, SCAN_SYSTEM_PROMPT, rest_payload, parse_extraction)
         blocks.extend(rest.value)
-        engine, repaired = rest.engine, repaired or rest.repaired
+        engine = rest.engine
     # Shrinks cut the blocks in a different order than the input; join them back in input order.
     position = {block["id"]: index for index, block in enumerate(data["blocks"])}
     blocks.sort(key=lambda block: position.get(block.get("id"), len(position)))
-    return blocks, engine, repaired
+    return blocks, engine
 
 
 def handle(job: Job, router: Router, client: CoreClient) -> None:
     """Extract the concepts of the blocks of one leased job; post them as its output, or fail the job.
 
     A payload over `[relay] max_chunk_bytes` goes out as several requests; the blocks of their replies
-    are joined in input order. One failed request fails the whole job. The output carries
-    `repaired: true` only when a reply needed closers appended.
+    are joined in input order. One failed request fails the whole job.
     """
     cap = int(worker_config().get("relay", "max_chunk_bytes"))
     try:
         blocks: list[dict[str, Any]] = []
         engine = ""
-        repaired = False
         for payload in _payloads(job.payload, cap):
-            part, engine, part_repaired = _ask_request(router, payload)
+            part, engine = _ask_request(router, payload)
             blocks.extend(part)
-            repaired = repaired or part_repaired
     except CoreError:
         raise  # a ledger call failed inside the router: run_forever logs it and goes on
     except Exception as exc:  # noqa: BLE001 - a model or parse failure must fail this job, not stop the worker
@@ -203,7 +285,4 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
         client.fail(job.id, reason_code(exc), failure_detail(exc))
         return
     log.info("job %s extracted concepts of %d blocks", job.id, len(blocks))
-    output: dict[str, Any] = {"blocks": blocks, "engine": engine}
-    if repaired:
-        output["repaired"] = True
-    client.output(job.id, output)
+    client.output(job.id, {"blocks": blocks, "engine": engine})

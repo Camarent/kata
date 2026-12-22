@@ -278,6 +278,103 @@ def test_score_reply_skips_json_checks_for_text_case() -> None:
     assert score.passed
 
 
+LINE_CASES: dict[str, tuple[AuditCase, str, str]] = {
+    "generate_course": (
+        _json_case(
+            task_class="generate_course",
+            list_key="items",
+            fields=("concept_id", "prompt", "answer"),
+            min_items=1,
+            max_items=2,
+        ),
+        "ITEM: 1 | What is a handshake? | Sync numbers",
+        "Sure, here is the course, but no line format at all",
+    ),
+    "scan_classify": (
+        _json_case(
+            task_class="scan_classify", list_key="", fields=(), min_items=None, max_items=None
+        ),
+        "CLASS: Networking | TCP handshake",
+        "Sure, the page is about networking, no CLASS line",
+    ),
+    "scan_extract": (
+        _json_case(
+            task_class="scan_extract",
+            list_key="blocks",
+            fields=("id", "concepts"),
+            min_items=1,
+            max_items=2,
+        ),
+        "BLOCK: 1\nCONCEPT: tcp | TCP | Transport protocol with a handshake",
+        "Sure, the blocks follow, but no BLOCK line at all",
+    ),
+}
+
+
+@pytest.mark.parametrize("task_class", sorted(LINE_CASES), ids=sorted(LINE_CASES))
+def test_score_reply_passes_a_good_line_reply(task_class: str) -> None:
+    case, good = LINE_CASES[task_class][0], LINE_CASES[task_class][1]
+    score = score_reply(case, good, seconds=1.0, script_min_percent=0)
+    assert score.passed, score.failed_names
+
+
+@pytest.mark.parametrize("task_class", sorted(LINE_CASES), ids=sorted(LINE_CASES))
+def test_score_reply_fails_a_garbled_line_reply(task_class: str) -> None:
+    case, garbled = LINE_CASES[task_class][0], LINE_CASES[task_class][2]
+    score = score_reply(case, garbled, seconds=1.0, script_min_percent=0)
+    assert not score.passed
+    assert CHECK_JSON in score.failed_names
+
+
+def test_score_reply_applies_item_count_to_a_line_reply() -> None:
+    case = LINE_CASES["generate_course"][0]
+    over = "\n".join(f"ITEM: {n} | Question {n}? | Answer {n}" for n in range(1, 4))
+    score = score_reply(case, over, seconds=1.0, script_min_percent=0)
+    assert CHECK_ITEMS in score.failed_names
+
+
+def test_score_reply_reads_candidates_of_a_line_classification() -> None:
+    case = _json_case(
+        task_class="scan_classify",
+        list_key="candidates",
+        fields=("area", "topic"),
+        min_items=1,
+        max_items=2,
+    )
+    good = "CLASS: Networking | TCP handshake\nCANDIDATE: Networking | TCP"
+    score = score_reply(case, good, seconds=1.0, script_min_percent=0)
+    assert score.passed, score.failed_names
+
+
+MINIMAL_LINE_REPLIES = {
+    "generate_course": "\n".join(
+        f"ITEM: {n} | What is a handshake, question {n}? | Sync numbers" for n in range(1, 21)
+    ),
+    "scan_classify": "CLASS: Networks | TCP",
+    "scan_extract": "\n".join(
+        f"BLOCK: {n}\nCONCEPT: tcp{n} | TCP | Transport protocol with a handshake"
+        for n in range(1, 3)
+    ),
+}
+
+
+def test_shipped_line_cases_pass_a_minimal_correct_reply() -> None:
+    audit_cases = load_audit_cases()
+    line_cases = [c for c in audit_cases.cases if c.task_class in MINIMAL_LINE_REPLIES]
+    assert {c.task_class for c in line_cases} == set(MINIMAL_LINE_REPLIES)
+    failed_checks = {}
+    for case in line_cases:
+        score = score_reply(
+            case,
+            MINIMAL_LINE_REPLIES[case.task_class],
+            seconds=0.0,
+            script_min_percent=audit_cases.script_min_percent,
+        )
+        if not score.passed:
+            failed_checks[case.id] = score.failed_names
+    assert failed_checks == {}
+
+
 def test_failing_lists_failed_case_ids_in_order() -> None:
     good = score_reply(_case(id="a"), EN_REPLY, 1.0, SCRIPT_PERCENT)
     bad = score_reply(_case(id="b"), "", 1.0, SCRIPT_PERCENT)

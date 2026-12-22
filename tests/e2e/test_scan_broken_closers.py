@@ -1,7 +1,7 @@
-"""E2E scan with broken closers: a classify job and then extract jobs whose fake model replies lack closers.
+"""E2E scan on line replies: a classify job and then extract jobs, all answered by a fake model in line form.
 
-The fake model replies are the shapes seen from a real local model, copied by hand. Extract jobs are queued one
-at a time so the fake model's reply order is the job order. Nothing calls a real model.
+Extract jobs are queued one at a time so the fake model's reply order is the job order. Nothing calls a
+real model.
 """
 
 from __future__ import annotations
@@ -29,26 +29,18 @@ LAPTOP_LABEL = "e2e-laptop"
 PAGE_KEY = "e2e-broken-closers"
 ITEM_TEXT = "A fraction names a part of a whole number, written with a top and a bottom."
 CLASSIFY_PAYLOAD = json.dumps({"page_key": PAGE_KEY, "text": ITEM_TEXT})
-CLASSIFY_REPLY = json.dumps({"area": "Maths", "topic": "Fractions", "candidates": []})
+CLASSIFY_REPLY = "CLASS: Maths | Fractions"
 GARBAGE_REPLIES = ["this is not json at all", "still no json here { ["]
 GARBAGE_SPARE = 2
 
 
-def _concept(name: str) -> dict[str, Any]:
-    return {"word": name, "name": name, "definition": f"{name} is a maths idea.", "candidates": []}
-
-
 def _reply(name: str) -> str:
-    return json.dumps({"blocks": [{"id": 1, "concepts": [_concept(name)]}]})
+    """One BLOCK line and one CONCEPT line for the block: the line form scan.extract asks for."""
+    return f"BLOCK: 1\nCONCEPT: {name} | {name} | {name} is a maths idea."
 
 
-# (name, reply text, repaired). Valid reply minus its last "]}" and minus only its last "]" before the final "}".
-CASES: list[tuple[str, str, bool]] = [
-    ("Numerator", _reply("Numerator")[:-2], True),
-    ("Denominator", _reply("Denominator")[:-2] + "}", True),
-    ("Fraction", _reply("Fraction"), False),
-    ("Quotient", _reply("Quotient")[:-2], True),
-]
+# The concept name of each job; each job's reply is the line form of that name.
+CASES: list[str] = ["Numerator", "Denominator", "Fraction", "Quotient"]
 
 
 def _bearer(token: str) -> dict[str, str]:
@@ -101,7 +93,7 @@ def _owner_id(db: ScratchDatabase) -> int:
 
 @pytest.fixture
 def posted_outputs(monkeypatch: pytest.MonkeyPatch) -> dict[int, dict[str, Any]]:
-    """The outputs the worker posts, by job id. The core hook rewrites the stored output, so `repaired` is seen here."""
+    """The outputs the worker posts, by job id. The core hook rewrites the stored output, so the posted output is seen here."""
     posted: dict[int, dict[str, Any]] = {}
     real = CoreClient.output
 
@@ -125,8 +117,8 @@ def test_scan_with_broken_closers_ends_with_every_extract_job_done(
     laptop = enrolled(USER, LAPTOP_LABEL)
     owner = _owner_id(db)
     fake_model.add_reply(CLASSIFY_REPLY)
-    for _name, reply, _repaired in CASES:
-        fake_model.add_reply(reply)
+    for name in CASES:
+        fake_model.add_reply(_reply(name))
 
     resp = httpx.post(
         f"{live_core}/jobs",
@@ -138,14 +130,14 @@ def test_scan_with_broken_closers_ends_with_every_extract_job_done(
     classify = _wait_end(live_core, laptop, int(resp.json()["id"]))
     assert classify["status"] == "done", classify
 
-    ended: list[tuple[int, dict[str, Any], bool]] = []
-    for _name, _reply_text, repaired in CASES:
+    ended: list[tuple[int, dict[str, Any]]] = []
+    for _name in CASES:
         job_id = _queue_extract(db, owner)
-        ended.append((job_id, _wait_end(live_core, laptop, job_id), repaired))
+        ended.append((job_id, _wait_end(live_core, laptop, job_id)))
 
-    for job_id, status, repaired in ended:
+    for job_id, status in ended:
         assert status["status"] == "done", status
-        assert posted_outputs[job_id].get("repaired", False) is repaired, posted_outputs[job_id]
+        assert "repaired" not in posted_outputs[job_id], posted_outputs[job_id]
         stored = status["output"]["blocks"]
         assert [len(block["concepts"]) for block in stored] == [1], stored
     with db.connect() as conn:

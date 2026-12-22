@@ -82,6 +82,31 @@ def test_create_without_concepts_selects_gaps_and_queues_job(
     assert list(course[1]) == [first, second]
 
 
+def test_job_payload_carries_each_concepts_own_definition_cut_to_200(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    headers = _token_for(client, db, cfg, "ana")
+    python = _shared_topic(client, headers, "Python")
+    go = _shared_topic(client, headers, "Go")
+    py_basics = _concept(client, headers, python, "basics")
+    go_basics = _concept(client, headers, go, "basics")
+    long_definition = "d" * 250
+    with db.connect() as conn:
+        conn.execute(
+            "UPDATE concepts SET definition = %s WHERE id = %s", (long_definition, py_basics)
+        )
+        conn.execute("UPDATE concepts SET definition = %s WHERE id = %s", ("Go basics", go_basics))
+
+    body = _create(client, headers, {"title": "Mixed"})
+
+    with db.connect() as conn:
+        job = conn.execute("SELECT payload FROM jobs WHERE id = %s", (body["job_id"],)).fetchone()
+    assert job is not None
+    by_id = {item["id"]: item for item in json.loads(job[0])["concepts"]}
+    assert by_id[py_basics]["description"] == "d" * 200
+    assert by_id[go_basics]["description"] == "Go basics"
+
+
 def test_known_concepts_are_not_gaps(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
     headers = _token_for(client, db, cfg, "ana")
     topic = _shared_topic(client, headers, "Python")

@@ -5,6 +5,36 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.6.4] - 2026-12-22
+
+### Added
+
+- read exam import replies as lines, drop unmarked-answer questions
+- exam analyse and page replies in lines
+- tag answers in one TAG line
+- scan.graph prompt ordering rule, tolerant level and edge words, version 2
+- course.generate payload carries each concept's definition
+
+### Fixed
+
+- source_read fails a reply whose only CONCEPT names are blank
+- reuse tagged_lines for block fields and pin blank line in Q
+- store an unmarked imported question as unsure, not wrong
+- mark an unanswered import question Unknown
+- accept a minimal correct scan_classify line reply
+- raise on unusable concept lines; split optional fields out of _concept
+- PIPE separator splits on bare pipes, default keeps the spaced-pipe rule
+- audit scores scan_classify lines in the JSON form's structure
+- scan.extract keeps the word rule and repeated blocks
+- explain_back prompt labels points 1: not Point 1:
+
+### Changed
+
+- a blank-name-only source read reply fails the job
+- course description and relaxed exam import rule
+- drop ask_json and its JSON retry path
+- list study_quick and tutor in tier table
+
 ## [0.6.3] - 2026-12-21
 
 - Maintenance release.

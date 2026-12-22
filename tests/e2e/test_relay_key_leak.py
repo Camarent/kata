@@ -145,7 +145,11 @@ class KeyedAddon:
             answered = client.post(
                 f"/relay/{call['id']}/result",
                 params=lease,
-                json={"result": _result_body(json.dumps(RELAY_TOPIC))},
+                json={
+                    "result": _result_body(
+                        f"TAG: {RELAY_TOPIC['category']} | {RELAY_TOPIC['topic']}"
+                    )
+                },
             )
         else:
             answered = client.post(

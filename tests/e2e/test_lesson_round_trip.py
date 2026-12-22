@@ -49,7 +49,7 @@ def test_lesson_round_trip(
 ) -> None:
     laptop = enrolled(USER, LAPTOP_LABEL)
     for topic in SCRIPTED_TOPICS:
-        fake_model.add_reply(json.dumps(topic))
+        fake_model.add_reply(f"TAG: {topic['category']} | {topic['topic']}")
 
     proc = run_driver(
         {

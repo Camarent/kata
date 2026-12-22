@@ -10,9 +10,9 @@ from typing import TYPE_CHECKING, Any
 from kata_worker.chunk import longest_fit, request_bytes
 from kata_worker.config import worker_config
 from kata_worker.core_client import CoreError
-from kata_worker.json_repair import parse_model_json
-from kata_worker.model_retry import ask_json
+from kata_worker.model_retry import ask_lines
 from kata_worker.providers.base import failure_detail, reason_code
+from kata_worker.reply_lines import PIPE, BadLine, require_fields, split_fields, tagged_lines
 
 if TYPE_CHECKING:
     from kata_worker.core_client import CoreClient, Job
@@ -20,62 +20,82 @@ if TYPE_CHECKING:
 
 KIND = "scan.classify"
 SCAN_CLASS = "scan_classify"
+CLASS_LINE = "CLASS"
+CANDIDATE_LINE = "CANDIDATE"
+PICKS_LINE = "PICKS"
+PICKS_SEPARATOR = ","
 SCAN_SYSTEM_PROMPT = (
     "You classify one scanned page of course material for a trainer. The user message is JSON with "
-    "page_key, text and taxonomy (a list of {area, topic}). Reply with one JSON object only, shaped as "
-    '{"area": <text>, "topic": <text>, "candidates": [{"area": <text>, "topic": <text>}]}. '
+    "page_key, text and taxonomy (a list of {area, topic}). Reply with one line CLASS: <area> | <topic>, "
+    "then one CANDIDATE: <area> | <topic> line per candidate. "
     "Prefer an area and topic from the taxonomy; you may propose new names when none fits. "
-    "Give candidates only when you are undecided, and at most as many as the taxonomy has entries. "
+    "Give candidates only when undecided, and at most as many as the taxonomy has entries. "
     "Write area, topic and candidates in the language of the page text. "
-    "Do not wrap the JSON in a code fence."
+    "Reply with these lines only: no prose, no code fence."
 )
 SCAN_CHUNKS_SYSTEM_PROMPT = (
     "You classify one scanned page of course material for a trainer. The user message is JSON with "
     "page_key, chunks (a list of {id, head}: the first characters of each chunk of the page) and "
-    "taxonomy (a list of {area, topic}). Reply with one JSON object only, shaped as "
-    '{"area": <text>, "topic": <text>, "candidates": [{"area": <text>, "topic": <text>}], '
-    '"picks": [<id>, ...]}. '
+    "taxonomy (a list of {area, topic}). Reply with one line CLASS: <area> | <topic>, then one "
+    "CANDIDATE: <area> | <topic> line per candidate, then one PICKS: <id>, <id> line. "
     "Prefer an area and topic from the taxonomy; you may propose new names when none fits. "
-    "Give candidates only when you are undecided, and at most as many as the taxonomy has entries. "
-    "picks lists the ids of the chunks that teach concepts; leave out navigation, lists of links "
+    "Give candidates only when undecided, and at most as many as the taxonomy has entries. "
+    "PICKS lists the ids of the chunks that teach concepts; leave out navigation, lists of links "
     "and references. Use only ids from the chunks. "
     "Write area, topic and candidates in the language of the page text. "
-    "Do not wrap the JSON in a code fence."
+    "Reply with these lines only: no prose, no code fence."
 )
 
 log = logging.getLogger(__name__)
 
 
-def _is_pair(value: Any) -> bool:
-    return (
-        isinstance(value, dict)
-        and isinstance(value.get("area"), str)
-        and isinstance(value.get("topic"), str)
-    )
-
-
-def classification_from(data: Any) -> dict[str, Any]:
-    """Read decoded JSON: one object with text `area` and `topic` and a `candidates` list of pairs.
-
-    Raise TypeError on another shape. A missing `candidates` key reads as no candidates.
-    """
-    if not isinstance(data, dict):
-        raise TypeError("reply is not a JSON object")
-    if not isinstance(data.get("area"), str) or not isinstance(data.get("topic"), str):
-        raise TypeError("reply lacks a text area or topic")
-    candidates = data.get("candidates", [])
-    if not isinstance(candidates, list) or not all(_is_pair(item) for item in candidates):
-        raise TypeError("candidates is not a list of {area, topic} objects")
-    return {"area": data["area"], "topic": data["topic"], "candidates": candidates}
+def _pair(body: str) -> dict[str, str]:
+    """Read one `area | topic` body as a pair; raise BadLine unless both fields are non-empty."""
+    area, topic = require_fields(body, 2, PIPE)
+    return {"area": area, "topic": topic}
 
 
 def parse_classification(reply: str) -> dict[str, Any]:
-    """Read the model reply as a classification; a fence is dropped and missing closers repaired first.
+    """Read the reply lines: the first well-formed CLASS line gives area and topic, each CANDIDATE line a candidate.
 
-    Raise TypeError on another shape; ValueError (ReplyJsonError) on text that is not JSON.
+    A malformed CANDIDATE line is dropped and counted in one log line. Raise TypeError when the reply
+    has no well-formed CLASS line.
     """
-    data, _repaired = parse_model_json(reply)
-    return classification_from(data)
+    classification: dict[str, str] | None = None
+    candidates: list[dict[str, str]] = []
+    dropped = 0
+    for tag, body in tagged_lines(reply):
+        if tag == CLASS_LINE and classification is None:
+            try:
+                classification = _pair(body)
+            except BadLine:
+                continue
+        elif tag == CANDIDATE_LINE:
+            try:
+                candidates.append(_pair(body))
+            except BadLine:
+                dropped += 1
+    if dropped:
+        log.warning("dropped %d malformed CANDIDATE line(s) from a scan.classify reply", dropped)
+    if classification is None:
+        raise TypeError("reply has no well-formed CLASS line")
+    return {**classification, "candidates": candidates}
+
+
+def _int_or_none(token: str) -> int | None:
+    try:
+        return int(token)
+    except ValueError:
+        return None
+
+
+def parse_picks(reply: str) -> list[int] | None:
+    """The ids on the first PICKS line, a token that is no integer dropped; None when the reply has no PICKS line."""
+    for tag, body in tagged_lines(reply):
+        if tag == PICKS_LINE:
+            ids = (_int_or_none(token) for token in split_fields(body, PICKS_SEPARATOR))
+            return [pick for pick in ids if pick is not None]
+    return None
 
 
 def _picks(raw: Any, chunk_ids: list[Any]) -> list[Any]:
@@ -147,13 +167,13 @@ def _request(payload: str, cap: int) -> tuple[str, str, list[Any] | None, list[A
 
 def _classification_parser(
     chunk_ids: list[Any] | None, unseen_ids: list[Any] | None
-) -> Callable[[Any], dict[str, Any]]:
+) -> Callable[[str], dict[str, Any]]:
     """The parser for one request: the classification, and for a chunked page its picks and unseen ids."""
 
-    def parse(data: Any) -> dict[str, Any]:
-        result = classification_from(data)
+    def parse(reply: str) -> dict[str, Any]:
+        result = parse_classification(reply)
         if chunk_ids is not None and unseen_ids is not None:
-            result["picks"] = _picks(data.get("picks"), chunk_ids)
+            result["picks"] = _picks(parse_picks(reply), chunk_ids)
             result["unseen"] = unseen_ids
         return result
 
@@ -170,7 +190,7 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
     cap = int(worker_config().get("relay", "max_chunk_bytes"))
     try:
         system, user, chunk_ids, unseen_ids = _request(job.payload, cap)
-        asked = ask_json(
+        asked = ask_lines(
             router, SCAN_CLASS, system, user, _classification_parser(chunk_ids, unseen_ids)
         )
     except CoreError:

@@ -1,4 +1,4 @@
-"""A blank concept name drops only that concept; a wrong shape still fails the job."""
+"""A blank concept name drops only that concept; a reply with no concept line or NONE still fails the job."""
 
 from __future__ import annotations
 
@@ -34,8 +34,8 @@ class FakeClient:
         self.fail_codes.append(error)
 
 
-def _reply(concepts: list[Any]) -> str:
-    return json.dumps({"concepts": concepts})
+def _reply(concepts: list[dict[str, str]]) -> str:
+    return "\n".join(f"CONCEPT: {c['area']} | {c['topic']} | {c['name']}" for c in concepts)
 
 
 def _job(body: str) -> Job:
@@ -80,8 +80,22 @@ def test_blank_name_in_one_piece_keeps_concepts_of_all_pieces(
     assert client.outputs == [(21, {"concepts": [VALID, VALID_TWO]})]
 
 
-def test_non_object_concept_still_fails_job() -> None:
-    local = FakeProvider(name="local", script=[_reply([VALID, "TCP handshake"])] * 2)
+def test_reply_with_only_blank_name_concepts_fails_job() -> None:
+    blank_reply = _reply([BLANK])
+    local = FakeProvider(name="local", script=[blank_reply, blank_reply])
+    client = FakeClient()
+
+    source_handler.handle(
+        _job("TCP handshake"), fake_router({"local": local}), cast(CoreClient, client)
+    )
+
+    assert client.failed == [21]
+    assert client.fail_codes == [PARSE_ERROR]
+    assert client.outputs == []
+
+
+def test_reply_with_neither_concept_line_nor_none_fails_job() -> None:
+    local = FakeProvider(name="local", script=["TCP handshake", "TCP handshake"])
     client = FakeClient()
 
     source_handler.handle(

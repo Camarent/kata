@@ -1,4 +1,4 @@
-"""The tag handler: a reply missing its closing brace is repaired; two unreadable replies fail with parse_error."""
+"""The tag handler: a TAG line is reported; a partial or garbled reply, twice, fails with parse_error."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from kata_worker.core_client import CoreClient, Job
 from kata_worker.handlers import tag as tag_handler
 from kata_worker.providers.base import PARSE_ERROR
 
-GOOD_REPLY = '{"category": "Networking", "topic": "TCP handshake"}'
+GOOD_REPLY = "TAG: Networking | TCP handshake"
 PAYLOAD = "TCP handshake is the three-step connection setup."
 
 
@@ -31,8 +31,8 @@ def _job() -> Job:
     return Job(id=7, payload=PAYLOAD, kind=tag_handler.KIND)
 
 
-def test_reply_missing_closing_brace_is_repaired_and_reported() -> None:
-    local = FakeProvider(name="local", script=[GOOD_REPLY[:-1]])
+def test_tag_line_reply_is_reported_as_category_and_topic() -> None:
+    local = FakeProvider(name="local", script=[GOOD_REPLY])
     client = FakeClient()
 
     tag_handler.handle(_job(), cast(Any, fake_router({"local": local})), cast(CoreClient, client))
@@ -41,8 +41,18 @@ def test_reply_missing_closing_brace_is_repaired_and_reported() -> None:
     assert client.failures == []
 
 
-def test_two_unreadable_replies_fail_the_job_with_parse_error() -> None:
-    local = FakeProvider(name="local", script=["not json", "still not json"])
+def test_partial_tag_line_twice_fails_the_job_with_parse_error() -> None:
+    local = FakeProvider(name="local", script=["TAG: Networking", "TAG: Networking"])
+    client = FakeClient()
+
+    tag_handler.handle(_job(), cast(Any, fake_router({"local": local})), cast(CoreClient, client))
+
+    assert client.reports == []
+    assert [failure[1] for failure in client.failures] == [PARSE_ERROR]
+
+
+def test_garbled_replies_twice_fail_the_job_with_parse_error() -> None:
+    local = FakeProvider(name="local", script=["not a tag", "still not a tag"])
     client = FakeClient()
 
     tag_handler.handle(_job(), cast(Any, fake_router({"local": local})), cast(CoreClient, client))

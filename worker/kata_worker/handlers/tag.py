@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from kata_worker.core_client import CoreError
 from kata_worker.model import SYSTEM_PROMPT, tag_fields
-from kata_worker.model_retry import ask_json
+from kata_worker.model_retry import ask_lines
 from kata_worker.providers.base import failure_detail, reason_code
 
 if TYPE_CHECKING:
@@ -23,7 +23,7 @@ log = logging.getLogger(__name__)
 def handle(job: Job, router: Router, client: CoreClient) -> None:
     """Tag one leased job; report its topic, or fail it when the model route or the reply fails."""
     try:
-        result = ask_json(router, TAG_CLASS, SYSTEM_PROMPT, job.payload, tag_fields)
+        result = ask_lines(router, TAG_CLASS, SYSTEM_PROMPT, job.payload, tag_fields)
         category, topic = result.value
     except CoreError:
         raise  # a ledger call failed inside the router: run_forever logs it and goes on

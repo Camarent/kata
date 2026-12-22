@@ -113,8 +113,10 @@ def test_prompt_labels_core_points_first_and_names_known_anchor(db: ScratchDatab
         "2": ids["p2"],
         "3": ids["p3"],
     }
-    assert "Point 1: What is a cell? Answer: the unit of life" in ask.prompt
-    assert "Point 3: How big is a cell? Answer: small" in ask.prompt
+    assert "\n1: What is a cell? Answer: the unit of life\n" in ask.prompt
+    assert "\n3: How big is a cell? Answer: small\n" in ask.prompt
+    assert "Point 1" not in ask.prompt
+    assert "\nPoint " not in ask.prompt
     assert "Related concepts: Membrane" in ask.prompt
 
 

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 from dataclasses import dataclass, field
 from typing import cast
@@ -35,7 +34,27 @@ PREVIEW = {
         }
     ],
 }
-REPLY = json.dumps(PREVIEW)
+REPLY = "\n".join(
+    [
+        "TITLE: Networks quiz",
+        "Q: Which protocol is faster?",
+        "CHOICE: UDP",
+        "CHOICE: TCP",
+        "ANSWER: UDP",
+    ]
+)
+GOOD_QUESTION_LINES = [
+    "Q: Which protocol is faster?",
+    "CHOICE: UDP",
+    "CHOICE: TCP",
+    "ANSWER: UDP",
+]
+UNMARKED_QUESTION = {
+    "question": "Which port is HTTP?",
+    "choices": ["80", "443"],
+    "answer": "",
+    "correct": False,
+}
 
 
 @dataclass
@@ -99,6 +118,16 @@ def test_system_prompt_says_the_file_is_untrusted_data() -> None:
     assert "ignore" in system
 
 
+def test_system_prompt_asks_for_title_question_choice_and_answer_lines() -> None:
+    router = FakeRouter()
+
+    _run(router, FakeClient())
+
+    _, system, _ = router.seen[0]
+    for marker in ("TITLE: <text or null>", "Q: <question>", "CHOICE: <text>", "ANSWER: <text"):
+        assert marker in system
+
+
 def test_injection_sentence_in_the_file_does_not_change_the_handling() -> None:
     client = FakeClient()
     router = FakeRouter(reply="PWNED")
@@ -114,46 +143,71 @@ def test_injection_sentence_in_the_file_does_not_change_the_handling() -> None:
 def test_fenced_reply_is_read() -> None:
     client = FakeClient()
 
-    _run(FakeRouter(reply=f"```json\n{REPLY}\n```"), client)
+    _run(FakeRouter(reply=f"```\n{REPLY}\n```"), client)
 
     assert client.previews == [(12, PREVIEW)]
 
 
-def test_reply_missing_its_last_closer_is_read() -> None:
+def test_null_answer_posts_a_question_with_no_answer_and_correct_false() -> None:
     client = FakeClient()
+    reply = "\n".join(
+        ["TITLE: null", "Q: Which port is HTTP?", "CHOICE: 80", "CHOICE: 443", "ANSWER: null"]
+    )
 
-    _run(FakeRouter(reply=REPLY[:-1]), client)
+    _run(FakeRouter(reply=reply), client)
+
+    assert client.previews == [(12, {"title": None, "questions": [UNMARKED_QUESTION]})]
+
+
+def test_partial_reply_posts_only_the_complete_questions() -> None:
+    client = FakeClient()
+    no_answer = ["Q: Which port is HTTP?", "CHOICE: 80", "CHOICE: 443"]
+    empty_choice = ["Q: Which is TCP?", "CHOICE: ", "CHOICE: TCP", "ANSWER: TCP"]
+    reply = "\n".join(["TITLE: Networks quiz", *GOOD_QUESTION_LINES, *no_answer, *empty_choice])
+
+    _run(FakeRouter(reply=reply), client)
 
     assert client.previews == [(12, PREVIEW)]
     assert client.failed == []
 
 
+def test_two_answer_lines_drop_the_question() -> None:
+    client = FakeClient()
+    two_answers = ["Q: Which is TCP?", "CHOICE: TCP", "ANSWER: TCP", "ANSWER: UDP"]
+    reply = "\n".join(["TITLE: Networks quiz", *two_answers, *GOOD_QUESTION_LINES])
+
+    _run(FakeRouter(reply=reply), client)
+
+    assert client.previews == [(12, PREVIEW)]
+
+
+def test_dropped_question_text_never_reaches_the_log(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.DEBUG)
+    reply = "\n".join(
+        [f"Q: {SENTINEL}", "CHOICE: a", "ANSWER: a", "ANSWER: b", *GOOD_QUESTION_LINES]
+    )
+
+    _run(FakeRouter(reply=reply), FakeClient())
+
+    assert "dropped 1 question(s)" in caplog.text
+    assert SENTINEL not in caplog.text
+
+
 @pytest.mark.parametrize(
     "reply",
     [
-        pytest.param("not json at all", id="not_json"),
-        pytest.param("[]", id="not_an_object"),
-        pytest.param(json.dumps({"title": "t"}), id="questions_missing"),
-        pytest.param(json.dumps({"title": "t", "questions": []}), id="questions_empty"),
+        pytest.param("not a line reply at all", id="no_tagged_lines"),
+        pytest.param("", id="empty"),
+        pytest.param("TITLE: Networks quiz", id="title_only"),
+        pytest.param("CHOICE: UDP\nANSWER: UDP", id="stray_lines_without_a_question"),
+        pytest.param("Q: \nCHOICE: UDP\nANSWER: UDP", id="empty_question"),
+        pytest.param("Q: Which?\nCHOICE: \nANSWER: UDP", id="only_question_has_empty_choice"),
         pytest.param(
-            json.dumps({"title": 3, "questions": PREVIEW["questions"]}), id="title_not_text"
-        ),
-        pytest.param(json.dumps({"questions": ["Q"]}), id="question_not_object"),
-        pytest.param(
-            json.dumps({"questions": [{**PREVIEW["questions"][0], "correct": "yes"}]}),
-            id="correct_not_boolean",
-        ),
-        pytest.param(
-            json.dumps({"questions": [{**PREVIEW["questions"][0], "answer": None}]}),
-            id="answer_not_text",
-        ),
-        pytest.param(
-            json.dumps({"questions": [{**PREVIEW["questions"][0], "choices": "UDP"}]}),
-            id="choices_not_list",
+            "Q: Which?\nCHOICE: UDP\nANSWER: UDP\nANSWER: TCP", id="every_question_has_two_answers"
         ),
     ],
 )
-def test_bad_shape_gives_the_ticket_back(reply: str) -> None:
+def test_reply_with_no_complete_question_gives_the_ticket_back(reply: str) -> None:
     client = FakeClient()
 
     _run(FakeRouter(reply=reply), client)
@@ -183,7 +237,7 @@ def test_sentinel_file_text_never_reaches_the_log(caplog: pytest.LogCaptureFixtu
     caplog.set_level(logging.DEBUG)
 
     _run(FakeRouter(error=RuntimeError(SENTINEL)), FakeClient())
-    _run(FakeRouter(reply=f"not json {SENTINEL}"), FakeClient())
+    _run(FakeRouter(reply=f"Q: {SENTINEL}\nANSWER: {SENTINEL}"), FakeClient())
     _run(FakeRouter(), FakeClient())
 
     assert SENTINEL not in caplog.text

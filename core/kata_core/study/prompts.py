@@ -12,7 +12,7 @@ from kata_core.study.asks import ASSISTANT, EXPLAIN_BACK, GRADE, REWRITE, TRANSC
 
 REWRITE_PROMPT_VERSION = "study.rewrite.v1"
 GRADE_PROMPT_VERSION = "study.grade.v1"
-EXPLAIN_BACK_PROMPT_VERSION = "study.explain_back.v2"
+EXPLAIN_BACK_PROMPT_VERSION = "study.explain_back.v3"
 TRANSCRIPT_PROMPT_VERSION = "study.transcript.v1"
 ASSISTANT_PROMPT_VERSION = "study.assistant.v1"
 
@@ -66,11 +66,12 @@ def build_explain_back_prompt(
     related concept names the learner may lean on. Each MISSED point gets an ASK line.
     """
     concepts = "; ".join(anchors)
-    point_lines = "".join(f"Point {label}: {text}\n" for label, text in points)
+    point_lines = "".join(f"{label}: {text}\n" for label, text in points)
     return (
         "Compare the learner explanation with each numbered point below. Mark a point COVERED when "
         "the explanation states it, MISSED when it does not, WRONG when it states it incorrectly. "
-        "For each MISSED point write one ASK line with a short question about that point.\n"
+        "For each MISSED point write one ASK line with a short question about that point. "
+        "The number before the colon is the point label to write.\n"
         f"{LINE_FORMAT}\n"
         "Line formats: COVERED|<point label>; MISSED|<point label>; "
         "WRONG|<point label>|<what is wrong>; ASK|<point label>|<question>\n"

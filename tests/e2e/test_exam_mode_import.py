@@ -47,6 +47,11 @@ IMPORT_CONFIRM_SELECTOR = ".em-import-confirm"
 IMPORT_TITLE = "stub exam"
 IMPORT_QUESTION = "stub question"
 EXAM_FILE_TEXT = f"{IMPORT_QUESTION}\n"
+# The stub answers ANSWER: null for an exam text holding this marker (UNMARKED_EXAM_MARKER in stub_ollama.py).
+UNMARKED_EXAM_FILE_TEXT = f"UNMARKED-EXAM {IMPORT_QUESTION}\n"
+UNKNOWN_MARK_SELECTOR = ".em-import-mark.em-import-unknown"
+UNKNOWN_MARK_TEXT = "Unknown"
+RIGHT_OR_WRONG_MARK_SELECTOR = ".em-import-mark.em-import-right, .em-import-mark.em-import-wrong"
 END_REASON_BUTTON = "button"
 HTTP_TIMEOUT_SECONDS = 10.0
 WAIT_SECONDS = 60.0
@@ -164,3 +169,67 @@ def test_exam_import_confirm_saves_the_kept_questions(
         # Confirm wrote the session after the one the test ended; read it back from the core.
         saved = _wait_for_saved_session(live_core, token, started_id + 1)
     assert saved["end_reason"] == END_REASON_BUTTON, saved
+
+
+# Drives a real browser: browser-opt-in, needs the built extension, runs with -m browser only.
+@pytest.mark.browser
+def test_exam_import_unmarked_question_shows_unknown_in_the_preview(
+    browser_name: str,
+    driver: Any,
+    live_core: str,
+    enrolled: Any,
+    running_worker: Any,
+    tmp_path: Path,
+) -> None:
+    from selenium.webdriver.common.by import By
+    from selenium.webdriver.support.ui import WebDriverWait
+
+    token = enrolled(USER, ADD_ON_LABEL)
+    with stub_ollama() as stub:
+        open_add_on_on_stub(driver, browser_name, live_core, token, stub)
+        started = httpx.post(
+            f"{live_core}/exam-mode/sessions",
+            json={"site_host": SITE_HOST},
+            headers=_auth(token),
+            timeout=HTTP_TIMEOUT_SECONDS,
+        )
+        assert started.status_code == 200, started.text
+        started_id = int(started.json()["id"])
+        ended = httpx.post(
+            f"{live_core}/exam-mode/sessions/{started_id}/end",
+            headers=_auth(token),
+            timeout=HTTP_TIMEOUT_SECONDS,
+        )
+        assert ended.status_code == 200, ended.text
+        now_ms = int(time.time() * 1000)
+        flag = {
+            "sessionId": str(started_id),
+            "startedAt": now_ms,
+            "lastActivityAt": now_ms,
+            "idleTimeoutSeconds": IDLE_TIMEOUT_SECONDS,
+        }
+        seeded = driver.execute_async_script(SEED_FLAG_SCRIPT, EXAM_FLAG_KEY, flag)
+        assert seeded == {"ok": True}, seeded
+
+        driver.get(panel_url(browser_name))
+        wait = WebDriverWait(driver, WAIT_SECONDS)
+        wait.until(
+            lambda d: d.execute_script(f"return !!document.querySelector('{IMPORT_OPEN_SELECTOR}')")
+        )
+        driver.find_element(By.CSS_SELECTOR, IMPORT_OPEN_SELECTOR).click()
+        wait.until(
+            lambda d: d.execute_script(f"return !!document.querySelector('{IMPORT_FILE_SELECTOR}')")
+        )
+        exam_file = tmp_path / "unmarked-exam.txt"
+        exam_file.write_text(UNMARKED_EXAM_FILE_TEXT, encoding="utf-8")
+        driver.find_element(By.CSS_SELECTOR, IMPORT_FILE_SELECTOR).send_keys(str(exam_file))
+
+        wait.until(
+            lambda d: d.execute_script(
+                f"return !!document.querySelector('{IMPORT_QUESTION_SELECTOR}')"
+            )
+        )
+        row = driver.find_element(By.CSS_SELECTOR, IMPORT_QUESTION_SELECTOR)
+        unknown_marks = row.find_elements(By.CSS_SELECTOR, UNKNOWN_MARK_SELECTOR)
+        assert [mark.text for mark in unknown_marks] == [UNKNOWN_MARK_TEXT], row.text
+        assert row.find_elements(By.CSS_SELECTOR, RIGHT_OR_WRONG_MARK_SELECTOR) == [], row.text

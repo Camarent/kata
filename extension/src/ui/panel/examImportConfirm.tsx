@@ -78,11 +78,17 @@ function QuestionItem({
         ))}
       </ul>
       <div class="em-import-answer">{row.answer}</div>
-      <span
-        class={`em-import-mark em-import-${row.correct ? "right" : "wrong"}`}
-      >
-        {row.correct ? EXAM_MODE_TEXT.importRight : EXAM_MODE_TEXT.importWrong}
-      </span>
+      {row.answer === "" ? (
+        <span class="em-import-mark em-import-unknown">
+          {EXAM_MODE_TEXT.importUnknown}
+        </span>
+      ) : (
+        <span
+          class={`em-import-mark em-import-${row.correct ? "right" : "wrong"}`}
+        >
+          {row.correct ? EXAM_MODE_TEXT.importRight : EXAM_MODE_TEXT.importWrong}
+        </span>
+      )}
     </li>
   );
 }
