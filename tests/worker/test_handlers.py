@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, field
 from typing import Any, cast
 
@@ -42,7 +41,7 @@ class FakeClient:
 
 
 def _reply(items: list[dict[str, Any]]) -> str:
-    return json.dumps({"items": items})
+    return "\n".join(f"ITEM: {i['concept_id']} | {i['prompt']} | {i['answer']}" for i in items)
 
 
 def _job() -> Job:
@@ -67,7 +66,7 @@ def test_success_posts_item_drafts_as_output_and_sends_course_prompt() -> None:
 
 @pytest.mark.parametrize(
     "reply",
-    [_reply(ITEMS), f"```json\n{_reply(ITEMS)}\n```", f"```\n{_reply(ITEMS)}\n```"],
+    [_reply(ITEMS), f"```\n{_reply(ITEMS)}\n```", f"Here you go:\n{_reply(ITEMS)}"],
 )
 def test_fenced_or_plain_reply_posts_item_drafts(reply: str) -> None:
     local = FakeProvider(name="local", script=[reply])
@@ -81,7 +80,7 @@ def test_fenced_or_plain_reply_posts_item_drafts(reply: str) -> None:
 
 @pytest.mark.parametrize(
     "reply",
-    ["not json", json.dumps({"items": "nope"}), json.dumps(["a"]), json.dumps({"items": [1]})],
+    ["not json", "ITEM: x | a | b", "ITEM: 7 | only two", "Sure, here are items."],
 )
 def test_unreadable_reply_fails_job(reply: str) -> None:
     local = FakeProvider(name="local", script=[reply])

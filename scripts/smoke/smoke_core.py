@@ -49,7 +49,7 @@ PROMPTS: dict[str, str] = {
 # Shape check per task class for cases flagged json (scan_classify replies are tagged lines);
 # other JSON cases only need json.loads to pass.
 SHAPE_CHECKS: dict[str, Callable[[str], object]] = {
-    "generate_course": lambda reply: parse_drafts(parse_model_json(reply)[0]),
+    "generate_course": parse_drafts,
     "scan_classify": parse_classification,
     # parse_extraction reads decoded data, so decode the reply the way the handler does.
     "scan_extract": lambda reply: parse_extraction(parse_model_json(reply)[0]),
