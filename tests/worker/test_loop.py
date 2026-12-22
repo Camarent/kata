@@ -77,7 +77,7 @@ def _config(core_url: str, poll_seconds: float = 1) -> Config:
 
 
 def _tag_reply(category: str, topic: str) -> str:
-    return json.dumps({"category": category, "topic": topic})
+    return f"TAG: {category} | {topic}"
 
 
 class _HttpModelProvider:

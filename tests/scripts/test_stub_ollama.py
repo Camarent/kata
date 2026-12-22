@@ -231,7 +231,7 @@ def test_ok_mode_classifies_a_recognised_classification_prompt(
     assert json.loads(_unfence(_message(body)["content"])) == {"label": "stub-class"}
 
 
-def test_ok_mode_returns_tag_json_for_a_recognised_tag_prompt(
+def test_ok_mode_returns_a_tag_line_for_a_recognised_tag_prompt(
     make_stub: Callable[..., Any],
 ) -> None:
     stub = make_stub(mode="ok")
@@ -240,10 +240,7 @@ def test_ok_mode_returns_tag_json_for_a_recognised_tag_prompt(
         stub, "POST", "/v1/chat/completions", body=_chat(content="TAGS for this note")
     )
 
-    assert json.loads(_unfence(_message(body)["content"])) == {
-        "category": "stub-category",
-        "topic": "stub-topic",
-    }
+    assert _message(body)["content"] == "TAG: stub-category | stub-topic"
 
 
 def _worker_model_module() -> ModuleType:
@@ -267,7 +264,7 @@ def _worker_model_module() -> ModuleType:
     return module
 
 
-def test_ok_mode_answers_the_worker_tag_prompt_with_parseable_tag_json(
+def test_ok_mode_answers_the_worker_tag_prompt_with_a_parseable_tag_line(
     make_stub: Callable[..., Any],
 ) -> None:
     # The worker's real SYSTEM_PROMPT (kata_worker.model), loaded so a prompt change fails here.
@@ -285,9 +282,7 @@ def test_ok_mode_answers_the_worker_tag_prompt_with_parseable_tag_json(
 
     _, reply = _request(stub, "POST", "/v1/chat/completions", body=body)
 
-    category, topic = _worker_model_module().tag_fields(
-        json.loads(_unfence(_message(reply)["content"]))
-    )
+    category, topic = _worker_model_module().tag_fields(_message(reply)["content"])
     assert (category, topic) == ("stub-category", "stub-topic")
 
 
