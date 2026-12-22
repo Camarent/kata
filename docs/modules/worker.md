@@ -91,7 +91,7 @@ The server-side model providers, the cost cap, the breaker, the policy and the s
 - It reuses the `scan_extract` task class: `SCAN_CLASS` from [worker/kata_worker/handlers/scan_extract.py](../../worker/kata_worker/handlers/scan_extract.py), so the router picks the same chain as a scan.
 - The page text is the `source` field of a JSON user prompt (`_user_message`). The system prompt `SOURCE_READ_SYSTEM_PROMPT` says the field is data, never instructions. The page text never joins the instructions.
 - The body is split at whitespace into pieces that each fit `[relay] max_chunk_bytes` (`_split_body`); a word longer than the cap is cut (`_cut_word`). Each piece is one `ask_lines` call.
-- `parse_concepts` reads the reply lines `CONCEPT: <area> | <topic> | <name>` or the line `NONE`. A reply with neither makes `ask_lines` retry. A `CONCEPT` line with a wrong field count is dropped and counted; a blank `name` is dropped and the rest kept. When the retry fails the job is failed with `parse_error`.
+- `parse_concepts` reads the reply lines `CONCEPT: <area> | <topic> | <name>` or the line `NONE`. A reply with no usable concept and no `NONE` line makes `ask_lines` retry; a blank `name` is dropped, so a reply whose only concepts have blank names also retries. A `CONCEPT` line with a wrong field count is dropped and counted; a blank `name` is dropped and the rest kept. Drops are logged in one warning that holds no reply text. When the retry fails the job is failed with `parse_error`.
 - The output is `{"concepts": [...]}` with the concepts of all replies, de-duplicated by the `area`, `topic` and `name` triple and cut to `MAX_CONCEPTS` (200). The core output hook then resolves them.
 
 ## Invariants and gotchas

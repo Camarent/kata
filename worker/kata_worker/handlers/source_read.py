@@ -54,31 +54,33 @@ def parse_concepts(text: str) -> list[dict[str, str]]:
     """Read the reply lines `CONCEPT: <area> | <topic> | <name>` into {area, topic, name} dicts.
 
     Area and topic may be empty. A line whose name is blank is dropped, the rest are kept. A line
-    with a wrong field count is dropped and counted in one log line that holds no reply text. A reply
-    with no concept, no NONE line, and either no CONCEPT line or a dropped line raises TypeError, so
-    ask_lines asks again.
+    with a wrong field count is dropped. Drops are counted in one log line that holds no reply text.
+    A reply with no concept and no NONE line raises TypeError, so ask_lines asks again; a reply whose
+    CONCEPT lines are all dropped (blank names) therefore raises too.
     """
     concepts: list[dict[str, str]] = []
     bad_lines = 0
-    saw_concept_line = False
+    blank_names = 0
     saw_none_line = any(is_none_line(raw) for raw in text.splitlines())
     for tag, body in tagged_lines(text):
         if tag != CONCEPT_TAG:
             continue
-        saw_concept_line = True
         fields = split_fields(body, PIPE)
         if len(fields) != len(CONCEPT_FIELDS):
             bad_lines += 1
             continue
         area, topic, name = fields
         if not name:
+            blank_names += 1
             continue  # a blank name is not a concept: drop it, keep the rest of the reply
         concepts.append({"area": area, "topic": topic, "name": name})
-    if bad_lines:
+    if bad_lines or blank_names:
         log.warning(
-            "source concept reply: %d CONCEPT line(s) dropped for a wrong field count", bad_lines
+            "source concept reply: %d CONCEPT line(s) dropped for a wrong field count, %d for a blank name",
+            bad_lines,
+            blank_names,
         )
-    if not concepts and not saw_none_line and (not saw_concept_line or bad_lines):
+    if not concepts and not saw_none_line:
         raise TypeError("reply has no usable CONCEPT line and no NONE line")
     return concepts
 

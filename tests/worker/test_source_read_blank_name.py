@@ -80,6 +80,20 @@ def test_blank_name_in_one_piece_keeps_concepts_of_all_pieces(
     assert client.outputs == [(21, {"concepts": [VALID, VALID_TWO]})]
 
 
+def test_reply_with_only_blank_name_concepts_fails_job() -> None:
+    blank_reply = _reply([BLANK])
+    local = FakeProvider(name="local", script=[blank_reply, blank_reply])
+    client = FakeClient()
+
+    source_handler.handle(
+        _job("TCP handshake"), fake_router({"local": local}), cast(CoreClient, client)
+    )
+
+    assert client.failed == [21]
+    assert client.fail_codes == [PARSE_ERROR]
+    assert client.outputs == []
+
+
 def test_reply_with_neither_concept_line_nor_none_fails_job() -> None:
     local = FakeProvider(name="local", script=["TCP handshake", "TCP handshake"])
     client = FakeClient()

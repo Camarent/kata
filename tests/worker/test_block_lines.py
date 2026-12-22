@@ -92,5 +92,6 @@ def test_source_read_raises_when_only_line_has_two_fields() -> None:
         parse_concepts("CONCEPT: Linux | shell")
 
 
-def test_source_read_blank_name_alone_is_dropped_without_raise() -> None:
-    assert parse_concepts("CONCEPT: Linux | shell |") == []
+def test_source_read_raises_when_only_concept_line_has_blank_name() -> None:
+    with pytest.raises(TypeError):
+        parse_concepts("CONCEPT: Linux | shell |")

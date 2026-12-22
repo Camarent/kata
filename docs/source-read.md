@@ -62,7 +62,7 @@ Page content is data, never an instruction.
 
 ## Reason codes
 
-- `parse_error`: the model reply has neither a `CONCEPT: <area> | <topic> | <name>` line nor the `NONE` line, even after the worker's line retry. The job is `failed` with this code. A `CONCEPT` line with a wrong field count, or a blank name, is dropped and the rest of the reply is kept.
+- `parse_error`: the model reply has no usable `CONCEPT: <area> | <topic> | <name>` line and no `NONE` line, even after the worker's line retry. A reply whose only `CONCEPT` lines have a blank name counts as having no usable line. The job is `failed` with this code. A `CONCEPT` line with a wrong field count, or a blank name, is dropped and the rest of the reply is kept.
 - Other codes from the worker's provider chain (for example `relay_offline` or `model_error`) fail the job the same way. The output holds `error` with that code.
 - A reply whose `concepts` list is empty is `done` with no rows. The add-on shows an empty tree, and Add to track stays enabled.
 
