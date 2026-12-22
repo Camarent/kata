@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { execSync } from "node:child_process";
-import { beforeAll, afterEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { PANEL_CSS } from "../src/ui/panelCss";
 import { bootPanel, mountPanelStyle, type OriginsRequest, type PanelChromeLike } from "../src/sidepanelBoot";
 import type { PanelMessage, PanelReply } from "../src/messages";
@@ -156,8 +156,16 @@ describe("built side panel boot script", () => {
 describe("bootPanel", () => {
   let root: HTMLElement;
 
+  beforeEach(() => {
+    // No test of bootPanel opens a real connection: a background request (the settings tab's study profile) fails at once.
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      throw new TypeError("fetch failed");
+    }));
+  });
+
   afterEach(() => {
     root?.remove();
+    vi.unstubAllGlobals();
   });
 
   function mountPoint(): HTMLElement {
@@ -265,6 +273,34 @@ describe("bootPanel", () => {
     submitSignIn(root, "https://kata.example.org");
     await vi.waitFor(() => expect(root.querySelector("form.signin p.error")?.textContent).toBe(failureMessage("network").message));
     expect(root.querySelector<HTMLInputElement>('wa-input')!.value).toBe("https://kata.example.org");
+  });
+
+  it("a late background redraw keeps the sign-in error and the typed URL on the change form", async () => {
+    // The settings tab's study profile request stays pending until the test settles it, as a slow core would.
+    let rejectProfile: (reason: Error) => void = () => {};
+    let profileSettled = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        new Promise<Response>((_resolve, reject) => {
+          rejectProfile = reject;
+        }).finally(() => {
+          profileSettled = true;
+        }),
+      ),
+    );
+    const { api } = fakeChrome({ ok: false, error: "core is unreachable" }, signedIn);
+    await bootPanel(mountPoint(), api);
+    await openConnectionPage();
+    root.querySelector<HTMLElement>("wa-button.change-server")!.click();
+    await vi.waitFor(() => expect(root.querySelector("form.signin")).not.toBeNull());
+    submitSignIn(root, "https://kata.example.org");
+    await vi.waitFor(() => expect(root.querySelector("form.signin p.error")?.textContent).toBe(failureMessage("network").message));
+    rejectProfile(new TypeError("fetch failed"));
+    // The redraw follows the rejection in microtasks only: once the flag is set and waitFor polls again, it has run.
+    await vi.waitFor(() => expect(profileSettled).toBe(true));
+    expect(root.querySelector("form.signin p.error")?.textContent).toBe(failureMessage("network").message);
+    expect(root.querySelector<HTMLInputElement>("wa-input")!.value).toBe("https://kata.example.org");
   });
 
   it("a cancelled change drops the typed URL: the next Change server prefills the session's", async () => {
@@ -1056,8 +1092,16 @@ describe("bootPanel Tracks tab and settings home", () => {
   const session = { baseUrl: "http://localhost:8000", token: "t" };
   let root: HTMLElement;
 
+  beforeEach(() => {
+    // The signed-in session opens the settings home, whose study profile request must not reach a real core.
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      throw new TypeError("fetch failed");
+    }));
+  });
+
   afterEach(() => {
     root?.remove();
+    vi.unstubAllGlobals();
   });
 
   /** Fake chrome that answers each panel message type from `replies`; other types get a bare ok reply. */

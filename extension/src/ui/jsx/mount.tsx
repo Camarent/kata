@@ -25,15 +25,20 @@ declare module "preact" {
 }
 
 /**
- * Renders `component` with `props` into a new host element and returns the host, not yet attached.
- * A caller that draws again calls this with the new props and replaces the old host.
+ * Renders `component` with `props` into a host element and returns the host, not yet attached.
+ * With no `host` the render goes into a new host; a caller passes the host it kept from an earlier
+ * draw to re-render into it, so Preact keeps the component's state (inputs, messages, busy flags).
  * The returned host is a wrapper div with no class: the component's root element is its first child,
  * so a caller that styles, selects or replaces the screen uses `host.firstElementChild`.
  */
-export function mountPreact<TProps extends object>(component: ComponentType<TProps>, props: TProps): HTMLElement {
-  const host = document.createElement("div");
-  render(h(component, props), host);
-  return host;
+export function mountPreact<TProps extends object>(
+  component: ComponentType<TProps>,
+  props: TProps,
+  host?: HTMLElement,
+): HTMLElement {
+  const target = host ?? document.createElement("div");
+  render(h(component, props), target);
+  return target;
 }
 
 /**

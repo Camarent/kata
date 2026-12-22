@@ -101,6 +101,35 @@ describe("panel draw", () => {
   });
 });
 
+describe("signed-out screen across a panel redraw", () => {
+  let root: HTMLElement;
+
+  beforeEach(() => {
+    root = document.createElement("main");
+    document.body.append(root);
+  });
+
+  afterEach(() => {
+    root.remove();
+  });
+
+  it("keeps the sign-in form and the typed URL after the panel redraws", async () => {
+    const state: PanelState = { session: null, status: { kind: "error", reason: "auth" } };
+    renderPanel(root, state, handlers());
+    await settle();
+    root.querySelector<HTMLElement>("wa-button.signed-out-sign-in")?.click();
+    await settle();
+    const url = root.querySelector<HTMLInputElement>("form.signin wa-input");
+    if (url === null) throw new Error("no sign-in form on the screen");
+    url.value = "https://kata.example.org";
+
+    renderPanel(root, state, handlers());
+    await settle();
+
+    expect(root.querySelector<HTMLInputElement>("form.signin wa-input")?.value).toBe("https://kata.example.org");
+  });
+});
+
 describe("transcript screen across a panel redraw", () => {
   let root: HTMLElement;
 

@@ -44,6 +44,14 @@ interface SignedOutScreenProps {
   prefill: string;
 }
 
+/**
+ * Host kept from the previous draw of the same sign-in screen. The screen renders into it, so the
+ * form keeps its typed URL, error text and busy state across panel redraws. Omitted: a new host.
+ */
+export interface ScreenHostProps {
+  host?: HTMLElement | undefined;
+}
+
 type SignInFormProps = SignInScreenProps & { handlers: PanelHandlers };
 
 /**
@@ -156,19 +164,18 @@ function SignedOut({ prefill, handlers }: SignedOutScreenProps & { handlers: Pan
  * the core is offline or times out, the settings error text when the core's OIDC settings are
  * missing or unsafe, else the could-not-sign-in text.
  */
-export function renderSignIn(handlers: PanelHandlers, props: SignInScreenProps): HTMLElement {
-  return mountPreact(SignInForm, {
-    prefill: props.prefill,
-    canCancel: props.canCancel,
-    connected: props.connected,
-    handlers,
-  });
+export function renderSignIn(handlers: PanelHandlers, props: SignInScreenProps & ScreenHostProps): HTMLElement {
+  return mountPreact(
+    SignInForm,
+    { prefill: props.prefill, canCancel: props.canCancel, connected: props.connected, handlers },
+    props.host,
+  );
 }
 
 /**
  * Signed-out screen: the notice and the Sign in button. The button swaps this block for the
  * sign-in form in place, with the same prefilled URL.
  */
-export function renderSignedOut(props: SignedOutScreenProps, handlers: PanelHandlers): HTMLElement {
-  return mountPreact(SignedOut, { prefill: props.prefill, handlers });
+export function renderSignedOut(props: SignedOutScreenProps & ScreenHostProps, handlers: PanelHandlers): HTMLElement {
+  return mountPreact(SignedOut, { prefill: props.prefill, handlers }, props.host);
 }
