@@ -427,6 +427,37 @@ def test_an_unmarked_question_with_no_answer_builds_a_preview_with_no_proposed_n
     assert item["proposed_names"] == []
 
 
+def test_a_confirmed_unmarked_question_is_stored_as_unsure_not_wrong(
+    http: TestClient,
+    db: ScratchDatabase,
+    cfg: Config,
+    store: PreviewStore,
+    clock: dict[str, datetime],
+) -> None:
+    alice = bearer_for(db, "alice")
+    ticket = _post_file(http, alice, _file_text()).json()["ticket"]
+    unmarked = {
+        "question": "Which port is HTTP?",
+        "choices": ["80"],
+        "answer": "",
+        "correct": False,
+    }
+    output = {"title": "", "questions": [unmarked]}
+    with db.connect() as conn:
+        complete_import(
+            conn, store, cfg, ticket, _user_id(db, "alice"), output, clock["now"].timestamp()
+        )
+    confirmed = http.post(f"{IMPORT_URL}/{ticket}/confirm", json={"positions": [0]}, headers=alice)
+    assert confirmed.status_code == 200
+    session_id = confirmed.json()["session_id"]
+    with db.connect() as conn:
+        outcome = conn.execute(
+            "SELECT outcome FROM exam_mode_signal WHERE session_id = %s AND position = 0",
+            (session_id,),
+        ).fetchone()
+    assert outcome == ("unsure",)
+
+
 def test_a_marked_question_with_no_answer_text_is_refused(cfg: Config) -> None:
     marked = {"question": "Which port is HTTP?", "choices": ["80"], "answer": "", "correct": True}
     with pytest.raises(ImportFileError):

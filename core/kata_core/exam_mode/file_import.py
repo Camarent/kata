@@ -14,7 +14,7 @@ from typing import Any
 import psycopg
 
 from kata_core.config import Config
-from kata_core.exam_mode.matching import Analysis, match_analysis
+from kata_core.exam_mode.matching import UNSURE, Analysis, match_analysis
 from kata_core.exam_mode.errors import SessionOpenError
 from kata_core.exam_mode.proposals import ANALYSED, RIGHT_OUTCOME
 from kata_core.exam_mode.sessions import END_REASON_BUTTON
@@ -191,6 +191,15 @@ def validate_output(raw: object, cfg: Config) -> dict[str, Any]:
     return {"title": title, "questions": questions}
 
 
+def question_outcome(item: dict[str, Any]) -> str:
+    """Give a checked question its outcome: right if correct, unsure if unanswered, else wrong."""
+    if item["correct"]:
+        return RIGHT_OUTCOME
+    if not item["answer"]:
+        return UNSURE
+    return OUTCOME_WRONG
+
+
 def build_preview(
     conn: psycopg.Connection[Any], user_id: int, checked: dict[str, Any]
 ) -> dict[str, Any]:
@@ -204,7 +213,7 @@ def build_preview(
         parsed: Analysis = {
             "topic": checked["title"] or None,
             "concepts": [item["answer"]] if item["answer"] else [],
-            "outcome": RIGHT_OUTCOME if item["correct"] else OUTCOME_WRONG,
+            "outcome": question_outcome(item),
         }
         found = match_analysis(conn, user_id, parsed)
         questions.append(
@@ -265,7 +274,7 @@ def confirm_preview(
             proposed_topic=item["proposed_topic"],
             concept_ids=item["concept_ids"],
             proposed_names=item["proposed_names"],
-            outcome=RIGHT_OUTCOME if item["correct"] else OUTCOME_WRONG,
+            outcome=question_outcome(item),
             analysed_at=now,
         )
     # The user's confirm ends it: the schema allows only the button and idle end reasons.
