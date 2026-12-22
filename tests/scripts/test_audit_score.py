@@ -346,6 +346,35 @@ def test_score_reply_reads_candidates_of_a_line_classification() -> None:
     assert score.passed, score.failed_names
 
 
+MINIMAL_LINE_REPLIES = {
+    "generate_course": "\n".join(
+        f"ITEM: {n} | What is a handshake, question {n}? | Sync numbers" for n in range(1, 21)
+    ),
+    "scan_classify": "CLASS: Networks | TCP",
+    "scan_extract": "\n".join(
+        f"BLOCK: {n}\nCONCEPT: tcp{n} | TCP | Transport protocol with a handshake"
+        for n in range(1, 3)
+    ),
+}
+
+
+def test_shipped_line_cases_pass_a_minimal_correct_reply() -> None:
+    audit_cases = load_audit_cases()
+    line_cases = [c for c in audit_cases.cases if c.task_class in MINIMAL_LINE_REPLIES]
+    assert {c.task_class for c in line_cases} == set(MINIMAL_LINE_REPLIES)
+    failed_checks = {}
+    for case in line_cases:
+        score = score_reply(
+            case,
+            MINIMAL_LINE_REPLIES[case.task_class],
+            seconds=0.0,
+            script_min_percent=audit_cases.script_min_percent,
+        )
+        if not score.passed:
+            failed_checks[case.id] = score.failed_names
+    assert failed_checks == {}
+
+
 def test_failing_lists_failed_case_ids_in_order() -> None:
     good = score_reply(_case(id="a"), EN_REPLY, 1.0, SCRIPT_PERCENT)
     bad = score_reply(_case(id="b"), "", 1.0, SCRIPT_PERCENT)
