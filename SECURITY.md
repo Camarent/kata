@@ -28,3 +28,12 @@ Only the latest release receives security fixes. Older releases are not patched;
 - An acknowledgement of your report.
 - A fix developed in private, followed by a release.
 - A release note that describes the issue and credits the reporter, unless you ask to stay anonymous.
+
+## Advisories
+
+### GHSA-rr9w-vmjp-9cg9 (Pillow, medium)
+
+- Component: Pillow, pinned as `pillow==13.0.0` in `pyproject.toml` and locked in `uv.lock`.
+- Status: no fixed Pillow release exists yet. OSV lists `last_affected` 13.0.0, and 13.0.0 is the newest Pillow release, so a version bump cannot clear the alert.
+- Reachability: the repository never calls `ImageMath`. The reader code in `reader/kata_reader/extract.py` (`_encode_png`) converts every image mode other than RGB, RGBA and L before encoding, so a crafted mode "I" TIFF never reaches the pixel arithmetic that the advisory describes.
+- Upgrade trigger: on the first Pillow release that the advisory marks fixed, bump the pillow pin in `pyproject.toml` and regenerate `uv.lock` with `uv lock`, then remove this entry.
