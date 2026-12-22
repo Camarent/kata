@@ -29,7 +29,7 @@ LAPTOP_LABEL = "e2e-laptop"
 PAGE_KEY = "e2e-broken-closers"
 ITEM_TEXT = "A fraction names a part of a whole number, written with a top and a bottom."
 CLASSIFY_PAYLOAD = json.dumps({"page_key": PAGE_KEY, "text": ITEM_TEXT})
-CLASSIFY_REPLY = json.dumps({"area": "Maths", "topic": "Fractions", "candidates": []})
+CLASSIFY_REPLY = "CLASS: Maths | Fractions"
 GARBAGE_REPLIES = ["this is not json at all", "still no json here { ["]
 GARBAGE_SPARE = 2
 

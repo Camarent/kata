@@ -185,6 +185,30 @@ def test_shape_ok_rejects_a_bad_scan_extract_reply(smoke: ModuleType) -> None:
     assert smoke.shape_ok(case, "not json") is False
 
 
+SCAN_CLASSIFY_REPLY = "CLASS: Networks | TCP\nCANDIDATE: Networks | UDP"
+
+
+def _scan_classify_case(smoke: ModuleType) -> Any:
+    return smoke.Case(
+        id="scan_classify",
+        task_class="scan_classify",
+        system="s",
+        input_path=Path("unused"),
+        is_json=True,
+    )
+
+
+def test_shape_ok_accepts_a_valid_scan_classify_line_reply(smoke: ModuleType) -> None:
+    case = _scan_classify_case(smoke)
+    assert smoke.shape_ok(case, SCAN_CLASSIFY_REPLY) is True
+
+
+def test_shape_ok_rejects_a_scan_classify_reply_without_a_class_line(smoke: ModuleType) -> None:
+    case = _scan_classify_case(smoke)
+    assert smoke.shape_ok(case, '{"area": "Networks", "topic": "TCP"}') is False
+    assert smoke.shape_ok(case, "CANDIDATE: Networks | UDP") is False
+
+
 def test_excerpt_masks_the_secret_before_the_cut(smoke: ModuleType) -> None:
     echo = f"my key is {KEY} and more text"
     masked = smoke.excerpt(echo, KEY)
