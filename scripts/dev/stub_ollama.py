@@ -5,7 +5,8 @@ at start or per request with the X-Stub-Mode header:
   ok         classification or tag reply when the prompt has the marker, else fixed text; the worker's
              real tag and scan prompts get the TAG and CLASS lines tag_fields and parse_classification read;
              the exam-mode page and analyse prompts get the reply lines those handlers read back; the import
-             prompt gets the TITLE, Q, CHOICE and ANSWER lines its handler reads back
+             prompt gets the TITLE, Q, CHOICE and ANSWER lines its handler reads back; an exam text holding
+             UNMARKED-EXAM gets ANSWER: null, so the question has no marked answer
   length     content cut short with finish_reason 'length', the way a model stops at max_tokens
   garbage    200 with a body that is not JSON
   reasoning  empty content, a reasoning field and finish_reason 'length' when max_tokens is small
@@ -51,8 +52,13 @@ WORKER_SCAN_MARKER = "classify one scanned page"
 EXAM_PAGE_MARKER = "You read one exam page"
 EXAM_ANALYSE_MARKER = "You analyse one answered exam question"
 EXAM_IMPORT_MARKER = "You read one exam file"
+# An exam file text holding this marker has no marked answer: the import reply says ANSWER: null.
+UNMARKED_EXAM_MARKER = "UNMARKED-EXAM"
 EXAM_IMPORT_REPLY = "\n".join(
     ["TITLE: stub exam", "Q: stub question", "CHOICE: stub a", "CHOICE: stub b", "ANSWER: stub a"]
+)
+EXAM_IMPORT_UNMARKED_REPLY = "\n".join(
+    ["TITLE: stub exam", "Q: stub question", "CHOICE: stub a", "CHOICE: stub b", "ANSWER: null"]
 )
 EXAM_PAGE_REPLY = "Q: stub question\nPICKED: stub a\nCHOICE: stub b"
 EXAM_ANALYSE_REPLY = "TOPIC: stub-topic\nCONCEPT: stub-concept\nOUTCOME: unsure"
@@ -84,6 +90,8 @@ def _ok_content(prompt: str) -> str:
     if WORKER_SCAN_MARKER in prompt:
         return SCAN_REPLY
     if EXAM_IMPORT_MARKER in prompt:
+        if UNMARKED_EXAM_MARKER in prompt:
+            return EXAM_IMPORT_UNMARKED_REPLY
         return EXAM_IMPORT_REPLY
     if EXAM_PAGE_MARKER in prompt:
         return EXAM_PAGE_REPLY
