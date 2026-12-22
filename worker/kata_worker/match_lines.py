@@ -54,13 +54,23 @@ def _keyed(part: str, key_name: str) -> str:
     return value
 
 
+def _direction_word(word: str) -> str:
+    """Read a direction written bare (`b_to_a`) or in both brackets (`[b_to_a]`). One bracket alone is bad."""
+    opens, closes = word.startswith("["), word.endswith("]")
+    if opens != closes:
+        raise BadLine
+    if opens:
+        return word[1:-1]
+    return word
+
+
 def _label_and_direction(part: str) -> tuple[str, str | None]:
     """Read `<label>` or `<label> <direction>`. A directed label needs a direction; others take none."""
     words = part.split()
     if len(words) not in (1, 2):
         raise BadLine
     label = words[0]
-    direction = words[1] if len(words) == 2 else None
+    direction = _direction_word(words[1]) if len(words) == 2 else None
     if label not in LABELS:
         raise BadLine
     if label in DIRECTED:
