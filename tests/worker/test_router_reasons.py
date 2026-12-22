@@ -2,16 +2,14 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
 
 import pytest
 from kata_core.config import Config
 from kata_worker.config import worker_config
 from kata_worker.core_client import RelayCallState
-from kata_worker.model_retry import ask_json
+from kata_worker.model_retry import ask_lines
 from kata_worker.providers.client import ClientProvider
 from kata_worker.providers.router import Routed, RouteExhausted, Router
 from kata_worker.user_context import current_job_user
@@ -23,8 +21,8 @@ SYSTEM = "You are a tutor."
 USER = "Explain TCP in one line."
 JOB_ID = 42
 JOB_USER = 7
-GARBAGE = "not json at all"
-VALID_REPLY = json.dumps({"topic": "pasta"})
+GARBAGE = "no tag here"
+VALID_REPLY = "TAG: pasta"
 RELAY_REASONS = ("local_unreachable", "local_timeout", "local_busy", "cloud_error", "all_failed")
 
 
@@ -86,10 +84,10 @@ class _NamedProvider:
         return f"from {self.name}"
 
 
-def _parse_topic(data: Any) -> str:
-    if not isinstance(data, dict) or "topic" not in data:
-        raise ValueError("reply has no topic")
-    return str(data["topic"])
+def _parse_tag_line(text: str) -> str:
+    if not text.startswith("TAG:"):
+        raise ValueError("reply has no TAG line")
+    return text[len("TAG:") :].strip()
 
 
 @pytest.fixture
@@ -117,7 +115,7 @@ def test_relay_reason_reaches_route_exhausted_with_same_code(reason: str) -> Non
 def test_garbage_local_reply_sends_next_attempt_to_cloud(config_example: None) -> None:
     router = _ScriptedRouter([(GARBAGE, "local"), (VALID_REPLY, "cloud")])
 
-    result = ask_json(router, EXPLAIN, SYSTEM, "payload", _parse_topic)
+    result = ask_lines(router, EXPLAIN, SYSTEM, "payload", _parse_tag_line)
 
     assert result.value == "pasta"
     assert router.skip_local_flags == [False, True]
@@ -126,7 +124,7 @@ def test_garbage_local_reply_sends_next_attempt_to_cloud(config_example: None) -
 def test_garbage_cloud_reply_does_not_set_skip_local(config_example: None) -> None:
     router = _ScriptedRouter([(GARBAGE, "cloud"), (VALID_REPLY, "cloud")])
 
-    result = ask_json(router, EXPLAIN, SYSTEM, "payload", _parse_topic)
+    result = ask_lines(router, EXPLAIN, SYSTEM, "payload", _parse_tag_line)
 
     assert result.value == "pasta"
     assert router.skip_local_flags == [False, False]
