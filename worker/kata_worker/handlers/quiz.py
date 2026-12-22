@@ -7,9 +7,10 @@ import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from kata_worker.block_lines import joined_lines
 from kata_worker.core_client import CoreError
 from kata_worker.providers.base import failure_detail, reason_code
-from kata_worker.reply_lines import BadLine, single_value, strip_label, tagged_lines
+from kata_worker.reply_lines import BadLine, single_value, strip_label
 
 if TYPE_CHECKING:
     from kata_worker.core_client import CoreClient, Job
@@ -58,7 +59,7 @@ def _apply(draft: _Draft, tag: str, body: str) -> None:
 def _blocks(text: str) -> list[_Draft]:
     """Split the reply into question blocks; a block starts at each `Q:` line."""
     drafts: list[_Draft] = []
-    for tag, body in tagged_lines(text):
+    for tag, body in joined_lines(text, (QUESTION_TAG, CHOICE_TAG, RIGHT_TAG, QUOTE_TAG)):
         if tag == QUESTION_TAG:
             try:
                 drafts.append(_Draft(question=single_value(body)))
@@ -85,7 +86,7 @@ def _question_of(draft: _Draft) -> dict[str, Any] | None:
 
 def has_question_line(text: str) -> bool:
     """True when the reply has at least one `Q:` line, the line-format reply."""
-    return any(tag == QUESTION_TAG for tag, _ in tagged_lines(text))
+    return any(tag == QUESTION_TAG for tag, _ in joined_lines(text, (QUESTION_TAG,)))
 
 
 def lines_to_quiz_json(text: str) -> str:

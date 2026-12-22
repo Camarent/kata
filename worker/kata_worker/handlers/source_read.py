@@ -13,6 +13,7 @@ import re
 import unicodedata
 from typing import TYPE_CHECKING
 
+from kata_worker.block_lines import is_none_line
 from kata_worker.chunk import longest_fit, request_bytes
 from kata_worker.config import worker_config
 from kata_worker.core_client import CoreError
@@ -43,7 +44,6 @@ MAX_FIELD_CHARS = (
 SOURCE_FIELD = "source"
 CONCEPT_FIELDS = ("area", "topic", "name")
 CONCEPT_TAG = "CONCEPT"
-NONE_LINE = "NONE"
 
 _LONE_SURROGATE = re.compile("[\ud800-\udfff]")
 
@@ -55,12 +55,13 @@ def parse_concepts(text: str) -> list[dict[str, str]]:
 
     Area and topic may be empty. A line whose name is blank is dropped, the rest are kept. A line
     with a wrong field count is dropped and counted in one log line that holds no reply text. A reply
-    with no CONCEPT line and no NONE line raises TypeError, so ask_lines asks again.
+    with no concept, no NONE line, and either no CONCEPT line or a dropped line raises TypeError, so
+    ask_lines asks again.
     """
     concepts: list[dict[str, str]] = []
     bad_lines = 0
     saw_concept_line = False
-    saw_none_line = any(raw.strip() == NONE_LINE for raw in text.splitlines())
+    saw_none_line = any(is_none_line(raw) for raw in text.splitlines())
     for tag, body in tagged_lines(text):
         if tag != CONCEPT_TAG:
             continue
@@ -77,8 +78,8 @@ def parse_concepts(text: str) -> list[dict[str, str]]:
         log.warning(
             "source concept reply: %d CONCEPT line(s) dropped for a wrong field count", bad_lines
         )
-    if not saw_concept_line and not saw_none_line:
-        raise TypeError("reply has neither a CONCEPT line nor the NONE line")
+    if not concepts and not saw_none_line and (not saw_concept_line or bad_lines):
+        raise TypeError("reply has no usable CONCEPT line and no NONE line")
     return concepts
 
 

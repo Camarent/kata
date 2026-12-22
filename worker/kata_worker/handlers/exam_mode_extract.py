@@ -9,8 +9,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
+from kata_worker.block_lines import is_none_line, joined_lines
 from kata_worker.handlers.exam_mode_analyse import EXAM_ANALYSE_CLASS
-from kata_worker.reply_lines import tagged_lines
 
 if TYPE_CHECKING:
     from kata_worker.core_client import CoreClient, ExamAnalysisItem
@@ -19,12 +19,11 @@ if TYPE_CHECKING:
 Q_LINE = "Q"
 CHOICE_LINE = "CHOICE"
 PICKED_LINE = "PICKED"
-NONE_LINE = "NONE"
 SYSTEM_PROMPT = (
     "You read one exam page for a student. For each question on the page, in order, reply with one "
     "Q: <question> line, then one line per choice in order: CHOICE: <text>, or PICKED: <text> for the "
-    "choice the student picked. A page with no question: NONE: Reply with these lines only: no prose, "
-    "no code fence."
+    "choice the student picked. A page with no question: reply with the single line NONE. "
+    "Reply with these lines only: no prose, no code fence."
 )
 
 log = logging.getLogger(__name__)
@@ -48,14 +47,12 @@ def parse_page_reply(reply: str) -> list[dict[str, Any]]:
     NONE line; a NONE reply gives no questions.
     """
     blocks: list[tuple[str, list[tuple[str, str]]]] = []
-    none_seen = False
-    for tag, body in tagged_lines(reply):
+    for tag, body in joined_lines(reply, (Q_LINE, CHOICE_LINE, PICKED_LINE)):
         if tag == Q_LINE:
             blocks.append((body, []))
-        elif tag == NONE_LINE:
-            none_seen = True
-        elif tag in (CHOICE_LINE, PICKED_LINE) and blocks:
+        elif blocks:
             blocks[-1][1].append((tag, body))
+    none_seen = any(is_none_line(raw) for raw in reply.splitlines())
     if not blocks and not none_seen:
         raise TypeError("reply has no Q line and no NONE line")
     questions = [

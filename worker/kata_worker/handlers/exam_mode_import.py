@@ -9,8 +9,9 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any, TypedDict
 
+from kata_worker.block_lines import joined_lines
 from kata_worker.handlers.exam_mode_analyse import EXAM_ANALYSE_CLASS
-from kata_worker.reply_lines import optional_text, tagged_lines
+from kata_worker.reply_lines import optional_text
 
 if TYPE_CHECKING:
     from kata_worker.core_client import CoreClient, ExamAnalysisItem
@@ -50,7 +51,7 @@ def parse_import_reply(reply: str) -> dict[str, Any]:
     title: str | None = None
     blocks: list[_Block] = []
     stray_lines = 0
-    for tag, body in tagged_lines(reply):
+    for tag, body in joined_lines(reply, (TITLE_TAG, QUESTION_TAG, CHOICE_TAG, ANSWER_TAG)):
         if tag == TITLE_TAG:
             title = optional_text(body)
         elif tag == QUESTION_TAG:
