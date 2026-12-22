@@ -17,6 +17,8 @@ Row = dict[str, object]
 LEVELS = ("core", "detail")
 TYPES = ("recall", "why", "apply", "compare")
 RELATIONS = ("part of", "requires", "example of", "related")
+RELATION_ALIASES = {"related to": "related"}
+QUOTE_LABEL = "quote:"
 SCOPES = ("public", "private")
 DEFAULT_TYPE = "recall"
 DEFAULT_SCOPE = "private"
@@ -51,6 +53,15 @@ def _keyed(part: str, allowed: tuple[str, ...]) -> tuple[str, str]:
     return key, value
 
 
+def _unlabelled(quote: str) -> str:
+    """Drop a leading `quote:` label the model may write before the copied text. An empty quote is bad."""
+    if quote.lower().startswith(QUOTE_LABEL):
+        quote = quote[len(QUOTE_LABEL) :].strip()
+    if quote == "":
+        raise BadLine
+    return quote
+
+
 def _scope(value: str) -> str:
     """A known scope is kept; a missing or unknown scope means private."""
     return value if value in SCOPES else DEFAULT_SCOPE
@@ -78,8 +89,10 @@ def _point(body: str, state: _Scan) -> Row:
     if len(parts) < 4 or "" in parts:
         raise BadLine
     question, answer, quote, level = parts[:4]
+    level = level.lower()
     if level not in LEVELS:
         raise BadLine
+    quote = _unlabelled(quote)
     point_type = DEFAULT_TYPE
     claim_source: str | None = None
     scope = DEFAULT_SCOPE
@@ -133,9 +146,10 @@ def _mentioned(body: str, _state: _Scan) -> Row:
 
 def _edge(body: str, _state: _Scan) -> Row:
     parts = require_fields(body, 3, PIPE)
-    if parts[1] not in RELATIONS:
+    relation = RELATION_ALIASES.get(parts[1], parts[1])
+    if relation not in RELATIONS:
         raise BadLine
-    return {"kind": "edge", "from": parts[0], "relation": parts[1], "to": parts[2]}
+    return {"kind": "edge", "from": parts[0], "relation": relation, "to": parts[2]}
 
 
 HANDLERS: dict[str, Callable[[str, _Scan], Row]] = {
