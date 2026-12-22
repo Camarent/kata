@@ -19,15 +19,16 @@ def test_prompt_no_longer_asks_for_a_one_line_definition() -> None:
 @pytest.mark.parametrize(
     "rule",
     [
+        pytest.param("The word is the text as written in the block.", id="word"),
         pytest.param("Use the name from known when the concept is there.", id="canonical_name"),
         pytest.param("name it with the canonical concept name, not with the word.", id="alias"),
         pytest.param("A concept name is a short noun phrase of at most 4 words", id="name_4_words"),
-        pytest.param('Optionally add "same_as"', id="same_as"),
-        pytest.param("omit same_as when unsure.", id="same_as_unsure"),
+        pytest.param("| same_as: <known name> | confidence: <0 to 1>", id="same_as"),
+        pytest.param("omit them when unsure.", id="same_as_unsure"),
         pytest.param(
             "Fill candidates only when the word could mean several concepts", id="candidates"
         ),
-        pytest.param("Do not wrap the JSON in a code fence.", id="no_fence"),
+        pytest.param("Write only those lines: no prose, no code fence.", id="no_fence"),
     ],
 )
 def test_prompt_keeps_the_existing_rule(rule: str) -> None:

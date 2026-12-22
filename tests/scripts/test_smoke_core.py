@@ -160,7 +160,7 @@ def test_run_case_empty_reply_fails(smoke: ModuleType) -> None:
     assert result.passed is False
 
 
-SCAN_EXTRACT_REPLY = '{"blocks": [{"id": 1, "concepts": [{"word": "w", "name": "n", "definition": "d", "candidates": []}]}]}'
+SCAN_EXTRACT_REPLY = "BLOCK: 1\nCONCEPT: w | n | d"
 
 
 def _scan_extract_case(smoke: ModuleType) -> Any:
@@ -176,12 +176,12 @@ def _scan_extract_case(smoke: ModuleType) -> Any:
 def test_shape_ok_accepts_a_valid_scan_extract_reply(smoke: ModuleType) -> None:
     case = _scan_extract_case(smoke)
     assert smoke.shape_ok(case, SCAN_EXTRACT_REPLY) is True
-    assert smoke.shape_ok(case, "```json\n" + SCAN_EXTRACT_REPLY + "\n```") is True
+    assert smoke.shape_ok(case, "```\n" + SCAN_EXTRACT_REPLY + "\n```") is True
 
 
 def test_shape_ok_rejects_a_bad_scan_extract_reply(smoke: ModuleType) -> None:
     case = _scan_extract_case(smoke)
-    assert smoke.shape_ok(case, '{"blocks": "no"}') is False
+    assert smoke.shape_ok(case, "BLOCK: one") is False
     assert smoke.shape_ok(case, "not json") is False
 
 

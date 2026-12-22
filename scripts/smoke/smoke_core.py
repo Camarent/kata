@@ -22,7 +22,6 @@ from kata_worker.handlers.scan_classify import SCAN_SYSTEM_PROMPT as SCAN_CLASSI
 from kata_worker.handlers.scan_classify import parse_classification
 from kata_worker.handlers.scan_extract import SCAN_SYSTEM_PROMPT as SCAN_EXTRACT_SYSTEM_PROMPT
 from kata_worker.handlers.scan_extract import parse_extraction
-from kata_worker.json_repair import parse_model_json
 from kata_worker.model import strip_fence
 
 SMOKE_SECTION = "smoke"
@@ -51,8 +50,7 @@ PROMPTS: dict[str, str] = {
 SHAPE_CHECKS: dict[str, Callable[[str], object]] = {
     "generate_course": parse_drafts,
     "scan_classify": parse_classification,
-    # parse_extraction reads decoded data, so decode the reply the way the handler does.
-    "scan_extract": lambda reply: parse_extraction(parse_model_json(reply)[0]),
+    "scan_extract": parse_extraction,
 }
 
 
