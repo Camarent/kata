@@ -53,6 +53,14 @@ def require_fields(body: str, count: int, separator: str | None = None) -> list[
     return parts
 
 
+def single_value(body: str) -> str:
+    """Return the stripped body as one value, pipes kept; raise BadLine when it is empty."""
+    value = body.strip()
+    if not value:
+        raise BadLine
+    return value
+
+
 def optional_text(value: str) -> str | None:
     """Return the stripped value, or None when it is empty or the word `null` in any case."""
     text = value.strip()
