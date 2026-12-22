@@ -1080,6 +1080,34 @@ describe("renderPanel", () => {
     ).toBe("10.0.0.5");
   });
 
+  it("shows a new pendingUrl prefill over text typed in the sign-in base URL field", () => {
+    const state: PanelState = {
+      session: null,
+      status: { kind: "idle" },
+      pendingUrl: "https://first.example",
+    };
+    renderPanel(root, state, handlers());
+    const server = root.querySelector<HTMLInputElement>(
+      'wa-input[name="baseUrl"]',
+    );
+    if (server === null) throw new Error("base URL input missing");
+    server.value = "https://typed.example";
+
+    state.pendingUrl = "https://new.example";
+    // A mounted form keeps its text, so the new prefill shows on a new mount: use a second root.
+    const second = document.createElement("main");
+    document.body.append(second);
+    try {
+      renderPanel(second, state, handlers());
+
+      expect(
+        second.querySelector<HTMLInputElement>('wa-input[name="baseUrl"]')?.value,
+      ).toBe("https://new.example");
+    } finally {
+      second.remove();
+    }
+  });
+
   it("keeps text typed in the sign-in base URL field when pendingUrl changes", () => {
     const state: PanelState = {
       session: null,
