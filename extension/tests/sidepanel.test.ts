@@ -1080,7 +1080,7 @@ describe("renderPanel", () => {
     ).toBe("10.0.0.5");
   });
 
-  it("shows a new pendingUrl prefill over text typed in the sign-in base URL field", () => {
+  it("keeps text typed in the sign-in base URL field when pendingUrl changes", () => {
     const state: PanelState = {
       session: null,
       status: { kind: "idle" },
@@ -1098,7 +1098,7 @@ describe("renderPanel", () => {
 
     expect(
       root.querySelector<HTMLInputElement>('wa-input[name="baseUrl"]')?.value,
-    ).toBe("https://new.example");
+    ).toBe("https://typed.example");
   });
 
   it("shows the saved values on both draws of one save", () => {

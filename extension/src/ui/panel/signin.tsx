@@ -78,13 +78,14 @@ function SignInForm({ prefill, canCancel, connected, handlers }: SignInFormProps
   const [message, setMessage] = useState("");
   const [signingIn, setSigningIn] = useState(false);
   const server = useRef<WaInput | null>(null);
-  // The prefill is set once when the input mounts: a Preact value prop would reset the typed URL on every re-render.
+  // The prefill is taken once, on the first draw of this form: a later prefill (a new pendingUrl) must not overwrite the typed URL.
+  const [initialUrl] = useState(prefill);
   const setServer = useCallback(
     (node: WaInput | null) => {
       server.current = node;
-      if (node !== null) node.value = prefill;
+      if (node !== null) node.value = initialUrl;
     },
-    [prefill],
+    [initialUrl],
   );
 
   const submit = async (event: Event): Promise<void> => {
