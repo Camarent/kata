@@ -101,6 +101,58 @@ describe("panel draw", () => {
   });
 });
 
+describe("signed-out screen across a panel redraw", () => {
+  let root: HTMLElement;
+
+  beforeEach(() => {
+    root = document.createElement("main");
+    document.body.append(root);
+  });
+
+  afterEach(() => {
+    root.remove();
+  });
+
+  it("keeps the sign-in form and the typed URL after the panel redraws", async () => {
+    const state: PanelState = { session: null, status: { kind: "error", reason: "auth" } };
+    renderPanel(root, state, handlers());
+    await settle();
+    root.querySelector<HTMLElement>("wa-button.signed-out-sign-in")?.click();
+    await settle();
+    const url = root.querySelector<HTMLInputElement>("form.signin wa-input");
+    if (url === null) throw new Error("no sign-in form on the screen");
+    url.value = "https://kata.example.org";
+
+    renderPanel(root, state, handlers());
+    await settle();
+
+    expect(root.querySelector<HTMLInputElement>("form.signin wa-input")?.value).toBe("https://kata.example.org");
+  });
+
+  it("keeps the edited URL when the form redraws after a rejected submit", async () => {
+    const rejecting = handlers();
+    vi.mocked(rejecting.onSignIn).mockRejectedValue(new Error("refused"));
+    const state: PanelState = { session: null, status: { kind: "idle" } };
+    renderPanel(root, state, rejecting);
+    await settle();
+    root.querySelector<HTMLElement>("wa-button.signed-out-sign-in")?.click();
+    await settle();
+    const form = root.querySelector<HTMLFormElement>("form.signin");
+    const url = root.querySelector<HTMLInputElement>("form.signin wa-input");
+    if (form === null || url === null) throw new Error("no sign-in form on the screen");
+    url.value = "https://a.example";
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    await settle();
+    state.pendingUrl = "https://a.example";
+    url.value = "https://b.example";
+
+    renderPanel(root, state, rejecting);
+    await settle();
+
+    expect(root.querySelector<HTMLInputElement>("form.signin wa-input")?.value).toBe("https://b.example");
+  });
+});
+
 describe("transcript screen across a panel redraw", () => {
   let root: HTMLElement;
 

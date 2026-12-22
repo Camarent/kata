@@ -64,16 +64,35 @@ export function renderPanel(root: HTMLElement, state: PanelState, handlers: Pane
   if (state.localModel?.saved !== true) restoreInputs(root, typed);
 }
 
+/**
+ * The sign-in or signed-out host drawn last into each panel root, with its screen id. A redraw of the
+ * same screen renders into that host, so the form keeps its typed URL, error and busy state. Any other draw drops the entry.
+ */
+const signInHosts = new WeakMap<HTMLElement, { screen: "signin" | "signed-out"; host: HTMLElement }>();
+
+/** The kept host of `screen` in `root`, or undefined when the last draw showed another screen. */
+function keptHost(root: HTMLElement, screen: "signin" | "signed-out"): HTMLElement | undefined {
+  const kept = signInHosts.get(root);
+  return kept?.screen === screen ? kept.host : undefined;
+}
+
 function drawPanel(root: HTMLElement, state: PanelState, handlers: PanelHandlers): void {
+  const signInKept = keptHost(root, "signin");
+  const signedOutKept = keptHost(root, "signed-out");
+  signInHosts.delete(root);
   root.replaceChildren();
   if (state.session === null || state.changing) {
     const prefill = state.pendingUrl ?? state.session?.baseUrl ?? "";
     // Signed out after an error shows the signed-out notice; a first run shows the sign-in form.
     if (state.session === null && state.status.kind === "error") {
-      root.append(routeScreen("signed-out", { prefill }, handlers));
+      const host = routeScreen("signed-out", { prefill, host: signedOutKept }, handlers);
+      signInHosts.set(root, { screen: "signed-out", host });
+      root.append(host);
     } else {
       const connected = state.session !== null && state.link?.serverUp === true;
-      root.append(routeScreen("signin", { prefill, canCancel: state.session !== null, connected }, handlers));
+      const host = routeScreen("signin", { prefill, canCancel: state.session !== null, connected, host: signInKept }, handlers);
+      signInHosts.set(root, { screen: "signin", host });
+      root.append(host);
     }
     if (state.status.kind === "error" || state.status.kind === "notice") {
       root.append(el("p", statusText(state.status), "status"));

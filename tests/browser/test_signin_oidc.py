@@ -11,6 +11,9 @@ chrome.identity. geckodriver has no equivalent, so this module runs in Chrome on
 
 from __future__ import annotations
 
+import os
+from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
@@ -42,6 +45,23 @@ COURSES_ROUTE = "/v1/courses"
 HTTP_OK = 200
 # An expiry in the past (epoch ms): the stored token reads as expired, so the next call refreshes it.
 EXPIRED_AT_MS = 1
+EXAMPLE_CONFIG = Path(__file__).resolve().parents[2] / "config" / "kata.example.toml"
+# Same values as `scripts/dev/pg.sh env` (the shared dev Postgres, trust auth); used only when unset.
+DEV_DB_ENV = {
+    "KATA_CONFIG": str(EXAMPLE_CONFIG),
+    "KATA_DATABASE_PORT": "54329",
+    "KATA_DATABASE_PASSWORD": "unused-with-trust-auth",
+}
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _dev_db_env() -> Iterator[None]:
+    """Fill the database env the core reads (KATA_CONFIG, port, password) when unset, as test_match_question does."""
+    with pytest.MonkeyPatch.context() as mp:
+        for name, value in DEV_DB_ENV.items():
+            if not os.environ.get(name):
+                mp.setenv(name, value)
+        yield
 
 
 @pytest.fixture
