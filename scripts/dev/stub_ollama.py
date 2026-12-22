@@ -5,7 +5,7 @@ at start or per request with the X-Stub-Mode header:
   ok         classification or tag reply when the prompt has the marker, else fixed text; the worker's
              real tag and scan prompts get the TAG and CLASS lines tag_fields and parse_classification read;
              the exam-mode page and analyse prompts get the reply lines those handlers read back; the import
-             prompt gets the unfenced JSON reply its handler reads back
+             prompt gets the TITLE, Q, CHOICE and ANSWER lines its handler reads back
   length     content cut short with finish_reason 'length', the way a model stops at max_tokens
   garbage    200 with a body that is not JSON
   reasoning  empty content, a reasoning field and finish_reason 'length' when max_tokens is small
@@ -47,22 +47,12 @@ TAG_MARKER = "TAGS"
 WORKER_TAG_MARKER = "TAG: <category> | <topic>"
 WORKER_SCAN_MARKER = "classify one scanned page"
 # Substrings of the exam-mode worker prompts (kata_worker.handlers.exam_mode_extract.SYSTEM_PROMPT and
-# kata_worker.handlers.exam_mode_analyse.SYSTEM_PROMPT); the page and analyse replies are lines, the import reply JSON.
+# kata_worker.handlers.exam_mode_analyse.SYSTEM_PROMPT); the page, analyse and import replies are lines.
 EXAM_PAGE_MARKER = "You read one exam page"
 EXAM_ANALYSE_MARKER = "You analyse one answered exam question"
 EXAM_IMPORT_MARKER = "You read one exam file"
-EXAM_IMPORT_REPLY = json.dumps(
-    {
-        "title": "stub exam",
-        "questions": [
-            {
-                "question": "stub question",
-                "choices": ["stub a", "stub b"],
-                "answer": "stub a",
-                "correct": True,
-            }
-        ],
-    }
+EXAM_IMPORT_REPLY = "\n".join(
+    ["TITLE: stub exam", "Q: stub question", "CHOICE: stub a", "CHOICE: stub b", "ANSWER: stub a"]
 )
 EXAM_PAGE_REPLY = "Q: stub question\nPICKED: stub a\nCHOICE: stub b"
 EXAM_ANALYSE_REPLY = "TOPIC: stub-topic\nCONCEPT: stub-concept\nOUTCOME: unsure"

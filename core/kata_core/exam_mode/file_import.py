@@ -184,7 +184,7 @@ def validate_output(raw: object, cfg: Config) -> dict[str, Any]:
                 "position": position,
                 "question": _text(item.get("question"), "question", max_question, required=True),
                 "choices": [_text(choice, "choice", max_name, required=True) for choice in choices],
-                "answer": _text(item.get("answer"), "answer", max_name, required=True),
+                "answer": _text(item.get("answer"), "answer", max_name, required=correct),
                 "correct": correct,
             }
         )
@@ -203,7 +203,7 @@ def build_preview(
     for item in checked["questions"]:
         parsed: Analysis = {
             "topic": checked["title"] or None,
-            "concepts": [item["answer"]],
+            "concepts": [item["answer"]] if item["answer"] else [],
             "outcome": RIGHT_OUTCOME if item["correct"] else OUTCOME_WRONG,
         }
         found = match_analysis(conn, user_id, parsed)

@@ -343,6 +343,32 @@ def test_ok_mode_answers_the_exam_analyse_prompt_with_a_parseable_outcome_line(
     }
 
 
+def test_ok_mode_answers_the_exam_import_prompt_with_a_parseable_line_reply(
+    make_stub: Callable[..., Any],
+) -> None:
+    parse_import_reply = _worker_module("handlers/exam_mode_import.py").parse_import_reply
+    stub = make_stub(mode="ok")
+
+    _, body = _request(
+        stub,
+        "POST",
+        "/v1/chat/completions",
+        body=_chat(content="You read one exam file for a student."),
+    )
+
+    assert parse_import_reply(_message(body)["content"]) == {
+        "title": "stub exam",
+        "questions": [
+            {
+                "question": "stub question",
+                "choices": ["stub a", "stub b"],
+                "answer": "stub a",
+                "correct": True,
+            }
+        ],
+    }
+
+
 def test_handled_requests_are_logged_in_order(make_stub: Callable[..., Any]) -> None:
     stub = make_stub(mode="ok")
 
