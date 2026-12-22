@@ -5,6 +5,12 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.6.5] - 2026-12-22
+
+### Fixed
+
+- keep the edited server URL when the form redraws after a rejected submit
+
 ## [0.6.4] - 2026-12-22
 
 ### Added
