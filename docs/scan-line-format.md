@@ -19,12 +19,13 @@ A `POINT` whose quote is on the page, or a `CONTEXT` naming a concept, whose con
 
 Rules for the fields:
 
-- `level` is `core` or `detail`.
+- `level` is `core` or `detail`, in any letter case (`Core` is `core`).
+- The `quote` field may start with a `quote:` label in any letter case; the label is dropped before the quote is kept. An empty quote after the label is malformed.
 - `POINT` optional keys are `type`, `claim` and `scope`. Each key appears at most once.
 - `type` is `recall`, `why`, `apply` or `compare`. The default is `recall`.
 - `claim` is free text: the source of a claim, kept as written.
 - `scope` is `public` or `private`. An unknown scope means `private`, on `POINT` and `CONTEXT` alike.
-- `EDGE` relation is one of `part of`, `requires`, `example of` or `related`.
+- `EDGE` relation is one of `part of`, `requires`, `example of` or `related`. The phrase `related to` is read as `related`. Other relation text is malformed.
 
 ## Lines the parser skips
 
