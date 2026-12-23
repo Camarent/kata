@@ -586,10 +586,11 @@ describe("bootPanel", () => {
   describe("exam mode switch", () => {
     /** Fake chrome whose background keeps exam mode in `background.on`; `fire` runs the storage.onChanged listeners. */
     function examChrome(initiallyOn: boolean) {
-      const background = { on: initiallyOn, failState: false };
+      const background = { on: initiallyOn, failState: false, stateReads: 0 };
       const listeners: Array<(changes: Record<string, { newValue?: unknown }>) => void> = [];
       const sendMessage = vi.fn(async (message: PanelMessage): Promise<PanelReply> => {
         if (message.type === "panel:examMode:state") {
+          background.stateReads += 1;
           if (background.failState) throw new Error("transport down");
           return { ok: true, data: background.on ? { sessionId: "7" } : null };
         }
@@ -688,14 +689,15 @@ describe("bootPanel", () => {
       await vi.waitFor(() => expect(switchButton()?.getAttribute("aria-checked")).toBe("false"));
     });
 
-    it("a failed re-read on a storage change counts as off without an unhandled rejection", async () => {
+    it("a failed re-read on a storage change keeps the last known exam mode without an unhandled rejection", async () => {
       const { api, background, fire } = examChrome(true);
       await bootPanel(mountPoint(), api);
       openTab("scan");
       await vi.waitFor(() => expect(switchButton()?.getAttribute("aria-checked")).toBe("true"));
       background.failState = true;
       fire({ "kata.examMode": {} });
-      await vi.waitFor(() => expect(switchButton()?.getAttribute("aria-checked")).toBe("false"));
+      await vi.waitFor(() => expect(background.stateReads).toBeGreaterThan(1));
+      expect(switchButton()?.getAttribute("aria-checked")).toBe("true");
     });
   });
 

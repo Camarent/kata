@@ -290,7 +290,8 @@ export function scanHandlers(deps: {
   const loadStoredGraph = async (): Promise<void> => {
     if (graph === undefined) return;
     // A call, not a direct test: exam mode can change across an await, which type narrowing does not see.
-    const examOn = (): boolean => state.examMode === true;
+    // A failed exam-mode read counts as on: the stored answers stay hidden until a read succeeds.
+    const examOn = (): boolean => state.examMode === true || state.examReadFailed === true;
     if (examOn()) return;
     const client = graph.client();
     if (client === null) return;

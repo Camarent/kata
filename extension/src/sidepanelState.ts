@@ -231,6 +231,8 @@ export interface PanelState {
   ignored?: IgnoredRowView[];
   /** Exam mode is on; the settings tab draws its switch in this state. */
   examMode?: boolean;
+  /** True while the last exam-mode state read was refused or threw; the stored graph stays hidden until a read succeeds. */
+  examReadFailed?: boolean;
   /** Local model settings, last probe and notice; the settings tab draws its section from this. */
   localModel?: LocalModelView;
   /** Cloud key page: masked key, today's add-on usage and notice; drawn when the cloud key settings page is open. */

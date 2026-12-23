@@ -332,4 +332,124 @@ describe("panel stored graph", () => {
     expect(state.graph).toBeNull();
     expect(state.graphTopics).toBeNull();
   });
+
+  it("reads no stored answers when the exam-mode state read fails with exam mode on", async () => {
+    const state = { ...stateWith(), examMode: true };
+    const client = graphClient();
+    const wiring = examModeWiring({
+      state,
+      send: async <T>(): Promise<T> => {
+        throw new Error("send is not used by loadExamMode");
+      },
+      sendMessage: async () => {
+        throw new Error("Failed to fetch");
+      },
+      listConceptAliases: async () => [],
+      draw: () => {},
+    });
+    const scan = scanHandlers({
+      api: apiWith(),
+      state,
+      draw: () => {},
+      graph: { client: () => client, pollMs: 0 },
+    });
+    await wiring.loadExamMode();
+    await scan.loadStoredGraph();
+    expect(state.examMode).toBe(true);
+    expect(client.graphPage).not.toHaveBeenCalled();
+    expect(state.graph).toBeNull();
+  });
+
+  it("reads the stored graph again once the exam-mode state read succeeds with exam mode off", async () => {
+    const state = { ...stateWith(), examMode: true };
+    const client = graphClient();
+    let stateReadFails = true;
+    const wiring = examModeWiring({
+      state,
+      send: async <T>(): Promise<T> => {
+        throw new Error("send is not used by loadExamMode");
+      },
+      sendMessage: async () => {
+        if (stateReadFails) throw new Error("Failed to fetch");
+        return { ok: true as const, data: null };
+      },
+      listConceptAliases: async () => [],
+      draw: () => {},
+    });
+    const scan = scanHandlers({
+      api: apiWith(),
+      state,
+      draw: () => {},
+      graph: { client: () => client, pollMs: 0 },
+    });
+    await wiring.loadExamMode();
+    await scan.loadStoredGraph();
+    expect(client.graphPage).not.toHaveBeenCalled();
+    stateReadFails = false;
+    await wiring.loadExamMode();
+    expect(state.examMode).toBe(false);
+    await scan.loadStoredGraph();
+    expect(client.graphPage).toHaveBeenCalledWith(PAGE.pageKey);
+    expect(state.graph).toEqual(GRAPH_PAGE);
+  });
+
+  it("reads no stored answers when the exam-mode state read fails on first open", async () => {
+    const state = stateWith();
+    const client = graphClient();
+    const wiring = examModeWiring({
+      state,
+      send: async <T>(): Promise<T> => {
+        throw new Error("send is not used by loadExamMode");
+      },
+      sendMessage: async () => {
+        throw new Error("Failed to fetch");
+      },
+      listConceptAliases: async () => [],
+      draw: () => {},
+    });
+    const scan = scanHandlers({
+      api: apiWith(),
+      state,
+      draw: () => {},
+      graph: { client: () => client, pollMs: 0 },
+    });
+    expect(state.examMode).toBeUndefined();
+    await wiring.loadExamMode();
+    await scan.loadStoredGraph();
+    expect(state.examReadFailed).toBe(true);
+    expect(client.graphPage).not.toHaveBeenCalled();
+    expect(state.graph).toBeNull();
+  });
+
+  it("clears a graph already drawn when the exam-mode state read fails with exam mode off", async () => {
+    const state = stateWith();
+    const client = graphClient();
+    let stateReadFails = false;
+    const wiring = examModeWiring({
+      state,
+      send: async <T>(): Promise<T> => {
+        throw new Error("send is not used by loadExamMode");
+      },
+      sendMessage: async () => {
+        if (stateReadFails) throw new Error("Failed to fetch");
+        return { ok: true as const, data: null };
+      },
+      listConceptAliases: async () => [],
+      draw: () => {},
+    });
+    const scan = scanHandlers({
+      api: apiWith(),
+      state,
+      draw: () => {},
+      graph: { client: () => client, pollMs: 0 },
+    });
+    await wiring.loadExamMode();
+    await scan.loadStoredGraph();
+    expect(state.graph).toEqual(GRAPH_PAGE);
+    stateReadFails = true;
+    await wiring.loadExamMode();
+    expect(state.examReadFailed).toBe(true);
+    expect(state.graph).toBeNull();
+    expect(state.graphTopics).toBeNull();
+  });
 });
