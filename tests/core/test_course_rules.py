@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from kata_core.trainer.gaps import GapRuleError, select_gaps
+from kata_core.trainer.gaps import GapRuleError, is_known, select_gaps
 
 CONCEPTS = {
     "a": "new",
@@ -14,6 +14,10 @@ CONCEPTS = {
 }
 SCORES = {"a": 0.1, "b": 0.4, "c": 0.2, "d": 0.95, "e": 0.1}
 KNOWN = 0.8
+
+
+def test_score_equal_to_known_threshold_is_known() -> None:
+    assert is_known("learning", KNOWN, KNOWN)
 
 
 def test_learning_first_then_new_by_score_then_id() -> None:

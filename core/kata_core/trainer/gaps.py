@@ -17,6 +17,11 @@ class GapRuleError(ValueError):
     """A gap selection rule failed: unknown or foreign explicit id, missing score, or nothing to select."""
 
 
+def is_known(state: str, score: float, known_threshold: float) -> bool:
+    """The one Known rule: state `known`, or a score at or above `known_threshold` (equal counts as known)."""
+    return state == "known" or score >= known_threshold
+
+
 def select_gaps(
     concepts: Mapping[str, str],
     scores: Mapping[str, float],
@@ -44,7 +49,7 @@ def select_gaps(
         candidates = [
             cid
             for cid, state in concepts.items()
-            if state != "known" and scores[cid] < known_threshold
+            if not is_known(state, scores[cid], known_threshold)
         ]
 
     ordered = _order(candidates, concepts, scores)[:max_concepts]
@@ -53,5 +58,7 @@ def select_gaps(
     return ordered
 
 
-def _order(ids: Sequence[str], concepts: Mapping[str, str], scores: Mapping[str, float]) -> list[str]:
+def _order(
+    ids: Sequence[str], concepts: Mapping[str, str], scores: Mapping[str, float]
+) -> list[str]:
     return sorted(ids, key=lambda cid: (_STATE_RANK[concepts[cid]], scores[cid], cid))
