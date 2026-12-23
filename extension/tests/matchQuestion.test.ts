@@ -6,7 +6,7 @@ import type { PanelState } from "../src/sidepanelState";
 import { renderScanTab } from "../src/sidepanelViews";
 import type { PanelHandlers } from "../src/types";
 import { mountPreact } from "../src/ui/jsx/mount";
-import { MatchQuestionCard, MergeReasonRow } from "../src/ui/panel/matchQuestion";
+import { MergeReasonRow } from "../src/ui/panel/matchQuestion";
 import { TEXT_MATCH } from "../src/ui/strings";
 import { fakeCoreFetch } from "./helpers/coreMocks";
 
@@ -47,39 +47,6 @@ function buttonLabelled(root: ParentNode, label: string): HTMLButtonElement | un
 
 afterEach(() => {
   document.body.replaceChildren();
-});
-
-describe("match question wording", () => {
-  it("quotes the word and the concept when the question has a quote", () => {
-    const host = mountPreact(MatchQuestionCard, { question: QUESTION, onAnswer: vi.fn() });
-    expect(host.querySelector(".match-question-text")?.textContent).toBe('Is "heap" the same as this word: "a heap is"?');
-  });
-
-  it("uses the bare wording when the question has no quote", () => {
-    const host = mountPreact(MatchQuestionCard, { question: { ...QUESTION, quote: null }, onAnswer: vi.fn() });
-    expect(host.querySelector(".match-question-text")?.textContent).toBe('Is "heap" the same concept as this word?');
-  });
-
-  it("keeps a dollar sign pattern in the quote as plain text", () => {
-    const host = mountPreact(MatchQuestionCard, { question: { ...QUESTION, quote: "costs $$ more and $& less" }, onAnswer: vi.fn() });
-    expect(host.querySelector(".match-question-text")?.textContent).toBe('Is "heap" the same as this word: "costs $$ more and $& less"?');
-  });
-});
-
-describe("match question buttons", () => {
-  it("calls onAnswer with accept when the accept button is clicked", () => {
-    const onAnswer = vi.fn();
-    const host = mountPreact(MatchQuestionCard, { question: QUESTION, onAnswer });
-    buttonLabelled(host, TEXT_MATCH.accept)?.click();
-    expect(onAnswer).toHaveBeenCalledWith("accept");
-  });
-
-  it("calls onAnswer with reject when the reject button is clicked", () => {
-    const onAnswer = vi.fn();
-    const host = mountPreact(MatchQuestionCard, { question: QUESTION, onAnswer });
-    buttonLabelled(host, TEXT_MATCH.reject)?.click();
-    expect(onAnswer).toHaveBeenCalledWith("reject");
-  });
 });
 
 describe("match question calls", () => {
@@ -155,11 +122,15 @@ function scanState(): PanelState {
 }
 
 describe("match block on the scan tab", () => {
-  it("mounts the question and sends accept with the question id", () => {
-    const onMatchAnswer = vi.fn();
-    const tab = renderScanTab(scanState(), tabHandlers({ onMatchAnswer, onUndoMerge: vi.fn() }));
-    buttonLabelled(tab, TEXT_MATCH.accept)?.click();
-    expect(onMatchAnswer).toHaveBeenCalledWith(3, "accept");
+  it("shows the merge and no open question text when the state has both", () => {
+    const tab = renderScanTab(scanState(), tabHandlers({ onMatchAnswer: vi.fn(), onUndoMerge: vi.fn() }));
+    expect(tab.querySelector(".merge-quote")?.textContent).toBe("a heap is a tree");
+    expect(tab.querySelector(".match-question")).toBeNull();
+    expect(tab.querySelector(".match-question-text")).toBeNull();
+    expect(tab.textContent).not.toContain("the same as this word");
+    expect(tab.textContent).not.toContain("the same concept as this word");
+    expect(buttonLabelled(tab, TEXT_MATCH.accept)).toBeUndefined();
+    expect(buttonLabelled(tab, TEXT_MATCH.reject)).toBeUndefined();
   });
 
   it("sends undo with the merge id from the mounted merge row", () => {
@@ -180,19 +151,8 @@ describe("match block on the scan tab", () => {
     expect(buttonLabelled(tab, TEXT_MATCH.undo)).toBeDefined();
   });
 
-  it("keeps the question and raises no unhandled rejection when the core refuses the answer", async () => {
-    const onMatchAnswer = vi.fn(async () => {
-      throw new Error("refused");
-    });
-    const tab = renderScanTab(scanState(), tabHandlers({ onMatchAnswer, onUndoMerge: vi.fn() }));
-    buttonLabelled(tab, TEXT_MATCH.reject)?.click();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(onMatchAnswer).toHaveBeenCalledWith(3, "reject");
-    expect(buttonLabelled(tab, TEXT_MATCH.reject)).toBeDefined();
-  });
-
   it("mounts nothing when the client handlers are not set", () => {
     const tab = renderScanTab(scanState(), tabHandlers({}));
-    expect(buttonLabelled(tab, TEXT_MATCH.accept)).toBeUndefined();
+    expect(tab.querySelector(".merge-reason")).toBeNull();
   });
 });

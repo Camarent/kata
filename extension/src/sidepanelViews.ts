@@ -99,18 +99,15 @@ function settledMatchCall(call: () => void | Promise<void>): void {
   new Promise<void>((resolve) => resolve(call())).then(undefined, () => undefined);
 }
 
-/** Match block of the scan tab: the open questions and merge details, mounted only when the state has some and the client handlers exist. */
+/** Match block of the scan tab: the merge details with their Undo button, mounted only when the state has some and the client handler exists. Open questions are not shown. */
 function matchBlockOf(state: PanelState, handlers: PanelHandlers): HTMLElement[] {
-  const questions = state.matchQuestions ?? [];
   const merges = state.mergeReasons ?? [];
-  const { onMatchAnswer, onUndoMerge } = handlers;
-  if (onMatchAnswer === undefined || onUndoMerge === undefined) return [];
-  if (questions.length === 0 && merges.length === 0) return [];
+  const { onUndoMerge } = handlers;
+  if (onUndoMerge === undefined) return [];
+  if (merges.length === 0) return [];
   return [
     mountPreact(MatchSection, {
-      questions,
       merges,
-      onAnswer: (questionId, answer) => settledMatchCall(() => onMatchAnswer(questionId, answer)),
       onUndo: (mergeId) => settledMatchCall(() => onUndoMerge(mergeId)),
     }),
   ];
