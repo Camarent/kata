@@ -5,6 +5,38 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.6.6] - 2026-12-23
+
+### Added
+
+- cap new scan.match jobs per scan at max_match_jobs_per_scan
+
+### Fixed
+
+- clear stored graph on failed exam-mode read; pin flag gate on first open
+- read exam mode through a call so the build keeps the check after await
+- restore conftest opt-in gate; use shared sign_in_panel and SIGNIN_SUBMIT_SELECTOR
+- return a track quiz to detail on tab change; drop dead match answer path
+- skip stored answers when exam mode turns on during the page-key read
+- accept the scan.match name_hit flag; add one-scan browser e2e
+- keep the usage line across a graph reload, drop re-wrapped lines
+- show why matching is paused when the stored engine note is set
+- summary and main card read the stored scan of the page
+- stop the Ask kata poll when the assistant screen is removed
+- track quiz sends the mini quiz request; panel quizzes offer Retry on empty, error and timeout
+- match the parse_error output of a rejected reply and the retry button
+- say why Open course page and Start exam do nothing
+- quiz shows no-questions, error and timeout messages with Retry
+- no early or late pace claim while goal progress is 0
+- show plain copy when exam mode refuses a scan
+- remove match question rows from the scan results
+- rescan only on changed block text, skip kata's own elements
+- leave Known named concepts out of a new course
+
+### Changed
+
+- one Known rule in gaps.is_known; gap helpers move to trainer/course_gaps
+
 ## [0.6.5] - 2026-12-22
 
 ### Fixed
