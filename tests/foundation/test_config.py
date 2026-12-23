@@ -133,6 +133,7 @@ def test_example_has_required_sections() -> None:
         "min_block_chars",
         "max_blocks_per_job",
         "match_candidates",
+        "max_match_jobs_per_scan",
     }
     assert set(data["retrieval"]) == {
         "embedder",

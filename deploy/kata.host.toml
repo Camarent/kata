@@ -237,6 +237,8 @@ min_block_chars = 40
 max_blocks_per_job = 40
 # How many nearest vector candidates one scan.match job judges per scanned concept.
 match_candidates = 5
+# Cap on the new scan.match jobs one scan.graph output queues; concepts already scheduled do not count.
+max_match_jobs_per_scan = 8
 
 [exams]
 # Cap on the bytes one exam result import body may have. Larger bodies get 413.

@@ -169,3 +169,27 @@ def test_stale_lease_cannot_complete_fail_or_store_output(db: ScratchDatabase) -
 
         assert store_output(conn, job_id, user, {"a": 1}, current) is not None
         assert complete(conn, job_id, user, topic_id, current) is True
+
+
+def test_background_kind_is_claimed_after_every_other_kind(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        user = _user(conn, "alice")
+        match_ids = [enqueue(conn, user, f"pair {n}", kind="scan.match") for n in range(3)]
+        classify_id = enqueue(conn, user, "classify this", kind="classify")
+
+        claimed = [
+            claim_next(conn, user, T0, LEASE_SECONDS, kinds=("classify", "scan.match"))
+            for _ in range(4)
+        ]
+        assert [job.id for job in claimed if job is not None] == [classify_id, *match_ids]
+
+
+def test_background_kinds_alone_are_claimed_in_id_order(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        user = _user(conn, "alice")
+        match_ids = [enqueue(conn, user, f"pair {n}", kind="scan.match") for n in range(3)]
+
+        claimed = [
+            claim_next(conn, user, T0, LEASE_SECONDS, kinds=("scan.match",)) for _ in range(3)
+        ]
+        assert [job.id for job in claimed if job is not None] == match_ids
