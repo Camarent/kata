@@ -20,6 +20,7 @@ from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import stub_core
 
 SAMPLE_PATH = "/lesson.html"
+SUMMARY_PATH = "/summary"
 PIN_BUTTON_SELECTOR = ".kata-float .pinbtn"
 CARD_SELECTOR = ".card-main"
 SCAN_BUTTON_SELECTOR = ".card-main .scan"
@@ -101,7 +102,11 @@ def test_summary_before_scan_says_scan_first(
 
     driver.set_window_size(*viewport)
     open_panel(driver, browser_name)
-    with stub_core(_stub_routes()) as base_url:
+    # No stored scan: the core answers the classification route 404, as it does for an unscanned page.
+    routes = _stub_routes()
+    del routes["/scan/classification"]
+    received: list[str] = []
+    with stub_core(routes, received) as base_url:
         seed_session(driver, base_url)
         grant_host_permission(driver, base_url)
         driver.get(f"{page_server}{SAMPLE_PATH}")
@@ -110,6 +115,7 @@ def test_summary_before_scan_says_scan_first(
         wait.until(lambda d: deep_click(d, SUMMARY_BUTTON_SELECTOR))
         wait.until(lambda d: deep_exists(d, NEEDS_SCAN_SELECTOR))
         assert _card_text_has(driver, NEEDS_SCAN_SELECTOR, SCAN_NEEDS_TEXT)
+        assert not [request for request in received if request.endswith(SUMMARY_PATH)]
 
 
 def _card_text_has(driver: Any, css: str, text: str) -> bool:
