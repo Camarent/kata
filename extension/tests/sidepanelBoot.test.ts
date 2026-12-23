@@ -6,6 +6,7 @@ import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from "vite
 import { PANEL_CSS } from "../src/ui/panelCss";
 import { bootPanel, mountPanelStyle, type OriginsRequest, type PanelChromeLike } from "../src/sidepanelBoot";
 import type { PanelMessage, PanelReply } from "../src/messages";
+import { CoreClient, type GraphPageOut } from "../src/coreClient";
 import { SETTINGS_KEYS } from "../src/settingsStore";
 import { KEEPALIVE_PORT_NAME } from "../src/config";
 import type { PanelHandlers, PanelState } from "../src/sidepanel";
@@ -737,6 +738,35 @@ describe("bootPanel", () => {
       const { api, sendMessage } = fakeChrome({ ok: true }, connected);
       await bootPanel(mountPoint(), api);
       expect(sendMessage.mock.calls.some(([message]) => message.type === "panel:scanConcepts")).toBe(false);
+    });
+
+    it("opening the panel reads the stored graph of the active page into the Scan tab, with no scan job", async () => {
+      const pageKey = "https://ex.test/p";
+      const concept = { id: 7, name: "Pregel", trust: "high" };
+      const storedGraph: GraphPageOut = { page_key: pageKey, concepts: [concept], contexts: [], mentions: [], points: [] };
+      const graphPage = vi.spyOn(CoreClient.prototype, "graphPage").mockResolvedValue(storedGraph);
+      const graphTopics = vi
+        .spyOn(CoreClient.prototype, "graphTopics")
+        .mockResolvedValue([{ id: 1, name: "Systems", concepts: [concept], children: [] }]);
+      const scanGraph = vi.spyOn(CoreClient.prototype, "scanGraph");
+      try {
+        const { api } = fakeChrome({ ok: true }, connected);
+        const sendMessage = vi.fn(async (message: PanelMessage) =>
+          message.type === "panel:scanPage"
+            ? { ok: true, data: { pageKey, url: pageKey, title: "Example", text: "Body" } }
+            : { ok: true },
+        );
+        api.runtime.sendMessage = sendMessage as typeof api.runtime.sendMessage;
+        await bootPanel(mountPoint(), api);
+        root.querySelector<HTMLElement>("nav.tabs wa-tab.tab-scan")!.click();
+        await vi.waitFor(() => expect(root.querySelector("section.scan-results")?.textContent).toContain("Pregel"));
+        expect(graphPage).toHaveBeenCalledWith(pageKey);
+        expect(scanGraph).not.toHaveBeenCalled();
+      } finally {
+        graphPage.mockRestore();
+        graphTopics.mockRestore();
+        scanGraph.mockRestore();
+      }
     });
 
     it("click sends panel:scanConcepts once and ends the strip on done", async () => {

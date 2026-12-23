@@ -173,6 +173,8 @@ export interface PanelHandlers {
   onSortCourses?: (sort: SortKey, order: SortOrder) => void;
   /** Scan tab: the user changed the sort of the graph points; the panel keeps it and redraws the graph. */
   onGraphSort?: (sort: SortKey, order: SortOrder) => void;
+  /** Panel open: reads the stored graph of the active page into the Scan tab. Queues no job. */
+  loadStoredGraph?: () => Promise<void>;
   /** Courses tab Lists section: the user opened one list; the panel draws its list-detail screen. */
   onOpenList?: (listName: string) => void;
   /** Back from the list-detail screen to the Courses tab. */

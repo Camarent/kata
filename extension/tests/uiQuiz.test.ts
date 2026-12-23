@@ -10,7 +10,7 @@ const QUESTION: QuizQuestion = {
   quote: "SYN starts the handshake.",
 };
 
-const ACTIONS = { onNext: vi.fn(), onFinish: vi.fn(), onStop: vi.fn() };
+const ACTIONS = { onNext: vi.fn(), onFinish: vi.fn(), onStop: vi.fn(), onRetry: vi.fn() };
 
 /** Button with the given visible text inside root; fails the test when there is none. */
 function buttonNamed(root: HTMLElement, text: string): HTMLElement {
@@ -44,7 +44,7 @@ describe("quiz run", () => {
   });
 
   it("offers Next before the last question and Finish on it", () => {
-    const actions = { onNext: vi.fn(), onFinish: vi.fn(), onStop: vi.fn() };
+    const actions = { onNext: vi.fn(), onFinish: vi.fn(), onStop: vi.fn(), onRetry: vi.fn() };
     const screen = renderQuizRun({ state: "ready", question: QUESTION, index: 1, total: 5 }, actions);
     buttonNamed(screen, TEXT_QUIZ_RUN[1]).click();
     expect(actions.onNext).toHaveBeenCalledOnce();
@@ -54,7 +54,7 @@ describe("quiz run", () => {
   });
 
   it("always shows Stop quiz and calls onStop", () => {
-    const actions = { onNext: vi.fn(), onFinish: vi.fn(), onStop: vi.fn() };
+    const actions = { onNext: vi.fn(), onFinish: vi.fn(), onStop: vi.fn(), onRetry: vi.fn() };
     const screen = renderQuizRun({ state: "ready", question: QUESTION, index: 2, total: 5 }, actions);
     buttonNamed(screen, TEXT_QUIZ_RUN[3]).click();
     expect(actions.onStop).toHaveBeenCalledOnce();

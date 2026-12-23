@@ -1,0 +1,265 @@
+import { describe, expect, it, vi } from "vitest";
+import type { ConceptScanResult } from "../src/conceptScan";
+import type {
+  CoreClient,
+  GraphPageOut,
+  GraphTopicOut,
+  ScanGraphInput,
+} from "../src/coreClient";
+import type { PanelHandlers } from "../src/types";
+import type { PanelState } from "../src/sidepanelState";
+import { scanHandlers } from "../src/sidepanelScan";
+import { renderScanTab } from "../src/sidepanelViews";
+
+const session = { baseUrl: "http://localhost:8000" };
+
+const LOADING_LINE = "Loading concepts...";
+const EMPTY_LINE = "Scan a page to see its concepts.";
+
+/** The active page's fields, as the background's panel:scanPage reply carries them. */
+const PAGE = {
+  pageKey: "https://ex.test/p",
+  url: "https://ex.test/p#top",
+  title: "Example",
+  text: "Body text",
+};
+
+/** A finished scan result with one tagged block. */
+function scanResult(): ConceptScanResult {
+  return {
+    areaId: 1,
+    topicId: 2,
+    area: "Area",
+    topic: "Topic",
+    blocks: [
+      {
+        blockId: "b1",
+        concepts: [
+          {
+            word: "w",
+            conceptId: 7,
+            label: "Topic",
+            definition: "",
+            state: "new",
+            candidates: [],
+          },
+        ],
+      },
+    ],
+    chunks: [{ chunkId: 0, state: "done" }],
+  };
+}
+
+/** The stored graph of the page: one concept ref. */
+const GRAPH_PAGE: GraphPageOut = {
+  page_key: PAGE.pageKey,
+  concepts: [{ id: 7, name: "Pregel", trust: "high" }],
+  contexts: [],
+  mentions: [],
+  points: [],
+};
+
+/** A graph that a stale read would carry: a different concept name. */
+const STALE_GRAPH_PAGE: GraphPageOut = {
+  ...GRAPH_PAGE,
+  concepts: [{ id: 8, name: "Stale", trust: "high" }],
+};
+
+const GRAPH_TOPICS: GraphTopicOut[] = [
+  {
+    id: 1,
+    name: "Systems",
+    concepts: [{ id: 7, name: "Pregel", trust: "high" }],
+    children: [],
+  },
+];
+
+type GraphClient = Pick<
+  CoreClient,
+  "scanGraph" | "jobStatus" | "graphPage" | "graphTopics"
+>;
+
+/** A fake graph client whose calls are recorded; jobStatus answers "done" unless a test replaces it. */
+function graphClient(): GraphClient & {
+  scanGraph: ReturnType<typeof vi.fn>;
+  graphPage: ReturnType<typeof vi.fn>;
+} {
+  return {
+    scanGraph: vi.fn(async (_input: ScanGraphInput) => 42),
+    jobStatus: vi.fn(async () => ({
+      status: "done",
+      known: null,
+      topic: null,
+    })),
+    graphPage: vi.fn(async (_pageKey: string) => GRAPH_PAGE),
+    graphTopics: vi.fn(async () => GRAPH_TOPICS),
+  };
+}
+
+/** A panel api whose scanConcepts answers a finished result and scanPage answers the page fields. */
+function apiWith(): {
+  runtime: {
+    sendMessage: (message: {
+      type: string;
+    }) => Promise<{ ok: true; data?: unknown }>;
+  };
+} {
+  return {
+    runtime: {
+      sendMessage: async (message) => {
+        if (message.type === "panel:scanConcepts")
+          return { ok: true as const, data: scanResult() };
+        if (message.type === "panel:scanPage")
+          return { ok: true as const, data: PAGE };
+        return { ok: true as const };
+      },
+    },
+  };
+}
+
+function stateWith(): PanelState {
+  return { session, status: { kind: "idle" } };
+}
+
+const handlers = { onScan: vi.fn() } as unknown as PanelHandlers;
+
+describe("panel stored graph", () => {
+  it("shows the loading line, not the empty copy, while the scan's graph job is polled", async () => {
+    const state = stateWith();
+    const client = graphClient();
+    const tabsWhilePolling: string[] = [];
+    client.jobStatus = vi.fn(async () => {
+      tabsWhilePolling.push(renderScanTab(state, handlers).textContent ?? "");
+      return { status: "done", known: null, topic: null };
+    });
+    const scan = scanHandlers({
+      api: apiWith(),
+      state,
+      draw: () => {},
+      graph: { client: () => client, pollMs: 0 },
+    });
+    await scan.onScan();
+    expect(tabsWhilePolling).toHaveLength(1);
+    expect(tabsWhilePolling[0]).toContain(LOADING_LINE);
+    expect(tabsWhilePolling[0]).not.toContain(EMPTY_LINE);
+  });
+
+  it("loads the stored graph of the active page on open and queues no scan job", async () => {
+    const state = stateWith();
+    const client = graphClient();
+    const scan = scanHandlers({
+      api: apiWith(),
+      state,
+      draw: () => {},
+      graph: { client: () => client, pollMs: 0 },
+    });
+    await scan.loadStoredGraph();
+    expect(client.graphPage).toHaveBeenCalledWith(PAGE.pageKey);
+    expect(client.scanGraph).not.toHaveBeenCalled();
+    expect(state.graph).toEqual(GRAPH_PAGE);
+    const tab = renderScanTab(state, handlers);
+    expect(tab.textContent).toContain("Pregel");
+    expect(tab.textContent).not.toContain(EMPTY_LINE);
+  });
+
+  it("shows the loading line while the stored graph is read on open", async () => {
+    const state = stateWith();
+    const client = graphClient();
+    const drawn: string[] = [];
+    const scan = scanHandlers({
+      api: apiWith(),
+      state,
+      draw: () => {
+        drawn.push(renderScanTab(state, handlers).textContent ?? "");
+      },
+      graph: { client: () => client, pollMs: 0 },
+    });
+    await scan.loadStoredGraph();
+    expect(drawn).toHaveLength(2);
+    expect(drawn[0]).toContain(LOADING_LINE);
+    expect(drawn[0]).not.toContain(EMPTY_LINE);
+    expect(drawn[1]).not.toContain(LOADING_LINE);
+  });
+
+  it("a page with no stored concepts keeps the empty copy", async () => {
+    const state = stateWith();
+    const client = graphClient();
+    client.graphPage = vi.fn(async () => {
+      throw new Error("graph page not found");
+    });
+    const scan = scanHandlers({
+      api: apiWith(),
+      state,
+      draw: () => {},
+      graph: { client: () => client, pollMs: 0 },
+    });
+    await scan.loadStoredGraph();
+    expect(client.scanGraph).not.toHaveBeenCalled();
+    expect(state.graph).toBeUndefined();
+    expect(renderScanTab(state, handlers).textContent).toContain(EMPTY_LINE);
+  });
+
+  it("a read that finds no stored graph while a graph job is polled clears the loading line", async () => {
+    const state = stateWith();
+    const client = graphClient();
+    let polled!: () => void;
+    const jobPolled = new Promise<void>((resolve) => {
+      polled = resolve;
+    });
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    client.jobStatus = vi.fn(async () => {
+      polled();
+      await released;
+      return { status: "done", known: null, topic: null };
+    });
+    client.graphPage = vi.fn(async () => {
+      throw new Error("404");
+    });
+    const scan = scanHandlers({
+      api: apiWith(),
+      state,
+      draw: () => {},
+      graph: { client: () => client, pollMs: 0 },
+    });
+    const job = scan.onScan();
+    await jobPolled;
+    await scan.loadStoredGraph();
+    expect(state.graphLoading).toBe(false);
+    expect(renderScanTab(state, handlers).textContent).not.toContain(
+      LOADING_LINE,
+    );
+    release();
+    await job;
+    expect(state.graphLoading).toBe(false);
+  });
+
+  it("a stored read that returns after a newer scan started changes nothing", async () => {
+    const state = stateWith();
+    const client = graphClient();
+    let releaseStored: (page: GraphPageOut) => void = () => {};
+    client.graphPage = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<GraphPageOut>((resolve) => {
+            releaseStored = resolve;
+          }),
+      )
+      .mockImplementation(async () => GRAPH_PAGE);
+    const scan = scanHandlers({
+      api: apiWith(),
+      state,
+      draw: () => {},
+      graph: { client: () => client, pollMs: 0 },
+    });
+    const stored = scan.loadStoredGraph();
+    await scan.onScan();
+    expect(state.graph).toEqual(GRAPH_PAGE);
+    releaseStored(STALE_GRAPH_PAGE);
+    await stored;
+    expect(state.graph).toEqual(GRAPH_PAGE);
+  });
+});

@@ -2,6 +2,7 @@ import type { PanelHandlers } from "./types";
 import { button, el } from "./ui/dom";
 import type { FailureAction } from "./ui/failureMessages";
 import { SCAN_STATUS_COPY, TEXT_SCAN_RESULTS } from "./ui/strings";
+import { SCAN_STATE_STRINGS } from "./ui/scanStateStrings";
 import { userMessage } from "./ui/userMessage";
 import { errorBanner, renderScanStrip } from "./ui/panel/scanStrip";
 import { scanFailureCopy, statusText, type ErrorReason } from "./ui/panel/statusText";
@@ -149,7 +150,7 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
   if (failure !== null && !stripShowsError) {
     screen.append(el("p", failure.message, failure.status === "offline" ? "banner warn" : "banner err"));
   } else if (state.graph == null && !scanning && state.status.kind === "idle") {
-    screen.append(el("p", TEXT_SCAN_RESULTS[27], "empty"));
+    screen.append(el("p", state.graphLoading === true ? SCAN_STATE_STRINGS.loadingConcepts : TEXT_SCAN_RESULTS[27], "empty"));
   }
   tab.append(screen);
   // The one status slot: the scan strip while a scan has chunks, and the server-unreachable banner. It is the first child, above the Scan page button.

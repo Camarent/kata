@@ -145,6 +145,8 @@ export interface PanelState {
   graph?: GraphPageOut | null;
   /** Topic tree of the knowledge graph, loaded with the graph; the graph view keeps its concepts. Unset until the graph loads. */
   graphTopics?: GraphTopicOut[] | null;
+  /** True while the finished scan's scan.graph job is queued or polled; the Scan tab shows the loading line. */
+  graphLoading?: boolean;
   /** Open match questions and merge details the scan tab shows; unset until a load fills them. */
   matchQuestions?: MatchQuestion[];
   mergeReasons?: MergeReason[];

@@ -182,6 +182,8 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
   });
 
   draw();
+  // The active page's stored concepts show on open; no scan job is queued for them.
+  void handlers.loadStoredGraph?.();
   // The probe runs while the panel is open; closing the page ends its timer.
   if (link !== undefined) {
     link.start();
