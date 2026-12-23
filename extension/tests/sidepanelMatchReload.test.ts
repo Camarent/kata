@@ -47,7 +47,10 @@ function memoryArea(initial: Record<string, unknown> = {}): StorageArea {
 }
 
 /** A core client whose open questions are `questions`, and whose merges of a concept are `merges(conceptId)`; `requested` lists each concept the merge route was asked for. */
-function coreWith(questions: readonly MatchQuestion[], merges: (conceptId: number) => Response | MergeReason[]) {
+function coreWith(
+  questions: readonly MatchQuestion[],
+  merges: (conceptId: number) => Response | MergeReason[],
+) {
   const requested: number[] = [];
   const fetchImpl = fakeCoreFetch({
     "GET /v1/graph/match/questions": () => [...questions],
@@ -57,14 +60,28 @@ function coreWith(questions: readonly MatchQuestion[], merges: (conceptId: numbe
       return merges(conceptId);
     },
   });
-  return { client: new CoreClient({ baseUrl: BASE, timeoutMs: 1000, fetchImpl }), requested };
+  return {
+    client: new CoreClient({ baseUrl: BASE, timeoutMs: 1000, fetchImpl }),
+    requested,
+  };
 }
 
 /** Handlers over one state and one storage area; a fresh panel state each call, the way a reopened panel starts. */
-function panelOver(area: StorageArea, client: CoreClient | null, baseUrl = BASE) {
+function panelOver(
+  area: StorageArea,
+  client: CoreClient | null,
+  baseUrl = BASE,
+) {
   const state: PanelState = { session: { baseUrl }, status: { kind: "idle" } };
   const draw = vi.fn();
-  const handlers = buildMatchHandlers({ state, draw, notice: vi.fn(), client: () => client, userMessage: () => "refused", area });
+  const handlers = buildMatchHandlers({
+    state,
+    draw,
+    notice: vi.fn(),
+    client: () => client,
+    userMessage: () => "refused",
+    area,
+  });
   return { state, draw, handlers };
 }
 
@@ -74,15 +91,34 @@ const mounted: HTMLElement[] = [];
 /** A panel booted over `area`: signed in with a stored session and OIDC tokens when `signedIn`; returns the URLs the page requested. */
 async function bootPanelOver(signedIn: boolean): Promise<string[]> {
   const requests: string[] = [];
-  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-    requests.push(String(input instanceof Request ? input.url : input));
-    return new Response(JSON.stringify([]), { status: 200, headers: { "content-type": "application/json" } });
-  }));
-  const items = signedIn ? { "kata.session": { baseUrl: BASE }, "kata.oidc": { accessToken: "acc", refreshToken: "ref", expiresAt: Date.now() + 3600_000 } } : {};
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      requests.push(String(input instanceof Request ? input.url : input));
+      return new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }),
+  );
+  const items = signedIn
+    ? {
+        "kata.session": { baseUrl: BASE },
+        "kata.oidc": {
+          accessToken: "acc",
+          refreshToken: "ref",
+          expiresAt: Date.now() + 3600_000,
+        },
+      }
+    : {};
   const api = {
     runtime: { sendMessage: vi.fn(async () => ({ ok: true })) },
     storage: { local: memoryArea(items) },
-    permissions: { request: vi.fn(async () => true), remove: vi.fn(async () => true), onRemoved: { addListener: vi.fn() } },
+    permissions: {
+      request: vi.fn(async () => true),
+      remove: vi.fn(async () => true),
+      onRemoved: { addListener: vi.fn() },
+    },
   } as unknown as PanelChromeLike;
   const root = document.createElement("main");
   document.body.append(root);
@@ -99,12 +135,18 @@ describe("panel open loads the match rows", () => {
 
   it("requests the open match questions when the panel opens signed in", async () => {
     const requests = await bootPanelOver(true);
-    await vi.waitFor(() => expect(requests.some((url) => url.endsWith("/v1/graph/match/questions"))).toBe(true));
+    await vi.waitFor(() =>
+      expect(
+        requests.some((url) => url.endsWith("/v1/graph/match/questions")),
+      ).toBe(true),
+    );
   });
 
   it("requests no match questions when the panel opens signed out", async () => {
     const requests = await bootPanelOver(false);
-    expect(requests.some((url) => url.endsWith("/v1/graph/match/questions"))).toBe(false);
+    expect(
+      requests.some((url) => url.endsWith("/v1/graph/match/questions")),
+    ).toBe(false);
   });
 });
 
@@ -136,7 +178,10 @@ describe("match rows on reopen", () => {
 
   it("keeps a concept whose merge call failed, so its row comes back", async () => {
     const area = memoryArea();
-    const first = coreWith([QUESTION], () => new Response(null, { status: 404 }));
+    const first = coreWith(
+      [QUESTION],
+      () => new Response(null, { status: 404 }),
+    );
     await panelOver(area, first.client).handlers.loadMatchQuestions();
 
     const reopened = coreWith([], () => [MERGE]);
@@ -149,8 +194,14 @@ describe("match rows on reopen", () => {
 
   it("remembers only the newest 50 concepts", async () => {
     const area = memoryArea();
-    const questions = Array.from({ length: 60 }, (_, index): MatchQuestion => ({ ...QUESTION, id: index + 1, from_concept_id: index + 1 }));
-    const first = coreWith(questions, (conceptId) => [{ ...MERGE, id: conceptId, canonical_id: conceptId }]);
+    const questions = Array.from({ length: 60 }, (_, index): MatchQuestion => ({
+      ...QUESTION,
+      id: index + 1,
+      from_concept_id: index + 1,
+    }));
+    const first = coreWith(questions, (conceptId) => [
+      { ...MERGE, id: conceptId, canonical_id: conceptId },
+    ]);
     await panelOver(area, first.client).handlers.loadMatchQuestions();
 
     const reopened = coreWith([], () => []);
@@ -162,16 +213,22 @@ describe("match rows on reopen", () => {
 
   it("keeps a re-seen concept over older remembered ones when the cap applies", async () => {
     const area = memoryArea({
-      matchRememberedConcepts: { server: BASE, ids: Array.from({ length: 50 }, (_, index) => index + 1) },
+      matchRememberedConcepts: {
+        server: BASE,
+        ids: Array.from({ length: 50 }, (_, index) => index + 1),
+      },
     });
     const questions = [
       { ...QUESTION, id: 1, from_concept_id: 1 },
       { ...QUESTION, id: 2, from_concept_id: 51 },
     ];
-    const core = coreWith(questions, (conceptId) => [{ ...MERGE, id: conceptId, canonical_id: conceptId }]);
+    const core = coreWith(questions, (conceptId) => [
+      { ...MERGE, id: conceptId, canonical_id: conceptId },
+    ]);
     await panelOver(area, core.client).handlers.loadMatchQuestions();
 
-    const stored = (await area.get("matchRememberedConcepts")).matchRememberedConcepts as { server: string; ids: number[] };
+    const stored = (await area.get("matchRememberedConcepts"))
+      .matchRememberedConcepts as { server: string; ids: number[] };
     expect(stored.ids).toHaveLength(50);
     expect(stored.ids).toContain(1);
     expect(stored.ids).toContain(51);
@@ -180,7 +237,9 @@ describe("match rows on reopen", () => {
 
   it("ignores the remembered ids that are not integers", async () => {
     const area = memoryArea();
-    await area.set({ matchRememberedConcepts: { server: BASE, ids: [10, "x", 1.5] } });
+    await area.set({
+      matchRememberedConcepts: { server: BASE, ids: [10, "x", 1.5] },
+    });
 
     const panel = coreWith([], () => [MERGE]);
     await panelOver(area, panel.client).handlers.loadMatchQuestions();
@@ -248,12 +307,38 @@ function scanTabHandlers(): PanelHandlers {
 
 describe("match rows in exam mode", () => {
   it("hides the merge rows on the scan tab while exam mode is on", () => {
-    const state: PanelState = { session: { baseUrl: BASE }, status: { kind: "idle" }, mergeReasons: [MERGE], examMode: true };
-    expect(renderScanTab(state, scanTabHandlers()).querySelector(".merge-reason")).toBeNull();
+    const state: PanelState = {
+      session: { baseUrl: BASE },
+      status: { kind: "idle" },
+      mergeReasons: [MERGE],
+      examMode: true,
+    };
+    expect(
+      renderScanTab(state, scanTabHandlers()).querySelector(".merge-reason"),
+    ).toBeNull();
+  });
+
+  it("hides the merge rows on the scan tab when the exam read failed", () => {
+    const state: PanelState = {
+      session: { baseUrl: BASE },
+      status: { kind: "idle" },
+      mergeReasons: [MERGE],
+      examReadFailed: true,
+    };
+    expect(
+      renderScanTab(state, scanTabHandlers()).querySelector(".merge-reason"),
+    ).toBeNull();
   });
 
   it("shows the merge rows on the scan tab when exam mode is off", () => {
-    const state: PanelState = { session: { baseUrl: BASE }, status: { kind: "idle" }, mergeReasons: [MERGE], examMode: false };
-    expect(renderScanTab(state, scanTabHandlers()).querySelector(".merge-reason")).not.toBeNull();
+    const state: PanelState = {
+      session: { baseUrl: BASE },
+      status: { kind: "idle" },
+      mergeReasons: [MERGE],
+      examMode: false,
+    };
+    expect(
+      renderScanTab(state, scanTabHandlers()).querySelector(".merge-reason"),
+    ).not.toBeNull();
   });
 });
