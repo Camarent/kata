@@ -9,6 +9,7 @@ import type {
 import type { PanelHandlers } from "../src/types";
 import type { PanelState } from "../src/sidepanelState";
 import { scanHandlers } from "../src/sidepanelScan";
+import { examModeWiring } from "../src/sidepanelExamMode";
 import { renderScanTab } from "../src/sidepanelViews";
 
 const session = { baseUrl: "http://localhost:8000" };
@@ -261,5 +262,74 @@ describe("panel stored graph", () => {
     releaseStored(STALE_GRAPH_PAGE);
     await stored;
     expect(state.graph).toEqual(GRAPH_PAGE);
+  });
+
+  it("reads no stored answers on open while exam mode is on", async () => {
+    const state = { ...stateWith(), examMode: true };
+    const client = graphClient();
+    const api = apiWith();
+    const sendMessage = vi.fn(api.runtime.sendMessage);
+    const scan = scanHandlers({
+      api: { runtime: { sendMessage } },
+      state,
+      draw: () => {},
+      graph: { client: () => client, pollMs: 0 },
+    });
+    await scan.loadStoredGraph();
+    expect(sendMessage).not.toHaveBeenCalledWith({ type: "panel:scanPage" });
+    expect(client.graphPage).not.toHaveBeenCalled();
+    expect(state.graph).toBeUndefined();
+    const tab = renderScanTab(state, handlers).textContent ?? "";
+    expect(tab).not.toContain("Pregel");
+    expect(tab).toContain(EMPTY_LINE);
+  });
+
+  it("applies no stored answers when exam mode turns on during the page-key read", async () => {
+    const state = stateWith();
+    const client = graphClient();
+    const api = apiWith();
+    let releasePageKey: () => void = () => {};
+    const pageKeyGate = new Promise<void>((resolve) => {
+      releasePageKey = resolve;
+    });
+    const sendMessage = vi.fn(async (message: { type: string }) => {
+      if (message.type === "panel:scanPage") {
+        await pageKeyGate;
+        return { ok: true as const, data: PAGE };
+      }
+      return api.runtime.sendMessage(message);
+    });
+    const draw = vi.fn();
+    const scan = scanHandlers({
+      api: { runtime: { sendMessage } },
+      state,
+      draw,
+      graph: { client: () => client, pollMs: 0 },
+    });
+    const stored = scan.loadStoredGraph();
+    state.examMode = true;
+    releasePageKey();
+    await stored;
+    expect(client.graphPage).not.toHaveBeenCalled();
+    expect(state.graph).toBeUndefined();
+    expect(state.graphLoading).not.toBe(true);
+    expect(draw).not.toHaveBeenCalled();
+  });
+
+  it("clears the stored graph when exam mode turns on", async () => {
+    const state = { ...stateWith(), graph: GRAPH_PAGE, graphTopics: GRAPH_TOPICS, examMode: false };
+    const wiring = examModeWiring({
+      state,
+      send: async <T>(): Promise<T> => {
+        throw new Error("send is not used by loadExamMode");
+      },
+      sendMessage: async () => ({ ok: true as const, data: { session: "s" } }),
+      listConceptAliases: async () => [],
+      draw: () => {},
+    });
+    await wiring.loadExamMode();
+    expect(state.examMode).toBe(true);
+    expect(state.graph).toBeNull();
+    expect(state.graphTopics).toBeNull();
   });
 });

@@ -176,6 +176,11 @@ export function examModeWiring(deps: ExamModeDeps): ExamModeWiring {
     } catch {
       state.examMode = false;
     }
+    // Exam mode on: the page's stored answers of an earlier open go, so a later panel open draws none.
+    if (state.examMode) {
+      state.graph = null;
+      state.graphTopics = null;
+    }
     if (expired && !userEnded) state.status = { kind: "notice", text: EXAM_MODE_TEXT.errorIdle };
   };
 

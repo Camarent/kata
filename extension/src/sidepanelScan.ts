@@ -284,21 +284,25 @@ export function scanHandlers(deps: {
    * Reads the stored graph of the active page when the panel opens: the page key comes from panel:scanPage,
    * the graph and its topic tree from the core. Queues no job. The loading line shows during the read. An
    * unknown page or a refused read leaves the graph unset, so the Scan tab shows its empty copy. A read that
-   * returns after a newer scan or read started changes nothing.
+   * returns after a newer scan or read started changes nothing. In exam mode it reads nothing: the stored
+   * answers of the page stay hidden.
    */
   const loadStoredGraph = async (): Promise<void> => {
     if (graph === undefined) return;
+    if (state.examMode === true) return;
     const client = graph.client();
     if (client === null) return;
     const run = ++graphRun;
     const pageKey = await readPageKey();
+    // Exam mode may have turned on during the read: the stored answers stay hidden.
+    if (state.examMode === true) return;
     // The loading line shows only once there is a page to read: a panel over no page is not redrawn.
     if (pageKey !== null && run === graphRun) {
       state.graphLoading = true;
       draw();
     }
     const stored = pageKey === null ? null : await readStoredGraph(client, pageKey);
-    if (run !== graphRun) return;
+    if (run !== graphRun || state.examMode === true) return;
     // The read is the latest run: it clears the loading line, since a graph job it cut short skips its own clear.
     const wasLoading = state.graphLoading === true;
     state.graphLoading = false;
