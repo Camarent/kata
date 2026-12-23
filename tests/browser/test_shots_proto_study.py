@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 
 from browser.panel_page import panel_url
-from browser.stub_core import NO_CONTENT
+from browser.stub_core import NO_CONTENT, HeldReply
 from tests.browser.proto_seed import (
     CONCEPT_BY_ID,
     COURSE_TITLE,
@@ -97,10 +97,9 @@ QUIZ_GATE_TIMEOUT_SECONDS = 30
 LOADING_LINE_SELECTOR = "section.quiz-run p.status"
 
 
-def _gated_quiz_mini() -> Any:
-    """The stub's /quiz/mini answer: hold until the test opens QUIZ_GATE, then answer 204 (no questions)."""
-    QUIZ_GATE.wait(QUIZ_GATE_TIMEOUT_SECONDS)
-    return NO_CONTENT
+def _gated_quiz_mini() -> HeldReply:
+    """The stub's /quiz/mini answer: held until the test opens QUIZ_GATE, then 204 (no questions)."""
+    return HeldReply(QUIZ_GATE, QUIZ_GATE_TIMEOUT_SECONDS, NO_CONTENT)
 
 
 def _open_quiz_run_loading(driver: Any, wait: Any) -> None:
