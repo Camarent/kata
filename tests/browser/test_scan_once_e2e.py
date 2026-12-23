@@ -34,15 +34,13 @@ from browser.fake_anthropic import (
     fake_anthropic,
     line_reply,
 )
-from browser.oidc_harness import install_identity_stub
+from browser.oidc_harness import ACTIVATE_PAGE_AND_CLICK, sign_in_panel
 from browser.panel_page import (
-    PANEL_INPUT_SELECTOR,
     PANEL_WAIT_SECONDS,
     deep_find_all,
     open_panel,
 )
-from browser.signed_in import SEED_SCRIPT, grant_host_permission
-from browser.test_match_question import _dev_db_env  # noqa: F401 - registers the database env fixture
+from browser.signed_in import SEED_SCRIPT
 from browser.waits import wait_until
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "worker"))
@@ -54,9 +52,9 @@ cfg = oidc_harness.cfg
 db = oidc_harness.db
 fake_idp = oidc_harness.fake_idp
 oidc_core = oidc_harness.oidc_core
+dev_db_env = oidc_harness.dev_db_env
 
 PAGE_PATH = "/scan_once.html"
-SUBMIT_SELECTOR = "form.signin wa-button"
 SCAN_BUTTON_SELECTOR = "section.scan-results button.scan-page"
 CONCEPT_NAMES = ("Photosynthesis", "Chlorophyll")
 # The cloud key the add-on reads (extension/src/cloudKey.ts), pointed at the fake.
@@ -92,20 +90,6 @@ PLAN = LinePlan(
     ),
     match_reply="ANSWER: new | confidence: high | reason: They are different concepts.",
 )
-ACTIVATE_PAGE_AND_CLICK = """
-const done = arguments[arguments.length - 1];
-const [pagePath, selector] = arguments;
-(async () => {
-  const tabs = await chrome.tabs.query({});
-  const page = tabs.find((tab) => tab.url && tab.url.endsWith(pagePath));
-  if (!page) throw new Error("scan page tab not found");
-  await chrome.tabs.update(page.id, { active: true });
-  const node = document.querySelector(selector);
-  if (!node) throw new Error(`no element ${selector}`);
-  node.click();
-  return true;
-})().then(() => done({ ok: true }), (err) => done({ error: String(err) }));
-"""
 CONCEPT_TEXTS_SCRIPT = "return [...document.querySelectorAll('section.scan-results li.graph-concept')].map((n) => n.textContent);"
 PAGE_CHANGE_SCRIPT = "document.querySelector('#lesson').appendChild(document.createElement('div'));"
 STRIP_STATE_SCRIPT = "return document.querySelector('.scan-strip-state')?.textContent ?? '';"
@@ -180,17 +164,6 @@ def _quiet(db: ScratchDatabase) -> Any:
     return condition
 
 
-def _sign_in(driver: Any, core: str, issuer: str) -> None:
-    grant_host_permission(driver, core)
-    install_identity_stub(driver, issuer)
-    host = driver.find_element("css selector", PANEL_INPUT_SELECTOR)
-    server = host.shadow_root.find_element("css selector", "input")
-    server.clear()
-    server.send_keys(core)
-    driver.find_element("css selector", SUBMIT_SELECTOR).click()
-    wait_until(driver, PANEL_WAIT_SECONDS, lambda d: d.find_elements("css selector", "nav.tabs"))
-
-
 def _in_window(driver: Any, handle: str, script: str) -> Any:
     driver.switch_to.window(handle)
     return driver.execute_script(script)
@@ -215,7 +188,10 @@ def test_one_scan_shows_concepts_and_queues_no_further_scan_job(
         driver.switch_to.new_window("tab")
         panel = driver.current_window_handle
         open_panel(driver, browser_name)
-        _sign_in(driver, oidc_core, fake_idp.issuer)
+        sign_in_panel(driver, oidc_core, fake_idp.issuer)
+        wait_until(
+            driver, PANEL_WAIT_SECONDS, lambda d: d.find_elements("css selector", "nav.tabs")
+        )
         reply = driver.execute_async_script(
             SEED_SCRIPT, CLOUD_KEY_STORAGE_KEY, {**CLOUD_KEY, "baseUrl": anthropic}
         )
