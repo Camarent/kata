@@ -225,6 +225,21 @@ def report_result(
     return Response(status_code=204)
 
 
+PARSE_ERROR = "parse_error"
+
+
+def _fail_with_parse_error(
+    conn: psycopg.Connection[Any],
+    job_id: int,
+    user_id: int | None,
+    lease: datetime | None,
+) -> None:
+    """Store the parse_error code as the output of a leased job, mark it failed, commit. Call after rollback."""
+    store_output(conn, job_id, user_id, {"error": PARSE_ERROR}, lease)
+    fail(conn, job_id, user_id, lease)
+    conn.commit()
+
+
 @router.post(
     "/{job_id}/output",
     status_code=204,
@@ -258,23 +273,22 @@ def report_output(
     except psycopg.DataError as exc:
         # Postgres cannot store the reply (a NUL or a lone surrogate in a string): fail the job, never leak the text.
         conn.rollback()
-        fail(conn, job_id, ctx.user_id, lease)
-        conn.commit()
+        _fail_with_parse_error(conn, job_id, ctx.user_id, lease)
         raise HTTPException(status_code=422, detail="output cannot be stored") from exc
     if job is None:
         conn.rollback()
         raise HTTPException(status_code=404, detail="job not found or not leased")
     if job.kind not in registry.output_hooks:
         conn.rollback()
+        _fail_with_parse_error(conn, job_id, ctx.user_id, lease)
         raise HTTPException(status_code=422, detail=f"no output hook for job kind {job.kind}")
     try:
         run_output_hook(conn, registry, job, body.output)
     except (ValueError, TypeError, LookupError) as exc:
         # A LookupError is a course deleted mid-job: fail it here, not on lease expiry.
-        # Reject the reply: drop the stored output, mark the job failed, commit that, then 422.
+        # Reject the reply: drop the stored output, mark the job failed with parse_error, commit, then 422.
         conn.rollback()
-        fail(conn, job_id, ctx.user_id, lease)
-        conn.commit()
+        _fail_with_parse_error(conn, job_id, ctx.user_id, lease)
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     # The hook ran on a leased job: finish it, or the lease runs out and the worker repeats the call.
     if not complete(conn, job_id, ctx.user_id, None, lease):

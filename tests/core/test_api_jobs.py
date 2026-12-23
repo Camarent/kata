@@ -449,7 +449,7 @@ def test_output_above_cap_is_413(client: TestClient, db: ScratchDatabase, cfg: C
     assert calls == []
 
 
-def test_output_without_hook_is_422_and_stores_nothing(
+def test_output_without_hook_is_422_and_fails_the_job_with_parse_error(
     client: TestClient, db: ScratchDatabase, cfg: Config
 ) -> None:
     client.app.dependency_overrides[get_registry] = lambda: Registry()
@@ -459,9 +459,47 @@ def test_output_without_hook_is_422_and_stores_nothing(
     resp = client.post(f"/jobs/{job_id}/output", json={"output": {"ok": 1}}, headers=headers)
     assert resp.status_code == 422
     with db.connect() as conn:
-        row = conn.execute("SELECT output FROM jobs WHERE id = %s", (job_id,)).fetchone()
-    assert row is not None
-    assert row[0] is None
+        row = conn.execute("SELECT status, output FROM jobs WHERE id = %s", (job_id,)).fetchone()
+    assert row == ("failed", {"error": "parse_error"})
+    assert client.get("/jobs/next", headers=headers).status_code == 204
+
+
+def test_scan_match_output_is_204_and_the_job_is_done(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    headers = _user_token(client, db, cfg, "ana")
+    job_id = _enqueue_kind(db, _user_id(client, headers), "scan.match")
+    assert (
+        client.get("/jobs/next", params={"kind": "scan.match"}, headers=headers).status_code == 200
+    )
+    body = {
+        "concept_id": 7,
+        "candidates": [3],
+        "counts": {"applied": 1},
+        "prompt_version": "scan-match-1",
+    }
+    resp = client.post(f"/jobs/{job_id}/output", json={"output": body}, headers=headers)
+    assert resp.status_code == 204
+    with db.connect() as conn:
+        row = conn.execute("SELECT status, output FROM jobs WHERE id = %s", (job_id,)).fetchone()
+    assert row == ("done", body)
+
+
+def test_scan_match_output_of_wrong_shape_is_422_and_fails_the_job(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    headers = _user_token(client, db, cfg, "ana")
+    job_id = _enqueue_kind(db, _user_id(client, headers), "scan.match")
+    assert (
+        client.get("/jobs/next", params={"kind": "scan.match"}, headers=headers).status_code == 200
+    )
+    resp = client.post(
+        f"/jobs/{job_id}/output", json={"output": {"concept_id": 7}}, headers=headers
+    )
+    assert resp.status_code == 422
+    with db.connect() as conn:
+        row = conn.execute("SELECT status, output FROM jobs WHERE id = %s", (job_id,)).fetchone()
+    assert row == ("failed", {"error": "parse_error"})
 
 
 def test_output_hook_rejecting_reply_is_422_and_fails_the_job(
@@ -484,9 +522,27 @@ def test_output_hook_rejecting_reply_is_422_and_fails_the_job(
     assert resp.json()["detail"] == "reply rejected"
     with db.connect() as conn:
         row = conn.execute("SELECT status, output FROM jobs WHERE id = %s", (job_id,)).fetchone()
-    assert row is not None
-    assert row[0] == "failed"
-    assert row[1] is None
+    assert row == ("failed", {"error": "parse_error"})
+
+
+def test_output_postgres_cannot_store_is_422_and_fails_the_job(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    headers = _user_token(client, db, cfg, "ana")
+    job_id = _enqueue_kind(db, _user_id(client, headers), "course.generate")
+    assert (
+        client.get("/jobs/next", params={"kind": "course.generate"}, headers=headers).status_code
+        == 200
+    )
+    # A NUL in a string: Postgres refuses it in jsonb, so store_output raises psycopg.DataError.
+    resp = client.post(
+        f"/jobs/{job_id}/output", json={"output": {"x": "a\u0000b"}}, headers=headers
+    )
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == "output cannot be stored"
+    with db.connect() as conn:
+        row = conn.execute("SELECT status, output FROM jobs WHERE id = %s", (job_id,)).fetchone()
+    assert row == ("failed", {"error": "parse_error"})
 
 
 def _feature_client(enabled: bool) -> TestClient:
