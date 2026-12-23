@@ -5,6 +5,20 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.6.7] - 2026-12-23
+
+### Fixed
+
+- hide merge undo rows on the scan tab in exam mode
+- wrap Local model Start, Measure and Status in one row
+- keep re-seen remembered concepts within the cap
+- keep Stop when a late scan event beats the cancel reply
+
+### Changed
+
+- correct when the scan page is read on panel open
+- fix track deadline claim and phone-width wording per review
+
 ## [0.6.6] - 2026-12-23
 
 ### Added
