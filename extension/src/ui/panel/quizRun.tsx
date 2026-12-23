@@ -1,7 +1,8 @@
 import type { JSX } from "preact";
 import { mountPreact } from "../jsx/mount";
 import "../jsx/webAwesomeTags";
-import { TEXT_QUIZ_RUN } from "../strings";
+import { REVIEW_QUIZ_EMPTY, TEXT_QUIZ_RUN } from "../strings";
+import { QUIZ_RETRY_LABEL } from "../quizStrings";
 
 const [COUNTER, NEXT, FINISH, STOP, SOURCE, TIER, GENERAL, ERROR, OFFLINE, LOADING] = TEXT_QUIZ_RUN;
 
@@ -19,8 +20,8 @@ export interface QuizQuestion {
   quote: string;
 }
 
-/** Quiz run state: loading and error show one status line; offline shows the off notice. */
-type QuizRunState = "ready" | "loading" | "error" | "offline";
+/** Quiz run state: loading, empty and error show one status line; offline shows the off notice. */
+type QuizRunState = "ready" | "loading" | "empty" | "error" | "offline";
 
 /** Props of the quiz-run screen: the state, and the question shown when the state is ready. */
 export interface QuizRunProps {
@@ -37,6 +38,8 @@ export interface QuizRunActions {
   onNext(): void;
   onFinish(): void;
   onStop(): void;
+  /** Asks the mini quiz again; offered on the empty and error lines. */
+  onRetry(): void;
 }
 
 /** The status line of a non-ready state, or null when the state shows a question. */
@@ -44,6 +47,8 @@ function statusLine(state: QuizRunState): string | null {
   switch (state) {
     case "loading":
       return LOADING;
+    case "empty":
+      return REVIEW_QUIZ_EMPTY;
     case "error":
       return ERROR;
     case "offline":
@@ -95,6 +100,11 @@ function QuizRunScreen({ props, actions }: { props: QuizRunProps; actions: QuizR
       ) : (
         <QuizQuestionView question={question} props={props} actions={actions} />
       )}
+      {props.state === "empty" || props.state === "error" ? (
+        <wa-button class="btn retry" type="button" onClick={() => actions.onRetry()}>
+          {QUIZ_RETRY_LABEL}
+        </wa-button>
+      ) : null}
       <wa-button class="btn stop" type="button" onClick={() => actions.onStop()}>
         {STOP}
       </wa-button>

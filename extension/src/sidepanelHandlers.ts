@@ -7,8 +7,8 @@
  */
 
 import type { ModelhostRequest, ModelhostResult, PanelMessage, ReviewState } from "./messages";
-import type { MiniQuestion } from "./coreClientTypes";
 import type { PanelState } from "./sidepanelState";
+import { loadMiniQuiz } from "./sidepanelMiniQuiz";
 import type { LocalModelHandlers } from "./sidepanelLocalModel";
 import type { CloudKeyHandlers } from "./ui/panel/CloudKeyForm";
 import type { PanelHandlers, PanelTab, SettingsPageHandlers } from "./types";
@@ -414,25 +414,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
 
     // Quiz me on the Review tab loads the mini quiz and opens its run on the Review tab; no open track is needed.
     async onReviewQuiz() {
-      // Keep this loading object: a reply counts only while it is still the open run (Stop or a second Quiz press replaces it).
-      const loading = { status: "loading" as const, questions: [], index: 0 };
-      state.reviewQuiz = loading;
-      draw();
-      let next: NonNullable<PanelState["reviewQuiz"]>;
-      try {
-        const questions = await send<MiniQuestion[]>({
-          type: "panel:miniQuiz",
-        });
-        next =
-          questions.length === 0
-            ? { status: "empty", questions: [], index: 0 }
-            : { status: "ready", questions, index: 0 };
-      } catch {
-        next = { status: "error", questions: [], index: 0 };
-      }
-      if (state.reviewQuiz !== loading) return;
-      state.reviewQuiz = next;
-      draw();
+      await loadMiniQuiz(state, send, draw);
     },
 
     async onSetConcept(conceptId: number, conceptState: ReviewState) {

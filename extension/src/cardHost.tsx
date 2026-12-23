@@ -20,11 +20,12 @@ import { createFocus } from "./cardFocus";
 import { createProgress } from "./cardProgress";
 import { createScanRun } from "./cardScanRun";
 import { requestMiniQuiz } from "./cardRequests";
+import { MINI_QUIZ_TIMEOUT_MS } from "./ui/quizStrings";
 
 export { newConceptLabels } from "./cardRequests";
 
-/** How long the card waits for the mini quiz reply before it shows the error line with Retry. */
-export const MINI_QUIZ_TIMEOUT_MS = 15_000;
+/** The mini quiz wait lives in ui/quizStrings, shared with the panel quizzes; re-exported for the card tests. */
+export { MINI_QUIZ_TIMEOUT_MS };
 
 /** The part of `chrome.runtime` the card needs: send one message to the background script, and hear its scan progress. */
 export interface CardRuntime {

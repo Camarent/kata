@@ -10,6 +10,7 @@ import type {
 } from "./ui/panel/tracksTab";
 import type { SortOrder } from "./ui/sortControl";
 import { routeScreen } from "./ui/panel/router";
+import { renderReviewQuiz } from "./sidepanelReviewView";
 import { VELOCITY_WEEK_SUFFIX } from "./ui/strings";
 
 /** Scale of a progress fraction to a percentage. */
@@ -126,10 +127,9 @@ export function renderTracksView(
     );
   }
   if (state.trackScreen?.kind === "quiz" && handlers.quizRun !== undefined) {
-    // No quiz questions are loaded yet, so the run shows its loading line.
-    return routeScreen(
-      "quiz-run",
-      { state: "loading", index: 0, total: 0 },
+    // Until the mini quiz is requested the run has no state; it shows the loading line.
+    return renderReviewQuiz(
+      state.reviewQuiz ?? { status: "loading", questions: [], index: 0 },
       handlers.quizRun,
     );
   }
