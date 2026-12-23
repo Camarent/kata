@@ -4,6 +4,7 @@ import * as sourceReadApi from "./coreClientSourceRead";
 import * as trackApi from "./coreClientTracks";
 import {
   answerStudyDailyItem,
+  getStudyConversation,
   getStudyDaily,
   postStudyAssistantTurn,
   startStudyAssistant,
@@ -40,6 +41,7 @@ type LibraryBackend = Pick<
   | "studyDailyAnswer"
   | "studyAssistantStart"
   | "studyAssistantTurn"
+  | "studyAssistantRead"
   | "studyQuizAnswer"
   | "studyExplainBack"
   | "studyExplainResult"
@@ -146,6 +148,10 @@ export function createLibraryBackend({ requireSession, clientFor }: LibraryDeps)
 
     async studyAssistantTurn(conversationId, input) {
       return postStudyAssistantTurn(clientFor(await requireSession()), conversationId, input);
+    },
+
+    async studyAssistantRead(conversationId) {
+      return getStudyConversation(clientFor(await requireSession()), conversationId);
     },
 
     async studyQuizAnswer(quizId, pos, input) {

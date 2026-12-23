@@ -95,6 +95,8 @@ export function assistantApi(runtime: RequestRuntime): AssistantApi {
     startStudyAssistant: (input) => send<StudyConversationOut>({ type: "panel:studyAssistantStart", input }),
     postStudyAssistantTurn: (conversationId, input) =>
       send<StudyConversationOut>({ type: "panel:studyAssistantTurn", conversationId, input }),
+    getStudyAssistant: (conversationId) =>
+      send<StudyConversationOut>({ type: "panel:studyAssistantRead", conversationId }),
     answerStudyQuizItem: (quizId, pos, input) =>
       send<StudyQuizAnswerOut>({ type: "panel:studyQuizAnswer", quizId, pos, input }),
     postStudyExplainBack: (input) => send<StudyExplainQueuedOut>({ type: "panel:studyExplainBack", input }),

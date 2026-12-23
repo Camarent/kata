@@ -5,7 +5,7 @@
  * Text is kept in this file (see the screen text consts below).
  */
 import type { JSX } from "preact";
-import { useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Btn } from "../jsx/Btn";
 import { ExplainBackTurn, QuizTurn, type ExplainBackGrade, type QuizGrade } from "../studyTurns";
 import { CardCalibrate, type CalibrationApi } from "./cardCalibrate";
@@ -48,6 +48,12 @@ const EXPLAIN_POLL_LIMIT = 60;
 /** Explain-back error copy: a check the core failed, and a check still pending at the poll limit. */
 const EXPLAIN_FAILED = "explain-back job failed";
 const EXPLAIN_PENDING = "explain-back job still pending after the poll limit";
+/** Ask kata polling: the wait between reads of the conversation, and how many reads before it gives up. */
+const ASK_POLL_MS = 1000;
+const ASK_POLL_LIMIT = 30;
+/** Ask kata copy: the answer still pending at the poll limit, and the button that reads again. */
+const ASK_PENDING = "Kata has not answered yet.";
+const RETRY = "Retry";
 /** Shown with the id of a covered or missed point the concept does not list (should not happen). */
 const POINT_UNNAMED = "point";
 
@@ -73,6 +79,11 @@ export interface AssistantApi {
     input: StudyAssistantTurnIn,
   ): Promise<StudyConversationOut>;
   /**
+   * Reads one conversation with its turns. After a turn whose user turn carries an ask id, the screen reads
+   * until the kata turn of that ask appears. When absent, no answer shows after a turn.
+   */
+  getStudyAssistant?(conversationId: number): Promise<StudyConversationOut>;
+  /**
    * Grades the answer to one item of a quiz the core created for a Quiz me turn. When absent, the quiz
    * answer is posted but not graded, so no verdict or quote shows.
    */
@@ -89,6 +100,12 @@ export interface AssistantApi {
   getStudyExplainBack?(jobId: number): Promise<StudyExplainResultOut>;
   /** Reads one concept with its points: the check's covered and missed ids are named by these points' questions. */
   getGraphConcept?(conceptId: number): Promise<GraphConceptOut>;
+}
+
+/** An Ask kata answer that did not show: the conversation and the ask to read again. */
+interface AskRetry {
+  readonly conversationId: number;
+  readonly askId: number;
 }
 
 /** The calibration run of the card: the client and the concept of the page it calibrates. */
@@ -173,6 +190,51 @@ export function CardAssistant({
   // Sequence of the last post issued, and of the reply last shown: an older reply never replaces a newer one.
   const issued = useRef(0);
   const shown = useRef(0);
+  // The Ask kata poll in progress: a newer post or Back moves it on, so an older poll stops.
+  const askPoll = useRef(0);
+  // Set when the screen is removed (the host drew another card): no poll reads or starts after that.
+  const removed = useRef(false);
+  useLayoutEffect(
+    () => () => {
+      removed.current = true;
+    },
+    [],
+  );
+  // The Ask kata answer that did not show: its Retry button reads it again.
+  const [askRetry, setAskRetry] = useState<AskRetry | null>(null);
+
+  /**
+   * Reads the conversation until the kata turn of the ask appears, then shows the turns. Reads are spaced by
+   * ASK_POLL_MS and stop after ASK_POLL_LIMIT reads, or at a read error; both show a message with Retry.
+   */
+  async function pollAnswer(conversationId: number, askId: number): Promise<void> {
+    const read = api.getStudyAssistant;
+    if (read === undefined || removed.current) return;
+    const poll = ++askPoll.current;
+    setAskRetry(null);
+    const retry: AskRetry = { conversationId, askId };
+    for (let attempt = 0; attempt < ASK_POLL_LIMIT; attempt += 1) {
+      if (attempt > 0) await delay(ASK_POLL_MS);
+      if (poll !== askPoll.current || removed.current) return;
+      let out: StudyConversationOut;
+      try {
+        out = await read(conversationId);
+      } catch (err: unknown) {
+        if (poll === askPoll.current) {
+          setError(userMessage(err));
+          setAskRetry(retry);
+        }
+        return;
+      }
+      if (poll !== askPoll.current) return;
+      if (out.turns.some((turn) => turn.role === ROLE_KATA && turn.ask_id === askId)) {
+        setTurns(out.turns);
+        return;
+      }
+    }
+    setError(ASK_PENDING);
+    setAskRetry(retry);
+  }
 
   /**
    * Posts one turn; starts the conversation first when none exists yet. Resolves true when the turn was sent,
@@ -183,9 +245,11 @@ export function CardAssistant({
   ): Promise<boolean> {
     const ctx = context();
     const seq = ++issued.current;
+    askPoll.current += 1;
     inFlight.current += 1;
     setPending(true);
     setError(null);
+    setAskRetry(null);
     try {
       if (started.current === null) {
         const start = api
@@ -210,6 +274,12 @@ export function CardAssistant({
       if (seq > shown.current) {
         shown.current = seq;
         setTurns(out.turns);
+        // The user turn of an ask: its kata answer comes later, so the screen reads the conversation for it.
+        const asked = [...out.turns].reverse().find((turn) => turn.role !== ROLE_KATA);
+        const askId = asked?.ask_id ?? null;
+        if (askId !== null && !out.turns.some((turn) => turn.role === ROLE_KATA && turn.ask_id === askId)) {
+          void pollAnswer(id, askId);
+        }
       }
       return true;
     } catch (err: unknown) {
@@ -312,7 +382,14 @@ export function CardAssistant({
   return (
     <div class="card card-assistant">
       <div class="card-head">
-        <Btn label={BACK} onClick={onBack} cls="back" />
+        <Btn
+          label={BACK}
+          onClick={() => {
+            askPoll.current += 1;
+            onBack();
+          }}
+          cls="back"
+        />
       </div>
       <div class="btn-row">
         {MODE_BUTTONS.map((mode) => (
@@ -356,6 +433,13 @@ export function CardAssistant({
         <Btn label={SEND} onClick={sendDraft} cls="send" disabled={pending} />
       </div>
       {error !== null && <p class="assistant-error err">{error}</p>}
+      {askRetry !== null && (
+        <Btn
+          label={RETRY}
+          onClick={() => void pollAnswer(askRetry.conversationId, askRetry.askId)}
+          cls="retry"
+        />
+      )}
       <TurnList turns={turns} />
     </div>
   );

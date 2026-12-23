@@ -263,6 +263,7 @@ export type PanelMessage =
   | { type: "panel:studyDailyAnswer"; pointId: number; input: StudyDailyAnswerIn }
   | { type: "panel:studyAssistantStart"; input: StudyAssistantStartIn }
   | { type: "panel:studyAssistantTurn"; conversationId: number; input: StudyAssistantTurnIn }
+  | { type: "panel:studyAssistantRead"; conversationId: number }
   | { type: "panel:studyQuizAnswer"; quizId: number; pos: number; input: StudyQuizAnswerIn }
   | { type: "panel:studyExplainBack"; input: StudyExplainIn }
   | { type: "panel:studyExplainResult"; jobId: number }

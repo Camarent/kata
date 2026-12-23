@@ -1,3 +1,4 @@
+import { render } from "preact";
 import { describe, expect, it, vi } from "vitest";
 import { mountPreact, mountPreactRoot } from "../src/ui/jsx/mount";
 import { CardMain, type CardMainState } from "../src/ui/card/cardMain";
@@ -220,6 +221,16 @@ describe("assistant api over the background", () => {
     });
   });
 
+  it("sends the read panel message and returns the conversation", async () => {
+    const sendMessage = vi.fn(async () => ({ ok: true, data: CONVERSATION }));
+    const api = assistantApi({ sendMessage });
+    expect(await api.getStudyAssistant?.(7)).toEqual(CONVERSATION);
+    expect(sendMessage).toHaveBeenLastCalledWith({
+      type: "panel:studyAssistantRead",
+      conversationId: 7,
+    });
+  });
+
   it("throws the background's error text when the reply is a refusal", async () => {
     const api = assistantApi({
       sendMessage: async () => ({ ok: false, error: "signed out" }),
@@ -231,6 +242,183 @@ describe("assistant api over the background", () => {
         selection: "",
       }),
     ).rejects.toThrow("signed out");
+  });
+});
+
+/** Ask kata: the user turn of the ask carries ask id 5; its kata answer comes later with the same ask id. */
+const ASK_ID = 5;
+const ASK_POLL_MS = 1000;
+const ASK_POLL_LIMIT = 30;
+const ASKED: StudyConversationOut = {
+  ...CONVERSATION,
+  turns: [
+    ...CONVERSATION.turns,
+    {
+      ask_id: ASK_ID,
+      id: 3,
+      ref_id: null,
+      ref_kind: null,
+      role: "user",
+      selection: "",
+      text: "What is a cache?",
+    },
+  ],
+};
+const ANSWERED: StudyConversationOut = {
+  ...ASKED,
+  turns: [
+    ...ASKED.turns,
+    {
+      ask_id: ASK_ID,
+      id: 4,
+      ref_id: null,
+      ref_kind: null,
+      role: "kata",
+      selection: "",
+      text: "A cache keeps recent entries.",
+    },
+  ],
+};
+
+/** An api whose conversation read answers ASKED until `answered.yes` is set, then ANSWERED. */
+function askApi(answered: { yes: boolean }): {
+  api: AssistantApi;
+  read: ReturnType<typeof vi.fn>;
+} {
+  const read = vi.fn(async () => (answered.yes ? ANSWERED : ASKED));
+  return {
+    api: {
+      startStudyAssistant: vi.fn(async () => CONVERSATION),
+      postStudyAssistantTurn: vi.fn(async () => ASKED),
+      getStudyAssistant: read,
+    },
+    read,
+  };
+}
+
+describe("CardAssistant Ask kata", () => {
+  it("shows the kata answer after the second read of the conversation", async () => {
+    vi.useFakeTimers();
+    try {
+      const answered = { yes: false };
+      const { api, read } = askApi(answered);
+      const root = mountPreactRoot(CardAssistant, { api, context: () => PAGE, onBack: NOOP });
+      typeFreeText(root, "What is a cache?");
+      await settleFake();
+      clickButton(root, "Send");
+      await settleFake();
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(root.textContent).not.toContain("A cache keeps recent entries.");
+      answered.yes = true;
+      await vi.advanceTimersByTimeAsync(ASK_POLL_MS);
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(root.textContent).toContain("A cache keeps recent entries.");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("after the poll limit shows a pending message with Retry, and Retry reads again", async () => {
+    vi.useFakeTimers();
+    try {
+      const answered = { yes: false };
+      const { api, read } = askApi(answered);
+      const root = mountPreactRoot(CardAssistant, { api, context: () => PAGE, onBack: NOOP });
+      typeFreeText(root, "What is a cache?");
+      await settleFake();
+      clickButton(root, "Send");
+      await vi.advanceTimersByTimeAsync(ASK_POLL_MS * ASK_POLL_LIMIT);
+      expect(read).toHaveBeenCalledTimes(ASK_POLL_LIMIT);
+      expect(root.textContent).toContain("Kata has not answered yet.");
+      answered.yes = true;
+      clickButton(root, "Retry");
+      await settleFake();
+      expect(read).toHaveBeenCalledTimes(ASK_POLL_LIMIT + 1);
+      expect(root.textContent).toContain("A cache keeps recent entries.");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("Back stops the poll of the old ask", async () => {
+    vi.useFakeTimers();
+    try {
+      const { api, read } = askApi({ yes: false });
+      const root = mountPreactRoot(CardAssistant, { api, context: () => PAGE, onBack: NOOP });
+      typeFreeText(root, "What is a cache?");
+      await settleFake();
+      clickButton(root, "Send");
+      await settleFake();
+      clickButton(root, "Back");
+      await vi.advanceTimersByTimeAsync(ASK_POLL_MS * 5);
+      expect(read).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a removed screen stops the poll of its ask", async () => {
+    vi.useFakeTimers();
+    try {
+      const { api, read } = askApi({ yes: false });
+      const host = mountPreact(CardAssistant, { api, context: () => PAGE, onBack: NOOP });
+      typeFreeText(host, "What is a cache?");
+      await settleFake();
+      clickButton(host, "Send");
+      await settleFake();
+      expect(read).toHaveBeenCalledTimes(1);
+      render(null, host);
+      await vi.advanceTimersByTimeAsync(ASK_POLL_MS * 5);
+      expect(read).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a screen removed while the post is in flight starts no poll", async () => {
+    vi.useFakeTimers();
+    try {
+      const { api, read } = askApi({ yes: false });
+      let reply: (out: StudyConversationOut) => void = () => undefined;
+      api.postStudyAssistantTurn = vi.fn(
+        () =>
+          new Promise<StudyConversationOut>((resolve) => {
+            reply = resolve;
+          }),
+      );
+      const host = mountPreact(CardAssistant, { api, context: () => PAGE, onBack: NOOP });
+      typeFreeText(host, "What is a cache?");
+      await settleFake();
+      clickButton(host, "Send");
+      await settleFake();
+      render(null, host);
+      reply(ASKED);
+      await vi.advanceTimersByTimeAsync(ASK_POLL_MS * 5);
+      expect(read).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a newer post stops the poll of the old ask", async () => {
+    vi.useFakeTimers();
+    try {
+      const { api, read } = askApi({ yes: false });
+      const root = mountPreactRoot(CardAssistant, { api, context: () => PAGE, onBack: NOOP });
+      typeFreeText(root, "What is a cache?");
+      await settleFake();
+      clickButton(root, "Send");
+      await settleFake();
+      expect(read).toHaveBeenCalledTimes(1);
+      api.postStudyAssistantTurn = vi.fn(async () => CONVERSATION);
+      clickButton(root, "Calibrate");
+      await vi.advanceTimersByTimeAsync(ASK_POLL_MS * ASK_POLL_LIMIT);
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(root.textContent).not.toContain("Kata has not answered yet.");
+      expect(root.textContent).toContain("Because it is full.");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -122,6 +122,8 @@ export interface Backend {
   studyAssistantStart(input: StudyAssistantStartIn): Promise<StudyConversationOut>;
   /** Posts one turn to an assistant conversation; returns the conversation with its turns. */
   studyAssistantTurn(conversationId: number, input: StudyAssistantTurnIn): Promise<StudyConversationOut>;
+  /** Reads one assistant conversation with its turns; Ask kata polls it until the answer turn shows. */
+  studyAssistantRead(conversationId: number): Promise<StudyConversationOut>;
   /** Grades one quiz item answer; returns the verdict and the point quote. */
   studyQuizAnswer(quizId: number, pos: number, input: StudyQuizAnswerIn): Promise<StudyQuizAnswerOut>;
   /** Queues an explain-back check of the explanation; returns the job to poll. */
