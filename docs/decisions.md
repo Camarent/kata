@@ -1076,7 +1076,7 @@ The Scan page button sits at the left of the row and the sort dropdowns at the r
 
 ## Settings buttons wrap at phone width
 
-The Start, Measure and Status buttons of the local model share one `modelhost-actions` row that wraps (`sidepanelLocalModel.ts`, `panelCss.ts`). When the row is narrower than the three buttons, they wrap inside the viewport; the settings page keeps its own `.local-model > button.btn` rule. Reason: the buttons crowded the right edge; a wrap keeps every label whole at any font size.
+The Start, Measure and Status buttons of the local model share one `modelhost-actions` row that wraps (`sidepanelLocalModel.ts`, `panelCss.ts`). When the row is narrower than the three buttons, they wrap inside the viewport. Reason: the buttons crowded the right edge; a wrap keeps every label whole at any font size.
 
 ## Sign-in keeps the Server URL field and adds a help link
 
