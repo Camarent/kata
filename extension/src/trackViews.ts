@@ -29,6 +29,11 @@ function goalVelocityText(goal: Goal | undefined): string {
     : `${(goal.velocity_per_day * DAYS_PER_WEEK).toFixed(1)}${VELOCITY_WEEK_SUFFIX}`;
 }
 
+/** Pace claims (early finish, too slow) need some progress: with none the core paces a goal fast, so no claim is made. */
+function hasPaceClaim(goal: Goal | undefined): boolean {
+  return goal !== undefined && goal.progress > 0;
+}
+
 /** The card's goal line: the goal name, then ` - ` and its deadline when it has one. */
 function goalLineText(goal: Goal): string {
   return goal.deadline === null ? goal.name : `${goal.name} - ${goal.deadline}`;
@@ -44,7 +49,7 @@ export function trackRowView(track: Track, goal?: Goal): TrackRowView {
     progressPercent:
       goal === undefined ? null : Math.round(goal.progress * PERCENT),
     velocity: goalVelocityText(goal),
-    tooSlow: goal?.pace === "slow",
+    tooSlow: hasPaceClaim(goal) && goal?.pace === "slow",
     added: track.created_at,
     priority: track.priority,
   };
@@ -64,8 +69,8 @@ export function trackDetailView(track: Track, goal?: Goal): TrackDetailView {
     progressPercent:
       goal === undefined ? null : Math.round(goal.progress * PERCENT),
     velocity: goalVelocityText(goal),
-    finishEarly: goal?.pace === "fast",
-    tooSlow: goal?.pace === "slow",
+    finishEarly: hasPaceClaim(goal) && goal?.pace === "fast",
+    tooSlow: hasPaceClaim(goal) && goal?.pace === "slow",
     dropReason: null,
     sources: [],
   };
