@@ -115,7 +115,7 @@ def test_source_read_ends_done_with_rows_for_the_user(
             assert found is not None and int(found[0]) in visible_topics, row
 
 
-def test_garbage_reply_fails_the_source_read_job_with_parse_error(
+def test_garbage_reply_local_parse_error_goes_to_cloud_and_ends_no_cloud_key(
     db: ScratchDatabase,
     live_core: str,
     enrolled: Callable[[str, str], str],

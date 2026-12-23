@@ -132,8 +132,8 @@ UNREACHABLE: dict[str, str] = {
         "from a finished or stopped quiz run to the track detail or the Review tab, never to quiz-end"
     ),
     "exam-run": (
-        "no route: renderExamRun (panel/examRun.tsx) is not imported by the running extension, so no handler "
-        "opens the exam run; the exam run is a course-page surface served by the core, not the extension"
+        "no route: the exam run runs in the dojo and the extension has no exam run screen, so no handler "
+        "in the extension opens it"
     ),
 }
 
