@@ -91,6 +91,31 @@ describe("track quiz", () => {
     expect(state.reviewQuiz?.status).toBe("ready");
     expect(trackScreenText(state, handlers)).toContain("Question 1?");
   });
+
+  it("returning to Tracks after a track quiz opens the track detail, not a loading quiz", async () => {
+    const { state, handlers } = quizHarness([{ ok: true, data: [miniQuestion(1)] }]);
+
+    handlers.trackDetail?.onQuiz?.();
+    await flush();
+    await handlers.onTab("scan");
+    await handlers.onTab("tracks");
+
+    expect(state.trackScreen).toEqual({ kind: "detail", trackId: 7 });
+    expect(state.reviewQuiz).toBeFalsy();
+  });
+});
+
+describe("review quiz run tab change", () => {
+  it("leaving the Review tab during its quiz clears the run, so no loading quiz stays", async () => {
+    const { state, handlers } = quizHarness([{ ok: true, data: [miniQuestion(1)] }]);
+
+    handlers.onReviewQuiz?.();
+    await flush();
+    await handlers.onTab("scan");
+
+    expect(state.reviewQuiz).toBeNull();
+    expect(state.tab).toBe("scan");
+  });
 });
 
 describe("quiz run retry", () => {

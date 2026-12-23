@@ -1517,33 +1517,6 @@ describe("match merges on the scan tab", () => {
     expect(undo).toBeDefined();
   });
 
-  it("drops the answered question and shows no error when the reload fails after the accept lands", async () => {
-    let accepted = false;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((input: string, init?: RequestInit) => {
-        const key = `${init?.method ?? "GET"} ${new URL(input).pathname}`;
-        if (key === "POST /v1/graph/match/questions/3/accept") {
-          accepted = true;
-          return Promise.resolve(new Response(null, { status: 204 }));
-        }
-        if (key === "GET /v1/graph/match/questions") {
-          return Promise.resolve(accepted ? new Response(null, { status: 500 }) : new Response(JSON.stringify([QUESTION]), { status: 200 }));
-        }
-        if (key === "GET /v1/graph/concepts/10/merges") return Promise.resolve(new Response(JSON.stringify([MERGE]), { status: 200 }));
-        throw new Error(`unexpected request ${key}`);
-      }),
-    );
-    const { handlers, state } = matchPanel();
-
-    await handlers.onTab("scan");
-    await vi.waitFor(() => expect(state.matchQuestions).toEqual([QUESTION]));
-
-    await handlers.onMatchAnswer?.(QUESTION.id, "accept");
-    expect(state.matchQuestions).toEqual([]);
-    expect(state.status).toEqual({ kind: "idle" });
-  });
-
   /** Stubs fetch: the one POST answers 204, every GET (the reload) fails, so only the handler's local change shows. Returns the seen requests. */
   function stubPostOnly(post: string): string[] {
     const seen: string[] = [];
@@ -1559,18 +1532,6 @@ describe("match merges on the scan tab", () => {
     );
     return seen;
   }
-
-  it("sends a reject through the handler to the reject route and drops the question", async () => {
-    const seen = stubPostOnly("POST /v1/graph/match/questions/3/reject");
-    const { handlers, state } = matchPanel();
-    state.matchQuestions = [QUESTION, OTHER_QUESTION];
-
-    await handlers.onMatchAnswer?.(QUESTION.id, "reject");
-
-    expect(seen).toContain("POST /v1/graph/match/questions/3/reject");
-    expect(seen).not.toContain("POST /v1/graph/match/questions/3/accept");
-    expect(state.matchQuestions).toEqual([OTHER_QUESTION]);
-  });
 
   it("sends an undo through the handler to the undo route and marks the merge undone", async () => {
     const seen = stubPostOnly("POST /v1/graph/merges/7/undo");

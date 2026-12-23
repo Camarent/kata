@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { answerMatchQuestion, undoMerge } from "../src/coreClientMatch";
+import { undoMerge } from "../src/coreClientMatch";
 import { CoreClient } from "../src/coreClient";
 import type { MatchQuestion, MergeReason } from "../src/coreClientTypes";
 import type { PanelState } from "../src/sidepanelState";
@@ -47,23 +47,6 @@ function buttonLabelled(root: ParentNode, label: string): HTMLButtonElement | un
 
 afterEach(() => {
   document.body.replaceChildren();
-});
-
-describe("match question calls", () => {
-  it("accept sends one POST to the accept route of that question", async () => {
-    const fetchImpl = clientWithNoBody("POST /v1/graph/match/questions/{question_id}/accept");
-    await answerMatchQuestion(coreClientOn(fetchImpl), 3, "accept");
-    expect(fetchImpl.calls).toHaveLength(1);
-    expect(fetchImpl.calls[0]?.method).toBe("POST");
-    expect(fetchImpl.calls[0]?.url.pathname).toBe("/v1/graph/match/questions/3/accept");
-  });
-
-  it("reject sends one POST to the reject route of that question", async () => {
-    const fetchImpl = clientWithNoBody("POST /v1/graph/match/questions/{question_id}/reject");
-    await answerMatchQuestion(coreClientOn(fetchImpl), 3, "reject");
-    expect(fetchImpl.calls).toHaveLength(1);
-    expect(fetchImpl.calls[0]?.url.pathname).toBe("/v1/graph/match/questions/3/reject");
-  });
 });
 
 describe("merge detail", () => {
@@ -123,7 +106,7 @@ function scanState(): PanelState {
 
 describe("match block on the scan tab", () => {
   it("shows the merge and no open question text when the state has both", () => {
-    const tab = renderScanTab(scanState(), tabHandlers({ onMatchAnswer: vi.fn(), onUndoMerge: vi.fn() }));
+    const tab = renderScanTab(scanState(), tabHandlers({ onUndoMerge: vi.fn() }));
     expect(tab.querySelector(".merge-quote")?.textContent).toBe("a heap is a tree");
     expect(tab.querySelector(".match-question")).toBeNull();
     expect(tab.querySelector(".match-question-text")).toBeNull();
@@ -135,7 +118,7 @@ describe("match block on the scan tab", () => {
 
   it("sends undo with the merge id from the mounted merge row", () => {
     const onUndoMerge = vi.fn();
-    const tab = renderScanTab(scanState(), tabHandlers({ onMatchAnswer: vi.fn(), onUndoMerge }));
+    const tab = renderScanTab(scanState(), tabHandlers({ onUndoMerge }));
     buttonLabelled(tab, TEXT_MATCH.undo)?.click();
     expect(onUndoMerge).toHaveBeenCalledWith(7);
   });
@@ -144,7 +127,7 @@ describe("match block on the scan tab", () => {
     const onUndoMerge = vi.fn(async () => {
       throw new Error("refused");
     });
-    const tab = renderScanTab(scanState(), tabHandlers({ onMatchAnswer: vi.fn(), onUndoMerge }));
+    const tab = renderScanTab(scanState(), tabHandlers({ onUndoMerge }));
     buttonLabelled(tab, TEXT_MATCH.undo)?.click();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(onUndoMerge).toHaveBeenCalledWith(7);

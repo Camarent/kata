@@ -1,11 +1,11 @@
 /**
- * Scan tab match handlers: the open match questions, their answers and the undo of a merge. Each call goes over
+ * Scan tab match handlers: the open match questions and the undo of a merge. Each call goes over
  * the open session's core; a refused call shows its message on the status line and keeps the rows.
  */
 
 import type { CoreClient } from "./coreClient";
 import type { MatchQuestion, MergeReason } from "./coreClientTypes";
-import { answerMatchQuestion, listConceptMerges, listMatchQuestions, undoMerge, type MatchAnswer } from "./coreClientMatch";
+import { listConceptMerges, listMatchQuestions, undoMerge } from "./coreClientMatch";
 import type { PanelState } from "./sidepanelState";
 
 /** The concept ids of the questions, each once: the scan tab lists the merges of these concepts. */
@@ -37,7 +37,6 @@ interface MatchHandlerDeps {
 /** The match handlers the scan tab and the panel call; the closures share deps.state and redraw with deps.draw. */
 export function buildMatchHandlers(deps: MatchHandlerDeps): {
   loadMatchQuestions: () => Promise<void>;
-  onMatchAnswer: (questionId: number, answer: MatchAnswer) => Promise<void>;
   onUndoMerge: (mergeId: number) => Promise<void>;
 } {
   const { state, draw, notice, userMessage } = deps;
@@ -82,15 +81,7 @@ export function buildMatchHandlers(deps: MatchHandlerDeps): {
 
   return {
     loadMatchQuestions,
-    // The scan tab's match block: an answer or an undo over the open session's core; a refused call keeps the rows and shows its message.
-    onMatchAnswer: (questionId: number, answer: MatchAnswer) =>
-      matchCall(
-        (client) => answerMatchQuestion(client, questionId, answer),
-        // The answered question leaves the list at once, so a failed reload cannot leave it for a second answer.
-        () => {
-          state.matchQuestions = (state.matchQuestions ?? []).filter((question) => question.id !== questionId);
-        },
-      ),
+    // The scan tab's match block: an undo over the open session's core; a refused call keeps the rows and shows its message.
     onUndoMerge: (mergeId: number) =>
       matchCall(
         (client) => undoMerge(client, mergeId),

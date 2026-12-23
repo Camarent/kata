@@ -228,8 +228,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       if (client === null) throw new Error("not signed in");
       return createStudyReport(client, input);
     },
-    // The scan tab's match block: answer and undo handlers from sidepanelMatch.
-    onMatchAnswer: matchHandlers.onMatchAnswer,
+    // The scan tab's match block: the undo handler from sidepanelMatch.
     onUndoMerge: matchHandlers.onUndoMerge,
     // The panel queues the scanned page's scan.graph job itself, over the open session's core.
     ...scanHandlers({
@@ -257,6 +256,10 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     },
 
     async onTab(tab: PanelTab) {
+      // A track quiz run keeps no state once the tab changes (reviewQuiz is cleared below): its screen goes back to the track detail, so returning to Tracks never shows the loading line.
+      if (state.trackScreen?.kind === "quiz") {
+        state.trackScreen = { kind: "detail", trackId: state.trackScreen.trackId };
+      }
       if (tab === "review") {
         await handlers.onReview();
         return;

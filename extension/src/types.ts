@@ -1,6 +1,5 @@
 import type { ModelhostRequest, ModelhostResult, ReviewState } from "./messages";
 import type { ReviewSortChoice } from "./coreClientTypes";
-import type { MatchAnswer } from "./coreClientMatch";
 import type {
   ConceptAlias,
   DecisionPoint,
@@ -78,8 +77,6 @@ export interface PanelHandlers {
   onFocusToggle?: () => void | Promise<void>;
   /** Sends a Report wrong from the panel graph view to the core; unset when no client is open. */
   onReportWrong?: ReportSend | undefined;
-  /** Answers one open match question on the scan tab; unset when no client is open. */
-  onMatchAnswer?: (questionId: number, answer: MatchAnswer) => void | Promise<void>;
   /** Undoes one concept merge shown on the scan tab; unset when no client is open. */
   onUndoMerge?: (mergeId: number) => void | Promise<void>;
   onSignIn: (input: ServerFormInput) => void | Promise<void>;
