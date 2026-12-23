@@ -34,6 +34,20 @@ function isSamePage(url: string, pageKey: string): boolean {
 }
 
 /**
+ * 32-bit FNV-1a hash of the block texts, as hex. The JSON array keeps texts apart (["a b"] and ["a", "b"] differ).
+ * A hash collision would skip one rescan of a changed page; the chance is about one in 4 billion per rescan.
+ */
+function textHashOf(texts: readonly string[]): string {
+  const json = JSON.stringify(texts);
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < json.length; i += 1) {
+    hash ^= json.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16);
+}
+
+/**
  * The page block id each chunk of a rescan is stored under (index = chunk id). A chunk that did not fail takes its
  * fresh id. A failed chunk keeps the id its old blocks were stored under: its fresh id when the old scan had that
  * block; else its old id when the fresh page no longer has that block (same chunk, edited text); else its fresh id.
@@ -165,6 +179,8 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
         pageKey: string;
         last: ConceptScanResult;
         blockIds: string[];
+        /** Hash of the block texts the last scan read; a rescan of the same texts queues no job. */
+        textHash: string | undefined;
         rescanner: Rescanner;
         running: boolean;
         pending: boolean;
@@ -174,6 +190,8 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
   const mutationHandlers = new Map<number, () => void>();
   /** Page block ids of the last scan of each tab; index = chunk id. A chunk's blocks carry its page block id. */
   const blockIdsByTab = new Map<number, string[]>();
+  /** Text hash of the last scan of each tab (see textHashOf). */
+  const textHashByTab = new Map<number, string>();
 
   const snapshotOf = (current: { tabId: number; pageKey: string; last: ConceptScanResult }): WatchedScan => ({
     tabId: current.tabId,
@@ -186,6 +204,29 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     watched = undefined;
   };
 
+  /** Asks the page of `tabId` for its blocks; undefined when it gives none. */
+  const readBlocks = async (tabId: number): Promise<ScanResponse["blocks"] | undefined> => {
+    const page = (await api.tabs.sendMessage(tabId, { type: "scan" })) as ScanResponse;
+    return page?.blocks;
+  };
+
+  /** Runs the concept scan over blocks read from `tabId` and remembers their block ids and text hash. */
+  const scanBlocksOf = (
+    session: Session,
+    tabId: number,
+    pageKey: string,
+    blocks: ScanResponse["blocks"],
+    signal?: AbortSignal,
+    onChunk?: (event: ScanChunkEvent) => void,
+  ): Promise<ConceptScanResult | ConceptScanError> => {
+    blockIdsByTab.set(
+      tabId,
+      blocks.map((block) => block.id),
+    );
+    textHashByTab.set(tabId, textHashOf(blocks.map((block) => block.text)));
+    return runConceptScan(clientFor(session), { pageKey, blocks }, { pollMs, maxWaitMs, signal, onChunk });
+  };
+
   const scanPage = async (
     session: Session,
     tabId: number,
@@ -193,13 +234,9 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     signal?: AbortSignal,
     onChunk?: (event: ScanChunkEvent) => void,
   ): Promise<ConceptScanResult | ConceptScanError> => {
-    const page = (await api.tabs.sendMessage(tabId, { type: "scan" })) as ScanResponse;
-    if (!page?.blocks) return { error: "page gave no blocks" };
-    blockIdsByTab.set(
-      tabId,
-      page.blocks.map((block) => block.id),
-    );
-    return runConceptScan(clientFor(session), { pageKey, blocks: page.blocks }, { pollMs, maxWaitMs, signal, onChunk });
+    const blocks = await readBlocks(tabId);
+    if (!blocks) return { error: "page gave no blocks" };
+    return scanBlocksOf(session, tabId, pageKey, blocks, signal, onChunk);
   };
 
   const retryChunk = async (
@@ -262,16 +299,21 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     return cancelled ? { error: "scan cancelled" } : event;
   };
 
-  /** One scan of the watched page; keeps the states known before. */
+  /** One scan of the watched page; keeps the states known before. A page with the same block texts queues no job. */
   const scanWatched = async (current: NonNullable<typeof watched>): Promise<void> => {
     const session = await tokens.loadSession();
     if (!session) return;
-    const next = await scanPage(session, current.tabId, current.pageKey);
+    const blocks = await readBlocks(current.tabId);
+    if (!blocks) return;
+    const textHash = textHashOf(blocks.map((block) => block.text));
+    if (textHash === current.textHash) return;
+    const next = await scanBlocksOf(session, current.tabId, current.pageKey, blocks);
     if ("error" in next || watched !== current) return;
     const fresh = blockIdsByTab.get(current.tabId);
     const kept = fresh ? keptBlockIds(fresh, current.blockIds, next) : current.blockIds;
     current.last = mergeScanResult(current.last, next, kept);
     current.blockIds = kept;
+    current.textHash = textHash;
   };
 
   /**
@@ -317,6 +359,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
       pageKey,
       last: first,
       blockIds: blockIdsByTab.get(tabId) ?? [],
+      textHash: textHashByTab.get(tabId),
       rescanner,
       running: false,
       pending: false,

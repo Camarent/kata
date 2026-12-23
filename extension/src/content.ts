@@ -1,5 +1,5 @@
 import { applyHighlights, clearHighlights } from "./highlight";
-import { scanBlocks } from "./scanner";
+import { OWN_ELEMENT_ATTR, scanBlocks } from "./scanner";
 import type { StorageArea } from "./tokenStore";
 import { mountCardHost, type CardHost, type CardRuntime, type PageInfo, type PageState } from "./cardHost";
 import { assistantApi, calibrationApi, dailyApi } from "./cardRequests";
@@ -61,13 +61,27 @@ export function ownWrite(write: () => void): void {
   }
 }
 
+/** True when the node is kata's own element or lies inside one. */
+function inOwnElement(node: Node): boolean {
+  const el = node instanceof Element ? node : node.parentElement;
+  return el !== null && el.closest(`[${OWN_ELEMENT_ATTR}]`) !== null;
+}
+
+/** True when the record is kata's own markup: its target is, or every node it adds or removes is. */
+function isOwnRecord(record: MutationRecord): boolean {
+  if (inOwnElement(record.target)) return true;
+  const changed = [...record.addedNodes, ...record.removedNodes];
+  return changed.length > 0 && changed.every(inOwnElement);
+}
+
 /**
  * Starts a mutation observer on the page body; `onChange` runs on each batch of changes. Changes
- * inside `ignore` (the extension's own UI) do not count. Returns the stop function.
+ * inside `ignore` (the extension's own UI) and inside kata's own elements (OWN_ELEMENT_ATTR) do not
+ * count. Returns the stop function.
  */
 function watchPage(doc: Document, onChange: () => void, ignore?: Node): () => void {
   const deliver = (records: MutationRecord[]): void => {
-    if (records.every((record) => ignore?.contains(record.target) ?? false)) return;
+    if (records.every((record) => isOwnRecord(record) || (ignore?.contains(record.target) ?? false))) return;
     onChange();
   };
   const observer = new MutationObserver(deliver);

@@ -116,7 +116,8 @@ describe("rescan keeps the blocks of failed chunks", () => {
 
   it("a rescan whose second chunk job fails keeps that chunk's old block", async () => {
     const page = await watched();
-    page.faults.texts.add(PAGE_BLOCKS[1].text);
+    page.setPage([PAGE_BLOCKS[0], { id: "b2", text: "Call 555-0199." }]);
+    page.faults.texts.add("Call 555-0199.");
     await rescanAfterChange(page.scanner);
     expect(blockIdsOf(page.scanner)).toEqual(["b1", "b2"]);
     expect(page.scanner.current()?.result.chunks.find((status) => status.chunkId === 1)?.state).toBe("failed");
@@ -125,8 +126,12 @@ describe("rescan keeps the blocks of failed chunks", () => {
 
   it("a rescan where every extract fails keeps all previous blocks", async () => {
     const page = await watched();
-    page.faults.texts.add(PAGE_BLOCKS[0].text);
-    page.faults.texts.add(PAGE_BLOCKS[1].text);
+    page.setPage([
+      { id: "b1", text: "The TCP handshake has four steps." },
+      { id: "b2", text: "Call 555-0199." },
+    ]);
+    page.faults.texts.add("The TCP handshake has four steps.");
+    page.faults.texts.add("Call 555-0199.");
     await rescanAfterChange(page.scanner);
     expect(blockIdsOf(page.scanner)).toEqual(["b1", "b2"]);
     page.scanner.stopRescan();

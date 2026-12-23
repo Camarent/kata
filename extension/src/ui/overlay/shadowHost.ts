@@ -1,6 +1,7 @@
 import { render, type ComponentChild } from "preact";
 import { OVERLAY_CSS } from "../overlayCss";
 import type { Theme } from "../../settingsStore";
+import { OWN_ELEMENT_ATTR } from "../../scanner";
 
 /** One open shadow root on a host element in the page, rendered by Preact. */
 export interface ShadowHost {
@@ -61,6 +62,7 @@ function adoptHost(doc: Document, host: HTMLElement): void {
 export function createShadowHost(doc: Document, id: string): ShadowHost {
   const host = doc.createElement("div");
   host.id = id;
+  host.setAttribute(OWN_ELEMENT_ATTR, "");
   const shadow = host.attachShadow({ mode: "open" });
   applyOverlayStyle(doc, shadow);
   doc.body.append(host);
