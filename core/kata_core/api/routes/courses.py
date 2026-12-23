@@ -173,6 +173,18 @@ def _gap_inputs(
     return states, scores, labels
 
 
+def _is_known(
+    key: str, states: dict[str, str], scores: dict[str, float], known_threshold: float
+) -> bool:
+    """A visible concept is known when its state is `known` or its score reaches `known_threshold`.
+
+    An id that is not visible to the user is not known, so select_gaps answers it with 422.
+    """
+    if key not in states:
+        return False
+    return states[key] == "known" or scores[key] >= known_threshold
+
+
 def queue_course(
     conn: psycopg.Connection[Any],
     user_id: int,
@@ -183,7 +195,8 @@ def queue_course(
 ) -> tuple[Course, int]:
     """Queue a course for `user_id` and its `course.generate` job; return the course and the job id.
 
-    `concept_ids` None or empty selects the user's gaps; otherwise the named concepts are used as given.
+    `concept_ids` None or empty selects the user's gaps; otherwise the named concepts are used as given,
+    minus the ones that are known (`_is_known`). Named ids that are all known raise 422 `nothing_to_study`.
     `learning_rung` None takes `trainer.learning_start_rung`. Each concept in the job payload carries its
     `start_rung` (null for a known concept). Raises HTTPException (422, 409) before anything is written.
     Used by the create route and by the course-from-list and regenerate routes.
@@ -202,13 +215,20 @@ def queue_course(
         int(cfg.get("trainer", "learning_start_rung")) if learning_rung is None else learning_rung
     )
     states, scores, labels = _gap_inputs(conn, user_id, cfg)
-    explicit = [str(cid) for cid in concept_ids or []]
+    known_threshold = float(cfg.get("knowledge", "known_threshold"))
+    requested = [str(cid) for cid in concept_ids or []]
+    explicit = [cid for cid in requested if not _is_known(cid, states, scores, known_threshold)]
+    if requested and not explicit:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "nothing_to_study", "message": "no concepts left to study"},
+        )
     try:
         chosen = select_gaps(
             states,
             scores,
             explicit,
-            float(cfg.get("knowledge", "known_threshold")),
+            known_threshold,
             int(cfg.get("trainer", "max_concepts")),
         )
     except GapRuleError as exc:
