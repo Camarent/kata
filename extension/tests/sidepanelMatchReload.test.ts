@@ -4,6 +4,8 @@ import type { MatchQuestion, MergeReason } from "../src/coreClientTypes";
 import { bootPanel, type PanelChromeLike } from "../src/sidepanelBoot";
 import { buildMatchHandlers } from "../src/sidepanelMatch";
 import type { PanelState } from "../src/sidepanelState";
+import { renderScanTab } from "../src/sidepanelViews";
+import type { PanelHandlers } from "../src/types";
 import type { StorageArea } from "../src/tokenStore";
 import { fakeCoreFetch } from "./helpers/coreMocks";
 
@@ -218,5 +220,40 @@ describe("match rows on reopen", () => {
 
     expect(panel.draw).not.toHaveBeenCalled();
     expect(panel.state.mergeReasons).toBeUndefined();
+  });
+});
+
+/** Handlers the Scan tab render calls; the match block only reads onUndoMerge, the rest are never called here. */
+function scanTabHandlers(): PanelHandlers {
+  return {
+    onTab: vi.fn(),
+    onSignIn: vi.fn(),
+    onDisconnect: vi.fn(),
+    onChangeServer: vi.fn(),
+    onCancelChange: vi.fn(),
+    onKnown: vi.fn(async () => "saved" as const),
+    onScan: vi.fn(async () => {}),
+    onReview: vi.fn(async () => {}),
+    onSetConcept: vi.fn(async () => {}),
+    onCloseReview: vi.fn(),
+    onOpenCourse: vi.fn(async () => {}),
+    onOpenCoursePreview: vi.fn(async () => {}),
+    onDeleteCourse: vi.fn(async () => {}),
+    onCreateCourse: vi.fn(async () => {}),
+    onRegenerateCourse: vi.fn(async () => {}),
+    onModelhost: vi.fn(),
+    onUndoMerge: vi.fn(async () => {}),
+  };
+}
+
+describe("match rows in exam mode", () => {
+  it("hides the merge rows on the scan tab while exam mode is on", () => {
+    const state: PanelState = { session: { baseUrl: BASE }, status: { kind: "idle" }, mergeReasons: [MERGE], examMode: true };
+    expect(renderScanTab(state, scanTabHandlers()).querySelector(".merge-reason")).toBeNull();
+  });
+
+  it("shows the merge rows on the scan tab when exam mode is off", () => {
+    const state: PanelState = { session: { baseUrl: BASE }, status: { kind: "idle" }, mergeReasons: [MERGE], examMode: false };
+    expect(renderScanTab(state, scanTabHandlers()).querySelector(".merge-reason")).not.toBeNull();
   });
 });
