@@ -75,7 +75,7 @@ Chrome:
 
 Not tested in a real browser yet: the permission prompt, the bridge registration and the course-page bridge (see [`docs/decisions.md`](docs/decisions.md), the entry titled "Extension has no build-time server config").
 
-To scan a page, open a lesson page, open the side panel and click "Scan page". The page is read when you click the button, and again when it changes while the scan is watched; kata never crawls pages.
+To scan a page, open a lesson page, open the side panel and click "Scan page". The page is read when you click the button, and again when it changes while the scan is watched. Opening the panel while signed in, outside exam mode, also reads the open page to look up its stored concepts; it sends the page's address, not its text, to your core. kata never crawls pages.
 
 ### Worker (not yet verified end to end)
 
