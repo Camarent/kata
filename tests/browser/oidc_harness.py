@@ -103,10 +103,14 @@ def oidc_core(cfg: Config, db: _core_conftest.ScratchDatabase, fake_idp: FakeIdp
     """A real core (real OIDC validator) trusting `fake_idp`, on the scratch database. Yields its base URL."""
     sections = {key: dict(value) for key, value in cfg.sections.items()}
     sections["oidc"].update(fake_idp.config())
+    # Deep health connects from the config: the panel shows "Server down" unless it names the scratch database.
+    sections["database"]["name"] = db.name
     app = create_app(Config(sections=sections))
 
     def _test_conn() -> Iterator[psycopg.Connection[Any]]:
-        with db.connect() as conn:
+        # Autocommit, as in tests/e2e/conftest.py: the yield dependency commits only after the response
+        # is sent, so a worker's next request (poll of the relay call it just queued) could miss the row.
+        with db.connect(autocommit=True) as conn:
             yield conn
 
     app.dependency_overrides[get_conn] = _test_conn

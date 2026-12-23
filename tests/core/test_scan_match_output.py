@@ -18,7 +18,7 @@ T0 = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
 VALID: dict[str, Any] = {
     "concept_id": 7,
     "candidates": [3, 5],
-    "counts": {"applied": 1, "skipped": 0},
+    "counts": {"name_hit": False, "applied": 1, "skipped": 0},
     "prompt_version": "scan-match-1",
 }
 
@@ -58,12 +58,12 @@ def test_valid_match_output_is_accepted(conn: psycopg.Connection[Any]) -> None:
         pytest.param(lambda body: body.update(candidates="3,5"), id="candidates_not_list"),
         pytest.param(lambda body: body.update(candidates=["3"]), id="candidate_not_int"),
         pytest.param(lambda body: body.update(counts={"applied": "1"}), id="count_not_int"),
+        pytest.param(lambda body: body.update(counts={"applied": True}), id="count_bool"),
+        pytest.param(lambda body: body.update(counts={"name_hit": 1}), id="name_hit_not_bool"),
         pytest.param(lambda body: body.update(prompt_version=None), id="prompt_version_none"),
     ],
 )
-def test_malformed_match_output_is_rejected(
-    conn: psycopg.Connection[Any], change: Any
-) -> None:
+def test_malformed_match_output_is_rejected(conn: psycopg.Connection[Any], change: Any) -> None:
     job = _match_job(conn)
     body = dict(VALID)
     change(body)

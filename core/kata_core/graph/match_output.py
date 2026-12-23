@@ -14,6 +14,8 @@ import psycopg
 from kata_core.jobs.queue import Job
 
 MATCH_OUTPUT_KEYS = frozenset({"concept_id", "candidates", "counts", "prompt_version"})
+# The one entry of `counts` that is a flag, not a number (run_match in the worker's scan_match).
+FLAG_COUNT = "name_hit"
 
 
 def _is_int(value: object) -> bool:
@@ -39,8 +41,9 @@ def match_output_hook(
         raise ValueError("scan.match output candidates must be a list of integers")
     counts = output["counts"]
     if not isinstance(counts, dict) or not all(
-        isinstance(key, str) and _is_int(value) for key, value in counts.items()
+        isinstance(key, str) and (isinstance(value, bool) if key == FLAG_COUNT else _is_int(value))
+        for key, value in counts.items()
     ):
-        raise ValueError("scan.match output counts must map names to integers")
+        raise ValueError("scan.match output counts must map names to integers (name_hit: bool)")
     if not isinstance(output["prompt_version"], str) or not output["prompt_version"]:
         raise ValueError("scan.match output prompt_version must be a non-empty string")

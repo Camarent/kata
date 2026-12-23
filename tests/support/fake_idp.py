@@ -229,4 +229,9 @@ class FakeIdp:
             if refresh not in self._refresh_tokens:
                 return HTTP_BAD_REQUEST, {"error": "invalid_grant"}
             return HTTP_OK, self._tokens(self.subject, form.get("client_id", CLIENT_ID))
+        if grant == "client_credentials":
+            # Machine caller: the subject carries the "client-" prefix the core's
+            # oidc.machine_sub_prefix expects, so the token reads as a machine, not a user.
+            client = form.get("client_id", CLIENT_ID)
+            return HTTP_OK, self._tokens(f"client-{client}", client)
         return HTTP_BAD_REQUEST, {"error": "unsupported_grant_type"}
