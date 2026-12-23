@@ -175,7 +175,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     draw();
   };
 
-  const matchHandlers = buildMatchHandlers({ state, draw, notice, client: allowlistClient, userMessage });
+  const matchHandlers = buildMatchHandlers({ state, draw, notice, client: allowlistClient, area: (api.storage as PanelChromeLike["storage"] | undefined)?.local, userMessage });
 
   /** Back from the ignored list page to the settings home. */
   const backToSettings = (): void => {
@@ -230,6 +230,8 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     },
     // The scan tab's match block: the undo handler from sidepanelMatch.
     onUndoMerge: matchHandlers.onUndoMerge,
+    // The panel opens with the scan tab's merge rows: the same load the Scan tab runs, signed out does nothing.
+    loadMatchQuestions: matchHandlers.loadMatchQuestions,
     // The panel queues the scanned page's scan.graph job itself, over the open session's core.
     ...scanHandlers({
       api,

@@ -395,13 +395,19 @@ export function scanHandlers(deps: {
       void (async () => {
         // The cancel reply names the stopped runs: a strip stopped before its first event learns their ids here.
         const scanIds = cancelledScanIdsOf(await api.runtime.sendMessage({ type: "panel:scanCancel" }));
-        if (scanIds.length === 0 || state.scan?.stopped !== true) return;
-        const known = state.scan.cancelledScanIds ?? [];
+        const current = state.scan;
+        if (scanIds.length === 0 || current === undefined) return;
+        // A strip a late event opened before the reply still belongs to the stopped run when the reply names its id.
+        const namesCurrent = current.scanId !== undefined && scanIds.includes(current.scanId);
+        if (!namesCurrent && current.stopped !== true) return;
+        const known = current.cancelledScanIds ?? [];
         const cancelledScanIds = [...new Set([...known, ...scanIds])];
         state.scan = {
-          ...state.scan,
+          ...current,
+          running: false,
+          stopped: true,
           cancelledScanIds,
-          ...(state.scan.scanId === undefined ? { scanId: scanIds[0] } : {}),
+          ...(current.scanId === undefined ? { scanId: scanIds[0] } : {}),
         };
         draw();
       })();

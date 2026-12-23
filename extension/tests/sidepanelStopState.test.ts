@@ -160,6 +160,44 @@ describe("Stop scan state persists across menu changes", () => {
     expect(state.scan?.scanId).toBe("scan-b");
   });
 
+  it("a waiting event of the stopped run that beats the cancel reply stays Stopped once the reply names its id", async () => {
+    // Arrange: Stop came before any event; the cancel reply is still in flight.
+    const state = scanningState();
+    let answerCancel: (reply: PanelReply) => void = () => undefined;
+    const sendMessage = vi.fn(() => new Promise<PanelReply>((resolve) => { answerCancel = resolve; }));
+    const handlers = scanHandlers({ api: { runtime: { sendMessage } }, state, draw: () => {} }) as unknown as PanelHandlers;
+    handlers.onScanStop?.();
+    state.status = { kind: "idle" };
+    // Act: a waiting event of run A beats the reply and opens a strip; then the reply names run A.
+    applyScanProgress(state, { type: "scan:progress", scanId: "scan-a", chunkId: 1, state: "waiting", index: 1, total: 2 });
+    answerCancel({ ok: true, data: { scanIds: ["scan-a"] } });
+    await vi.waitFor(() => expect(state.scan?.stopped).toBe(true));
+    // Assert: the strip reads Stopped, and a later event of run A stays held.
+    expect(stripStateOf(state, handlers)).toBe("Stopped");
+    expect(state.scan?.running).toBe(false);
+    applyScanProgress(state, { type: "scan:progress", scanId: "scan-a", chunkId: 1, state: "running", index: 1, total: 2 });
+    expect(stripStateOf(state, handlers)).toBe("Stopped");
+  });
+
+  it("a cancel reply naming only run A leaves a waiting run B strip Scanning", async () => {
+    // Arrange: Stop came before any event; run B's waiting event beats the reply, which names only run A.
+    const state = scanningState();
+    let answerCancel: (reply: PanelReply) => void = () => undefined;
+    const sendMessage = vi.fn(() => new Promise<PanelReply>((resolve) => { answerCancel = resolve; }));
+    const handlers = scanHandlers({ api: { runtime: { sendMessage } }, state, draw: () => {} }) as unknown as PanelHandlers;
+    handlers.onScanStop?.();
+    state.status = { kind: "idle" };
+    applyScanProgress(state, { type: "scan:progress", scanId: "scan-b", chunkId: 0, state: "waiting", index: 0, total: 2 });
+    // Act: the reply lands and names run A only.
+    answerCancel({ ok: true, data: { scanIds: ["scan-a"] } });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // Assert: run B's strip stays Scanning and is not stopped.
+    expect(stripStateOf(state, handlers)).toBe("Scanning");
+    expect(state.scan?.running).toBe(true);
+    expect(state.scan?.stopped).toBeUndefined();
+    expect(state.scan?.scanId).toBe("scan-b");
+  });
+
   it("a stop whose reply names two runs holds the late events of both and opens a strip for a third", async () => {
     // Arrange: Stop came before any event; the cancel reply names two cancelled runs (A and C).
     const state = scanningState();

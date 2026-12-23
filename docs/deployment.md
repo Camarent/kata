@@ -74,8 +74,8 @@ Run the VM steps on the VM as a user with sudo. Run the dev steps on the dev mac
    ```
    The ship builds `kata:<sha>`, runs [scripts/deploy/validate_stack.py](../scripts/deploy/validate_stack.py) and [scripts/deploy/check_image_rules.py](../scripts/deploy/check_image_rules.py), streams the image with `docker save | ssh docker load`, copies the deploy files, writes `KATA_IMAGE_TAG` into the VM env file, runs `docker compose up -d` (migrate, then core, worker and Caddy) and ends with the deep health check.
    The VM's [kata.host.toml](../deploy/kata.host.toml) is the host config for that VM. The ship copies it only when it is missing on the VM: an existing file is kept, so edits made on the VM survive later ships. To overwrite it from dev, add `--reset-host-config` (`deploy/ship.sh --reset-host-config`). The dry run prints which choice applies. When the kept VM copy differs from [deploy/kata.host.toml](../deploy/kata.host.toml), the ship prints a warning that says so and names `--reset-host-config` as the way to overwrite it. The ship also refuses before the stack starts when the kept VM copy lacks a template key without a default (the core loader fills the other missing keys from the example file): it prints only the key names, and the fix is to add those keys to the VM's copy by hand, then ship again. The worker `machine_routes` change (`exam.analysis.next`, `exam.analysis.output`, `exam.analysis.fail` in `[oidc] machine_routes`) reaches an existing VM only in one of two ways: merge that key into the VM's [kata.host.toml](../deploy/kata.host.toml) by hand, or run one ship with `--reset-host-config`, which drops the VM-local edits in that file.
-10. Deep health check from a device on the private network: `curl -fsS https://<name>/v1/health/deep`. It checks the database and the migration state. The core container runs the same check as its healthcheck: on the VM, in `/opt/kata/deploy`, `docker compose --env-file env/vm.env -f compose.yaml ps` must show `core` as `healthy`.
-11. Give the worker its token. `secrets/worker_token` holds the learn client secret (the same value as `learn_api_client_secret`, see the learn platform steps below); no other client is created. `[worker] client_id` in the host config is the learn client id (see the learn platform steps below). The random value from step 4 only lets the stack start; the worker fails to fetch its token until `worker_token` holds the learn secret. The worker takes no device token: it fetches its own bearer token from Pocket ID with that client secret. In `/opt/kata/deploy`, run `dc="docker compose --env-file env/vm.env -f compose.yaml"`, then `$dc restart worker`. Check the worker log: it must show the token fetch succeeding, not a 401. The learn client's subject must start with `[oidc] machine_sub_prefix`. Extension users sign in with Pocket ID; no per-device code exists. The worker has no health check: the image check probes the core port, so compose disables it.
+10. Deep health check from a device on the private network: `curl -fsS https://<name>/v1/health/deep`. It checks the database and the migration state. The core container runs the same check as its healthcheck: on the VM, in `/opt/kata/deploy`, `set -a && . ./versions.env && set +a && docker compose --env-file env/vm.env -f compose.yaml ps` must show `core` as `healthy`.
+11. Give the worker its token. `secrets/worker_token` holds the learn client secret (the same value as `learn_api_client_secret`, see the learn platform steps below); no other client is created. `[worker] client_id` in the host config is the learn client id (see the learn platform steps below). The random value from step 4 only lets the stack start; the worker fails to fetch its token until `worker_token` holds the learn secret. The worker takes no device token: it fetches its own bearer token from Pocket ID with that client secret. In `/opt/kata/deploy`, run `set -a && . ./versions.env && set +a`, then `dc="docker compose --env-file env/vm.env -f compose.yaml"`, then `$dc restart worker`. Check the worker log: it must show the token fetch succeeding, not a 401. The learn client's subject must start with `[oidc] machine_sub_prefix`. Extension users sign in with Pocket ID; no per-device code exists. The worker has no health check: the image check probes the core port, so compose disables it.
 12. Confirm the hypervisor backs up the VM (see Backup below).
 
 ## Local auto-deploy from the dev machine
@@ -127,7 +127,7 @@ Rollback: an image that was built on dev and is still there can be shipped again
 1. On dev: `KATA_SHIP_TARGET=<user>@<host> KATA_SHIP_DIR=/opt/kata/deploy KATA_SHIP_ENV_FILE=env/vm.env deploy/ship.sh --rollback <previous short sha>`. The ship checks that `kata:<previous sha>` exists locally, then runs the same steps as an update.
 2. If the new migration changed the schema, the old code may not run on it: restore the VM from the hypervisor backup taken before the update (see Backup below).
 
-To stop the stack on the VM: `cd /opt/kata/deploy && docker compose --env-file env/vm.env -f compose.yaml down` (keeps the volumes).
+To stop the stack on the VM: `cd /opt/kata/deploy && set -a && . ./versions.env && set +a && docker compose --env-file env/vm.env -f compose.yaml down` (keeps the volumes).
 
 ## Migration: the server stops calling models
 
@@ -141,7 +141,7 @@ Edit the VM host file `/opt/kata/deploy/kata.host.toml` by hand, in this order:
 2. Drop these sections: `[model]`, `[models]`, `[local_capability]`, `[provider_local]`, `[provider_anthropic]`, `[provider_anthropic_addon]`, `[provider_openai]`, `[provider_relay]`, `[provider_breaker]`, `[model_vision]` and `[cost]`.
 3. In `[modelhost]`, drop the dead keys `schedule` and `capabilities_ttl_seconds`. No reader in the worker uses them. Keep the other `[modelhost]` keys: the worker reads `control_enabled`, `info_url`, `capabilities_timeout_seconds`, `modelctl_path`, `modelhost_dir`, `control_timeout_seconds` and `max_text_bytes`.
 4. Add a `[targets]` section with the target of each task class, or leave it out. The section is optional, and a key it does not set takes its value from [config/kata.example.toml](../config/kata.example.toml).
-5. Restart core and worker: in `/opt/kata/deploy`, run `docker compose --env-file env/vm.env -f compose.yaml restart core worker`.
+5. Restart core and worker: in `/opt/kata/deploy`, run `set -a && . ./versions.env && set +a && docker compose --env-file env/vm.env -f compose.yaml restart core worker`.
 
 Keep every data volume and the database. Do not run `down -v` and do not remove volumes: a restart keeps them.
 
@@ -162,6 +162,8 @@ The extension has no core URL in its build. One build serves the laptop and the 
 
 ## Postgres major upgrade
 
+Back up first: take a hypervisor backup of the VM and a checked pg_dump (step 2) before any volume is removed (step 4). The steps below keep that order.
+
 The `POSTGRES_IMAGE` value in [deploy/versions.env](../deploy/versions.env) pins the major version (19), and [deploy/compose.yaml](../deploy/compose.yaml) reads it. A data directory from one major version does not start under another.
 
 kata's database is rebuilt in this upgrade: its data directory is replaced by an empty one on the new major and reloaded from a pg_dump that step 2 takes by hand from the old database, while it still runs. The learn platform database (its own container on the same VM) is not touched.
@@ -169,17 +171,20 @@ kata's database is rebuilt in this upgrade: its data directory is replaced by an
 The `pgdata` volume must be mounted at `/var/lib/postgresql`, not at `/var/lib/postgresql/data`: the official image from 18 onward keeps the cluster in `/var/lib/postgresql/<major>/docker`, so a mount at `/var/lib/postgresql/data` leaves the cluster outside the volume.
 
 1. Take a hypervisor backup of the VM (see Backup below).
-2. With the old Postgres still running, take the dump by hand in custom format: `docker compose --env-file env/vm.env -f compose.yaml exec -T postgres pg_dump -Fc -U kata_dev kata_dev > /opt/kata/backup/kata-pre-pg-upgrade.dump` in `/opt/kata/deploy`. Check that the file is not empty.
-3. Stop the stack: `docker compose --env-file env/vm.env -f compose.yaml down` in `/opt/kata/deploy`.
+2. With the old Postgres still running, take the dump by hand in custom format into the deploy folder's `backup/` directory, the folder the ship writes its dumps to. In `/opt/kata/deploy`, run `mkdir -p backup`, then `set -a && . ./versions.env && set +a && docker compose --env-file env/vm.env -f compose.yaml exec -T postgres pg_dump -Fc -U kata_dev kata_dev > backup/kata-pre-pg-upgrade.dump`. Check the dump: `test -s backup/kata-pre-pg-upgrade.dump` (the file is not empty), and `set -a && . ./versions.env && set +a && docker compose --env-file env/vm.env -f compose.yaml exec -T postgres pg_restore --list < backup/kata-pre-pg-upgrade.dump > /dev/null` (the archive reads back). A failed check means no volume removal: take the dump again.
+3. Stop the stack: `set -a && . ./versions.env && set +a && docker compose --env-file env/vm.env -f compose.yaml down` in `/opt/kata/deploy`.
 4. Remove the old data volume: `docker volume rm kata_pgdata`. Only do this after steps 1 and 2 have produced a backup and a dump you can restore from.
-5. On dev, change `POSTGRES_IMAGE` and `POSTGRES_DIGEST` in [deploy/versions.env](../deploy/versions.env) and ship the new file set. Start only Postgres on the VM (`docker compose --env-file env/vm.env -f compose.yaml up -d postgres`), and wait until it is healthy.
-6. Load the pg_dump from step 2 into the empty database: `docker compose --env-file env/vm.env -f compose.yaml exec -T postgres pg_restore -U kata_dev -d kata_dev < /opt/kata/backup/kata-pre-pg-upgrade.dump`. Then start the whole stack and run the deep health check.
+5. On dev, change `POSTGRES_IMAGE` and `POSTGRES_DIGEST` in [deploy/versions.env](../deploy/versions.env), then copy only that pin file to the VM with `scp deploy/versions.env <user>@<host>:/opt/kata/deploy/versions.env`. Do not ship here: a ship starts and migrates the whole stack before the restore.
+6. On the VM, in `/opt/kata/deploy`, start only Postgres: `set -a && . ./versions.env && set +a && docker compose --env-file env/vm.env -f compose.yaml up -d postgres`. Wait until `set -a && . ./versions.env && set +a && docker compose --env-file env/vm.env -f compose.yaml ps postgres` shows it as `healthy`.
+7. Load the pg_dump from step 2 into the empty database: `set -a && . ./versions.env && set +a && docker compose --env-file env/vm.env -f compose.yaml exec -T postgres pg_restore -U kata_dev -d kata_dev < backup/kata-pre-pg-upgrade.dump`.
+8. Start the whole stack: `set -a && . ./versions.env && set +a && docker compose --env-file env/vm.env -f compose.yaml up -d`, so migrate runs before core.
+9. Run the deep health check from a device on the private network: `curl -fsS https://<name>/v1/health/deep`.
 
 ## VM full (disk)
 
 1. Find the cause: `df -h`, `docker system df`, `du -sh /var/lib/docker/* /var/backups/kata 2>/dev/null`.
 2. Remove unused Docker data: `docker image prune -f`. Do not prune volumes: `pgdata` holds the database. Keep the images you may roll back to.
-3. If Postgres stopped on a full disk, free space first, then `docker compose --env-file env/vm.env -f compose.yaml up -d` in `/opt/kata/deploy`.
+3. If Postgres stopped on a full disk, free space first, then `set -a && . ./versions.env && set +a && docker compose --env-file env/vm.env -f compose.yaml up -d` in `/opt/kata/deploy`.
 4. Still full: grow the VM's disk in its host, then extend the partition and filesystem inside the VM.
 
 ## Backup

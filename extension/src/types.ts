@@ -79,6 +79,8 @@ export interface PanelHandlers {
   onReportWrong?: ReportSend | undefined;
   /** Undoes one concept merge shown on the scan tab; unset when no client is open. */
   onUndoMerge?: (mergeId: number) => void | Promise<void>;
+  /** Loads the open match questions and their merge rows for the Scan tab; signed out does nothing. */
+  loadMatchQuestions?: () => Promise<void>;
   onSignIn: (input: ServerFormInput) => void | Promise<void>;
   onDisconnect: () => void | Promise<void>;
   onChangeServer: () => void;

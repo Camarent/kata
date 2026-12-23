@@ -100,8 +100,9 @@ function settledMatchCall(call: () => void | Promise<void>): void {
   new Promise<void>((resolve) => resolve(call())).then(undefined, () => undefined);
 }
 
-/** Match block of the scan tab: the merge details with their Undo button, mounted only when the state has some and the client handler exists. Open questions are not shown. */
+/** Match block of the scan tab: the merge details with their Undo button, mounted only when the state has some and the client handler exists, and never in exam mode or when the exam read failed. Open questions are not shown. */
 function matchBlockOf(state: PanelState, handlers: PanelHandlers): HTMLElement[] {
+  if (state.examMode === true || state.examReadFailed === true) return [];
   const merges = state.mergeReasons ?? [];
   const { onUndoMerge } = handlers;
   if (onUndoMerge === undefined) return [];

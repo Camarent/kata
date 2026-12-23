@@ -145,7 +145,7 @@ def test_scan_with_broken_closers_ends_with_every_extract_job_done(
     assert failed is not None and failed[0] == 0
 
 
-def test_garbage_reply_fails_the_extract_job_with_parse_error(
+def test_garbage_reply_local_parse_error_goes_to_cloud_and_ends_no_cloud_key(
     db: ScratchDatabase,
     live_core: str,
     enrolled: Callable[[str, str], str],
