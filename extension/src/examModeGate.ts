@@ -25,8 +25,9 @@ export function failClosedFlag(flag: ExamFlagLike & { load(): Promise<void> }): 
   };
 }
 
-/** Error text the panel shows when a concept scan is refused during an exam. */
+/** Error text of a concept scan refused during an exam; its code `exam_mode` picks the panel copy. */
 const SCAN_REFUSED = "exam mode is on";
+const EXAM_MODE_CODE = "exam_mode";
 
 /**
  * Wraps the backend so every method that starts a scan, hint, quiz, summary or model job
@@ -40,7 +41,7 @@ export function gateBackend(backend: Backend, flag: ExamFlagLike): Backend {
       return flag.isOn() ? [] : backend.scan();
     },
     async scanConcepts(signal?: AbortSignal) {
-      if (flag.isOn()) return { error: SCAN_REFUSED } satisfies ConceptScanError;
+      if (flag.isOn()) return { error: SCAN_REFUSED, code: EXAM_MODE_CODE } satisfies ConceptScanError;
       return backend.scanConcepts(signal);
     },
     pageMutated(tabId: number): void {
@@ -51,6 +52,9 @@ export function gateBackend(backend: Backend, flag: ExamFlagLike): Backend {
     },
     async autoScanPage(tabId: number, url: string): Promise<void> {
       if (!flag.isOn()) await backend.autoScanPage(tabId, url);
+    },
+    async storedScan(url: string): Promise<boolean> {
+      return flag.isOn() ? false : backend.storedScan(url);
     },
     async topicOverview(topicId: number): Promise<TopicOverview> {
       if (flag.isOn()) return { topicId, area: "", topic: "", counts: { new: 0, learning: 0, known: 0 }, concepts: [] };

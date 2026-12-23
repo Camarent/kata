@@ -1,6 +1,7 @@
 import type { PanelMessage } from "./messages";
 import type { PanelHandlers } from "./types";
 import type { PanelState } from "./sidepanelState";
+import { loadMiniQuiz } from "./sidepanelMiniQuiz";
 import type {
   DecisionPoint,
   Goal,
@@ -209,14 +210,16 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
     draw();
   }
 
-  /** Finish or Stop: a Review quiz run closes back to the Review tab; otherwise the track detail is shown again. */
+  /** Finish or Stop: a track quiz run closes back to the track detail; a Review quiz run closes to the Review tab. */
   const closeQuizRun = (): void => {
-    if (state.reviewQuiz != null) {
-      state.reviewQuiz = null;
-      draw();
+    const onTrackQuiz =
+      state.tab === "tracks" && state.trackScreen?.kind === "quiz";
+    state.reviewQuiz = null;
+    if (onTrackQuiz) {
+      backToDetail();
       return;
     }
-    backToDetail();
+    draw();
   };
 
   return {
@@ -253,7 +256,10 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
       onCreateList: () => {
         void createListFromDetail();
       },
-      onQuiz: () => openFromDetail("quiz"),
+      onQuiz: () => {
+        openFromDetail("quiz");
+        void loadMiniQuiz(state, send, draw);
+      },
       onGenerateCourse: () => {
         state.trackScreen = null;
         state.tab = "courses";
@@ -284,7 +290,6 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
       send<DecisionPoint>({ type: "panel:addDecisionPoint", trackId, input }),
     onOpenExamEntry: openExamEntry,
     quizRun: {
-      // Next moves through a Review quiz run; the track quiz run has no questions yet, so Next does nothing there.
       onNext: () => {
         const run = state.reviewQuiz;
         if (run == null || run.index + 1 >= run.questions.length) return;
@@ -293,6 +298,7 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
       },
       onFinish: closeQuizRun,
       onStop: closeQuizRun,
+      onRetry: () => void loadMiniQuiz(state, send, draw),
     },
     reloadTracks,
   };

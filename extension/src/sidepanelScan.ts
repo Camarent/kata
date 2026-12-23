@@ -1,5 +1,5 @@
 import { extractedChunks, type ConceptScanError, type ConceptScanResult, type ScanChunkEvent } from "./conceptScan";
-import type { CoreClient } from "./coreClient";
+import type { CoreClient, GraphPageOut, GraphTopicOut } from "./coreClient";
 import { scanEnded, startsScan, type PanelReply, type ScanPageInfo, type ScanProgressMessage } from "./messages";
 import type { PanelHandlers } from "./types";
 import { loadEngineMissing } from "./engineStatus";
@@ -8,6 +8,7 @@ import type { JobEnd, PanelState, ScanFailure, ScanProgress } from "./sidepanelS
 import type { PanelChromeLike } from "./sidepanelBoot";
 import { POLL_MS, SCAN_JOB_MAX_WAIT_MS } from "./config";
 import type { StorageArea } from "./tokenStore";
+import { loadScanUsage, scanUsageSince } from "./scanUsage";
 import { hasFailureCopy, providerOutcomes } from "./ui/failureMessages";
 
 /** HTTP statuses the core answers when the stored sign-in is missing or expired. */
@@ -213,11 +214,13 @@ export function scanHandlers(deps: {
     pollMs?: number;
     maxWaitMs?: number;
   };
-}): Pick<PanelHandlers, "onScan" | "onScanStop" | "onScanRetryChunk"> {
+}): Pick<PanelHandlers, "onScan" | "onScanStop" | "onScanRetryChunk"> & Required<Pick<PanelHandlers, "loadStoredGraph">> {
   const { api, area, state, draw, graph } = deps;
 
   /** Counter of the scan whose graph job may still write the state: the latest scan wins. */
   let graphRun = 0;
+  /** Count of started scans: only the latest one shows its usage line. A stored-graph load does not count. */
+  let scanRun = 0;
 
   /** Stores a scan reply: idle on a result, the error status on a failure. */
   const applyScanReply = (reply: PanelReply): void => {
@@ -246,6 +249,8 @@ export function scanHandlers(deps: {
     if (graph === undefined) return;
     const client = graph.client();
     if (client === null) return;
+    state.graphLoading = true;
+    draw();
     try {
       const reply = await api.runtime.sendMessage({ type: "panel:scanPage" });
       if (run !== graphRun) return;
@@ -269,10 +274,77 @@ export function scanHandlers(deps: {
     } catch {
       if (run !== graphRun) return;
       state.lastJob = { kind: "scan", outcome: "failed" };
+    } finally {
+      // Only the latest run clears the loading line; a newer scan or read owns it.
+      if (run === graphRun) state.graphLoading = false;
+    }
+  };
+
+  /**
+   * Reads the stored graph of the active page when the panel opens: the page key comes from panel:scanPage,
+   * the graph and its topic tree from the core. Queues no job. The loading line shows during the read. An
+   * unknown page or a refused read leaves the graph unset, so the Scan tab shows its empty copy. A read that
+   * returns after a newer scan or read started changes nothing. In exam mode it reads nothing: the stored
+   * answers of the page stay hidden.
+   */
+  const loadStoredGraph = async (): Promise<void> => {
+    if (graph === undefined) return;
+    // A call, not a direct test: exam mode can change across an await, which type narrowing does not see.
+    // A failed exam-mode read counts as on: the stored answers stay hidden until a read succeeds.
+    const examOn = (): boolean => state.examMode === true || state.examReadFailed === true;
+    if (examOn()) return;
+    const client = graph.client();
+    if (client === null) return;
+    const run = ++graphRun;
+    const pageKey = await readPageKey();
+    // Exam mode may have turned on during the read: the stored answers stay hidden.
+    if (examOn()) return;
+    // The loading line shows only once there is a page to read: a panel over no page is not redrawn.
+    if (pageKey !== null && run === graphRun) {
+      state.graphLoading = true;
+      draw();
+    }
+    const stored = pageKey === null ? null : await readStoredGraph(client, pageKey);
+    if (run !== graphRun || examOn()) return;
+    // The read is the latest run: it clears the loading line, since a graph job it cut short skips its own clear.
+    const wasLoading = state.graphLoading === true;
+    state.graphLoading = false;
+    if (stored !== null) {
+      state.graph = stored.graphPage;
+      state.graphTopics = stored.graphTopics;
+    }
+    // A late read with nothing to show or to clear must not redraw an open screen.
+    if (stored !== null || wasLoading) draw();
+  };
+
+  /** The page key of the active page, or null when the background knows no page. */
+  const readPageKey = async (): Promise<string | null> => {
+    try {
+      const reply = await api.runtime.sendMessage({ type: "panel:scanPage" });
+      return reply.ok && isScanPageInfo(reply.data) ? reply.data.pageKey : null;
+    } catch {
+      return null;
+    }
+  };
+
+  /** The page's stored graph and topic tree, or null when the page has no stored concepts. */
+  const readStoredGraph = async (
+    client: Pick<CoreClient, "graphPage" | "graphTopics">,
+    pageKey: string,
+  ): Promise<{ graphPage: GraphPageOut; graphTopics: GraphTopicOut[] } | null> => {
+    try {
+      const topics = client.graphTopics().catch(() => []);
+      const graphPage = await client.graphPage(pageKey);
+      return { graphPage, graphTopics: await topics };
+    } catch {
+      // A page with no stored graph answers 404 and reads as no concepts; the empty copy shows.
+      return null;
     }
   };
 
   return {
+    loadStoredGraph,
+
     async onScan() {
       // A scan already in flight: the second click sends nothing.
       if (state.status.kind === "scanning") return;
@@ -283,7 +355,16 @@ export function scanHandlers(deps: {
       // The graph view of an earlier scan goes too: the new scan loads its own.
       state.graph = undefined;
       state.graphTopics = undefined;
+      // The loading line of an earlier read or job goes too: this scan's graph run sets its own.
+      state.graphLoading = false;
+      // The usage line of an earlier scan goes too: this scan's line appears once it has ended.
+      state.scanUsage = undefined;
+      // Both claimed before the first await: an earlier scan ending during it must not show its line.
       const run = ++graphRun;
+      const usageRun = ++scanRun;
+      // The usage totals before this scan; their difference after the graph load is this scan's usage.
+      // A failed read leaves the line out: the scan still ends.
+      const usageStart = area === undefined ? null : await loadScanUsage(area).catch(() => null);
       draw();
       try {
         applyScanReply(await api.runtime.sendMessage({ type: "panel:scanConcepts" }));
@@ -296,6 +377,11 @@ export function scanHandlers(deps: {
       // The strip shows the scan while the graph job runs.
       draw();
       await runGraph(run);
+      if (area !== undefined && usageStart !== null) {
+        const usageEnd = await loadScanUsage(area).catch(() => null);
+        // A newer scan owns the line: this scan's end shows nothing then. Checked after the read it may start in.
+        if (usageEnd !== null && usageRun === scanRun) state.scanUsage = scanUsageSince(usageStart, usageEnd);
+      }
       draw();
     },
 

@@ -1,8 +1,12 @@
 import { render, type ComponentChild } from "preact";
 import { CardMain, type PageCounts } from "./ui/card/cardMain";
 import type { ScanStatus } from "./ui/card/cardScan";
-import { CardQuiz } from "./ui/card/cardQuiz";
-import { CardAssistant, type AssistantApi, type CalibrationWiring } from "./ui/card/cardAssistant";
+import { CardQuiz, type QuizStatus } from "./ui/card/cardQuiz";
+import {
+  CardAssistant,
+  type AssistantApi,
+  type CalibrationWiring,
+} from "./ui/card/cardAssistant";
 import { CardDaily, type DailyApi } from "./ui/card/cardDaily";
 import type { CalibrationApi } from "./ui/card/cardCalibrate";
 import { contentExamMode, toggleExamMode } from "./examModeContent";
@@ -16,14 +20,20 @@ import { createFocus } from "./cardFocus";
 import { createProgress } from "./cardProgress";
 import { createScanRun } from "./cardScanRun";
 import { requestMiniQuiz } from "./cardRequests";
+import { MINI_QUIZ_TIMEOUT_MS } from "./ui/quizStrings";
 
 export { newConceptLabels } from "./cardRequests";
+
+/** The mini quiz wait lives in ui/quizStrings, shared with the panel quizzes; re-exported for the card tests. */
+export { MINI_QUIZ_TIMEOUT_MS };
 
 /** The part of `chrome.runtime` the card needs: send one message to the background script, and hear its scan progress. */
 export interface CardRuntime {
   sendMessage(message: unknown): Promise<unknown>;
   /** Hears `scan:progress` while a scan runs; absent in a runtime that never reports progress. Removal is optional. */
-  onMessage?: RuntimeLike["onMessage"] & { removeListener?: RuntimeLike["onMessage"]["addListener"] };
+  onMessage?: RuntimeLike["onMessage"] & {
+    removeListener?: RuntimeLike["onMessage"]["addListener"];
+  };
 }
 
 /** Actions that need the browser side panel or a backend call not wired yet; default to no-ops. */
@@ -106,6 +116,9 @@ interface CardScreenDeps {
   /** Places the container beside the pin; called on each repaint. */
   place(): void;
   getCounts(): PageCounts | null;
+  /** Looks up whether the page has a stored scan; the main card repaints with the answer. */
+  checkStored(): Promise<boolean | null>;
+  getStored(): boolean;
   /** Today's daily item count for the main card's daily line; undefined: no line. */
   getDailyCount(): number | undefined;
   /** Opens today's five minutes, the daily session. */
@@ -183,6 +196,7 @@ function createCardScreen(deps: CardScreenDeps): CardScreen {
     <CardMain
       state={{
         counts: deps.getCounts(),
+        storedScan: deps.getStored(),
         topGaps: deps.getTopGaps(),
         serverDown: deps.getServerDown(),
         focusOn: deps.getFocusOn(),
@@ -215,6 +229,10 @@ function createCardScreen(deps: CardScreenDeps): CardScreen {
     mainShown = true;
     // The exam button follows the flag while the main card is shown; draw drops this listener with the screen.
     stopExamWatch = contentExamMode().subscribe(repaintMain);
+    // The stored-scan answer lands after the first paint: the main card repaints once it is known.
+    void deps.checkStored().then(() => {
+      if (mainShown) repaintMain();
+    });
   };
   /** The main card's cross: the card closes and the pin goes to its icon. */
   const collapse = (): void => {
@@ -224,7 +242,8 @@ function createCardScreen(deps: CardScreenDeps): CardScreen {
   // Escape closes the main card the way its cross does: the card hides and the pin goes to its icon.
   // A key the page already handled (defaultPrevented) is left to the page, so its dialogs keep Escape.
   const onEscape = (event: KeyboardEvent): void => {
-    if (event.key === "Escape" && mainShown && !event.defaultPrevented) collapse();
+    if (event.key === "Escape" && mainShown && !event.defaultPrevented)
+      collapse();
   };
   deps.doc.addEventListener("keydown", onEscape);
   return {
@@ -278,8 +297,10 @@ const CARD_HOST_ID = "kata-card-host";
 /** The assistant api used when the host gets none: every call rejects, so the screen shows the shared error text. */
 const UNWIRED_ASSISTANT_MESSAGE = "assistant not wired";
 const UNWIRED_ASSISTANT: AssistantApi = {
-  startStudyAssistant: () => Promise.reject(new Error(UNWIRED_ASSISTANT_MESSAGE)),
-  postStudyAssistantTurn: () => Promise.reject(new Error(UNWIRED_ASSISTANT_MESSAGE)),
+  startStudyAssistant: () =>
+    Promise.reject(new Error(UNWIRED_ASSISTANT_MESSAGE)),
+  postStudyAssistantTurn: () =>
+    Promise.reject(new Error(UNWIRED_ASSISTANT_MESSAGE)),
 };
 
 /**
@@ -289,7 +310,11 @@ const UNWIRED_ASSISTANT: AssistantApi = {
  * The screens and state live in the card modules (cardPlacement, cardRequests, cardFocus, cardProgress,
  * cardScanRun); this function wires them together.
  */
-export function mountCardHost(doc: Document, runtime: CardRuntime, options: CardHostOptions = {}): CardHost {
+export function mountCardHost(
+  doc: Document,
+  runtime: CardRuntime,
+  options: CardHostOptions = {},
+): CardHost {
   const shadowHost = createShadowHost(doc, CARD_HOST_ID);
   shadowHost.host.className = "kata-card-host";
   // The plugin setting wins over the page's colour scheme on every overlay host of the document.
@@ -309,20 +334,25 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
     container,
     place: () => placeCards(container, anchor),
     getCounts: () => run.counts(),
+    checkStored: () => run.checkStored(),
+    getStored: () => run.storedScan(),
     getDailyCount: () => dailyCount,
     showDaily,
     getTopGaps: () => run.topGaps(),
     getServerDown: () => run.serverDown(),
     getFocusOn: () => isFocusOn(focus.focusEnds(), Date.now),
     scan: () => void run.scan(),
-    showSummary: () => run.showSummary(),
+    showSummary: () => void run.showSummary(),
     showFocus: () => focus.showFocus(),
     showQuiz,
     showAssistant,
     onOpenPanel: options.onOpenPanel ?? ((): void => undefined),
     onCollapse: options.onCollapse,
   });
-  const quizActions = { onStop: () => screen.showMain() };
+  const quizActions = {
+    onStop: () => screen.showMain(),
+    onRetry: () => showQuiz(),
+  };
   /** Reads today's item count for the main card's daily line; a failed read leaves the line out. */
   function loadDailyCount(): void {
     const daily = options.daily;
@@ -349,7 +379,8 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
   /** The Calibrate wiring: the client and the concept of the last scan; absent until a scan found a concept. */
   function calibrationWiring(): CalibrationWiring | undefined {
     const conceptId = run.pageConceptId();
-    if (options.calibrationApi === undefined || conceptId === null) return undefined;
+    if (options.calibrationApi === undefined || conceptId === null)
+      return undefined;
     return { api: options.calibrationApi, conceptId };
   }
   /** The card's assistant entry: draws the assistant screen; its calls read the page url, title and selection at call time. */
@@ -368,19 +399,29 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
       />,
     );
   }
-  /** The card's Quiz button: draws the quiz card, then fills it when the mini quiz reply arrives. */
+  /**
+   * The card's Quiz button and Retry: draws the quiz card, then fills it when the mini quiz reply arrives.
+   * A refused reply or one that misses MINI_QUIZ_TIMEOUT_MS shows the error line with Retry.
+   */
   function showQuiz(): void {
-    const loading = <CardQuiz status={{ kind: "loading" }} actions={quizActions} />;
+    const loading = (
+      <CardQuiz status={{ kind: "loading" }} actions={quizActions} />
+    );
     screen.draw(loading);
-    void requestMiniQuiz(runtime).then((questions) => {
-      // The user stopped the quiz or moved to another card while waiting: drop the reply.
+    // The user stopped the quiz or moved to another card while waiting: drop the status.
+    const settle = (status: QuizStatus): void => {
+      clearTimeout(timer);
       if (!screen.isCurrent(loading)) return;
-      screen.draw(
-        <CardQuiz
-          status={questions === null ? { kind: "error" } : { kind: "ready", questions }}
-          actions={quizActions}
-        />,
-      );
+      screen.draw(<CardQuiz status={status} actions={quizActions} />);
+    };
+    const timer = setTimeout(
+      () => settle({ kind: "error" }),
+      MINI_QUIZ_TIMEOUT_MS,
+    );
+    void requestMiniQuiz(runtime).then((questions) => {
+      if (questions === null) settle({ kind: "error" });
+      else if (questions.length === 0) settle({ kind: "empty" });
+      else settle({ kind: "ready", questions });
     });
   }
   const focus = createFocus(
@@ -430,7 +471,10 @@ export function mountCardHost(doc: Document, runtime: CardRuntime, options: Card
     pageChanged: () => screen.showPageChanged(),
     scan: () => void run.scan(),
     cancelScan: () => run.cancelScan(),
-    pageState: (): PageState => ({ focusOn: isFocusOn(focus.focusEnds(), Date.now), offline: run.serverDown() }),
+    pageState: (): PageState => ({
+      focusOn: isFocusOn(focus.focusEnds(), Date.now),
+      offline: run.serverDown(),
+    }),
     setTheme,
     setFocusEnds(endsAt: number | null): void {
       if (screen.isDisposed()) return;

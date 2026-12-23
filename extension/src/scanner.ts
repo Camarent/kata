@@ -8,6 +8,9 @@ export const CHUNK_CHARS = 2600;
 /** Attribute set on each emitted block element; highlight.ts reads it. A group split into several blocks lists all its block ids, space-separated. */
 export const BLOCK_ATTR = "data-kata-block";
 
+/** Attribute on every element kata appends to the page (shadow host, page-changed box): never scanned, never a page change. */
+export const OWN_ELEMENT_ATTR = "data-kata-own";
+
 const HEADING_SELECTOR = "h1, h2, h3";
 const TEXT_SELECTOR = "p, li, blockquote, pre, td, th, dd";
 const SKIPPED_TAGS = ["script", "style", "nav", "footer", "aside", "sup", "figcaption"];
@@ -36,6 +39,7 @@ interface Group {
 function isSkippedNode(el: Element): boolean {
   const role = el.getAttribute("role");
   if (
+    el.hasAttribute(OWN_ELEMENT_ATTR) ||
     SKIPPED_TAGS.includes(el.localName) ||
     (role !== null && SKIPPED_ROLES.includes(role)) ||
     el.hasAttribute("hidden") ||

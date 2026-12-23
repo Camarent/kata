@@ -19,6 +19,7 @@ from typing import Any
 
 import psycopg
 
+from kata_core.config import load_config
 from kata_core.graph.concepts import (
     canonical_concept_id,
     upsert_concept,
@@ -97,6 +98,7 @@ def scan_graph_output_hook(
     """
     page = _page(job)
     rows, bad_lines, engine, prompt_version = _checked_output(output)
+    max_match_jobs = int(load_config().get("scan", "max_match_jobs_per_scan"))
     with conn.transaction():
         source_id = upsert_source(conn, job.user_id, page["page_key"], page["url"], page["title"])
         scan = _Scan(
@@ -108,12 +110,17 @@ def scan_graph_output_hook(
         )
         for row in rows:
             _STORE[row["kind"]](conn, scan, row)
-        # one match job per concept this scan stored; a concept whose match job is queued, leased or
-        # done keeps that one, so a rescan adds no copy and judges no pair again
+        # one match job per concept this scan stored, at most max_match_jobs new ones per scan; a
+        # concept whose match job is queued, leased or done keeps that one, so a rescan adds no copy
+        # and judges no pair again
+        queued = 0
         for concept_id in scan.concepts.values():
+            if queued == max_match_jobs:
+                break
             payload = _match_payload(concept_id)
             if not _match_scheduled(conn, job.user_id, payload):
                 enqueue(conn, job.user_id, payload, kind=SCAN_MATCH_KIND)
+                queued += 1
         result = {
             "counts": scan.counts,
             "quote_missing": scan.quote_missing,

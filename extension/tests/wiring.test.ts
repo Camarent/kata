@@ -1485,7 +1485,8 @@ describe("content script floating UI mount", () => {
       await vi.waitFor(() => expect(deep(".card-scan .status.done")).not.toBeNull());
       // The scan also asks for a joke to show while it runs; the joke waits for its due check, so the order is not fixed.
       // Opening the main card also loads the daily line's session.
-      expect(sent).toHaveLength(3);
+      // Opening the main card also asks whether the page has a stored scan; that lookup is not counted here.
+      expect(sent.filter((message) => (message as { type?: string }).type !== "panel:storedScan")).toHaveLength(3);
       expect(sent).toEqual(
         expect.arrayContaining([{ type: "panel:nextJoke" }, { type: "panel:scanConcepts" }, { type: "panel:studyDaily" }]),
       );
@@ -1769,6 +1770,8 @@ describe("content script floating UI mount", () => {
           await jokeGate;
           return { ok: true, data: { text: "Late joke." } };
         }
+        // The page has no stored scan, so Summary shows the scan-first text without waiting on the scan.
+        if ((message as { type: string }).type === "panel:storedScan") return { ok: true, data: false };
         return new Promise(() => undefined);
       },
     };

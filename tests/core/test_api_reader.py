@@ -197,5 +197,5 @@ def test_bad_reply_is_422_drops_the_stored_output_and_fails_the_document(
         ).fetchone()
     assert job is not None and doc_row is not None
     assert job[0] == "failed"
-    assert job[1] is None
+    assert job[1] == {"error": "parse_error"}
     assert tuple(doc_row) == ("failed", "reader_bad_result")

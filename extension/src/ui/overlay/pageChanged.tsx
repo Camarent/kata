@@ -6,6 +6,7 @@
 import { render } from "preact";
 import type { JSX } from "preact";
 import { TEXT_PAGE_CHANGED } from "../strings";
+import { OWN_ELEMENT_ATTR } from "../../scanner";
 
 /** Callbacks of the prompt: `onAction` rescans the page, `onBack` closes the prompt. */
 export interface PageChangedActions {
@@ -39,6 +40,7 @@ export function PageChanged({ actions }: { actions: PageChangedActions }): JSX.E
  */
 export function renderPageChanged(doc: Document, actions: PageChangedActions): HTMLElement {
   const box = doc.createElement("div");
+  box.setAttribute(OWN_ELEMENT_ATTR, "");
   box.style.cssText = "position: fixed; right: 20px; bottom: 20px;";
   doc.body.append(box);
   render(<PageChanged actions={actions} />, box);

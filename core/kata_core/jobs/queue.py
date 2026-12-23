@@ -20,6 +20,8 @@ JOB_COLUMNS = (
     "id, user_id, payload, status, lease_expires_at, attempts, result_topic_id, kind, output"
 )
 DEFAULT_KIND = "tag"
+# Kinds that yield to every other claimable kind: a bulk backlog must not hold up interactive work.
+BACKGROUND_KINDS: tuple[str, ...] = ("scan.match",)
 
 
 @dataclass(frozen=True)
@@ -102,9 +104,11 @@ def claim_next(
     kinds: tuple[str, ...] = (DEFAULT_KIND,),
     max_attempts: int | None = None,
     lease_seconds_by_kind: Mapping[str, int] | None = None,
+    background_kinds: tuple[str, ...] = BACKGROUND_KINDS,
 ) -> Job | None:
     """Lease the oldest job of `user_id` with a kind in `kinds`: queued, or lease expired.
 
+    A job whose kind is in `background_kinds` is claimed only after every other claimable job.
     `user_id` None leases across all users (a machine worker).
     A queued job with run_after later than `now` is not yet claimable.
     The claimed job is set to leased with lease_expires_at = now + lease, where lease is
@@ -119,8 +123,8 @@ def claim_next(
         "WHERE (%s::int IS NULL OR user_id = %s) AND kind = ANY(%s) AND ((status = 'queued' "
         "AND (run_after IS NULL OR run_after <= %s)) "
         "OR (status = 'leased' AND lease_expires_at <= %s)) "
-        "ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED",
-        (user_id, user_id, list(kinds), now, now),
+        "ORDER BY (kind = ANY(%s)), id LIMIT 1 FOR UPDATE SKIP LOCKED",
+        (user_id, user_id, list(kinds), now, now, list(background_kinds)),
     ).fetchone()
     if picked is None:
         return None

@@ -12,19 +12,18 @@ from typing import Any
 
 import pytest
 
+from browser.oidc_harness import SIGNIN_SUBMIT_SELECTOR
 from browser.panel_page import PANEL_WAIT_SECONDS, force_scheme, open_panel
 
 # WCAG 2.x AA minimum contrast ratio for normal text.
 MIN_RATIO = 4.5
 # Error paragraph of the sign-in form, rendered by renderSignIn (extension/src/ui/panel/signin.tsx).
 ERROR_SELECTOR = "form.signin p.error"
-# wa-button keeps type as a property, not an attribute; the sign-in form has the one button.
-SUBMIT_SELECTOR = "form.signin wa-button"
 # Name -> selector of the text elements checked. Each selector may match several elements.
 TEXT_TARGETS = {
     "label": "form.signin label",
     "input text": 'form.signin wa-input[name="baseUrl"]',
-    "button text": SUBMIT_SELECTOR,
+    "button text": SIGNIN_SUBMIT_SELECTOR,
     "error text": ERROR_SELECTOR,
 }
 # Returns, per target, the text colour and the effective background as computed CSS colour strings.
@@ -111,7 +110,7 @@ def test_panel_signin_theme_contrast(browser_name: str, color_scheme: str, drive
             f"{browser_name} did not force prefers-color-scheme: {color_scheme} (matchMedia is false)"
         )
 
-    driver.execute_script(f"document.querySelector('{SUBMIT_SELECTOR}').click()")
+    driver.execute_script(f"document.querySelector('{SIGNIN_SUBMIT_SELECTOR}').click()")
     wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
     wait.until(
         lambda d: d.execute_script(

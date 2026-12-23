@@ -61,6 +61,8 @@ export interface Backend {
   reassignConcept(topicId: number, word: string, fromConceptId: number, toConceptId: number): Promise<void>;
   /** Undoes one concept merge by its merge id. */
   undoConceptMerge(mergeId: number): Promise<void>;
+  /** Whether the page of `url` has a stored scan: the watched result, else the core's classification or graph. */
+  storedScan(url: string): Promise<boolean>;
   /** Concept counts and concept list of one topic. */
   topicOverview(topicId: number): Promise<TopicOverview>;
   /** A watched page changed in the DOM: restarts the rescan debounce for that tab. */
@@ -122,6 +124,8 @@ export interface Backend {
   studyAssistantStart(input: StudyAssistantStartIn): Promise<StudyConversationOut>;
   /** Posts one turn to an assistant conversation; returns the conversation with its turns. */
   studyAssistantTurn(conversationId: number, input: StudyAssistantTurnIn): Promise<StudyConversationOut>;
+  /** Reads one assistant conversation with its turns; Ask kata polls it until the answer turn shows. */
+  studyAssistantRead(conversationId: number): Promise<StudyConversationOut>;
   /** Grades one quiz item answer; returns the verdict and the point quote. */
   studyQuizAnswer(quizId: number, pos: number, input: StudyQuizAnswerIn): Promise<StudyQuizAnswerOut>;
   /** Queues an explain-back check of the explanation; returns the job to poll. */

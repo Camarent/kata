@@ -5,6 +5,7 @@ import { type RelayDeps, relayPass, startRelayLoop } from "../src/relayLoop";
 import { saveCloudKey } from "../src/cloudKey";
 import { DEFAULT_LOCAL_MODEL_SETTINGS, saveLocalModelSettings } from "../src/localModel";
 import { loadEngineMissing } from "../src/engineStatus";
+import { loadScanUsage } from "../src/scanUsage";
 import type { EngineName, NeutralRequest } from "../src/neutral";
 import type { StorageArea } from "../src/tokenStore";
 import type { Session } from "../src/types";
@@ -221,6 +222,24 @@ describe("relayPass answers a leased call through the engine chooser", () => {
     await relayPass(deps);
     // Assert
     expect(await loadEngineMissing(deps.engine.storage)).toBe("both");
+  });
+
+  it("adds an answered call's usage to the scan usage totals", async () => {
+    // Arrange: the local engine answers with usage 3 input and 4 output tokens.
+    const { deps } = await harness({ localOn: true, queue: [queuedCall("local")] });
+    // Act
+    await relayPass(deps);
+    // Assert
+    expect(await loadScanUsage(deps.engine.storage)).toEqual({ calls: 1, inputTokens: 3, outputTokens: 4 });
+  });
+
+  it("adds no scan usage when no engine answers the call", async () => {
+    // Arrange: local off and no cloud key, so the call fails and no model answers.
+    const { deps } = await harness({ localOn: false, cloudKey: false, queue: [queuedCall("local")] });
+    // Act
+    await relayPass(deps);
+    // Assert
+    expect(await loadScanUsage(deps.engine.storage)).toEqual({ calls: 0, inputTokens: 0, outputTokens: 0 });
   });
 
   it("posts refused when the core refuses the result as over its cap", async () => {

@@ -1,4 +1,4 @@
-"""Browser proof: an open match question shows in the side panel and accept applies it; a merge shows its quote and model and Undo restores the concept.
+"""Browser proof: an open match question does not show in the side panel; a merge shows its quote and model and Undo restores the concept.
 
 The panel signs in through the built extension against a real core (oidc_harness.py): the core URL is
 entered, the worker answers chrome.identity from the fake IdP, and the panel loads the match routes of
@@ -8,9 +8,6 @@ teardown. No route is mocked. Chrome only: the sign-in runs in the background wo
 
 from __future__ import annotations
 
-import os
-from collections.abc import Iterator
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -20,21 +17,18 @@ from support.fake_idp import FakeIdp
 from support.scratch_db import ScratchDatabase
 
 from browser import oidc_harness
-from browser.oidc_harness import install_identity_stub
-from browser.panel_page import PANEL_INPUT_SELECTOR, PANEL_WAIT_SECONDS, deep_find_all, open_panel
-from browser.signed_in import grant_host_permission
+from browser.panel_page import PANEL_WAIT_SECONDS, deep_find_all, open_panel
 
 # Re-exported so pytest registers the harness fixtures for this module.
 cfg = oidc_harness.cfg
 db = oidc_harness.db
 fake_idp = oidc_harness.fake_idp
 oidc_core = oidc_harness.oidc_core
+dev_db_env = oidc_harness.dev_db_env
 
-SUBMIT_SELECTOR = "form.signin wa-button"
 TABS_SELECTOR = "nav.tabs"
 SCAN_TAB_SELECTOR = "nav.tabs wa-tab.tab-scan"
 TRACKS_TAB_SELECTOR = "nav.tabs wa-tab.tab-tracks"
-QUESTION_SELECTOR = ".match-question"
 QUESTION_TEXT_SELECTOR = ".match-question-text"
 MERGE_MODEL_SELECTOR = ".merge-model"
 ACCEPT_LABEL = "Same concept"
@@ -43,29 +37,8 @@ MODEL = "m1"
 PROMPT = "p1"
 QUESTION_QUOTE = "Mitosis is cell division."
 OTHER_QUOTE = "Division is mitosis."
-# The accepted question's own row: the other seeded question stays open and keeps its row.
-QUESTION_QUOTE_XPATH = (
-    f"//p[contains(@class, 'match-question-text')][contains(., '{QUESTION_QUOTE}')]"
-)
 MERGE_QUOTE = "Cell division is mitosis."
 MERGE_MODEL = "model-merge"
-EXAMPLE_CONFIG = Path(__file__).resolve().parents[2] / "config" / "kata.example.toml"
-# Same values as `scripts/dev/pg.sh env` (the shared dev Postgres, trust auth); used only when unset.
-DEV_DB_ENV = {
-    "KATA_CONFIG": str(EXAMPLE_CONFIG),
-    "KATA_DATABASE_PORT": "54329",
-    "KATA_DATABASE_PASSWORD": "unused-with-trust-auth",
-}
-
-
-@pytest.fixture(scope="session", autouse=True)
-def _dev_db_env() -> Iterator[None]:
-    """Fill the database env the real core reads (KATA_CONFIG, port, password) when unset, as worker tests do."""
-    with pytest.MonkeyPatch.context() as mp:
-        for name, value in DEV_DB_ENV.items():
-            if not os.environ.get(name):
-                mp.setenv(name, value)
-        yield
 
 
 def _button_xpath(label: str) -> str:
@@ -124,24 +97,6 @@ def seeded(db: ScratchDatabase) -> dict[str, int]:
     }
 
 
-def _sign_in(driver: Any, core: str, fake_issuer: str) -> None:
-    webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
-    wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
-    grant_host_permission(driver, core)
-    install_identity_stub(driver, fake_issuer)
-    host = driver.find_element("css selector", PANEL_INPUT_SELECTOR)
-    server = host.shadow_root.find_element("css selector", "input")
-    server.clear()
-    server.send_keys(core)
-    driver.find_element("css selector", SUBMIT_SELECTOR).click()
-    wait.until(lambda d: d.execute_script(f"return !!document.querySelector('{TABS_SELECTOR}')"))
-    # The open questions and merge details load when the scan tab is switched to, and the panel opens on it:
-    # leave it first, then come back so the load runs.
-    driver.find_element("css selector", TRACKS_TAB_SELECTOR).click()
-    # The panel re-renders after the tab switch, so a found tab can go stale: find and click in one script.
-    driver.execute_script(f"document.querySelector('{SCAN_TAB_SELECTOR}').click()")
-
-
 @pytest.mark.browser
 def test_open_question_accepted_and_merge_undone_in_panel(
     browser_name: str,
@@ -154,22 +109,24 @@ def test_open_question_accepted_and_merge_undone_in_panel(
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
     wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
     open_panel(driver, browser_name)
-    _sign_in(driver, oidc_core, fake_idp.issuer)
+    oidc_harness.sign_in_panel(driver, oidc_core, fake_idp.issuer)
+    wait.until(lambda d: d.execute_script(f"return !!document.querySelector('{TABS_SELECTOR}')"))
+    # The open questions and merge details load when the scan tab is switched to, and the panel opens on it:
+    # leave it first, then come back so the load runs.
+    driver.find_element("css selector", TRACKS_TAB_SELECTOR).click()
+    # The panel re-renders after the tab switch, so a found tab can go stale: find and click in one script.
+    driver.execute_script(f"document.querySelector('{SCAN_TAB_SELECTOR}').click()")
 
-    # C1: the seeded open question shows in the side panel.
-    wait.until(lambda d: deep_find_all(d, QUESTION_TEXT_SELECTOR))
-    text = " ".join(el.text for el in deep_find_all(driver, QUESTION_TEXT_SELECTOR))
-    assert QUESTION_QUOTE in text
-
-    # C1: accept applies the question and its row leaves the panel.
-    driver.find_element("xpath", _button_xpath(ACCEPT_LABEL)).click()
-    wait.until(lambda d: d.find_elements("xpath", QUESTION_QUOTE_XPATH) == [])
-    # Accepting from=division, to=mitosis keeps `from` canonical: mitosis merges into division.
-    assert _merged_into(db, seeded["mitosis"]) == seeded["division"]
-
-    # C2: the seeded merge row shows its quote and its model.
+    # C1: the seeded merge row loads with the scan tab; the seeded open question does not show in the side panel.
     merge_row = _merge_row_xpath(MERGE_QUOTE)
     wait.until(lambda d: d.find_elements("xpath", merge_row))
+    text = " ".join(el.text for el in deep_find_all(driver, QUESTION_TEXT_SELECTOR))
+    assert QUESTION_QUOTE not in text
+    assert driver.find_elements("xpath", _button_xpath(ACCEPT_LABEL)) == []
+    # C1: no question is accepted, so mitosis is not merged into division.
+    assert _merged_into(db, seeded["mitosis"]) is None
+
+    # C2: the seeded merge row shows its quote and its model.
     row = driver.find_element("xpath", merge_row)
     assert row.find_element("css selector", MERGE_MODEL_SELECTOR).text == MERGE_MODEL
 

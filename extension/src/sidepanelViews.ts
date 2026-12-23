@@ -2,6 +2,7 @@ import type { PanelHandlers } from "./types";
 import { button, el } from "./ui/dom";
 import type { FailureAction } from "./ui/failureMessages";
 import { SCAN_STATUS_COPY, TEXT_SCAN_RESULTS } from "./ui/strings";
+import { ENGINE_MISSING_TEXT, SCAN_STATE_STRINGS, scanUsageText } from "./ui/scanStateStrings";
 import { userMessage } from "./ui/userMessage";
 import { errorBanner, renderScanStrip } from "./ui/panel/scanStrip";
 import { scanFailureCopy, statusText, type ErrorReason } from "./ui/panel/statusText";
@@ -99,18 +100,15 @@ function settledMatchCall(call: () => void | Promise<void>): void {
   new Promise<void>((resolve) => resolve(call())).then(undefined, () => undefined);
 }
 
-/** Match block of the scan tab: the open questions and merge details, mounted only when the state has some and the client handlers exist. */
+/** Match block of the scan tab: the merge details with their Undo button, mounted only when the state has some and the client handler exists. Open questions are not shown. */
 function matchBlockOf(state: PanelState, handlers: PanelHandlers): HTMLElement[] {
-  const questions = state.matchQuestions ?? [];
   const merges = state.mergeReasons ?? [];
-  const { onMatchAnswer, onUndoMerge } = handlers;
-  if (onMatchAnswer === undefined || onUndoMerge === undefined) return [];
-  if (questions.length === 0 && merges.length === 0) return [];
+  const { onUndoMerge } = handlers;
+  if (onUndoMerge === undefined) return [];
+  if (merges.length === 0) return [];
   return [
     mountPreact(MatchSection, {
-      questions,
       merges,
-      onAnswer: (questionId, answer) => settledMatchCall(() => onMatchAnswer(questionId, answer)),
       onUndo: (mergeId) => settledMatchCall(() => onUndoMerge(mergeId)),
     }),
   ];
@@ -149,10 +147,12 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
   // A loaded page graph stays on the tab under a failed scan's banner.
   if (state.graph != null) screen.append(renderGraphView(graphViewDataOf(state.graph, state.graphTopics ?? [], state.graphSortOrder, handlers.onReportWrong)));
   screen.append(...matchBlockOf(state, handlers));
+  // The usage line appears once the scan has finished: no line while a scan runs or before its first end.
+  if (state.scanUsage !== undefined) screen.append(el("p", scanUsageText(state.scanUsage), "scan-usage"));
   if (failure !== null && !stripShowsError) {
     screen.append(el("p", failure.message, failure.status === "offline" ? "banner warn" : "banner err"));
   } else if (state.graph == null && !scanning && state.status.kind === "idle") {
-    screen.append(el("p", TEXT_SCAN_RESULTS[27], "empty"));
+    screen.append(el("p", state.graphLoading === true ? SCAN_STATE_STRINGS.loadingConcepts : TEXT_SCAN_RESULTS[27], "empty"));
   }
   tab.append(screen);
   // The one status slot: the scan strip while a scan has chunks, and the server-unreachable banner. It is the first child, above the Scan page button.
@@ -182,6 +182,9 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
   }
   if (serverDown) slot.append(errorBanner(SCAN_STATUS_COPY.serverUnreachable));
   if (slot.childElementCount > 0) tab.prepend(slot);
+  // A stored engine note means no engine ran for the last call: matching is paused, and the note names why.
+  const missing = state.storedEngineMissing ?? null;
+  if (missing !== null) tab.append(el("p", `${SCAN_STATE_STRINGS.matchPaused} ${ENGINE_MISSING_TEXT[missing]}`, "match-paused"));
   // The status line is the strip's job while a strip exists; without one, the line keeps the state word.
   if (failure === null && state.scan === undefined) tab.append(el("p", statusText(state.status), "status"));
   return tab;

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import sys
 import threading
 import time
@@ -36,7 +37,17 @@ if str(TESTS_DIR) not in sys.path:
 
 from support.fake_idp import FakeIdp  # noqa: E402 - sys.path set above
 
+from browser.panel_page import PANEL_INPUT_SELECTOR  # noqa: E402 - tests/ on sys.path above
+from browser.signed_in import grant_host_permission  # noqa: E402 - tests/ on sys.path above
+
 CORE_CONFTEST = TESTS_DIR / "core" / "conftest.py"
+EXAMPLE_CONFIG = TESTS_DIR.parent / "config" / "kata.example.toml"
+# Same values as `scripts/dev/pg.sh env` (the shared dev Postgres, trust auth); used only when unset.
+DEV_DB_ENV = {
+    "KATA_CONFIG": str(EXAMPLE_CONFIG),
+    "KATA_DATABASE_PORT": "54329",
+    "KATA_DATABASE_PASSWORD": "unused-with-trust-auth",
+}
 IDP_AUDIENCE = "kata-browser-test"
 SERVER_START_TIMEOUT_SECONDS = 10.0
 THREAD_JOIN_TIMEOUT_SECONDS = 10.0
@@ -46,6 +57,7 @@ SCRIPT_TIMEOUT_SECONDS = 20
 # The path the fake IdP serves for the redirect target; it answers 404, the code is in the URL.
 REDIRECT_PATH = "/done"
 WORKER_SCRIPT_SUFFIX = "/background.js"
+SIGNIN_SUBMIT_SELECTOR = "form.signin wa-button"
 
 _spec = importlib.util.spec_from_file_location("kata_browser_core_conftest", CORE_CONFTEST)
 assert _spec is not None and _spec.loader is not None
@@ -56,6 +68,17 @@ _spec.loader.exec_module(_core_conftest)
 # Re-exported so pytest registers the core database fixtures for the browser test.
 cfg = _core_conftest.cfg
 db = _core_conftest.db
+
+
+@pytest.fixture(scope="session", autouse=True)
+def dev_db_env() -> Iterator[None]:
+    """Fill the database env the core reads (KATA_CONFIG, port, password) when unset. Test modules re-export it."""
+    with pytest.MonkeyPatch.context() as mp:
+        for name, value in DEV_DB_ENV.items():
+            if not os.environ.get(name):
+                mp.setenv(name, value)
+        yield
+
 
 # Replaces the identity calls in the worker. The authorize URLs it was asked to open are kept in
 # globalThis.kataAuthorizeUrls so the test can read them back.
@@ -86,6 +109,22 @@ SEND_MESSAGE_SCRIPT = """
 const done = arguments[arguments.length - 1];
 chrome.runtime.sendMessage(arguments[0]).then(done, (err) => done({ ok: false, error: String(err) }));
 """
+# Makes the fixture tab active, then clicks the panel element `selector` (the arguments are the page path
+# and the selector). The last argument of execute_async_script is the callback.
+ACTIVATE_PAGE_AND_CLICK = """
+const done = arguments[arguments.length - 1];
+const [pagePath, selector] = arguments;
+(async () => {
+  const tabs = await chrome.tabs.query({});
+  const page = tabs.find((tab) => tab.url && tab.url.endsWith(pagePath));
+  if (!page) throw new Error("scan page tab not found");
+  await chrome.tabs.update(page.id, { active: true });
+  const node = document.querySelector(selector);
+  if (!node) throw new Error(`no element ${selector}`);
+  node.click();
+  return true;
+})().then(() => done({ ok: true }), (err) => done({ error: String(err) }));
+"""
 
 
 @pytest.fixture
@@ -103,10 +142,14 @@ def oidc_core(cfg: Config, db: _core_conftest.ScratchDatabase, fake_idp: FakeIdp
     """A real core (real OIDC validator) trusting `fake_idp`, on the scratch database. Yields its base URL."""
     sections = {key: dict(value) for key, value in cfg.sections.items()}
     sections["oidc"].update(fake_idp.config())
+    # Deep health connects from the config: the panel shows "Server down" unless it names the scratch database.
+    sections["database"]["name"] = db.name
     app = create_app(Config(sections=sections))
 
     def _test_conn() -> Iterator[psycopg.Connection[Any]]:
-        with db.connect() as conn:
+        # Autocommit, as in tests/e2e/conftest.py: the yield dependency commits only after the response
+        # is sent, so a worker's next request (poll of the relay call it just queued) could miss the row.
+        with db.connect(autocommit=True) as conn:
             yield conn
 
     app.dependency_overrides[get_conn] = _test_conn
@@ -197,6 +240,20 @@ def install_identity_stub(driver: Any, issuer: str) -> None:
     """Answer chrome.identity in the worker from the fake IdP at `issuer` (no browser window)."""
     stub = STUB_EXPRESSION % (json.dumps(issuer), json.dumps(REDIRECT_PATH))
     assert evaluate_in_worker(driver, stub) is True
+
+
+def sign_in_panel(driver: Any, core: str, issuer: str) -> None:
+    """Grant the core host, stub chrome.identity for `issuer`, and submit the core URL `core` in the panel.
+
+    Returns before the panel shows its tabs: the caller waits for them.
+    """
+    grant_host_permission(driver, core)
+    install_identity_stub(driver, issuer)
+    host = driver.find_element("css selector", PANEL_INPUT_SELECTOR)
+    server = host.shadow_root.find_element("css selector", "input")
+    server.clear()
+    server.send_keys(core)
+    driver.find_element("css selector", SIGNIN_SUBMIT_SELECTOR).click()
 
 
 def authorize_urls(driver: Any) -> list[str]:

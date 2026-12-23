@@ -120,17 +120,62 @@ def test_known_concepts_are_not_gaps(client: TestClient, db: ScratchDatabase, cf
     assert body["concept_ids"] == [gap]
 
 
-def test_named_concepts_are_used_as_given(
+def test_named_concepts_are_used_as_given_except_known_ones(
     client: TestClient, db: ScratchDatabase, cfg: Config
 ) -> None:
     headers = _token_for(client, db, cfg, "ana")
     topic = _shared_topic(client, headers, "Python")
-    _concept(client, headers, topic, "lists")
+    known = _concept(client, headers, topic, "lists")
     named = _concept(client, headers, topic, "dicts")
+    resp = client.put(f"/concepts/{known}/mark", json={"state": "known"}, headers=headers)
+    assert resp.status_code == 200
 
-    body = _create(client, headers, {"title": "named", "concept_ids": [named]})
+    body = _create(client, headers, {"title": "named", "concept_ids": [known, named]})
 
     assert body["concept_ids"] == [named]
+
+
+def test_named_known_concepts_only_are_422_and_store_nothing(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    headers = _token_for(client, db, cfg, "ana")
+    topic = _shared_topic(client, headers, "Python")
+    known = _concept(client, headers, topic, "lists")
+    _concept(client, headers, topic, "dicts")
+    resp = client.put(f"/concepts/{known}/mark", json={"state": "known"}, headers=headers)
+    assert resp.status_code == 200
+
+    resp = client.post(
+        "/v1/courses", json={"title": "only known", "concept_ids": [known]}, headers=headers
+    )
+
+    assert resp.status_code == 422
+    assert resp.json()["detail"]["code"] == "nothing_to_study"
+    with db.connect() as conn:
+        count = conn.execute("SELECT count(*) FROM course").fetchone()
+    assert count is not None and count[0] == 0
+
+
+def test_course_from_list_leaves_out_known_concepts(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    headers = _token_for(client, db, cfg, "ana")
+    topic = _shared_topic(client, headers, "Python")
+    known = _concept(client, headers, topic, "lists")
+    other = _concept(client, headers, topic, "dicts")
+    resp = client.put(f"/concepts/{known}/mark", json={"state": "known"}, headers=headers)
+    assert resp.status_code == 200
+    resp = client.post("/v1/lists", json={"name": "basics"}, headers=headers)
+    assert resp.status_code == 200
+    list_id = resp.json()["id"]
+    client.post(
+        f"/v1/lists/{list_id}/concepts", json={"concept_ids": [known, other]}, headers=headers
+    )
+
+    resp = client.post(f"/v1/lists/{list_id}/course", json={"title": "From list"}, headers=headers)
+
+    assert resp.status_code == 202, resp.text
+    assert resp.json()["concept_ids"] == [other]
 
 
 def test_no_gaps_is_422_and_stores_nothing(
@@ -402,7 +447,7 @@ def test_learning_concept_starts_at_requested_rung(
         {"title": "rungs", "concept_ids": [learning, new, known], "learning_rung": 1},
     )
 
-    assert body["concept_ids"] == [learning, new, known]
+    assert body["concept_ids"] == [learning, new]
     with db.connect() as conn:
         rung = conn.execute(
             "SELECT learning_rung FROM course WHERE id = %s", (body["id"],)
@@ -411,7 +456,6 @@ def test_learning_concept_starts_at_requested_rung(
     assert _rung_job(db, body["job_id"])["concepts"] == [
         {"id": learning, "label": "lists", "start_rung": 1},
         {"id": new, "label": "dicts", "start_rung": 0},
-        {"id": known, "label": "sets", "start_rung": None},
     ]
 
 

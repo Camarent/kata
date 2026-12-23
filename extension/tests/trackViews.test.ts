@@ -4,7 +4,7 @@ import type { Goal, Track } from "../src/coreClientTypes";
 import type { PanelState } from "../src/sidepanelState";
 import type { TrackDetailView } from "../src/ui/panel/trackDetail";
 import type { PanelHandlers } from "../src/types";
-import { renderTracksView, trackDetailView } from "../src/trackViews";
+import { renderTracksView, trackDetailView, trackRowView } from "../src/trackViews";
 
 function makeTrack(overrides: Partial<Track> = {}): Track {
   return {
@@ -112,6 +112,40 @@ describe("trackDetailView", () => {
     expect(view.velocity).toBe("");
     expect(view.finishEarly).toBe(false);
     expect(view.tooSlow).toBe(false);
+  });
+
+  it("makes no early or late claim while the goal has no progress", () => {
+    const fast = trackDetailView(makeTrack(), makeGoal({ progress: 0, pace: "fast" }));
+    const slow = trackDetailView(makeTrack(), makeGoal({ progress: 0, pace: "slow" }));
+
+    expect(fast.finishEarly).toBe(false);
+    expect(fast.tooSlow).toBe(false);
+    expect(slow.finishEarly).toBe(false);
+    expect(slow.tooSlow).toBe(false);
+  });
+
+  it("keeps the early and late claims once the goal has progress", () => {
+    const fast = trackDetailView(makeTrack(), makeGoal({ progress: 0.5, pace: "fast" }));
+    const slow = trackDetailView(makeTrack(), makeGoal({ progress: 0.5, pace: "slow" }));
+
+    expect(fast.finishEarly).toBe(true);
+    expect(fast.tooSlow).toBe(false);
+    expect(slow.finishEarly).toBe(false);
+    expect(slow.tooSlow).toBe(true);
+  });
+});
+
+describe("trackRowView", () => {
+  it("makes no late claim while the goal has no progress", () => {
+    const row = trackRowView(makeTrack(), makeGoal({ progress: 0, pace: "slow" }));
+
+    expect(row.tooSlow).toBe(false);
+  });
+
+  it("keeps the late claim once the goal has progress", () => {
+    const row = trackRowView(makeTrack(), makeGoal({ progress: 0.5, pace: "slow" }));
+
+    expect(row.tooSlow).toBe(true);
   });
 });
 

@@ -305,3 +305,19 @@ def test_edge_end_resolves_by_norm_name_and_missing_end_is_counted(
     assert stored["edge_missing"] == 1
     assert stored["counts"]["edges"] == 1
     assert _count(conn, "kg_edges") == 1
+
+
+def test_scan_queues_at_most_max_match_jobs_per_scan(
+    conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("KATA_SCAN_MAX_MATCH_JOBS_PER_SCAN", "2")
+    user = _user(conn, "owner")
+    concepts = [_concept(), _concept("Nucleus"), _concept("Cell")]
+    _run(conn, user, _output([{"kind": "topic", "path": TOPIC}, *concepts]))
+
+    queued = conn.execute(
+        "SELECT count(*) FROM jobs WHERE kind = %s", (SCAN_MATCH_KIND,)
+    ).fetchone()
+    assert queued is not None
+    assert queued[0] == 2
+    assert len(_ids(conn, "kg_concepts")) == 3

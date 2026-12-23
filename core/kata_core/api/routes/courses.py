@@ -7,7 +7,7 @@ Every route needs the `trainer` feature: when it is off the answer is 404 `featu
 from __future__ import annotations
 
 import json
-from typing import Annotated, Any, NamedTuple
+from typing import Annotated, Any
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -17,10 +17,10 @@ from kata_core.api.deps import Conn, current_user, get_cfg, require_feature
 from kata_core.auth.service import UserContext
 from kata_core.config import MAX_COURSES_UNLIMITED, Config
 from kata_core.jobs.queue import enqueue
-from kata_core.knowledge.mastery import base_score
 from kata_core.learn.client import SECTION
-from kata_core.storage.concepts import concept_definition, gap_concept_rows
+from kata_core.storage.concepts import concept_definition
 from kata_core.trainer import publish, unpublish
+from kata_core.trainer.course_gaps import CarryOver, carry_over, gap_inputs, unknown_named_ids
 from kata_core.trainer.gaps import GapRuleError, select_gaps
 from kata_core.trainer.job_kinds import COURSE_GENERATE_KIND
 from kata_core.trainer.rungs import START_RUNG_MAX, START_RUNG_MIN, start_rung
@@ -150,27 +150,21 @@ def _name_taken(title: str) -> HTTPException:
     )
 
 
-def _gap_inputs(
-    conn: psycopg.Connection[Any], user_id: int, cfg: Config
-) -> tuple[dict[str, str], dict[str, float], dict[str, str]]:
-    """States, scores and labels of the concepts visible to `user_id`, keyed by concept id as text.
+def _nothing_to_study() -> HTTPException:
+    return HTTPException(
+        status_code=422,
+        detail={"code": "nothing_to_study", "message": "no concepts left to study"},
+    )
 
-    A concept without a mark is `new`. A concept without stored mastery starts at the base score of its state.
-    """
-    bases = {
-        state: float(cfg.get("knowledge", f"base_{state}"))
-        for state in ("known", "learning", "new")
-    }
-    rows = gap_concept_rows(conn, user_id)
-    states: dict[str, str] = {}
-    scores: dict[str, float] = {}
-    labels: dict[str, str] = {}
-    for cid, label, state, score in rows:
-        key = str(cid)
-        states[key] = str(state)
-        labels[key] = str(label)
-        scores[key] = float(score) if score is not None else base_score(str(state), bases)
-    return states, scores, labels
+
+def _carry_over(
+    conn: psycopg.Connection[Any], user_id: int, course: Course, cfg: Config
+) -> CarryOver:
+    """`carry_over` with a rule failure answered as 422."""
+    try:
+        return carry_over(conn, user_id, course, cfg)
+    except GapRuleError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 def queue_course(
@@ -183,43 +177,81 @@ def queue_course(
 ) -> tuple[Course, int]:
     """Queue a course for `user_id` and its `course.generate` job; return the course and the job id.
 
-    `concept_ids` None or empty selects the user's gaps; otherwise the named concepts are used as given.
+    `concept_ids` None or empty selects the user's gaps; otherwise the named concepts are used as given,
+    minus the ones that are known (`is_known`). Named ids that are all known raise 422 `nothing_to_study`.
     `learning_rung` None takes `trainer.learning_start_rung`. Each concept in the job payload carries its
     `start_rung` (null for a known concept). Raises HTTPException (422, 409) before anything is written.
     Used by the create route and by the course-from-list and regenerate routes.
     """
     _check_title(title)
     lock_user(conn, user_id)
+    _check_course_limit(conn, user_id, cfg)
+    if title_taken(conn, user_id, title):
+        raise _name_taken(title)
+    rung = (
+        int(cfg.get("trainer", "learning_start_rung")) if learning_rung is None else learning_rung
+    )
+    states, scores, labels = gap_inputs(conn, user_id, cfg)
+    chosen = _select_concepts(concept_ids, states, scores, cfg)
+    course = _create_course_row(conn, user_id, title, chosen, rung, cfg)
+    job_id = _enqueue_generate(conn, user_id, course.id, chosen, states, labels, rung)
+    return course, job_id
+
+
+def _check_course_limit(conn: psycopg.Connection[Any], user_id: int, cfg: Config) -> None:
+    """409 `course_limit` when the user already has as many courses as `_course_limit` allows."""
     limit = _course_limit(cfg)
     if limit != MAX_COURSES_UNLIMITED and count_courses(conn, user_id) >= limit:
         raise HTTPException(
             status_code=409,
             detail={"code": "course_limit", "message": f"course limit of {limit} reached"},
         )
-    if title_taken(conn, user_id, title):
-        raise _name_taken(title)
-    rung = (
-        int(cfg.get("trainer", "learning_start_rung")) if learning_rung is None else learning_rung
-    )
-    states, scores, labels = _gap_inputs(conn, user_id, cfg)
-    explicit = [str(cid) for cid in concept_ids or []]
+
+
+def _select_concepts(
+    concept_ids: list[int] | None,
+    states: dict[str, str],
+    scores: dict[str, float],
+    cfg: Config,
+) -> list[int]:
+    """The concept ids of a new course: the named ones not known, or the gaps when none are named.
+
+    422 `nothing_to_study` when every named concept is known; 422 when the gap rule cannot select.
+    """
+    known_threshold = float(cfg.get("knowledge", "known_threshold"))
+    requested = [str(cid) for cid in concept_ids or []]
+    explicit = unknown_named_ids(requested, states, scores, known_threshold)
+    if requested and not explicit:
+        raise _nothing_to_study()
     try:
         chosen = select_gaps(
             states,
             scores,
             explicit,
-            float(cfg.get("knowledge", "known_threshold")),
+            known_threshold,
             int(cfg.get("trainer", "max_concepts")),
         )
     except GapRuleError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return [int(cid) for cid in chosen]
+
+
+def _create_course_row(
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    title: str,
+    concept_ids: list[int],
+    learning_rung: int,
+    cfg: Config,
+) -> Course:
+    """Write the course row; an empty or duplicate title is answered as 422 or 409 (`_name_taken`)."""
     try:
-        course = create_course(
+        return create_course(
             conn,
             user_id,
             title,
-            [int(cid) for cid in chosen],
-            learning_rung=rung,
+            concept_ids,
+            learning_rung=learning_rung,
             learn_prefix=str(cfg.get(SECTION, "course_prefix")),
         )
     except EmptyCourseTitle as exc:
@@ -228,10 +260,6 @@ def queue_course(
         ) from exc
     except DuplicateCourseTitle as exc:
         raise _name_taken(title) from exc
-    job_id = _enqueue_generate(
-        conn, user_id, course.id, [int(cid) for cid in chosen], states, labels, rung
-    )
-    return course, job_id
 
 
 def _enqueue_generate(
@@ -263,43 +291,7 @@ def _enqueue_generate(
     return enqueue(conn, user_id, json.dumps(payload), kind=COURSE_GENERATE_KIND)
 
 
-class _CarryOver(NamedTuple):
-    carried: list[int]  # course concepts still to study (new or learning), in course order
-    added: list[int]  # gap concepts that are not in the course
-    dropped: list[int]  # course concepts now known, or no longer visible
-    states: dict[str, str]
-    labels: dict[str, str]
-    scores: dict[str, float]
-
-
-def _carry_over(
-    conn: psycopg.Connection[Any], user_id: int, course: Course, cfg: Config
-) -> _CarryOver:
-    """Split a course's concepts into carried, added and dropped against the caller's current state."""
-    states, scores, labels = _gap_inputs(conn, user_id, cfg)
-    carried = [cid for cid in course.concept_ids if states.get(str(cid), "known") != "known"]
-    dropped = [cid for cid in course.concept_ids if cid not in carried]
-    known_threshold = float(cfg.get("knowledge", "known_threshold"))
-    gaps_exist = any(
-        state != "known" and scores[key] < known_threshold for key, state in states.items()
-    )
-    added: list[int] = []
-    if gaps_exist:
-        try:
-            chosen = select_gaps(
-                states,
-                scores,
-                [],
-                known_threshold,
-                int(cfg.get("trainer", "max_concepts")),
-            )
-        except GapRuleError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
-        added = [int(key) for key in chosen if int(key) not in carried]
-    return _CarryOver(carried, added, dropped, states, labels, scores)
-
-
-def _carry_item(cid: int, carry: _CarryOver) -> CarriedConceptOut:
+def _carry_item(cid: int, carry: CarryOver) -> CarriedConceptOut:
     key = str(cid)
     return CarriedConceptOut(
         id=cid,
@@ -346,10 +338,7 @@ def regenerate_course(
         carry = _carry_over(conn, user_id, course, cfg)
         concept_ids = carry.carried + carry.added
         if not concept_ids:
-            raise HTTPException(
-                status_code=422,
-                detail={"code": "nothing_to_study", "message": "no concepts left to study"},
-            )
+            raise _nothing_to_study()
         updated = replace_course(conn, user_id, course_id, concept_ids, course.learning_rung)
         if updated is None:
             raise HTTPException(status_code=404, detail="course not found")

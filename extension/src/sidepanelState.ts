@@ -1,4 +1,5 @@
 import type { EngineMissing } from "./engineStatus";
+import type { ScanUsage } from "./scanUsage";
 import type { CourseLink, ReviewRow } from "./messages";
 import type { CourseConcept } from "./coreClientCourses";
 import type { GraphPageOut, GraphTopicOut } from "./coreClient";
@@ -145,13 +146,19 @@ export interface PanelState {
   graph?: GraphPageOut | null;
   /** Topic tree of the knowledge graph, loaded with the graph; the graph view keeps its concepts. Unset until the graph loads. */
   graphTopics?: GraphTopicOut[] | null;
+  /** True while the finished scan's scan.graph job is queued or polled; the Scan tab shows the loading line. */
+  graphLoading?: boolean;
   /** Open match questions and merge details the scan tab shows; unset until a load fills them. */
   matchQuestions?: MatchQuestion[];
   mergeReasons?: MergeReason[];
   /** The engine note the last job stored, read when a scan chunk failed; the failed-chunk rows read its copy. */
   engineMissing?: EngineMissing | null;
+  /** The stored engine note, kept whether or not a chunk failed: the Scan tab shows matching as paused while it is set. */
+  storedEngineMissing?: EngineMissing | null;
   /** The last background job that ended, done or failed; the jobs line shows it on every tab until the next job starts. */
   lastJob?: JobEnd | null;
+  /** Model calls and tokens of the last scan, the difference of the totals before the scan and after its graph load; unset until that load ends. */
+  scanUsage?: ScanUsage;
   changing?: boolean;
   /** The server URL the owner typed in the last sign-in try; re-filled on failure. */
   pendingUrl?: string;
@@ -224,6 +231,8 @@ export interface PanelState {
   ignored?: IgnoredRowView[];
   /** Exam mode is on; the settings tab draws its switch in this state. */
   examMode?: boolean;
+  /** True while the last exam-mode state read was refused or threw; the stored graph stays hidden until a read succeeds. */
+  examReadFailed?: boolean;
   /** Local model settings, last probe and notice; the settings tab draws its section from this. */
   localModel?: LocalModelView;
   /** Cloud key page: masked key, today's add-on usage and notice; drawn when the cloud key settings page is open. */

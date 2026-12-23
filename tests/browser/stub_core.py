@@ -23,6 +23,20 @@ SHUTDOWN_JOIN_SECONDS = 10
 # A route that returns NO_CONTENT answers 204 with no body: the core's "no relay call waits" answer.
 NO_CONTENT = object()
 NO_CONTENT_STATUS = 204
+
+
+@dataclass(frozen=True, slots=True)
+class HeldReply:
+    """A route's answer that waits on `event` (up to `timeout_seconds`) before `reply` is sent.
+
+    The wait runs outside the core's record lock, so a held request never blocks other requests.
+    """
+
+    event: threading.Event
+    timeout_seconds: float
+    reply: Any
+
+
 # An extract_output answer of scan_job_routes: the job fails at once (no 30 s wait for a timeout).
 JOB_FAILED: Any = object()
 
@@ -369,6 +383,7 @@ def _handler_for(
             raw = self.rfile.read(length).decode("utf-8") if length else ""
             # The route runs under the record lock, right after its request is recorded: a route that reads
             # queries[-1] sees the query of its own request, never another thread's.
+            held: HeldReply | None = None
             with record_lock:
                 if bodies is not None:
                     bodies.append(raw)
@@ -381,7 +396,17 @@ def _handler_for(
                 known = path in routes
                 # A route may be a callable that returns the body per request, so a test can answer a later GET differently.
                 reply = routes.get(path)
-                answer = (reply() if callable(reply) else reply) if known else None
+                # The callable is resolved first, so a callable that returns a HeldReply is held like a HeldReply route.
+                value = (reply() if callable(reply) else reply) if known else None
+                if isinstance(value, HeldReply):
+                    held = value
+                    answer = None
+                else:
+                    answer = value
+            if held is not None:
+                # Wait outside the lock: the held request blocks only itself, not the other requests of the stub.
+                held.event.wait(held.timeout_seconds)
+                answer = held.reply
             if not known:
                 self.send_response(NOT_FOUND)
                 self.send_header("Content-Length", "0")

@@ -4,7 +4,12 @@ import { CardScan, type ScanStatus } from "./ui/card/cardScan";
 import { CardSummary } from "./ui/card/cardSummary";
 import { isFocusOn } from "./ui/card/focus";
 import { JokeCloud } from "./ui/card/jokeCloud";
-import { requestScan, requestSummary, type RequestRuntime } from "./cardRequests";
+import {
+  requestScan,
+  requestStoredScan,
+  requestSummary,
+  type RequestRuntime,
+} from "./cardRequests";
 import type { Joke } from "./coreClientTypes";
 import type { PanelReply } from "./messages";
 import { scanBlocks } from "./scanner";
@@ -34,10 +39,14 @@ export interface ScanRunDeps {
 interface ScanRun {
   scan(): Promise<void>;
   cancelScan(): void;
-  showSummary(): void;
+  showSummary(): Promise<void>;
   /** The scan card for a status; the host repaints with it on progress events. */
   scanCard(status: ScanStatus): ComponentChild;
   counts(): PageCounts | null;
+  /** Asks the background whether the page has a stored scan; the answer is kept for storedScan. Null when the lookup failed. */
+  checkStored(): Promise<boolean | null>;
+  /** Whether the last checkStored found a stored scan of the page. */
+  storedScan(): boolean;
   topGaps(): string[];
   /** The concept of the last done scan the Calibrate button runs on; null before a scan or when none has an id. */
   pageConceptId(): number | null;
@@ -57,6 +66,8 @@ export function createScanRun(deps: ScanRunDeps): ScanRun {
   /** New concepts the pin shows: from the current scan only, null after an empty, failed or stopped scan. */
   let pinNewCount: number | null = null;
   let serverDown = false;
+  /** Whether the page has a stored scan, as the last lookup found it; the main card hides its no-scan line then. */
+  let stored = false;
   /** Counts started scans; a scan whose number is no longer the latest was stopped or replaced. */
   let scanRun = 0;
 
@@ -77,26 +88,53 @@ export function createScanRun(deps: ScanRunDeps): ScanRun {
     deps.onScanStatus?.(status);
     deps.draw(scanCard(status), status.kind === "scanning");
   };
-  const showSummary = (): void => {
+  const checkStored = async (): Promise<boolean | null> => {
+    const found = await requestStoredScan(deps.runtime, deps.doc.location.href);
+    stored = found === true;
+    return found;
+  };
+  const showSummary = async (): Promise<void> => {
     const actions = { onOpenInPanel: deps.onOpenPanel, onBack: deps.showMain };
-    // The summary needs a scan first; the page text is the scanned blocks.
-    if (counts === null) {
-      deps.draw(<CardSummary status={{ kind: "needsScan" }} actions={actions} />);
-      return;
-    }
-    const loading = <CardSummary status={{ kind: "loading" }} actions={actions} />;
+    // The loading card shows at once, so the press gives feedback while the lookup runs.
+    const loading = (
+      <CardSummary status={{ kind: "loading" }} actions={actions} />
+    );
     deps.draw(loading);
-    const text = scanBlocks(deps.doc).map((block) => block.text).join("\n");
-    void requestSummary(deps.runtime, deps.doc.location.href, text).then((status) => {
-      // The user closed the card or went back while waiting: drop the reply.
-      if (deps.isCurrent(loading)) deps.draw(<CardSummary status={status} actions={actions} />);
-    });
+    // The summary needs a scan first, the card's own or a stored one of the page; the page text is the scanned blocks.
+    if (counts === null) {
+      const found = await checkStored();
+      // The user moved to another card while the lookup ran: keep that card.
+      if (!deps.isCurrent(loading)) return;
+      if (found === null) {
+        deps.draw(<CardSummary status={{ kind: "error" }} actions={actions} />);
+        return;
+      }
+      if (!found) {
+        deps.draw(
+          <CardSummary status={{ kind: "needsScan" }} actions={actions} />,
+        );
+        return;
+      }
+    }
+    const text = scanBlocks(deps.doc)
+      .map((block) => block.text)
+      .join("\n");
+    void requestSummary(deps.runtime, deps.doc.location.href, text).then(
+      (status) => {
+        // The user closed the card or went back while waiting: drop the reply.
+        if (deps.isCurrent(loading))
+          deps.draw(<CardSummary status={status} actions={actions} />);
+      },
+    );
   };
   /** Adds a joke cloud beside the card when one is due; a refused or empty joke shows nothing. */
   const showJoke = async (stillScanning: () => boolean): Promise<void> => {
     try {
-      if (deps.jokeSchedule === undefined || !(await deps.jokeSchedule.isDue())) return;
-      const reply = (await deps.runtime.sendMessage({ type: "panel:nextJoke" })) as PanelReply;
+      if (deps.jokeSchedule === undefined || !(await deps.jokeSchedule.isDue()))
+        return;
+      const reply = (await deps.runtime.sendMessage({
+        type: "panel:nextJoke",
+      })) as PanelReply;
       const next = reply && reply.ok ? (reply.data as Joke | null) : null;
       // A late joke must not land on the result card.
       if (!next || !stillScanning()) return;
@@ -121,7 +159,10 @@ export function createScanRun(deps: ScanRunDeps): ScanRun {
     showScan({ kind: "scanning" });
     // A joke keeps the wait short, but never while focus mode or exam mode is on. Progress repaints the scan card, so the
     // joke stays while this scan run is the one shown.
-    if (!isFocusOn(deps.getFocusEnds(), Date.now) && (deps.jokeAllowed?.() ?? true))
+    if (
+      !isFocusOn(deps.getFocusEnds(), Date.now) &&
+      (deps.jokeAllowed?.() ?? true)
+    )
       void showJoke(() => run === scanRun && deps.isScanShown());
     const status = await requestScan(deps.runtime);
     // Stopped or replaced while waiting: the late reply changes nothing.
@@ -139,7 +180,9 @@ export function createScanRun(deps: ScanRunDeps): ScanRun {
   };
   const cancelScan = (): void => {
     scanRun += 1;
-    deps.runtime.sendMessage({ type: "panel:scanCancel" }).catch(() => undefined);
+    deps.runtime
+      .sendMessage({ type: "panel:scanCancel" })
+      .catch(() => undefined);
     pinNewCount = null;
     conceptId = null;
     deps.reportPage();
@@ -152,6 +195,8 @@ export function createScanRun(deps: ScanRunDeps): ScanRun {
     showSummary,
     scanCard,
     counts: () => counts,
+    checkStored,
+    storedScan: () => stored,
     topGaps: () => topGaps,
     pageConceptId: () => conceptId,
     pinNewCount: () => pinNewCount,

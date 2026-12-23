@@ -78,6 +78,21 @@ export async function requestSummary(runtime: RequestRuntime, url: string, text:
   return { kind: "ready", text: data.summary, topics: [] };
 }
 
+/**
+ * Asks the background script whether the page of `url` has a stored scan (`panel:storedScan`).
+ * Null when the lookup failed (refused reply or no reply): the card then shows the error, not scan-first.
+ */
+export async function requestStoredScan(runtime: RequestRuntime, url: string): Promise<boolean | null> {
+  let reply: PanelReply | undefined;
+  try {
+    reply = (await runtime.sendMessage({ type: "panel:storedScan", url })) as PanelReply | undefined;
+  } catch {
+    return null;
+  }
+  if (reply?.ok !== true) return null;
+  return reply.data === true;
+}
+
 /** Error text of a background reply that carries no answer at all. */
 const NO_REPLY_MESSAGE = "no reply from background";
 
@@ -95,6 +110,8 @@ export function assistantApi(runtime: RequestRuntime): AssistantApi {
     startStudyAssistant: (input) => send<StudyConversationOut>({ type: "panel:studyAssistantStart", input }),
     postStudyAssistantTurn: (conversationId, input) =>
       send<StudyConversationOut>({ type: "panel:studyAssistantTurn", conversationId, input }),
+    getStudyAssistant: (conversationId) =>
+      send<StudyConversationOut>({ type: "panel:studyAssistantRead", conversationId }),
     answerStudyQuizItem: (quizId, pos, input) =>
       send<StudyQuizAnswerOut>({ type: "panel:studyQuizAnswer", quizId, pos, input }),
     postStudyExplainBack: (input) => send<StudyExplainQueuedOut>({ type: "panel:studyExplainBack", input }),

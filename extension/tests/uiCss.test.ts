@@ -138,6 +138,7 @@ const JS_ONLY_CLASSES: readonly string[] = [
   "page-changed",
   "primary",
   "quiz",
+  "retry",
   "scan",
   "scan-again",
   "show-in-panel",
