@@ -2,7 +2,7 @@ import type { PanelHandlers } from "./types";
 import { button, el } from "./ui/dom";
 import type { FailureAction } from "./ui/failureMessages";
 import { SCAN_STATUS_COPY, TEXT_SCAN_RESULTS } from "./ui/strings";
-import { SCAN_STATE_STRINGS } from "./ui/scanStateStrings";
+import { ENGINE_MISSING_TEXT, SCAN_STATE_STRINGS } from "./ui/scanStateStrings";
 import { userMessage } from "./ui/userMessage";
 import { errorBanner, renderScanStrip } from "./ui/panel/scanStrip";
 import { scanFailureCopy, statusText, type ErrorReason } from "./ui/panel/statusText";
@@ -180,6 +180,9 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
   }
   if (serverDown) slot.append(errorBanner(SCAN_STATUS_COPY.serverUnreachable));
   if (slot.childElementCount > 0) tab.prepend(slot);
+  // A stored engine note means no engine ran for the last call: matching is paused, and the note names why.
+  const missing = state.storedEngineMissing ?? null;
+  if (missing !== null) tab.append(el("p", `${SCAN_STATE_STRINGS.matchPaused} ${ENGINE_MISSING_TEXT[missing]}`, "match-paused"));
   // The status line is the strip's job while a strip exists; without one, the line keeps the state word.
   if (failure === null && state.scan === undefined) tab.append(el("p", statusText(state.status), "status"));
   return tab;

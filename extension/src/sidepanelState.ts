@@ -152,6 +152,8 @@ export interface PanelState {
   mergeReasons?: MergeReason[];
   /** The engine note the last job stored, read when a scan chunk failed; the failed-chunk rows read its copy. */
   engineMissing?: EngineMissing | null;
+  /** The stored engine note, kept whether or not a chunk failed: the Scan tab shows matching as paused while it is set. */
+  storedEngineMissing?: EngineMissing | null;
   /** The last background job that ended, done or failed; the jobs line shows it on every tab until the next job starts. */
   lastJob?: JobEnd | null;
   changing?: boolean;

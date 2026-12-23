@@ -38,7 +38,7 @@ export async function loadLastEngine(area: StorageArea): Promise<LastEngine | nu
 }
 
 /** Storage key holding the missing note of the last failed call, as one value. */
-const ENGINE_MISSING_STORAGE_KEY = "engineMissing";
+export const ENGINE_MISSING_STORAGE_KEY = "engineMissing";
 
 function isEngineMissing(value: unknown): value is EngineMissing {
   return (
