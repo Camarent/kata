@@ -1076,7 +1076,7 @@ The Scan page button sits at the left of the row and the sort dropdowns at the r
 
 ## Settings buttons wrap at phone width
 
-At 390 px the Start, Measure and Status buttons in the Models page wrap onto a second row inside the viewport (`.local-model > button.btn` in the settings CSS). Reason: the buttons crowded the right edge; a wrap keeps every label whole at any font size.
+The Start, Measure and Status buttons of the local model share one `modelhost-actions` row that wraps (`sidepanelLocalModel.ts`, `panelCss.ts`). When the row is narrower than the three buttons, they wrap inside the viewport; the settings page keeps its own `.local-model > button.btn` rule. Reason: the buttons crowded the right edge; a wrap keeps every label whole at any font size.
 
 ## Sign-in keeps the Server URL field and adds a help link
 
@@ -1109,6 +1109,14 @@ Quiz me opens a floating quiz on the page, not the extension panel. The quiz sho
 ## Stop scan holds the stopped strip
 
 Stop sets the scan to not running and stopped in one step. A late progress or waiting event does not restart a strip over a stopped scan. A float-started scan does not open a new strip while a stopped strip is held; the panel Scan button starts a scan. Reason: a half-finished stop state must not persist across menu changes.
+
+## A late scan event keeps Stop
+
+A scan event that arrives before the cancel reply still reconciles to stopped when it names the strip's scan id: the strip turns not running and stopped, and a late progress event does not start it again. Reason: a late event that beat the cancel reply turned a stopped scan back to running.
+
+## Merge concept ids are remembered per server, newest 50
+
+The concepts whose merges still have an undo row are stored in the local area with the server they belong to, so the merge rows load again when the side panel reopens. At most 50 ids are kept: a concept seen again in a load moves to the end, so the cap drops the oldest unseen ids first. A record for another server, or a malformed one, gives no ids. Limit: a concept past the cap loses its rows after a reopen, and a failed write loses only this memory. Reason: the undo rows vanished when the scan tab was reopened.
 
 ## State buttons are one shared set
 
