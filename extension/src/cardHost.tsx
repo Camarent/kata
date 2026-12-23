@@ -116,6 +116,9 @@ interface CardScreenDeps {
   /** Places the container beside the pin; called on each repaint. */
   place(): void;
   getCounts(): PageCounts | null;
+  /** Looks up whether the page has a stored scan; the main card repaints with the answer. */
+  checkStored(): Promise<boolean | null>;
+  getStored(): boolean;
   /** Today's daily item count for the main card's daily line; undefined: no line. */
   getDailyCount(): number | undefined;
   /** Opens today's five minutes, the daily session. */
@@ -193,6 +196,7 @@ function createCardScreen(deps: CardScreenDeps): CardScreen {
     <CardMain
       state={{
         counts: deps.getCounts(),
+        storedScan: deps.getStored(),
         topGaps: deps.getTopGaps(),
         serverDown: deps.getServerDown(),
         focusOn: deps.getFocusOn(),
@@ -225,6 +229,10 @@ function createCardScreen(deps: CardScreenDeps): CardScreen {
     mainShown = true;
     // The exam button follows the flag while the main card is shown; draw drops this listener with the screen.
     stopExamWatch = contentExamMode().subscribe(repaintMain);
+    // The stored-scan answer lands after the first paint: the main card repaints once it is known.
+    void deps.checkStored().then(() => {
+      if (mainShown) repaintMain();
+    });
   };
   /** The main card's cross: the card closes and the pin goes to its icon. */
   const collapse = (): void => {
@@ -326,13 +334,15 @@ export function mountCardHost(
     container,
     place: () => placeCards(container, anchor),
     getCounts: () => run.counts(),
+    checkStored: () => run.checkStored(),
+    getStored: () => run.storedScan(),
     getDailyCount: () => dailyCount,
     showDaily,
     getTopGaps: () => run.topGaps(),
     getServerDown: () => run.serverDown(),
     getFocusOn: () => isFocusOn(focus.focusEnds(), Date.now),
     scan: () => void run.scan(),
-    showSummary: () => run.showSummary(),
+    showSummary: () => void run.showSummary(),
     showFocus: () => focus.showFocus(),
     showQuiz,
     showAssistant,

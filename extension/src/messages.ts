@@ -233,6 +233,7 @@ export type PanelMessage =
   | { type: "panel:reassignConcept"; topicId: number; word: string; fromConceptId: number; toConceptId: number }
   | { type: "panel:undoConceptMerge"; mergeId: number }
   | { type: "panel:topicOverview"; topicId: number }
+  | { type: "panel:storedScan"; url: string }
   | { type: "panel:known"; topicId: number }
   | { type: "panel:review"; choice?: ReviewSortChoice }
   | { type: "panel:setConcept"; conceptId: number; state: ConceptMarkState }

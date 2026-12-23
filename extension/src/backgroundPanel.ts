@@ -119,6 +119,7 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
     return { ok: true };
   },
   "panel:topicOverview": async (backend, message) => ({ ok: true, data: await backend.topicOverview(message.topicId) }),
+  "panel:storedScan": (backend, message) => refusable(() => backend.storedScan(message.url)),
   "panel:known": async (backend, message) => ({ ok: true, data: await backend.markKnown(message.topicId) }),
   "panel:review": async (backend, message) => ({ ok: true, data: await backend.review(message.choice) }),
   "panel:setConcept": async (backend, message) => {

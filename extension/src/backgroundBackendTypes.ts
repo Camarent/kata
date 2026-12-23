@@ -61,6 +61,8 @@ export interface Backend {
   reassignConcept(topicId: number, word: string, fromConceptId: number, toConceptId: number): Promise<void>;
   /** Undoes one concept merge by its merge id. */
   undoConceptMerge(mergeId: number): Promise<void>;
+  /** Whether the page of `url` has a stored scan: the watched result, else the core's classification or graph. */
+  storedScan(url: string): Promise<boolean>;
   /** Concept counts and concept list of one topic. */
   topicOverview(topicId: number): Promise<TopicOverview>;
   /** A watched page changed in the DOM: restarts the rescan debounce for that tab. */

@@ -42,6 +42,8 @@ export interface PageCounts {
 /** What the main card shows: counts are null before any scan; `topGaps` are the new concepts' labels in page order. */
 export interface CardMainState {
   counts: PageCounts | null;
+  /** The page has a stored scan, though this card did not scan it: the no-scan line is then left out. */
+  storedScan?: boolean | undefined;
   topGaps: string[];
   serverDown: boolean;
   focusOn: boolean;
@@ -69,7 +71,7 @@ export interface CardMainActions {
 
 /** The main card as a Preact component. */
 export function CardMain({ state, actions }: { state: CardMainState; actions: CardMainActions }): JSX.Element {
-  const { counts, topGaps, serverDown, focusOn, examOn, dailyCount } = state;
+  const { counts, storedScan, topGaps, serverDown, focusOn, examOn, dailyCount } = state;
   return (
     <div class="card card-main">
       <div class="card-head">
@@ -82,7 +84,7 @@ export function CardMain({ state, actions }: { state: CardMainState; actions: Ca
       </div>
       <h3>{TOP_GAPS}</h3>
       {counts === null ? (
-        <p class="no-scan">{NO_SCAN}</p>
+        !storedScan && <p class="no-scan">{NO_SCAN}</p>
       ) : (
         <ul class="counts">
           <li class="count" data-state="new">

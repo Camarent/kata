@@ -1,5 +1,5 @@
 import { MAX_WAIT_MS, POLL_MS, REQUEST_TIMEOUT_MS, SCAN_JOB_MAX_WAIT_MS } from "./config";
-import { CoreAuthError, CoreClient, type BearerSource, type LessonCheckResult } from "./coreClient";
+import { CoreAuthError, CoreClient, CoreHttpError, type BearerSource, type LessonCheckResult } from "./coreClient";
 import { OidcSession, type IdentityArea } from "./oidcAuth";
 import { createExamModeBackend } from "./backgroundBackendExamMode";
 import { createLibraryBackend } from "./backgroundBackendLibrary";
@@ -321,6 +321,21 @@ export function createBackend(
     async topicOverview(topicId) {
       const session = await requireSession();
       return clientFor(session).topicOverview(topicId);
+    },
+
+    async storedScan(url) {
+      const pageKey = pageKeyOf(url);
+      if (scanner.current()?.pageKey === pageKey) return true;
+      const client = clientFor(await requireSession());
+      if ((await client.getClassification(pageKey)) !== null) return true;
+      // A page the core has no graph for (404) has no stored scan; any other failure reaches the panel as an error.
+      return client.graphPage(pageKey).then(
+        () => true,
+        (err: unknown) => {
+          if (err instanceof CoreHttpError && err.status === 404) return false;
+          throw err;
+        },
+      );
     },
 
     pageMutated(tabId) {
