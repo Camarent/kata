@@ -164,7 +164,7 @@ def test_empty_reply_is_422_fails_the_job_and_stores_nothing(
         row = conn.execute("SELECT status, output FROM jobs WHERE id = %s", (job_id,)).fetchone()
     assert row is not None
     assert row[0] == "failed"
-    assert row[1] is None
+    assert row[1] == {"error": "parse_error"}
     cached = client.get(
         "/summary", params={"url": PAGE_URL, "text_sha256": text_sha256(PAGE_TEXT)}, headers=a
     )
