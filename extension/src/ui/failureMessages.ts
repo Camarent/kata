@@ -1,4 +1,4 @@
-import { FAILURE_PENDING_COPY, SCAN_STATUS_COPY, TEXT_CLOUD_KEY } from "./strings";
+import { EXAM_MODE_COPY, FAILURE_PENDING_COPY, SCAN_STATUS_COPY, TEXT_CLOUD_KEY } from "./strings";
 import { isFoundIn, isSecretKind, scanSecrets, type FoundIn, type SecretKind } from "../secretScan";
 import type { EngineMissing } from "../engineStatus";
 import { FAILURE_OUTCOMES, isFailureOutcome, type FailureOutcome } from "../failureOutcomes";
@@ -59,11 +59,13 @@ const NON_CODE_ENTRY = "succeededCount";
  * Copy of each failure code. A code whose entry is one plain placeholder line has no cause or next
  * part; its message is that line alone.
  */
-const COPY_BY_CODE: ReadonlyMap<string, FailureCopy> = new Map(
-  Object.entries<CopyEntry>(FAILURE_PENDING_COPY)
+const EXAM_MODE_ENTRY: [string, FailureCopy] = ["exam_mode", EXAM_MODE_COPY];
+const COPY_BY_CODE: ReadonlyMap<string, FailureCopy> = new Map<string, FailureCopy>([
+  ...Object.entries<CopyEntry>(FAILURE_PENDING_COPY)
     .filter((entry) => entry[0] !== NON_CODE_ENTRY)
     .map(([code, copy]): [string, FailureCopy] => [code, copyOf(copy)]),
-);
+  EXAM_MODE_ENTRY,
+]);
 
 /** True when the failure code has its own copy; a code without one falls to the unknown copy. */
 export function hasFailureCopy(code: string): boolean {
