@@ -289,20 +289,22 @@ export function scanHandlers(deps: {
    */
   const loadStoredGraph = async (): Promise<void> => {
     if (graph === undefined) return;
-    if (state.examMode === true) return;
+    // A call, not a direct test: exam mode can change across an await, which type narrowing does not see.
+    const examOn = (): boolean => state.examMode === true;
+    if (examOn()) return;
     const client = graph.client();
     if (client === null) return;
     const run = ++graphRun;
     const pageKey = await readPageKey();
     // Exam mode may have turned on during the read: the stored answers stay hidden.
-    if (state.examMode === true) return;
+    if (examOn()) return;
     // The loading line shows only once there is a page to read: a panel over no page is not redrawn.
     if (pageKey !== null && run === graphRun) {
       state.graphLoading = true;
       draw();
     }
     const stored = pageKey === null ? null : await readStoredGraph(client, pageKey);
-    if (run !== graphRun || state.examMode === true) return;
+    if (run !== graphRun || examOn()) return;
     // The read is the latest run: it clears the loading line, since a graph job it cut short skips its own clear.
     const wasLoading = state.graphLoading === true;
     state.graphLoading = false;
