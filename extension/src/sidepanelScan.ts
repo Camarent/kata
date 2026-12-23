@@ -8,6 +8,7 @@ import type { JobEnd, PanelState, ScanFailure, ScanProgress } from "./sidepanelS
 import type { PanelChromeLike } from "./sidepanelBoot";
 import { POLL_MS, SCAN_JOB_MAX_WAIT_MS } from "./config";
 import type { StorageArea } from "./tokenStore";
+import { loadScanUsage, scanUsageSince } from "./scanUsage";
 import { hasFailureCopy, providerOutcomes } from "./ui/failureMessages";
 
 /** HTTP statuses the core answers when the stored sign-in is missing or expired. */
@@ -218,6 +219,8 @@ export function scanHandlers(deps: {
 
   /** Counter of the scan whose graph job may still write the state: the latest scan wins. */
   let graphRun = 0;
+  /** Count of started scans: only the latest one shows its usage line. A stored-graph load does not count. */
+  let scanRun = 0;
 
   /** Stores a scan reply: idle on a result, the error status on a failure. */
   const applyScanReply = (reply: PanelReply): void => {
@@ -347,7 +350,14 @@ export function scanHandlers(deps: {
       state.graphTopics = undefined;
       // The loading line of an earlier read or job goes too: this scan's graph run sets its own.
       state.graphLoading = false;
+      // The usage line of an earlier scan goes too: this scan's line appears once it has ended.
+      state.scanUsage = undefined;
+      // Both claimed before the first await: an earlier scan ending during it must not show its line.
       const run = ++graphRun;
+      const usageRun = ++scanRun;
+      // The usage totals before this scan; their difference after the graph load is this scan's usage.
+      // A failed read leaves the line out: the scan still ends.
+      const usageStart = area === undefined ? null : await loadScanUsage(area).catch(() => null);
       draw();
       try {
         applyScanReply(await api.runtime.sendMessage({ type: "panel:scanConcepts" }));
@@ -360,6 +370,11 @@ export function scanHandlers(deps: {
       // The strip shows the scan while the graph job runs.
       draw();
       await runGraph(run);
+      if (area !== undefined && usageStart !== null) {
+        const usageEnd = await loadScanUsage(area).catch(() => null);
+        // A newer scan owns the line: this scan's end shows nothing then. Checked after the read it may start in.
+        if (usageEnd !== null && usageRun === scanRun) state.scanUsage = scanUsageSince(usageStart, usageEnd);
+      }
       draw();
     },
 

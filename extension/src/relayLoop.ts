@@ -9,6 +9,7 @@ import { LOCAL_CALL_CONCURRENCY_DEFAULT, REQUEST_TIMEOUT_MS } from "./config";
 import { type EngineDeps, type EngineOutcome, runEngine } from "./engine";
 import { type EngineOrder, loadEngineOrder } from "./engineOrder";
 import { saveEngineMissing } from "./engineStatus";
+import { addScanUsage } from "./scanUsage";
 import { CoreClient, CoreHttpError } from "./coreClient";
 import { type RelayApi, type RelayCall, relayApi } from "./coreClientRelay";
 import type { CoreAuth } from "./backgroundBackend";
@@ -41,10 +42,15 @@ type RelayPass = "served" | "idle" | "signed-out";
  * Answers one leased call through the engine chooser: a failure goes to the core as its reason;
  * a result that is over the core cap is refused, the answer is never posted.
  * The missing note of the call is saved for the status line before the answer goes out.
+ * An answered call adds one to the running scan usage, with the tokens its result reports.
  */
 async function answerCall(deps: RelayDeps, relay: RelayApi, call: RelayCall): Promise<void> {
   const outcome: EngineOutcome = await runEngine(call.target, call.request, deps.engine, call);
   await saveEngineMissing(deps.engine.storage, outcome.kind === "failure" ? (outcome.missing ?? null) : null);
+  if (outcome.kind === "ok") {
+    // A failed usage write is logged, not thrown: the answer must still reach the core.
+    await addScanUsage(deps.engine.storage, outcome.result.usage).catch((err: unknown) => console.error(err));
+  }
   if (outcome.kind === "failure") {
     await relay.postFailure(call, outcome.reason, outcome.guard, outcome.attempts);
     return;

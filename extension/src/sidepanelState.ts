@@ -1,4 +1,5 @@
 import type { EngineMissing } from "./engineStatus";
+import type { ScanUsage } from "./scanUsage";
 import type { CourseLink, ReviewRow } from "./messages";
 import type { CourseConcept } from "./coreClientCourses";
 import type { GraphPageOut, GraphTopicOut } from "./coreClient";
@@ -156,6 +157,8 @@ export interface PanelState {
   storedEngineMissing?: EngineMissing | null;
   /** The last background job that ended, done or failed; the jobs line shows it on every tab until the next job starts. */
   lastJob?: JobEnd | null;
+  /** Model calls and tokens of the last scan, the difference of the totals before the scan and after its graph load; unset until that load ends. */
+  scanUsage?: ScanUsage;
   changing?: boolean;
   /** The server URL the owner typed in the last sign-in try; re-filled on failure. */
   pendingUrl?: string;

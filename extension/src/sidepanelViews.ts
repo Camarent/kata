@@ -2,7 +2,7 @@ import type { PanelHandlers } from "./types";
 import { button, el } from "./ui/dom";
 import type { FailureAction } from "./ui/failureMessages";
 import { SCAN_STATUS_COPY, TEXT_SCAN_RESULTS } from "./ui/strings";
-import { ENGINE_MISSING_TEXT, SCAN_STATE_STRINGS } from "./ui/scanStateStrings";
+import { ENGINE_MISSING_TEXT, SCAN_STATE_STRINGS, scanUsageText } from "./ui/scanStateStrings";
 import { userMessage } from "./ui/userMessage";
 import { errorBanner, renderScanStrip } from "./ui/panel/scanStrip";
 import { scanFailureCopy, statusText, type ErrorReason } from "./ui/panel/statusText";
@@ -147,6 +147,8 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
   // A loaded page graph stays on the tab under a failed scan's banner.
   if (state.graph != null) screen.append(renderGraphView(graphViewDataOf(state.graph, state.graphTopics ?? [], state.graphSortOrder, handlers.onReportWrong)));
   screen.append(...matchBlockOf(state, handlers));
+  // The usage line appears once the scan has finished: no line while a scan runs or before its first end.
+  if (state.scanUsage !== undefined) screen.append(el("p", scanUsageText(state.scanUsage), "scan-usage"));
   if (failure !== null && !stripShowsError) {
     screen.append(el("p", failure.message, failure.status === "offline" ? "banner warn" : "banner err"));
   } else if (state.graph == null && !scanning && state.status.kind === "idle") {
