@@ -5,17 +5,19 @@ import { createExamModeBackend } from "./backgroundBackendExamMode";
 import { createLibraryBackend } from "./backgroundBackendLibrary";
 import { createPublishBackend } from "./backgroundBackendPublish";
 import { createSignInBackend } from "./backgroundBackendSignIn";
-import type { Backend } from "./backgroundBackendTypes";
+import type { Backend, PagePick } from "./backgroundBackendTypes";
 import { ExamModeFlag } from "./examMode";
 import type { ChunkBlock, ChunkTarget, ConceptScanResult, ScanChunkEvent } from "./conceptScan";
 import type { HighlightResult } from "./highlight";
-import { createConceptScanner, pageKeyOf } from "./backgroundRescan";
+import { createConceptScanner, pageKeyOf, refusalError } from "./backgroundRescan";
+import { createScannedPageStore } from "./scannedPages";
+import { readPage } from "./pageRead";
 import { OfflineQueue } from "./offlineQueue";
 import { userTab } from "./panelFallback";
 import { createProgressBridge } from "./progressBridge";
 import { runScan } from "./scanSession";
-import type { ChromeLike, ReviewRow, ReviewState, ScanProgressMessage, ScanResponse } from "./messages";
-import type { ReviewSortChoice } from "./coreClientTypes";
+import type { ChromeLike, ReviewRow, ReviewState, ScanPageInfo, ScanProgressMessage, ScanResponse } from "./messages";
+import type { PageMarks, ReviewSortChoice, ScanConceptItem } from "./coreClientTypes";
 import { SettingsStore } from "./settingsStore";
 import { TokenStore, type StorageArea } from "./tokenStore";
 import { webOriginOf } from "./webOrigin";
@@ -69,6 +71,32 @@ function highlightsOf(target: ChunkTarget, blocks: ChunkBlock[]): HighlightResul
   return blocks.map((block) => ({ blockId: block.blockId, topic, known: false, concepts: block.concepts }));
 }
 
+/**
+ * Highlight results restored from a scanned page's stored marks. Only blocks whose content hash is still on
+ * the page get a mark: a block whose text changed has a new hash and stays unmarked.
+ */
+function restoredHighlights(marks: PageMarks, pageBlockIds: ReadonlySet<string>): HighlightResult[] {
+  const topic = { id: marks.topic_id, category: marks.area, label: marks.topic };
+  return marks.blocks
+    .filter((block) => pageBlockIds.has(block.block_hash) && block.concepts.length > 0)
+    .map((block) => ({
+      blockId: block.block_hash,
+      topic,
+      known: false,
+      concepts: block.concepts.map(
+        (concept): ScanConceptItem => ({
+          word: concept.word,
+          conceptId: concept.concept_id,
+          label: concept.label,
+          definition: concept.definition,
+          state: asReviewState(concept.state),
+          candidates: [],
+          alsoKnownAs: concept.also_known_as.map((merge) => ({ mergeId: merge.merge_id, label: merge.label })),
+        }),
+      ),
+    }));
+}
+
 /** The highlights a scan shows on its tab, by block id. */
 export function shownHighlights(result: ConceptScanResult): Map<string, HighlightResult> {
   return new Map(highlightsOf(result, result.blocks).map((item): [string, HighlightResult] => [item.blockId, item]));
@@ -80,12 +108,33 @@ type ScanReporter = (event: ScanChunkEvent) => void;
 /** The scan id of each reporter, by reporter. */
 const scanIdOfReporter = new WeakMap<ScanReporter, string>();
 
-/** The reporters of the scan runs that report now; a run leaves the set when `endScanReport` ends it. */
-const runningReporters = new Set<ScanReporter>();
+/**
+ * Cancels of the concept scans that run now, one per scan. Module state, because the stop message
+ * arrives as a separate panel message while each scan message is still waiting for its reply.
+ * Stop cancels every running scan by design: only one scan runs at a time per add-on.
+ */
+export const runningScanCancels = new Set<() => void>();
+
+/** The tab of each scan run that reports now, by reporter; a run leaves the map when `endScanReport` ends it. */
+const runningReporters = new Map<ScanReporter, number>();
+
+/** How many scan runs have started on each tab. */
+const scanStartsByTab = new Map<number, number>();
+
+/**
+ * Watches one tab for scan runs. The returned check answers true when a scan of the tab ran at the time of
+ * this call, runs now, or started in between, even one that has ended since.
+ */
+function watchTabScans(tabId: number): () => boolean {
+  const isScanning = (): boolean => [...runningReporters.values()].includes(tabId);
+  const scanningAtStart = isScanning();
+  const startsAtStart = scanStartsByTab.get(tabId);
+  return () => scanningAtStart || isScanning() || scanStartsByTab.get(tabId) !== startsAtStart;
+}
 
 /** The scan ids of the runs that report now: Stop reads them so the panel knows which runs it stopped. */
 export function currentScanIds(): ReadonlyArray<string> {
-  return [...runningReporters].flatMap((report) => {
+  return [...runningReporters.keys()].flatMap((report) => {
     const scanId = scanIdOfReporter.get(report);
     return scanId === undefined ? [] : [scanId];
   });
@@ -134,7 +183,8 @@ export function reportChunks(
     }
   };
   scanIdOfReporter.set(reporter, scanId);
-  runningReporters.add(reporter);
+  runningReporters.set(reporter, tabId);
+  scanStartsByTab.set(tabId, (scanStartsByTab.get(tabId) ?? 0) + 1);
   return reporter;
 }
 
@@ -183,6 +233,7 @@ export function createBackend(
   };
 
   const examFlag = new ExamModeFlag(area, api.storage?.onChanged ?? { addListener() {} });
+  const scannedPages = createScannedPageStore(area);
   const scanner = createConceptScanner({
     api,
     tokens,
@@ -190,23 +241,27 @@ export function createBackend(
     pollMs: POLL_MS,
     maxWaitMs: SCAN_JOB_MAX_WAIT_MS,
     blocked: () => examFlag.isOn(),
+    runningCancels: runningScanCancels,
+    pages: scannedPages,
   });
   const examClient = async (): Promise<CoreClient> => clientFor(await requireSession());
 
-  /** Scans one tab's page and starts its rescan when the scan succeeds; the Scan button and a page load both use it. */
-  const scanTabPage = async (session: Session, tabId: number, url: string, signal?: AbortSignal) => {
-    const pageKey = pageKeyOf(url);
+  /** Scans one tab's page and starts its rescan when the scan succeeds; the Scan button and a page load both use it. `options.explicit` marks a scan the user started, which a near-empty page does not refuse. */
+  const scanTabPage = async (session: Session, tabId: number, signal?: AbortSignal, options?: { explicit?: boolean }) => {
+    const read = await readPage(api, tabId, options);
+    if (read.kind === "refused") return refusalError(read.refusal);
+    const pageKey = pageKeyOf(read.page.url);
     const report = reportChunks(api, tabId);
-    let result: Awaited<ReturnType<typeof scanner.scanPage>>;
+    let result: Awaited<ReturnType<typeof scanner.scanBlocks>>;
     try {
-      result = await scanner.scanPage(session, tabId, pageKey, signal, report);
+      result = await scanner.scanBlocks(session, tabId, pageKey, read.page, signal, report);
     } finally {
       endScanReport(report);
     }
     if (!("error" in result)) {
       // No concept in this scan: clear the marks an earlier scan left on the tab.
       if (result.blocks.length === 0) api.tabs.sendMessage(tabId, { type: "highlight", results: [] }).catch(() => undefined);
-      scanner.startRescan(tabId, pageKey, result);
+      scanner.startRescan(tabId, pageKey, result, options?.explicit === true);
     }
     return result;
   };
@@ -222,6 +277,7 @@ export function createBackend(
       area,
       examFlag,
       stopRescan: () => scanner.stopRescan(),
+      scannedPages,
     }),
     ...createPublishBackend({ api, requireSession, clientFor }),
     ...createLibraryBackend({ requireSession, clientFor }),
@@ -231,9 +287,9 @@ export function createBackend(
       const session = await requireSession();
       const tab = await userTab(api);
       if (tab?.id === undefined) throw new Error("no active tab");
-      const page = (await api.tabs.sendMessage(tab.id, { type: "scan" })) as ScanResponse;
-      if (!page?.blocks) throw new Error("page gave no blocks");
-      return runScan(clientFor(session), page.blocks, { pollMs: POLL_MS, maxWaitMs: MAX_WAIT_MS });
+      const read = await readPage(api, tab.id);
+      if (read.kind === "refused") throw new Error(`page cannot be scanned: ${read.refusal}`);
+      return runScan(clientFor(session), read.page.blocks, { pollMs: POLL_MS, maxWaitMs: MAX_WAIT_MS });
     },
 
     async scanConcepts(signal?: AbortSignal) {
@@ -242,17 +298,25 @@ export function createBackend(
       scanner.stopRescan();
       const tab = await userTab(api);
       if (tab?.id === undefined) throw new Error("no active tab");
-      if (tab.url === undefined) throw new Error("page has no URL");
-      return scanTabPage(session, tab.id, tab.url, signal);
+      // The card's Scan button is an explicit user scan: a near-empty page is scanned, not refused.
+      return scanTabPage(session, tab.id, signal, { explicit: true });
     },
 
     async autoScanPage(tabId: number, url: string) {
       const origin = webOriginOf(url);
-      if (origin === null || !(await new SettingsStore(area).autoScanSites()).includes(origin)) return;
+      if (origin === null || !(await new SettingsStore(area).autoScanSites()).includes(origin)) return undefined;
       const session = await tokens.loadSession();
-      if (!session) return;
+      if (!session) return undefined;
       // No stopRescan here: a failed scan of this tab must leave the rescan of another watched tab running.
-      await scanTabPage(session, tabId, url);
+      // Registered so panel:scanCancel stops it too; the cancel leaves the set when the scan ends.
+      const controller = new AbortController();
+      const cancel = (): void => controller.abort();
+      runningScanCancels.add(cancel);
+      try {
+        return await scanTabPage(session, tabId, controller.signal);
+      } finally {
+        runningScanCancels.delete(cancel);
+      }
     },
 
     async addCurrentSite(origin: string) {
@@ -261,28 +325,31 @@ export function createBackend(
       await new SettingsStore(area).addAutoScanSite(origin);
     },
 
-    async pagePick() {
+    async pagePick(): Promise<PagePick> {
       const tab = await userTab(api);
       if (tab?.id === undefined) throw new Error("no active tab");
-      if (tab.url === undefined) throw new Error("page has no URL");
-      const page = (await api.tabs.sendMessage(tab.id, { type: "scan" })) as ScanResponse;
-      if (!page?.blocks || page.blocks.length === 0) throw new Error("page has no text blocks");
+      const read = await readPage(api, tab.id);
+      if (read.kind === "refused") return { refusal: read.refusal };
+      const { page } = read;
+      if (page.blocks.length === 0) throw new Error("page has no text blocks");
       const text = pageTextOf(page.blocks);
       // The query and fragment can carry tokens or personal data; the add-source screen needs only the page.
-      const url = new URL(tab.url);
+      const url = new URL(page.url);
       url.search = "";
       url.hash = "";
-      return { url: url.toString(), text };
+      return { url: url.toString(), text, secretBlocks: page.secretBlocks };
     },
 
-    async scanPage() {
+    async scanPage(): Promise<ScanPageInfo> {
       const tab = await userTab(api);
       if (tab?.id === undefined) throw new Error("no active tab");
-      if (tab.url === undefined) throw new Error("page has no URL");
-      const page = (await api.tabs.sendMessage(tab.id, { type: "scan" })) as ScanResponse;
-      if (!page?.blocks || page.blocks.length === 0) throw new Error("page has no text blocks");
+      const read = await readPage(api, tab.id, { explicit: true });
+      if (read.kind === "refused") throw new Error(`page cannot be scanned: ${read.refusal}`);
+      const { page } = read;
+      if (page.blocks.length === 0) throw new Error("page has no text blocks");
       const text = pageTextOf(page.blocks);
-      return { pageKey: pageKeyOf(tab.url), url: tab.url, title: tab.title ?? "", text };
+      const { url, title, secretBlocks } = page;
+      return { pageKey: pageKeyOf(url), url, title, text, secretBlocks };
     },
 
     async retryScanChunk(chunkId, signal) {
@@ -338,6 +405,26 @@ export function createBackend(
       );
     },
 
+    async pageReady(tabId, url) {
+      const scanOwnsTab = watchTabScans(tabId);
+      // The browser hides the address of a site without a grant: a page at another address ends its rescan.
+      scanner.tabNavigated(tabId, url);
+      if (webOriginOf(url) === null) return;
+      const session = await tokens.loadSession();
+      if (!session) return;
+      const pageKey = pageKeyOf(url);
+      // A page the store does not know has no stored marks: no core request.
+      if ((await scannedPages.read(pageKey)) === null) return;
+      const marks = await clientFor(session).getPageMarks(pageKey);
+      if (marks === null) return;
+      const read = await readPage(api, tabId);
+      if (read.kind === "refused") return;
+      // A scan that started meanwhile owns the marks of its tab: the restore sends nothing over it.
+      if (scanOwnsTab()) return;
+      const pageBlockIds = new Set(read.page.blocks.map((block) => block.id));
+      api.tabs.sendMessage(tabId, { type: "highlight", results: restoredHighlights(marks, pageBlockIds) }).catch(() => undefined);
+    },
+
     pageMutated(tabId) {
       scanner.pageMutated(tabId);
     },
@@ -370,7 +457,9 @@ export function createBackend(
       // the core review tree carries no concept ids per area.
       const tab = await userTab(api);
       const watched = scanner.current();
-      const scan = tab?.url !== undefined && watched?.pageKey === pageKeyOf(tab.url) ? watched.result : null;
+      // A tab whose address is hidden counts as the watched page when it is the watched tab.
+      const onWatchedPage = tab?.url !== undefined ? watched?.pageKey === pageKeyOf(tab.url) : watched?.tabId === tab?.id;
+      const scan = onWatchedPage ? watched?.result : null;
       for (const block of scan?.blocks ?? []) {
         for (const item of block.concepts) if (item.conceptId !== null) pageIds.add(item.conceptId);
       }
@@ -387,7 +476,7 @@ export function createBackend(
           state,
           evidence: mark?.evidence ?? evidenceText(check.evidence),
           area: onPage && scan ? scan.area : undefined,
-          onPage,
+          onPage
         };
       });
       if (choice === undefined) return rows;

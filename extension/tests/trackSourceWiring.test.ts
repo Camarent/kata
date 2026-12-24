@@ -4,6 +4,8 @@ import type { PanelState } from "../src/sidepanelState";
 import { trackHandlers } from "../src/sidepanelTracks";
 import type { PickedTextFile } from "../src/sourcePickers";
 import type { TrackTreeInput } from "../src/trackTree";
+import { renderTracksView } from "../src/trackViews";
+import { leftOutText, refusalText } from "../src/ui/failureMessages";
 
 const rows: TrackTreeInput[] = [{ id: 1, label: "Ownership", topic: "Memory", area: "Rust" }];
 const page = { url: "https://example.org/notes/borrow?utm=1#top", text: "Borrowing is lending." };
@@ -20,16 +22,18 @@ function setup(pickFile: () => Promise<PickedTextFile | null>) {
     trackGoalIds: { 1: 7 },
     trackScreen: { kind: "source-add", trackId: 1 },
   } as unknown as PanelState;
+  const draw = vi.fn();
   const handlers = trackHandlers({
     state,
     send: send as never,
-    draw: vi.fn(),
+    draw,
     openCourseGenerate: vi.fn(),
     readSource: () => Promise.resolve(rows),
     pickFile,
   });
   const added = () => send.mock.calls.filter(([m]) => m.type === "panel:addGoalSource");
-  return { send, state, handlers, added };
+  const screenText = () => renderTracksView(state, handlers as never).textContent;
+  return { send, state, handlers, added, draw, screenText };
 }
 
 describe("add-source file and page wiring", () => {
@@ -120,5 +124,76 @@ describe("add-source file and page wiring", () => {
       goalId: 7,
       input: { kind: "text", label: "first line", body: "first line\nsecond line", concept_ids: [1] },
     });
+  });
+
+  it("a refused page shows its refusal text with the failed line, opens no confirm screen and sends nothing", async () => {
+    const { send, state, handlers, added } = setup(() => Promise.reject(new Error("unused")));
+    send.mockImplementation((message: PanelMessage) =>
+      message.type === "panel:pagePick" ? Promise.resolve({ refusal: "browser_page" }) : Promise.resolve({}),
+    );
+    handlers.sourceAdd?.onUsePage();
+    await vi.waitFor(() => expect(state.sourceAddStatus).toBe("failed"));
+    expect(state.trackScreen).toMatchObject({ kind: "source-add", trackId: 1, reason: refusalText("browser_page") });
+    expect(added()).toHaveLength(0);
+  });
+
+  it("a page with secret parts left out shows the count on the confirm screen and can still be added", async () => {
+    const { send, state, handlers, added, screenText } = setup(() => Promise.reject(new Error("unused")));
+    send.mockImplementation((message: PanelMessage) =>
+      message.type === "panel:pagePick"
+        ? Promise.resolve({ ...page, secretBlocks: 2 })
+        : Promise.resolve(message.type === "panel:goalSources" ? [] : {}),
+    );
+    handlers.sourceAdd?.onUsePage();
+    await vi.waitFor(() => expect(state.trackScreen?.kind).toBe("source-confirm"));
+    expect(screenText()).toContain(leftOutText("secretBlocks", 2));
+    handlers.sourceConfirm?.onAddToTrack();
+    await vi.waitFor(() => expect(added()).toHaveLength(1));
+  });
+
+  it("leaving the confirm screen drops the left-out count", async () => {
+    const { send, state, handlers, screenText } = setup(() => Promise.reject(new Error("unused")));
+    send.mockImplementation((message: PanelMessage) =>
+      Promise.resolve(message.type === "panel:pagePick" ? { ...page, secretBlocks: 2 } : {}),
+    );
+    handlers.sourceAdd?.onUsePage();
+    await vi.waitFor(() => expect(state.trackScreen?.kind).toBe("source-confirm"));
+    handlers.sourceConfirm?.onCancel();
+    expect(state.trackScreen).toEqual({ kind: "source-add", trackId: 1 });
+    expect(screenText()).not.toContain(leftOutText("secretBlocks", 2));
+  });
+
+  it("pasting on a track with no goal after a refused page drops the refusal text and shows failed", async () => {
+    const { send, state, handlers, added } = setup(() => Promise.reject(new Error("unused")));
+    send.mockImplementation((message: PanelMessage) =>
+      message.type === "panel:pagePick" ? Promise.resolve({ refusal: "pdf" }) : Promise.resolve({}),
+    );
+    handlers.sourceAdd?.onUsePage();
+    await vi.waitFor(() => expect(state.sourceAddStatus).toBe("failed"));
+    state.trackGoalIds = {};
+    state.sourceAddStatus = undefined;
+    handlers.sourceAdd?.onAddSource("pasted text");
+    await vi.waitFor(() => expect(state.sourceAddStatus).toBe("failed"));
+    expect(state.trackScreen).toEqual({ kind: "source-add", trackId: 1 });
+    expect(state.trackScreen).not.toHaveProperty("reason");
+    expect(added()).toHaveLength(0);
+  });
+
+  it("picking again clears the earlier refusal text", async () => {
+    const { send, state, handlers, draw, screenText } = setup(() => Promise.reject(new Error("unused")));
+    send.mockImplementation((message: PanelMessage) =>
+      message.type === "panel:pagePick" ? Promise.resolve({ refusal: "pdf" }) : Promise.resolve({}),
+    );
+    handlers.sourceAdd?.onUsePage();
+    await vi.waitFor(() => expect(state.sourceAddStatus).toBe("failed"));
+    expect(screenText()).toContain(refusalText("pdf"));
+    draw.mockClear();
+    send.mockImplementation(() => new Promise(() => {}));
+    handlers.sourceAdd?.onUsePage();
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    expect(state.trackScreen).toEqual({ kind: "source-add", trackId: 1 });
+    // The read is still pending: the screen is redrawn without the old refusal text.
+    expect(draw).toHaveBeenCalled();
+    expect(screenText()).not.toContain(refusalText("pdf"));
   });
 });

@@ -139,13 +139,14 @@ def _concept(body: str) -> dict[str, Any] | None:
     return concept
 
 
-def parse_extraction(reply: str) -> list[dict[str, Any]]:
+def parse_extraction_counted(reply: str) -> tuple[list[dict[str, Any]], int]:
     """Read the reply lines: each BLOCK line starts a block, each CONCEPT line after it adds a concept to that block.
 
     A repeated BLOCK id goes on with the same block; blocks keep the order of their first BLOCK line.
 
     A CONCEPT line before any valid BLOCK line, a BLOCK line whose id is not an integer, and a CONCEPT line
-    with too few fields are dropped and counted in one log line that holds no reply text.
+    with too few fields are dropped and counted in one log line that holds no reply text. Returns the blocks
+    and the count of dropped lines.
     Raise TypeError when the reply has no valid BLOCK line, or when it has a CONCEPT line and no block keeps
     a concept, so ask_lines asks again.
     """
@@ -176,7 +177,7 @@ def parse_extraction(reply: str) -> list[dict[str, Any]]:
         raise TypeError("reply has no valid BLOCK line")
     if has_concept_line and not any(block["concepts"] for block in blocks.values()):
         raise TypeError("reply has CONCEPT lines and no block keeps a concept")
-    return list(blocks.values())
+    return list(blocks.values()), dropped
 
 
 def _check_block(data: dict[str, Any], block: dict[str, Any], cap: int) -> None:
@@ -237,10 +238,10 @@ def _half_shrink(dropped: list[dict[str, Any]]) -> Callable[[str], str]:
     return shrink
 
 
-def _ask_request(router: Router, payload: str) -> tuple[list[dict[str, Any]], str]:
+def _ask_request(router: Router, payload: str) -> tuple[list[dict[str, Any]], str, int]:
     """Ask for one request's blocks. Blocks cut by a shrunk retry get one more request, so none is lost.
 
-    Returns (blocks, engine).
+    Returns (blocks, engine, bad_lines): bad_lines counts the dropped lines of every reply this request made.
     """
     data = json.loads(payload)
     dropped: list[dict[str, Any]] = []
@@ -249,20 +250,25 @@ def _ask_request(router: Router, payload: str) -> tuple[list[dict[str, Any]], st
         SCAN_CLASS,
         SCAN_SYSTEM_PROMPT,
         payload,
-        parse_extraction,
+        parse_extraction_counted,
         shrink=_half_shrink(dropped),
     )
-    blocks: list[dict[str, Any]] = list(first.value)
+    first_blocks, bad_lines = first.value
+    blocks: list[dict[str, Any]] = list(first_blocks)
     engine = first.engine
     if dropped:
         rest_payload = json.dumps({**data, "blocks": dropped})
-        rest = ask_lines(router, SCAN_CLASS, SCAN_SYSTEM_PROMPT, rest_payload, parse_extraction)
-        blocks.extend(rest.value)
+        rest = ask_lines(
+            router, SCAN_CLASS, SCAN_SYSTEM_PROMPT, rest_payload, parse_extraction_counted
+        )
+        rest_blocks, rest_bad_lines = rest.value
+        blocks.extend(rest_blocks)
+        bad_lines += rest_bad_lines
         engine = rest.engine
     # Shrinks cut the blocks in a different order than the input; join them back in input order.
     position = {block["id"]: index for index, block in enumerate(data["blocks"])}
     blocks.sort(key=lambda block: position.get(block.get("id"), len(position)))
-    return blocks, engine
+    return blocks, engine, bad_lines
 
 
 def handle(job: Job, router: Router, client: CoreClient) -> None:
@@ -275,9 +281,11 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
     try:
         blocks: list[dict[str, Any]] = []
         engine = ""
+        bad_lines = 0
         for payload in _payloads(job.payload, cap):
-            part, engine = _ask_request(router, payload)
+            part, engine, part_bad_lines = _ask_request(router, payload)
             blocks.extend(part)
+            bad_lines += part_bad_lines
     except CoreError:
         raise  # a ledger call failed inside the router: run_forever logs it and goes on
     except Exception as exc:  # noqa: BLE001 - a model or parse failure must fail this job, not stop the worker
@@ -285,4 +293,4 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
         client.fail(job.id, reason_code(exc), failure_detail(exc))
         return
     log.info("job %s extracted concepts of %d blocks", job.id, len(blocks))
-    client.output(job.id, {"blocks": blocks, "engine": engine})
+    client.output(job.id, {"blocks": blocks, "engine": engine, "bad_lines": bad_lines})

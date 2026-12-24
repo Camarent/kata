@@ -112,6 +112,8 @@ describe("scanGraph", () => {
       url: "https://ex.test/p#top",
       title: "Page",
       text: "Body text",
+      partIndex: 1,
+      partTotal: 3,
     });
     expect(id).toBe(21);
     expect(fetchImpl.calls[0].method).toBe("POST");
@@ -122,6 +124,7 @@ describe("scanGraph", () => {
       url: "https://ex.test/p#top",
       title: "Page",
       text: "Body text",
+      part: { index: 1, total: 3 },
     });
   });
 });

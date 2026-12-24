@@ -8,6 +8,7 @@ import type { ScanStatus } from "./ui/card/cardScan";
 import { mountPin, type Pin, type ScanState } from "./ui/card/pin";
 import { PinPositionStore } from "./ui/card/pinPosition";
 import type { ContentMessage, ExamReadingMessage, RuntimeLike, ScanResponse } from "./messages";
+import { pageRefusal } from "./pageCheck";
 import { ExamModeFlag, type StorageChangeSource } from "./examMode";
 import { contentGate, failClosedFlag } from "./examModeGate";
 import { DEFAULT_RULES, readExamQuestions, type ExamQuestion } from "./examModeReader";
@@ -174,6 +175,16 @@ export function watchExamQuestion(
   };
 }
 
+/** Status of the page load from the navigation timing entry; undefined when the browser reports none. */
+function navigationTiming(): { readonly responseStatus?: number } | undefined {
+  for (const entry of performance.getEntriesByType("navigation")) {
+    if ("responseStatus" in entry && typeof entry.responseStatus === "number") {
+      return { responseStatus: entry.responseStatus };
+    }
+  }
+  return undefined;
+}
+
 /** Answers one content message against `doc`; unknown messages get no answer. */
 export function handleContentMessage(
   message: ContentMessage,
@@ -182,14 +193,26 @@ export function handleContentMessage(
   gate: ContentGate = OPEN_GATE,
 ): ScanResponse | undefined {
   switch (message.type) {
-    case "scan":
+    case "scan": {
+      const blocks = scanBlocks(doc).map((block) => ({
+        id: block.id,
+        text: block.text,
+        ...(block.heading === undefined ? {} : { heading: block.heading }),
+      }));
+      const refusal = pageRefusal(
+        { url: doc.URL, contentType: doc.contentType },
+        navigationTiming(),
+        blocks.map((block) => block.text),
+      );
+      // An explicit scan from the card lifts only the near_empty refusal: the user asked for this page.
+      const scanRefusal = message.explicit === true && refusal === "near_empty" ? undefined : refusal;
       return {
-        blocks: scanBlocks(doc).map((block) => ({
-          id: block.id,
-          text: block.text,
-          ...(block.heading === undefined ? {} : { heading: block.heading }),
-        })),
+        url: doc.URL,
+        title: doc.title,
+        blocks,
+        ...(scanRefusal === undefined ? {} : { refusal: scanRefusal }),
       };
+    }
     case "highlight":
       // Exam mode on: no highlight marks and no overlay on the page.
       if (!gate.highlightAllowed()) return undefined;
@@ -227,6 +250,11 @@ export function registerContentScript(
   lastAction: LastActionStore = createLastActionStore(),
 ): void {
   let stopWatching: (() => void) | undefined;
+  // Only the top frame announces its page: the background restores the page's marks from this message.
+  const view = doc.defaultView;
+  if (view !== null && view.top === view) {
+    runtime.sendMessage({ type: "page:ready", url: doc.URL }).catch(() => undefined);
+  }
   const overlay = createOverlayHost(runtime, pageState, () => gate.quizPinAllowed(), lastAction);
   attachImageMenus(doc, runtime, lastAction);
   runtime.onMessage.addListener((message, _sender, sendResponse) => {
@@ -264,6 +292,7 @@ export function pinScanState(status: ScanStatus): ScanState {
     case "empty":
       return { status: "done" };
     case "error":
+    case "refused":
     case "serverDown":
       return { status: "failed" };
     default: {

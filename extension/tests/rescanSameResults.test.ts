@@ -75,6 +75,7 @@ function fakeScanClient() {
       };
       return Promise.resolve(status);
     },
+    cancelJob: () => Promise.resolve(),
   };
   return { client, sent };
 }

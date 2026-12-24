@@ -8,7 +8,15 @@ import { failClosedFlag, gateBackend } from "./examModeGate";
 import { TokenStore } from "./tokenStore";
 import { handlePanelMessage, isPanelMessage } from "./backgroundPanel";
 import type { ProgressDoc } from "./coreClient";
-import type { ChromeLike, ExamPageTextMessage, ExamReadingMessage, PageMutatedMessage, PanelReply } from "./messages";
+import type {
+  ChromeLike,
+  ExamPageTextMessage,
+  ExamReadingMessage,
+  PageMutatedMessage,
+  PageReadyMessage,
+  PanelReply,
+} from "./messages";
+import { webOriginOf } from "./webOrigin";
 import { createPageTextLimiter, PAGE_TEXT_MAX_CHARS } from "./examModePageText";
 import { createExamModeQueue, type ExamModeQueue, type ExamModeSend } from "./examModeQueue";
 import type { ProgressBridge } from "./progressBridge";
@@ -33,6 +41,13 @@ async function handleBridgeMessage(progress: ProgressBridge, message: BridgeMess
 /** True when `message` is the content script's report of a DOM change on a watched page. */
 function isPageMutatedMessage(message: unknown): message is PageMutatedMessage {
   return typeof message === "object" && message !== null && (message as { type?: unknown }).type === "page:mutated";
+}
+
+/** True when `message` is a page's report that its top frame started, with the page address. */
+function isPageReadyMessage(message: unknown): message is PageReadyMessage {
+  if (typeof message !== "object" || message === null) return false;
+  const m = message as { type?: unknown; url?: unknown };
+  return m.type === "page:ready" && typeof m.url === "string";
 }
 
 /** True when `message` is the content script's report of one exam-mode question reading. */
@@ -137,6 +152,14 @@ export function wireBackground(api: ChromeLike, backend: Backend, exam?: ExamRea
     if (isPageMutatedMessage(message)) {
       const tabId = (sender as { tab?: { id?: number } }).tab?.id;
       if (tabId !== undefined) backend.pageMutated(tabId);
+      return false;
+    }
+    if (isPageReadyMessage(message)) {
+      // Only a content script of a tab speaks for its page, and only a web address is restored.
+      const tabId = (sender as { tab?: { id?: number } }).tab?.id;
+      if (tabId !== undefined && webOriginOf(message.url) !== null) {
+        backend.pageReady(tabId, message.url).catch((err: unknown) => console.error(err));
+      }
       return false;
     }
     if (isExamReadingMessage(message)) {

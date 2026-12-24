@@ -50,6 +50,8 @@ export interface ScanConceptItem {
 export interface ScanBlockOutput {
   blockId: number;
   skipped?: boolean;
+  /** True when the extract found no concept in the block; a repeat scan then runs no extract for it. Absent: extract again. */
+  noConcepts?: boolean;
   concepts: ScanConceptItem[];
 }
 
@@ -66,6 +68,9 @@ export interface ScanExtractInput {
   topic: string;
   known: string[];
 }
+
+/** The stored marks of a scanned page, by block hash (`GET /scan/marks`). */
+export type PageMarks = Schemas["PageMarksOut"];
 
 /** Concept counts and concept list of one topic (`GET /scan/overview`). */
 export type TopicOverview = Schemas["ScanOverviewOut"];

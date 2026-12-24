@@ -5,6 +5,51 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.6.8] - 2026-12-24
+
+### Added
+
+- say why a page was refused and what was left out
+- block memory keeps the word a concept was found under
+- page reports its url, title and refusal on scan
+- cancel route for queued and leased jobs
+- scan output carries visible candidates and unseen chunk ids
+- add nullable word column to scan_block_concepts
+
+### Fixed
+
+- move SCAN_CANCELLED to config to break the import cycle
+- hide stale left-out line after a chunk retry
+- list the scanPageOf test helper for knip
+- keep badLines on the chunk done event type
+- match study concept by also-known-as names
+- send graph part as part object and requeue cancelled match jobs on rescan
+- lift only the near_empty refusal for an explicit card Scan
+- reuse the scan.graph job of an unchanged page part
+- restore marks per tab and after the exam flag load
+- redraw on a new page pick and pin the refusal and left-out texts
+- style the unmatched assistant reason line
+- a scan stopped after a no-concepts chunk keeps that block empty
+- Stop on chunk-retry graph read, clear stale part failures, one part retry at a time
+- test marks 404 for invisible topic, state empty-block choice in docstring
+- match study concept end to end, drop match on page change, revert reflow
+- type the study concept ref from GraphPageOut and test gate and panel routing
+- clear the worker config cache in the scan browser test
+- fix the merge gate: drop duplicate badLines key, make scanHandlers handlers required
+- keep stored concept ids in block memory so a merge undo returns them
+- expect bad_lines in the scanConcepts reply test
+- Stop clears a pending rescan, retry reports cancelled, abort cancels pre-Stop open jobs
+
+### Changed
+
+- note scan.graph re-queue after a cancelled match job
+- use SCAN_CANCELLED for every scan cancel error
+- split conceptScan job and plan helpers into their own modules
+- extension.md matches the scan code
+- delete test-only block_concepts and parse_extraction
+- document job cancel route and scan marks in core
+- describe per-row storing and match jobs of the scan graph
+
 ## [0.6.7] - 2026-12-23
 
 ### Fixed

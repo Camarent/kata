@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeCoreClient } from "./helpers/coreMocks";
 import { createConceptScanner } from "../src/backgroundRescan";
 import { registerContentScript, type ContentMessage, type RuntimeLike } from "../src/content";
+import { readPage } from "../src/pageRead";
 import { scanBlocks } from "../src/scanner";
 import type { ChromeLike, ScanResponse } from "../src/messages";
 import type { TokenStore } from "../src/tokenStore";
@@ -38,7 +39,7 @@ function editablePage(initialTexts: readonly string[]) {
         if (message.type !== "scan") return Promise.resolve(undefined);
         state.scanCalls += 1;
         const blocks = page.texts.map((text, index) => ({ id: `b${index}`, text }));
-        return Promise.resolve({ blocks } as ScanResponse);
+        return Promise.resolve({ url: PAGE_URL, blocks } as ScanResponse);
       },
     },
     runtime: {
@@ -79,7 +80,14 @@ function editablePage(initialTexts: readonly string[]) {
     pollMs: 0,
     maxWaitMs: 1000,
   });
-  return { page, state, scanner };
+  return { api, page, state, scanner };
+}
+
+/** The first scan of the editable page: read through pageRead, then scanned block by block. */
+async function scanFirst(pageUnderTest: ReturnType<typeof editablePage>) {
+  const read = await readPage(pageUnderTest.api, TAB);
+  if (read.kind === "refused") throw new Error(read.refusal);
+  return pageUnderTest.scanner.scanBlocks(SESSION, TAB, PAGE_URL, read.page)
 }
 
 /** Fires one page change: the debounce timer runs out and the rescan starts. */
@@ -99,7 +107,7 @@ describe("the background rescan queues no job for a page with the same block tex
 
   it("a page mutation with the same block texts gives no new core job call", async () => {
     const pageUnderTest = editablePage([FIRST_TEXT]);
-    const first = await pageUnderTest.scanner.scanPage(SESSION, TAB, PAGE_URL);
+    const first = await scanFirst(pageUnderTest);
     if ("error" in first) throw new Error(first.error);
     pageUnderTest.scanner.startRescan(TAB, PAGE_URL, first);
     const jobsBefore = pageUnderTest.state.extractJobs;
@@ -113,7 +121,7 @@ describe("the background rescan queues no job for a page with the same block tex
 
   it("a changed block text gives one rescan with one core job", async () => {
     const pageUnderTest = editablePage([FIRST_TEXT]);
-    const first = await pageUnderTest.scanner.scanPage(SESSION, TAB, PAGE_URL);
+    const first = await scanFirst(pageUnderTest);
     if ("error" in first) throw new Error(first.error);
     pageUnderTest.scanner.startRescan(TAB, PAGE_URL, first);
     const jobsBefore = pageUnderTest.state.extractJobs;
@@ -129,7 +137,7 @@ describe("the background rescan queues no job for a page with the same block tex
 
   it("the same texts again after a changed rescan still gives no core job call", async () => {
     const pageUnderTest = editablePage([FIRST_TEXT]);
-    const first = await pageUnderTest.scanner.scanPage(SESSION, TAB, PAGE_URL);
+    const first = await scanFirst(pageUnderTest);
     if ("error" in first) throw new Error(first.error);
     pageUnderTest.scanner.startRescan(TAB, PAGE_URL, first);
     pageUnderTest.page.texts = [SECOND_TEXT];

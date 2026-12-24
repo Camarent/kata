@@ -179,6 +179,9 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
       // The failure's next step is in Settings: the models page holds the local model and the cloud key.
       onOpenSettings: () => void handlers.onOpenSettingsPage?.("models"),
       ...(state.engineMissing === undefined ? {} : { engineMissing: state.engineMissing }),
+      ...(state.scanLeftOut === undefined ? {} : { leftOut: state.scanLeftOut }),
+      ...(state.graphPartFailures === undefined ? {} : { graphPartFailures: state.graphPartFailures }),
+      onGraphPartRetry: (partIndex) => void handlers.onGraphPartRetry?.(partIndex),
     }));
   }
   if (serverDown) slot.append(errorBanner(SCAN_STATUS_COPY.serverUnreachable));

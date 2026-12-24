@@ -4,24 +4,35 @@ import type { ScanResult } from "./scanSession";
 import type { CourseConcept } from "./coreClientCourses";
 import type { TopicOverview, Joke, JokeSource, MiniQuestion, SummaryReply } from "./coreClientTypes";
 import type { ModelhostResult } from "./messages";
+import type { StudyConceptMatch } from "./studyConcept";
 
 /** The one question the gate asks: is an exam session on? `ExamModeFlag` satisfies it. */
 interface ExamFlagLike {
   isOn(): boolean;
+  /** Settles when a fail-closed flag has read storage; a flag that needs no load has none. */
+  whenLoaded?(): Promise<void>;
 }
 
 /**
  * Fails closed: reports exam mode on until `load()` has read storage once, and for good when it fails.
  * The service worker registers its listeners at once, so messages can arrive before the load ends.
+ * `whenLoaded()` settles when that load has ended, also when it failed.
  */
 export function failClosedFlag(flag: ExamFlagLike & { load(): Promise<void> }): ExamFlagLike & { load(): Promise<void> } {
   let ready = false;
+  let settle: () => void = () => undefined;
+  const loaded = new Promise<void>((resolve) => (settle = resolve));
   return {
     isOn: () => !ready || flag.isOn(),
     async load() {
-      await flag.load();
-      ready = true;
+      try {
+        await flag.load();
+        ready = true;
+      } finally {
+        settle();
+      }
     },
+    whenLoaded: () => loaded,
   };
 }
 
@@ -47,14 +58,22 @@ export function gateBackend(backend: Backend, flag: ExamFlagLike): Backend {
     pageMutated(tabId: number): void {
       if (!flag.isOn()) backend.pageMutated(tabId);
     },
+    async pageReady(tabId: number, url: string): Promise<void> {
+      // Sent once per page load, and it may be what woke the worker: a closed gate here would lose it.
+      await flag.whenLoaded?.();
+      if (!flag.isOn()) await backend.pageReady(tabId, url);
+    },
     tabNavigated(tabId: number, url?: string): void {
       if (!flag.isOn()) backend.tabNavigated(tabId, url);
     },
-    async autoScanPage(tabId: number, url: string): Promise<void> {
-      if (!flag.isOn()) await backend.autoScanPage(tabId, url);
+    async autoScanPage(tabId: number, url: string) {
+      return flag.isOn() ? undefined : backend.autoScanPage(tabId, url);
     },
     async storedScan(url: string): Promise<boolean> {
       return flag.isOn() ? false : backend.storedScan(url);
+    },
+    async studyConcept(url: string, names: readonly string[]): Promise<StudyConceptMatch> {
+      return flag.isOn() ? { status: "none" } : backend.studyConcept(url, names);
     },
     async topicOverview(topicId: number): Promise<TopicOverview> {
       if (flag.isOn()) return { topicId, area: "", topic: "", counts: { new: 0, learning: 0, known: 0 }, concepts: [] };

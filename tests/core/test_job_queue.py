@@ -6,7 +6,15 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import psycopg
-from kata_core.jobs.queue import claim_next, complete, enqueue, fail, get_job, store_output
+from kata_core.jobs.queue import (
+    cancel,
+    claim_next,
+    complete,
+    enqueue,
+    fail,
+    get_job,
+    store_output,
+)
 from support.scratch_db import ScratchDatabase
 
 T0 = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
@@ -88,6 +96,73 @@ def test_get_job_cross_user_is_none(db: ScratchDatabase) -> None:
         found = get_job(conn, job_id, owner)
         assert found is not None
         assert found.payload == "tag this"
+
+
+def test_cancel_queued_job_fails_it_with_cancelled_code(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        owner = _user(conn, "alice")
+        job_id = enqueue(conn, owner, "tag this")
+
+        assert cancel(conn, job_id, owner) is True
+        job = get_job(conn, job_id, owner)
+        assert job is not None
+        assert job.status == "failed"
+        assert job.lease_expires_at is None
+        assert job.output == {"error": "cancelled"}
+
+
+def test_cancel_leased_job_clears_its_lease(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        owner = _user(conn, "alice")
+        job_id = enqueue(conn, owner, "tag this")
+        assert claim_next(conn, owner, T0, LEASE_SECONDS) is not None
+
+        assert cancel(conn, job_id, owner) is True
+        job = get_job(conn, job_id, owner)
+        assert job is not None
+        assert job.status == "failed"
+        assert job.lease_expires_at is None
+
+
+def test_cancel_another_users_job_changes_nothing(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        owner = _user(conn, "alice")
+        other = _user(conn, "bob")
+        job_id = enqueue(conn, owner, "tag this")
+
+        assert cancel(conn, job_id, other) is False
+        job = get_job(conn, job_id, owner)
+        assert job is not None
+        assert job.status == "queued"
+        assert job.output is None
+
+
+def test_cancel_done_job_changes_nothing(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        owner = _user(conn, "alice")
+        topic_id = _topic(conn)
+        job_id = enqueue(conn, owner, "tag this")
+        assert claim_next(conn, owner, T0, LEASE_SECONDS) is not None
+        assert complete(conn, job_id, owner, topic_id) is True
+
+        assert cancel(conn, job_id, owner) is False
+        job = get_job(conn, job_id, owner)
+        assert job is not None
+        assert job.status == "done"
+        assert job.result_topic_id == topic_id
+
+
+def test_cancelled_job_is_never_claimed(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        owner = _user(conn, "alice")
+        job_id = enqueue(conn, owner, "tag this")
+        assert cancel(conn, job_id, owner) is True
+
+        assert claim_next(conn, owner, T0, LEASE_SECONDS) is None
+        assert (
+            claim_next(conn, owner, T0 + timedelta(seconds=LEASE_SECONDS + 1), LEASE_SECONDS)
+            is None
+        )
 
 
 def test_empty_queue_claims_none(db: ScratchDatabase) -> None:

@@ -3,6 +3,7 @@ import { mountPreact } from "../jsx/mount";
 import "../jsx/webAwesomeTags";
 import { TEXT_SOURCE_CONFIRM_TREE } from "../strings";
 import type { TrackTree, TrackTreePath } from "../../trackTree";
+import { leftOutText } from "../failureMessages";
 
 const [TITLE, NOTE, REMOVE, ADD, CANCEL, FAILED, ADD_FAILED] = TEXT_SOURCE_CONFIRM_TREE;
 
@@ -14,6 +15,8 @@ interface SourceConfirmProps {
   reason?: string | undefined;
   /** The last Add to track was refused: the failed-add line shows under the tree; the tree stays. */
   addFailed?: boolean | undefined;
+  /** Parts of the page left out for secret text; the count line shows under the tree when above 0. */
+  leftOut?: number | undefined;
 }
 
 /** Actions of the confirm-new-topics screen; each runs only on a click. */
@@ -93,6 +96,9 @@ function SourceConfirm({ props, handlers }: SourceConfirmScreenProps): JSX.Eleme
             ))}
           </ul>
           <p class="note">{NOTE}</p>
+          {props.leftOut !== undefined && props.leftOut > 0 && (
+            <p class="status">{leftOutText("secretBlocks", props.leftOut)}</p>
+          )}
           {props.addFailed === true && <p class="status error">{ADD_FAILED}</p>}
         </>
       )}

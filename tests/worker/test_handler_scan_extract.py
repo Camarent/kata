@@ -25,7 +25,7 @@ PAYLOAD = json.dumps(
         "known": ["Three-way handshake"],
     }
 )
-OUTPUT_META = {"engine": "local"}
+OUTPUT_META = {"engine": "local", "bad_lines": 0}
 BLOCKS = [
     {
         "id": 1,
@@ -126,14 +126,16 @@ def _same_as_reply(suffix: str) -> str:
 
 
 def test_concept_without_same_as_still_parses() -> None:
-    blocks = scan_handler.parse_extraction(_same_as_reply(""))
+    blocks, _ = scan_handler.parse_extraction_counted(_same_as_reply(""))
 
     assert blocks[0]["concepts"][0]["name"] == "Three-way handshake"
     assert "same_as" not in blocks[0]["concepts"][0]
 
 
 def test_same_as_without_confidence_is_dropped_and_concept_stays() -> None:
-    blocks = scan_handler.parse_extraction(_same_as_reply(" | same_as: Three-way handshake"))
+    blocks, _ = scan_handler.parse_extraction_counted(
+        _same_as_reply(" | same_as: Three-way handshake")
+    )
 
     concept = blocks[0]["concepts"][0]
     assert "same_as" not in concept
@@ -146,7 +148,7 @@ def test_same_as_without_confidence_is_dropped_and_concept_stays() -> None:
 def test_same_as_with_confidence_in_range_parses(confidence: str) -> None:
     reply = _same_as_reply(f" | same_as: Three-way handshake | confidence: {confidence}")
 
-    blocks = scan_handler.parse_extraction(reply)
+    blocks, _ = scan_handler.parse_extraction_counted(reply)
 
     same_as = {"name": "Three-way handshake", "confidence": float(confidence)}
     assert blocks[0]["concepts"][0]["same_as"] == same_as
@@ -170,7 +172,7 @@ def test_same_as_with_confidence_in_range_parses(confidence: str) -> None:
     ],
 )
 def test_bad_same_as_is_dropped_and_concept_still_parses(suffix: str) -> None:
-    blocks = scan_handler.parse_extraction(_same_as_reply(suffix))
+    blocks, _ = scan_handler.parse_extraction_counted(_same_as_reply(suffix))
 
     concept = blocks[0]["concepts"][0]
     assert "same_as" not in concept
@@ -181,7 +183,7 @@ def test_concept_before_any_block_is_dropped_and_counted(caplog: pytest.LogCaptu
     reply = "CONCEPT: a | b | c\nBLOCK: 1\nCONCEPT: x | y | z"
 
     with caplog.at_level("WARNING"):
-        blocks = scan_handler.parse_extraction(reply)
+        blocks, _ = scan_handler.parse_extraction_counted(reply)
 
     assert blocks == [
         {"id": 1, "concepts": [{"word": "x", "name": "y", "definition": "z", "candidates": []}]}
@@ -210,7 +212,7 @@ def test_concept_before_any_block_is_dropped_and_counted(caplog: pytest.LogCaptu
     ],
 )
 def test_pipe_inside_definition_keeps_the_whole_definition(body: str, definition: str) -> None:
-    blocks = scan_handler.parse_extraction(f"BLOCK: 1\nCONCEPT: {body}")
+    blocks, _ = scan_handler.parse_extraction_counted(f"BLOCK: 1\nCONCEPT: {body}")
 
     assert blocks[0]["concepts"][0]["definition"] == definition
 
@@ -226,31 +228,31 @@ def test_concept_with_an_empty_field_is_dropped_and_counted(
     body: str, caplog: pytest.LogCaptureFixture
 ) -> None:
     with caplog.at_level("WARNING"), pytest.raises(TypeError):
-        scan_handler.parse_extraction(f"BLOCK: 1\nCONCEPT: {body}")
+        scan_handler.parse_extraction_counted(f"BLOCK: 1\nCONCEPT: {body}")
 
     assert "1 line(s) dropped" in caplog.text
 
 
 def test_concept_line_with_two_fields_raises_type_error() -> None:
     with pytest.raises(TypeError):
-        scan_handler.parse_extraction("BLOCK: 1\nCONCEPT: word | name")
+        scan_handler.parse_extraction_counted("BLOCK: 1\nCONCEPT: word | name")
 
 
 def test_block_without_concept_line_returns_empty_concepts() -> None:
-    blocks = scan_handler.parse_extraction("BLOCK: 1")
+    blocks, _ = scan_handler.parse_extraction_counted("BLOCK: 1")
 
     assert blocks == [{"id": 1, "concepts": []}]
 
 
 def test_non_integer_block_id_drops_its_concepts() -> None:
     with pytest.raises(TypeError):
-        scan_handler.parse_extraction("BLOCK: 1\nBLOCK: one\nCONCEPT: a | b | c")
+        scan_handler.parse_extraction_counted("BLOCK: 1\nBLOCK: one\nCONCEPT: a | b | c")
 
 
 def test_repeated_block_line_adds_to_the_same_block() -> None:
     reply = "BLOCK: 1\nCONCEPT: a | b | c\nBLOCK: 2\nBLOCK: 1\nCONCEPT: d | e | f"
 
-    blocks = scan_handler.parse_extraction(reply)
+    blocks, _ = scan_handler.parse_extraction_counted(reply)
 
     assert [block["id"] for block in blocks] == [1, 2]
     assert [concept["word"] for concept in blocks[0]["concepts"]] == ["a", "d"]
@@ -267,7 +269,7 @@ def test_repeated_block_line_adds_to_the_same_block() -> None:
 )
 def test_no_valid_block_line_raises_type_error(reply: str) -> None:
     with pytest.raises(TypeError):
-        scan_handler.parse_extraction(reply)
+        scan_handler.parse_extraction_counted(reply)
 
 
 def test_scan_prompt_states_the_short_concept_name_rule() -> None:
@@ -404,7 +406,7 @@ GOLDEN_REPLY = "\n".join(
     ]
 )
 GOLDEN_OUTPUT = (
-    '{"blocks": [{"concepts": [{"candidates": ["Bridge pattern"], '
+    '{"bad_lines": 0, "blocks": [{"concepts": [{"candidates": ["Bridge pattern"], '
     '"definition": "Connection setup in three steps.", "name": "Three-way handshake", '
     '"same_as": {"confidence": 0.9, "name": "Three-way handshake"}, "word": "SYN-ACK"}], "id": 1}, '
     '{"concepts": [{"candidates": ["Network bridge", "Bridge pattern"], '
@@ -436,8 +438,24 @@ def test_golden_partial_reply_drops_the_bad_concept_line_and_keeps_the_rest(
 
     assert client.failed == []
     _, output = client.outputs[0]
-    assert json.dumps(output, sort_keys=True) == GOLDEN_OUTPUT
+    assert output == {**json.loads(GOLDEN_OUTPUT), "bad_lines": 1}
     assert "1 line(s) dropped" in caplog.text
+
+
+def test_bad_concept_line_is_counted_and_good_one_is_posted_in_one_call() -> None:
+    reply = "BLOCK: 1\nCONCEPT: only | two\n" + _concept_line(_concept())
+    local = FakeProvider(name="local", script=[reply])
+    client = FakeClient()
+
+    scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
+
+    assert client.failed == []
+    assert len(local.calls) == 1
+    _, output = client.outputs[0]
+    assert output["bad_lines"] == 1
+    assert [concept["name"] for concept in output["blocks"][0]["concepts"]] == [
+        "Three-way handshake"
+    ]
 
 
 def test_golden_garbled_reply_fails_the_job() -> None:
@@ -457,7 +475,7 @@ def test_garbage_first_reply_then_valid_retries_with_hint() -> None:
     scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
 
     # The retry after a bad local reply goes to the cloud, so the output names the cloud engine.
-    assert client.outputs == [(12, {"blocks": BLOCKS, "engine": "cloud"})]
+    assert client.outputs == [(12, {"blocks": BLOCKS, "engine": "cloud", "bad_lines": 0})]
     assert client.failed == []
     assert model_retry.LINE_RETRY_HINT in local.calls[1][0]
 
@@ -543,6 +561,49 @@ def test_blocks_come_back_in_input_order_after_three_shrinks(
     assert client.failed == []
 
 
+def test_bad_line_in_rest_reply_after_shrink_is_summed_into_bad_lines(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Same shrinks as the three-shrink test: the rest request holds 3,4,2 and its reply has one bad line.
+    # Each reply with a bad line counts 1, so the job posts 2: the first reply's line and the rest reply's.
+    cfg = load_config(EXAMPLE_PATH, env={})
+    worker = {**cfg.sections["worker"], "model_attempts": 3}
+    monkeypatch.setattr(
+        model_retry, "worker_config", lambda: Config(sections={**cfg.sections, "worker": worker})
+    )
+    blocks = _blocks(4, 10)
+    bad = "\nCONCEPT: only | two"
+    local = FakeProvider(
+        name="local",
+        script=[
+            "not json",
+            "not json",
+            _reply([{"id": 1, "concepts": [_concept()]}]) + bad,
+            _reply(
+                [
+                    {"id": 3, "concepts": [_concept()]},
+                    {"id": 4, "concepts": [_concept()]},
+                    {"id": 2, "concepts": [_concept()]},
+                ]
+            )
+            + bad,
+        ],
+    )
+    client = FakeClient()
+
+    scan_handler.handle(
+        Job(id=12, payload=_payload(blocks), kind=scan_handler.KIND),
+        fake_router({"local": local}),
+        cast(CoreClient, client),
+    )
+
+    assert client.failed == []
+    assert len(local.calls) == 4
+    _, output = client.outputs[0]
+    assert [block["id"] for block in output["blocks"]] == [1, 2, 3, 4]
+    assert output["bad_lines"] == 2
+
+
 def _cap_relay_chunks(monkeypatch: pytest.MonkeyPatch, cap: int) -> None:
     cfg = load_config(EXAMPLE_PATH, env={})
     relay = {**cfg.sections["relay"], "max_chunk_bytes": cap}
@@ -562,6 +623,34 @@ class EchoProvider(FakeProvider):
         if any(block["id"] == self.bad_block for block in blocks):
             return "not json"
         return _reply([{"id": block["id"], "concepts": []} for block in blocks])
+
+
+class BadLineEcho(EchoProvider):
+    """Answers each request with one good concept per block and one bad CONCEPT line."""
+
+    def complete(self, system: str, user: str) -> str:
+        self.calls.append((system, user))
+        blocks = json.loads(user)["blocks"]
+        reply = _reply([{"id": block["id"], "concepts": [_concept()]} for block in blocks])
+        return reply + "\nCONCEPT: only | two"
+
+
+def test_bad_lines_are_summed_over_every_request_of_the_job(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _cap_relay_chunks(monkeypatch, 2048)
+    local = BadLineEcho(name="local")
+    client = FakeClient()
+
+    scan_handler.handle(
+        Job(id=12, payload=_payload(_blocks(6, 500)), kind=scan_handler.KIND),
+        fake_router({"local": local}),
+        cast(CoreClient, client),
+    )
+
+    assert len(local.calls) > 1
+    _, output = client.outputs[0]
+    assert output["bad_lines"] == len(local.calls)
 
 
 def _payload(blocks: list[dict[str, Any]]) -> str:

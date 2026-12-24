@@ -1,8 +1,10 @@
 import type { ScanChunkState } from "../../conceptScan";
 import type { ModelhostFailureDetail } from "../../coreClient";
+import type { ScanGraphInput } from "../../coreClientGraph";
 import type { EngineMissing } from "../../engineStatus";
+import type { ScanLeftOut } from "../../sidepanelState";
 import { button, el } from "../dom";
-import { type FailureAction, failureMessage, providerOutcomes } from "../failureMessages";
+import { type FailureAction, failureMessage, type LeftOutKind, leftOutText, providerOutcomes } from "../failureMessages";
 import { PIN_TEXT, SCAN_STATUS_COPY, STRIP_PENDING_COPY } from "../strings";
 import { type FailureDetailsContext, renderFailureDetails } from "./failureDetails";
 
@@ -13,6 +15,9 @@ const STRIP_SEPARATOR = " · ";
 
 /** Failure code shown for a failed chunk whose job stored no code: the unknown copy. */
 const UNKNOWN_FAILURE_CODE = "unknown";
+
+/** The left-out kinds in the order their lines appear under the strip. */
+const LEFT_OUT_KINDS: readonly LeftOutKind[] = ["secretBlocks", "badLines", "unseen", "notPicked"];
 
 /** Latest progress of one scan chunk, as the strip shows it. */
 export interface ScanStripChunk {
@@ -55,6 +60,21 @@ interface ScanStripProps {
   errorAction?: FailureAction;
   /** The engine note the last failed job stored; a no_engine chunk row reads its images copy when it is "images". */
   engineMissing?: EngineMissing | null;
+  /** Parts the finished scan left out; one line per non-zero count, under the failed rows. */
+  leftOut?: ScanLeftOut;
+  /** Page-graph parts whose read failed: each gets a row in the failed-chunk list with its own Retry. */
+  graphPartFailures?: readonly ScanGraphInput[];
+  /** Queues one failed graph part again by its index; the Retry of a graph part row. */
+  onGraphPartRetry?: (partIndex: number) => void;
+}
+
+/** One failed graph part's row: its number of the page's parts, the failure text and Retry for that part only. */
+function graphPartRow(part: ScanGraphInput, onRetry: (partIndex: number) => void): HTMLElement {
+  const item = el("li", undefined, "scan-failed-chunk");
+  item.append(el("span", `${STRIP_PENDING_COPY.graphPart} ${part.partIndex + 1} ${PIN_TEXT.of} ${part.partTotal}`, "scan-failed-number"));
+  item.append(el("span", STRIP_PENDING_COPY.graphPartFailed, "scan-failed-reason"));
+  item.append(button(PIN_TEXT.retry, () => onRetry(part.partIndex), "scan-retry"));
+  return item;
 }
 
 /** An error banner: the Error label, a separator and the message. The strip and the server-unreachable banner share it. */
@@ -153,10 +173,13 @@ export function renderScanStrip(props: ScanStripProps): HTMLElement {
     }
     wrap.append(error);
   }
-  if (partial) {
-    wrap.append(el("p", `${failedChunks.length} ${STRIP_PENDING_COPY.failedCount}`, "scan-failed-count"));
+  // A graph part row needs its Retry handler; without one the parts get no row.
+  const onRetryPart = props.onGraphPartRetry;
+  const graphParts = onRetryPart === undefined ? [] : (props.graphPartFailures ?? []);
+  if (partial) wrap.append(el("p", `${failedChunks.length} ${STRIP_PENDING_COPY.failedCount}`, "scan-failed-count"));
+  if (partial || graphParts.length > 0) {
     const list = el("ul", undefined, "scan-failed");
-    for (const chunk of failedChunks) {
+    for (const chunk of partial ? failedChunks : []) {
       const item = el("li", undefined, "scan-failed-chunk");
       const message = failureMessage(
         chunk.failedCode ?? UNKNOWN_FAILURE_CODE,
@@ -172,7 +195,14 @@ export function renderScanStrip(props: ScanStripProps): HTMLElement {
       item.append(renderFailureDetails(message.details, chunkContext));
       list.append(item);
     }
+    for (const part of graphParts) list.append(graphPartRow(part, (partIndex) => onRetryPart?.(partIndex)));
     wrap.append(list);
+  }
+  if (props.leftOut !== undefined) {
+    for (const kind of LEFT_OUT_KINDS) {
+      const count = props.leftOut[kind];
+      if (count > 0) wrap.append(el("p", leftOutText(kind, count), "scan-left-out"));
+    }
   }
   if (failed && props.failureDetails !== undefined) {
     wrap.append(renderFailureDetails(props.failureDetails, props.failureContext ?? {}));

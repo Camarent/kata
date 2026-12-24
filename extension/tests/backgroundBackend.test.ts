@@ -143,7 +143,7 @@ describe("scanConcepts over a fake tab", () => {
           message: { type: string; results?: { blockId: string }[] },
         ) {
           if (message.type === "scan")
-            return Promise.resolve({ blocks: PAGE_BLOCKS });
+            return Promise.resolve({ url: PAGE_URL, blocks: PAGE_BLOCKS });
           if (message.type === "highlight") {
             highlights.push(
               (message.results ?? []).map((item) => item.blockId),
@@ -198,7 +198,7 @@ describe("scanConcepts over a fake tab", () => {
           message: { type: string; results?: { blockId: string }[] },
         ) {
           if (message.type === "scan")
-            return Promise.resolve({ blocks: PAGE_BLOCKS });
+            return Promise.resolve({ url: PAGE_URL, blocks: PAGE_BLOCKS });
           if (message.type === "highlight") highlights.push(message.results ?? []);
           return Promise.resolve(undefined);
         },
@@ -241,7 +241,7 @@ describe("scanConcepts over a fake tab", () => {
       tabs: {
         query: () => Promise.resolve([{ id: TAB, url: PAGE_URL }]),
         sendMessage(_tabId: number, message: { type: string }) {
-          if (message.type === "scan") return Promise.resolve({ blocks: PAGE_BLOCKS });
+          if (message.type === "scan") return Promise.resolve({ url: PAGE_URL, blocks: PAGE_BLOCKS });
           return Promise.resolve(undefined);
         },
       },
@@ -288,7 +288,7 @@ describe("auto-scan of listed sites", () => {
         sendMessage(_tabId: number, message: { type: string }) {
           if (message.type === "scan") {
             asked.push(TAB);
-            return Promise.resolve({ blocks: PAGE_BLOCKS });
+            return Promise.resolve({ url: PAGE_URL, blocks: PAGE_BLOCKS });
           }
           return Promise.resolve(undefined);
         },
@@ -330,7 +330,7 @@ describe("auto-scan of listed sites", () => {
         sendMessage(tabId: number, message: { type: string }) {
           sent.push({ tabId, type: message.type });
           // The other tab's page gives no blocks, so its scan fails.
-          if (message.type === "scan") return Promise.resolve(tabId === OTHER_TAB ? {} : { blocks: PAGE_BLOCKS });
+          if (message.type === "scan") return Promise.resolve(tabId === OTHER_TAB ? {} : { url: PAGE_URL, blocks: PAGE_BLOCKS });
           return Promise.resolve(undefined);
         },
       },
@@ -386,7 +386,7 @@ describe("pagePick of the active page", () => {
       tabs: {
         query: () => Promise.resolve(tabs),
         sendMessage(_tabId: number, message: { type: string }) {
-          return Promise.resolve(message.type === "scan" ? { blocks } : undefined);
+          return Promise.resolve(message.type === "scan" ? { url: `${PAGE_URL}?token=abc#part`, blocks } : undefined);
         },
       },
       runtime: { sendMessage: () => Promise.resolve(undefined) },
@@ -400,7 +400,8 @@ describe("pagePick of the active page", () => {
       { id: "b1", text: "First block." },
       { id: "b2", text: "Second block." },
     ]);
-    expect(await backend.pagePick()).toEqual({ url: PAGE_URL, text: "First block.\n\nSecond block." });
+    expect(await backend.pagePick()).toEqual({ url: PAGE_URL, text: "First block.\n\nSecond block.",
+      secretBlocks: 0 });
   });
 
   it("cuts the joined text to 200000 characters", async () => {
@@ -409,6 +410,7 @@ describe("pagePick of the active page", () => {
       { id: "b2", text: "b".repeat(150000) },
     ]);
     const picked = await backend.pagePick();
+    if (!("text" in picked)) throw new Error(`unexpected refusal ${picked.refusal}`);
     expect(picked.text.length).toBe(200000);
     expect(picked.text.startsWith("a".repeat(150000))).toBe(true);
   });
@@ -458,7 +460,7 @@ describe("tab navigation of a watched scan", () => {
       tabs: {
         query: () => Promise.resolve([{ id: TAB, url: PAGE_URL }]),
         sendMessage(_tabId: number, message: { type: string }) {
-          if (message.type === "scan") return Promise.resolve({ blocks: PAGE_BLOCKS });
+          if (message.type === "scan") return Promise.resolve({ url: PAGE_URL, blocks: PAGE_BLOCKS });
           return Promise.resolve(undefined);
         },
       },
@@ -615,7 +617,7 @@ function slowExtractFetch(runMs: number) {
     const method = init?.method ?? "GET";
     if (method === "POST" && url === `${BASE_URL}/jobs`) {
       const body = JSON.parse(String(init?.body)) as { payload: string };
-      const payload = JSON.parse(body.payload) as { blocks?: { id: number }[] };
+      const payload = JSON.parse(body.payload) as { blocks?: { id: number }[]; };
       if (payload.blocks === undefined) return json({ id: 1 });
       extractJobs += 1;
       startedAt.set(2, Date.now());
@@ -654,7 +656,7 @@ describe("scanConcepts waits for a slow extract job", () => {
       tabs: {
         query: () => Promise.resolve([{ id: TAB, url: PAGE_URL }]),
         sendMessage: (_tabId: number, message: { type: string }) =>
-          Promise.resolve(message.type === "scan" ? { blocks: PAGE_BLOCKS.slice(0, 1) } : undefined),
+          Promise.resolve(message.type === "scan" ? { url: PAGE_URL, blocks: PAGE_BLOCKS.slice(0, 1) } : undefined),
       },
       runtime: { sendMessage: () => Promise.resolve(undefined) },
     } as unknown as ChromeLike;
@@ -671,5 +673,387 @@ describe("scanConcepts waits for a slow extract job", () => {
     } finally {
       backend.tabNavigated(TAB);
     }
+  });
+});
+
+describe("page read of the panel entry points", () => {
+  const AWS_KEY = "AKIA" + "ABCDEFGH" + "IJKLMNOP";
+  const CLEAN_BLOCK = { id: "c1", text: "A plain sentence about transport." };
+  const SECRET_BLOCK = { id: "s1", text: `key ${AWS_KEY} here` };
+
+  /** A backend whose only tab answers `scan` with `reply`; the tab's address is hidden when `url` is undefined. */
+  function backendWithPage(reply: () => Promise<unknown>, url: string | undefined) {
+    const api = {
+      tabs: {
+        query: () => Promise.resolve([{ id: TAB, url }]),
+        sendMessage: (_tabId: number, message: { type: string }) =>
+          message.type === "scan" ? reply() : Promise.resolve(undefined),
+      },
+      runtime: { sendMessage: () => Promise.resolve(undefined) },
+    } as unknown as ChromeLike;
+    return createBackend(api, memoryArea({}), vi.fn(async () => json({}, 500)) as unknown as typeof fetch);
+  }
+
+  it("pagePick leaves the secret block out of its text and counts it", async () => {
+    const backend = backendWithPage(
+      () =>
+        Promise.resolve({
+          url: PAGE_URL,
+          title: "Lesson",
+          blocks: [CLEAN_BLOCK, SECRET_BLOCK],
+        }),
+      PAGE_URL,
+    );
+    expect(await backend.pagePick()).toEqual({
+      url: PAGE_URL,
+      text: CLEAN_BLOCK.text,
+      secretBlocks: 1,
+    });
+  });
+
+  it("pagePick resolves with the refusal the page reports", async () => {
+    const backend = backendWithPage(() => Promise.resolve({ url: PAGE_URL, blocks: [], refusal: "pdf" }), PAGE_URL);
+    expect(await backend.pagePick()).toEqual({ refusal: "pdf" });
+  });
+
+  it("pagePick refuses a tab with no content script as browser_page", async () => {
+    const backend = backendWithPage(() => Promise.reject(new Error("Receiving end does not exist")), PAGE_URL);
+    expect(await backend.pagePick()).toEqual({ refusal: "browser_page" });
+  });
+
+  it("scanPage refuses a pdf before the first core request", async () => {
+    const core = vi.fn(async () => json({}, 500));
+    const api = {
+      tabs: {
+        query: () => Promise.resolve([{ id: TAB, url: PAGE_URL }]),
+        sendMessage: (_tabId: number, message: { type: string }) =>
+          message.type === "scan" ? Promise.resolve({ url: PAGE_URL, title: "", blocks: [], refusal: "pdf" }) : Promise.resolve(undefined),
+      },
+      runtime: { sendMessage: () => Promise.resolve(undefined) },
+    } as unknown as ChromeLike;
+    const backend = createBackend(api, memoryArea({}), core as unknown as typeof fetch);
+    await expect(backend.scanPage()).rejects.toThrow("page cannot be scanned: pdf");
+    expect(core).not.toHaveBeenCalled();
+  });
+
+  it("pagePick works from the address the page reports when the tab address is hidden", async () => {
+    const backend = backendWithPage(() => Promise.resolve({ url: PAGE_URL, title: "Lesson", blocks: [CLEAN_BLOCK] }), undefined);
+    expect(await backend.pagePick()).toEqual({ url: PAGE_URL, text: CLEAN_BLOCK.text, secretBlocks: 0 });
+  });
+
+  it("scanPage reads a near-empty page the panel scanned, so its graph read is not refused", async () => {
+    const api = {
+      tabs: {
+        query: () => Promise.resolve([{ id: TAB, url: PAGE_URL }]),
+        sendMessage: (
+          _tabId: number,
+          message: { type: string; explicit?: boolean },
+        ) => {
+          if (message.type !== "scan") return Promise.resolve(undefined);
+          // The content script answers near_empty unless the scan is explicit, as readPage asks it.
+          return Promise.resolve(
+            message.explicit === true
+              ? { url: PAGE_URL, title: "Lesson", blocks: [CLEAN_BLOCK] }
+              : { url: PAGE_URL, blocks: [], refusal: "near_empty" },
+          );
+        },
+      },
+      runtime: { sendMessage: () => Promise.resolve(undefined) },
+    } as unknown as ChromeLike;
+    const backend = createBackend(
+      api,
+      memoryArea({}),
+      vi.fn(async () => json({}, 500)) as unknown as typeof fetch,
+    );
+    expect((await backend.scanPage()).pageKey).toBe(PAGE_URL);
+  });
+
+  it("scanPage works from the address the page reports when the tab address is hidden", async () => {
+    const backend = backendWithPage(
+      () =>
+        Promise.resolve({
+          url: PAGE_URL,
+          title: "Lesson",
+          blocks: [CLEAN_BLOCK],
+        }),
+      undefined,
+    );
+    expect(await backend.scanPage()).toEqual({
+      pageKey: PAGE_URL,
+      url: PAGE_URL,
+      title: "Lesson",
+      text: CLEAN_BLOCK.text,
+      secretBlocks: 0,
+    });
+  });
+});
+
+describe("every scan entry point over one page read", () => {
+  const AWS_KEY = "AKIA" + "ABCDEFGH" + "IJKLMNOP";
+  const CLEAN = { id: "c1", text: "A plain sentence about transport." };
+  const SECRET = { id: "s1", text: `key ${AWS_KEY} here` };
+  const SITES_KEY = "kata.autoScanSites";
+  const DEBOUNCE_MS = 1500;
+
+  /** The `scan` reply a test changes between calls. */
+  interface FakeReply {
+    url: string;
+    blocks: { id: string; text: string }[];
+    refusal?: string;
+  }
+
+  /** A one-tab fixture whose jobs fail until `control.jobsFail` is set false; the tab address is hidden when `tabUrl` is undefined. */
+  function fixture(reply: FakeReply | ((explicit: boolean) => FakeReply), ...tabUrl: [(string | undefined)?]) {
+    const page = { reply };
+    const control = { jobsFail: true };
+    const outputs = new Map<number, unknown>();
+    const url = tabUrl.length === 0 ? PAGE_URL : tabUrl[0];
+    const api = {
+      tabs: {
+        query: () => Promise.resolve([{ id: TAB, url }]),
+        sendMessage: (_tabId: number, message: { type: string; explicit?: boolean }) =>
+          Promise.resolve(
+            message.type !== "scan" ? undefined : typeof page.reply === "function" ? page.reply(message.explicit === true) : page.reply,
+          ),
+      },
+      runtime: { sendMessage: () => Promise.resolve(undefined) },
+    } as unknown as ChromeLike;
+    const core = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = String(input);
+      const method = init?.method ?? "GET";
+      if (method === "POST" && request === `${BASE_URL}/jobs`) {
+        const body = JSON.parse(String(init?.body)) as { payload: string };
+        const payload = JSON.parse(body.payload) as { blocks: { id: number }[] };
+        outputs.set(1, {
+          area_id: 3,
+          topic_id: 7,
+          blocks: payload.blocks.map((block) => ({ blockId: block.id, concepts: [] })),
+        });
+        return json({ id: 1 });
+      }
+      if (method === "GET" && /\/jobs\/\d+$/.test(request)) {
+        if (control.jobsFail) return json({ status: "failed", topic: null, known: null });
+        return json({ status: "done", topic: null, known: null, output: outputs.get(1) });
+      }
+      if (request.includes("/scan/classification"))
+        return json({ area_id: 3, topic_id: 7, area: "Networking", topic: "Transport", candidates: [] });
+      if (request === `${BASE_URL}/concepts/marks`) return json([REVIEW_MARKS[0]]);
+      if (request === `${BASE_URL}/lesson-check`)
+        return json({ results: [{ concept_id: 1, label: "Alpha", state: "abstain", source: "", evidence: "" }] });
+      return json({ detail: "not in fake" }, 404);
+    });
+    const area = memoryArea({
+      [SESSION_KEY]: { baseUrl: BASE_URL, token: "tok" },
+      [SITES_KEY]: ["https://ex.test"],
+    });
+    const backend = createBackend(api, area, core as unknown as typeof fetch);
+    /** The bodies of the jobs queued so far. */
+    const jobs = () =>
+      core.mock.calls
+        .filter(([input, init]) => init?.method === "POST" && String(input) === `${BASE_URL}/jobs`)
+        .map(([, init]) => String(init?.body));
+    return { page, backend, core, jobs, control };
+  }
+
+  it("scanConcepts ends a refusal with its code and sends no core request", async () => {
+    const { backend, core } = fixture({ url: PAGE_URL, blocks: [], refusal: "pdf" });
+    expect(await backend.scanConcepts()).toEqual({ error: "page cannot be scanned: pdf", code: "pdf" });
+    expect(core).not.toHaveBeenCalled();
+  });
+
+  it("autoScanPage sends no core request on a refusal", async () => {
+    const { backend, core } = fixture({ url: PAGE_URL, blocks: [], refusal: "error_page" });
+    expect(await backend.autoScanPage(TAB, PAGE_URL)).toMatchObject({ code: "error_page" });
+    expect(core).not.toHaveBeenCalled();
+  });
+
+  it("autoScanPage leaves the secret block out of its jobs and counts it", async () => {
+    const { backend, jobs } = fixture({ url: PAGE_URL, blocks: [CLEAN, SECRET] });
+    try {
+      expect(await backend.autoScanPage(TAB, PAGE_URL)).toMatchObject({ secretBlocks: 1 });
+      expect(jobs().join()).toContain(CLEAN.text);
+      expect(jobs().join()).not.toContain(AWS_KEY);
+    } finally {
+      backend.tabNavigated(TAB);
+    }
+  });
+
+  it("scanConcepts keeps a secret block out of every job and counts it on the result", async () => {
+    const { backend, jobs } = fixture({ url: PAGE_URL, blocks: [SECRET, CLEAN] });
+    try {
+      expect(await backend.scanConcepts()).toMatchObject({ secretBlocks: 1 });
+      expect(jobs().join()).toContain(CLEAN.text);
+      expect(jobs().join()).not.toContain(AWS_KEY);
+    } finally {
+      backend.tabNavigated(TAB);
+    }
+  });
+
+  it("the legacy scan leaves a secret block out of its jobs", async () => {
+    const { backend, jobs } = fixture({ url: PAGE_URL, blocks: [SECRET, CLEAN] });
+    await backend.scan().catch(() => undefined);
+    expect(jobs().join()).toContain(CLEAN.text);
+    expect(jobs().join()).not.toContain(AWS_KEY);
+  });
+
+  it("the legacy scan refuses a pdf before the first core request", async () => {
+    const { backend, core } = fixture({ url: PAGE_URL, blocks: [], refusal: "pdf" });
+    await expect(backend.scan()).rejects.toThrow("page cannot be scanned: pdf");
+    expect(core).not.toHaveBeenCalled();
+  });
+
+  it("scanConcepts, retry and review work from the page's address when the tab address is hidden", async () => {
+    const { backend, jobs } = fixture({ url: PAGE_URL, blocks: [CLEAN] }, undefined);
+    try {
+      expect(await backend.scanConcepts()).toMatchObject({ secretBlocks: 0 });
+      expect(await backend.retryScanChunk(0)).toMatchObject({ chunkId: 0, state: "failed" });
+      expect(jobs().join()).toContain(CLEAN.text);
+      expect(await backend.review()).toHaveLength(1);
+      expect(await backend.storedScan(PAGE_URL)).toBe(true);
+    } finally {
+      backend.tabNavigated(TAB);
+    }
+  });
+
+  it("retry reads the filtered block list: chunk 0 is the first block without a secret", async () => {
+    const { backend, jobs, control } = fixture({ url: PAGE_URL, blocks: [SECRET, CLEAN] });
+    try {
+      await backend.scanConcepts();
+      const before = jobs().length;
+      control.jobsFail = false;
+      expect(await backend.retryScanChunk(0)).toMatchObject({ chunkId: 0, state: "done" });
+      expect(jobs().slice(before).join()).toContain(CLEAN.text);
+      expect(jobs().join()).not.toContain(AWS_KEY);
+    } finally {
+      backend.tabNavigated(TAB);
+    }
+  });
+
+  it("a chunk retry after a panel scan reads a short page explicitly, so it is not refused near_empty", async () => {
+    const { backend } = fixture((explicit) =>
+      explicit ? { url: PAGE_URL, blocks: [CLEAN] } : { url: PAGE_URL, blocks: [], refusal: "near_empty" },
+    );
+    try {
+      expect("error" in (await backend.scanConcepts())).toBe(false);
+      expect(await backend.retryScanChunk(0)).toMatchObject({ chunkId: 0 });
+    } finally {
+      backend.tabNavigated(TAB);
+    }
+  });
+
+  it("retry reports the refusal of a page that can no longer be scanned", async () => {
+    const { page, backend, jobs } = fixture({ url: PAGE_URL, blocks: [CLEAN] });
+    try {
+      await backend.scanConcepts();
+      const before = jobs().length;
+      page.reply = { url: PAGE_URL, blocks: [], refusal: "near_empty" };
+      expect(await backend.retryScanChunk(0)).toEqual({
+        error: "page cannot be scanned: near_empty",
+        code: "near_empty",
+      });
+      expect(jobs()).toHaveLength(before);
+    } finally {
+      backend.tabNavigated(TAB);
+    }
+  });
+
+  it("retry compares the address the page reports, not the hidden tab address", async () => {
+    const { page, backend } = fixture({ url: PAGE_URL, blocks: [CLEAN] }, undefined);
+    try {
+      await backend.scanConcepts();
+      page.reply = { url: `${PAGE_URL}/next`, blocks: [CLEAN] };
+      expect(await backend.retryScanChunk(0)).toEqual({ error: "page changed since the scan" });
+    } finally {
+      backend.tabNavigated(TAB);
+    }
+  });
+
+  describe("rescan", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const rescan = async (backend: ReturnType<typeof createBackend>) => {
+      backend.pageMutated(TAB);
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    };
+
+    it("leaves a secret block out of its jobs", async () => {
+      const { page, backend, jobs } = fixture({ url: PAGE_URL, blocks: [CLEAN] }, undefined);
+      try {
+        await backend.scanConcepts();
+        const before = jobs().length;
+        page.reply = { url: PAGE_URL, blocks: [SECRET, { id: "c2", text: "A new sentence about routing." }] };
+        await rescan(backend);
+        expect(jobs().slice(before).join()).toContain("A new sentence about routing.");
+        expect(jobs().join()).not.toContain(AWS_KEY);
+      } finally {
+        backend.tabNavigated(TAB);
+      }
+    });
+
+    it("queues nothing for a page that reports another address", async () => {
+      const { page, backend, jobs } = fixture({ url: PAGE_URL, blocks: [CLEAN] }, undefined);
+      try {
+        await backend.scanConcepts();
+        const before = jobs().length;
+        page.reply = { url: `${PAGE_URL}/next`, blocks: [{ id: "c2", text: "Another page." }] };
+        await rescan(backend);
+        expect(jobs()).toHaveLength(before);
+      } finally {
+        backend.tabNavigated(TAB);
+      }
+    });
+
+    it("queues nothing on a refusal and keeps the review rows of the last good scan", async () => {
+      const { page, backend, core, jobs } = fixture({ url: PAGE_URL, blocks: [CLEAN] });
+      // The extract succeeds with one concept, so review has a row that belongs to the watched page.
+      const answer = core.getMockImplementation()!;
+      core.mockImplementation(async (input, init) =>
+        /\/jobs\/\d+$/.test(String(input))
+          ? json({
+              status: "done",
+              topic: null,
+              known: null,
+              output: {
+                area_id: 3,
+                topic_id: 7,
+                blocks: [{ blockId: 0, concepts: [{ conceptId: 1, name: "Alpha", word: "transport" }] }],
+              },
+            })
+          : answer(input, init),
+      );
+      try {
+        await backend.scanConcepts();
+        const before = jobs().length;
+        page.reply = { url: PAGE_URL, blocks: [], refusal: "error_page" };
+        await rescan(backend);
+        expect(jobs()).toHaveLength(before);
+        expect(await backend.review()).toEqual([expect.objectContaining({ onPage: true })]);
+      } finally {
+        backend.tabNavigated(TAB);
+      }
+    });
+  });
+});
+
+describe("sign-out of the scanned pages", () => {
+  it("disconnect empties the stored scanned pages", async () => {
+    const area = memoryArea({
+      [SESSION_KEY]: { baseUrl: BASE_URL, token: "tok" },
+      scannedPages: [{ pageKey: PAGE_URL, rejected: ["b1"], unseen: [], empty: [] }],
+    });
+    const scripting = {
+      unregisterContentScripts: vi.fn(async () => undefined),
+      registerContentScripts: vi.fn(async () => undefined),
+      getRegisteredContentScripts: vi.fn(async () => []),
+    };
+    const api = { tabs: { query: () => Promise.resolve([]) }, scripting } as unknown as ChromeLike;
+    const backend = createBackend(api, area, vi.fn(async () => new Response("{}", { status: 200 })) as unknown as typeof fetch);
+    await backend.disconnect();
+    expect(await area.get("scannedPages")).toEqual({});
   });
 });

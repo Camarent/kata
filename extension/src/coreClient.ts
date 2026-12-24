@@ -13,6 +13,7 @@ import type {
   ReviewConcept,
   ReviewConceptFilter,
   ReviewFilter,
+  PageMarks,
   ScanChunkHead,
   ScanClassification,
   ScanExtractInput,
@@ -21,7 +22,7 @@ import type {
 import { coursesApi, type CoursesApi } from "./coreClientCourses";
 import { modelhostApi, type ModelhostApi } from "./coreClientModelhost";
 import { libraryApi, type LibraryApi } from "./coreClientLibrary";
-import { getClassification, topicOverview } from "./coreClientConcepts";
+import { getClassification, getPageMarks, topicOverview } from "./coreClientConcepts";
 import * as marks from "./coreClientMarks";
 import * as graph from "./coreClientGraph";
 export * from "./coreClientErrors";
@@ -155,6 +156,11 @@ export class CoreClient {
     return marks.jobStatus(this, id);
   }
 
+  /** Cancel one of the caller's queued or leased jobs. */
+  cancelJob(id: number): Promise<void> {
+    return marks.cancelJob(this, id);
+  }
+
   /** Mark a topic as known. */
   setKnown(topicId: number): Promise<void> {
     return marks.setKnown(this, topicId);
@@ -247,6 +253,11 @@ export class CoreClient {
   /** The stored classification of a page, or null when the core has none (404). */
   getClassification(pageKey: string): Promise<ScanClassification | null> {
     return getClassification(this, pageKey);
+  }
+
+  /** The stored marks of a scanned page, or null when the core has none (404). */
+  getPageMarks(pageKey: string): Promise<PageMarks | null> {
+    return getPageMarks(this, pageKey);
   }
 
   /** Remember the concept the caller picked for a written word in a topic. */

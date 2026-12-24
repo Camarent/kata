@@ -1,6 +1,6 @@
 """End-to-end floating menu scan flow in a real browser, with real mouse input.
 
-The built extension runs on float.html against the stub core (stub_core.py). The mascot in the pin bar
+The built extension runs on scan_once.html against the stub core (stub_core.py). The mascot in the pin bar
 (`.kata-float .pinwrap .pinbtn`, ui/card/pinView.tsx) opens the main card (`.card-main`); its scan button
 (`.card-main .scan`) starts a scan and the scan card (`.card-scan`, ui/card/cardScan.tsx) shows the state:
 `.status.scanning` while running, with the stop button (`.card-scan .stop`), and `.status.error` when failed.
@@ -20,7 +20,10 @@ from browser.panel_page import deep_exists, deep_find, open_panel
 from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import stub_core
 
-FLOAT_PATH = "/float.html"
+# A page with enough text to scan: pageRefusal answers near_empty below NEAR_EMPTY_CHARS (pageCheck.ts) of
+# block text, and float.html has less. A refused scan leaves `scanning` almost at once, and cardScan.tsx
+# renders Stop only while scanning, so no Stop stays to be clicked.
+SCAN_PAGE_PATH = "/scan_once.html"
 PIN_EXPANDED_SELECTOR = ".kata-float[data-screen='pin']"
 MASCOT_SELECTOR = ".kata-float .pinwrap .pinbtn"
 CARD_SELECTOR = ".card-main"
@@ -69,12 +72,12 @@ def _mouse_click(driver: Any, browser_name: str, css: str) -> bool:
 
 
 def _open_float(driver: Any, page_server: str, base_url: str) -> Any:
-    """Seed the session, open float.html and return a wait on the expanded pin."""
+    """Seed the session, open the scan page and return a wait on the expanded pin."""
     from selenium.webdriver.support.ui import WebDriverWait
 
     seed_session(driver, base_url)
     grant_host_permission(driver, base_url)
-    driver.get(f"{page_server}{FLOAT_PATH}")
+    driver.get(f"{page_server}{SCAN_PAGE_PATH}")
     wait = WebDriverWait(driver, WAIT_SECONDS)
     wait.until(lambda d: deep_exists(d, PIN_EXPANDED_SELECTOR))
     return wait

@@ -44,6 +44,7 @@ export const CARD_RULES_CSS = `
 .assistant-turn-role { font-size: var(--font-size-small); color: var(--color-text-muted); }
 .assistant-turn-text { margin: 0; }
 .assistant-error { margin: 0; }
+.assistant-reason { margin: 0; font-size: var(--font-size-small); color: var(--color-text-muted); }
 .card-assistant .err { color: var(--color-error); }
 .card-daily { display: flex; flex-direction: column; gap: var(--space-2); }
 .daily-line { width: 100%; text-align: left; }

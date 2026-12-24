@@ -8,7 +8,12 @@ import type { JSX } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Btn } from "../jsx/Btn";
 import { ExplainBackTurn, QuizTurn, type ExplainBackGrade, type QuizGrade } from "../studyTurns";
-import { CardCalibrate, type CalibrationApi } from "./cardCalibrate";
+import {
+  CardCalibrate,
+  type CalibrationApi,
+  type StudyConceptInput,
+} from "./cardCalibrate";
+import type { StudyConceptId } from "../../studyConcept";
 import { CardDaily, type DailyApi } from "./cardDaily";
 import { userMessage } from "../userMessage";
 import type {
@@ -33,6 +38,11 @@ const BACK = "Back";
 const EXPLAIN = "Explain it back";
 const QUIZ = "Quiz me";
 const CALIBRATE = "Calibrate";
+/** Why Explain it back and Calibrate are off: no study concept of the page, or several match it. */
+const UNMATCHED_TEXT: Record<UnmatchedReason, string> = {
+  none: "No study concept matches this page. Scan the page in the panel first.",
+  ambiguous: "Several study concepts match this page, so none can be picked.",
+};
 const DAILY = "Today's five minutes";
 const REPORT = "Report wrong";
 const PLACEHOLDER = "Type a question";
@@ -96,10 +106,12 @@ export interface AssistantApi {
    * Queues the explain-back check of an explanation, and reads its job. When any of these three is absent,
    * Explain it back posts the explanation as a plain assistant turn, so no covered or missed points show.
    */
-  postStudyExplainBack?(input: StudyExplainIn): Promise<StudyExplainQueuedOut>;
+  postStudyExplainBack?(
+    input: StudyConceptInput<StudyExplainIn>,
+  ): Promise<StudyExplainQueuedOut>;
   getStudyExplainBack?(jobId: number): Promise<StudyExplainResultOut>;
   /** Reads one concept with its points: the check's covered and missed ids are named by these points' questions. */
-  getGraphConcept?(conceptId: number): Promise<GraphConceptOut>;
+  getGraphConcept?(conceptId: StudyConceptId): Promise<GraphConceptOut>;
 }
 
 /** An Ask kata answer that did not show: the conversation and the ask to read again. */
@@ -108,11 +120,20 @@ interface AskRetry {
   readonly askId: number;
 }
 
-/** The calibration run of the card: the client and the concept of the page it calibrates. */
-export interface CalibrationWiring {
-  readonly api: CalibrationApi;
-  readonly conceptId: number;
-}
+/** Why no study concept of the page is matched: none found (or no scan yet), or several match. */
+export type UnmatchedReason = "none" | "ambiguous";
+
+/**
+ * The study wiring of Explain it back and Calibrate: the client and the matched study concept of the page, or the
+ * reason the page has none (both buttons then stay off and show it).
+ */
+export type CalibrationWiring =
+  | {
+      readonly kind: "matched";
+      readonly api: CalibrationApi;
+      readonly conceptId: StudyConceptId;
+    }
+  | { readonly kind: "unmatched"; readonly reason: UnmatchedReason };
 
 interface CardAssistantProps {
   readonly api: AssistantApi;
@@ -127,6 +148,8 @@ interface CardAssistantProps {
 
 /** Mode buttons: the turn button each one posts, and the shared view it mounts (if any). */
 type ModeView = "explain" | "quiz" | "calibrate" | "daily" | null;
+/** The views that act on the page's study concept: off while the page has no matched one. */
+const STUDY_BOUND_VIEWS: readonly ModeView[] = ["explain", "calibrate"];
 const MODE_BUTTONS: readonly {
   readonly label: string;
   readonly button: StudyAssistantTurnIn["button"];
@@ -309,6 +332,8 @@ export function CardAssistant({
     // A new check clears the last grade first: a failed check then shows its error, not the old points.
     setExplainGrade(null);
     const wiring = calibration?.();
+    // Unmatched: the button is off, so no check runs and the text is not posted as a chat turn.
+    if (wiring?.kind === "unmatched") return;
     if (
       wiring === undefined ||
       api.postStudyExplainBack === undefined ||
@@ -351,9 +376,11 @@ export function CardAssistant({
     />
   );
   const wiring = calibration?.();
-  const calibrationView = view === "calibrate" && wiring !== undefined && (
-    <CardCalibrate api={wiring.api} conceptId={wiring.conceptId} />
-  );
+  const unmatched = wiring?.kind === "unmatched" ? wiring : null;
+  const calibrationView = view === "calibrate" &&
+    wiring?.kind === "matched" && (
+      <CardCalibrate api={wiring.api} conceptId={wiring.conceptId} />
+    );
   const dailyView = view === "daily" && daily !== undefined && (
     <CardDaily api={daily} onBack={() => setView(null)} />
   );
@@ -396,9 +423,19 @@ export function CardAssistant({
           <Btn
             key={mode.button}
             label={mode.label}
-            disabled={pending}
+            disabled={
+              pending ||
+              (unmatched !== null && STUDY_BOUND_VIEWS.includes(mode.view))
+            }
             onClick={() => {
-              if (mode.view === "calibrate" && calibration?.() !== undefined) {
+              // Read at click time, so a scan finished after the screen was drawn is seen.
+              const clickWiring = calibration?.();
+              if (
+                clickWiring?.kind === "unmatched" &&
+                STUDY_BOUND_VIEWS.includes(mode.view)
+              )
+                return;
+              if (mode.view === "calibrate" && clickWiring !== undefined) {
                 setView("calibrate");
                 return;
               }
@@ -417,6 +454,9 @@ export function CardAssistant({
           />
         ))}
       </div>
+      {unmatched !== null && (
+        <p class="assistant-reason">{UNMATCHED_TEXT[unmatched.reason]}</p>
+      )}
       {explainView}
       {quizView}
       {calibrationView}

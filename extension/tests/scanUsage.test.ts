@@ -135,6 +135,15 @@ const EMPTY_SCAN_RESULT = {
   },
 };
 
+/** A scan result with one done chunk: the scan owes a graph read, as a scan with a stored chunk does. */
+const DONE_SCAN_RESULT = {
+  ok: true as const,
+  data: {
+    ...EMPTY_SCAN_RESULT.data,
+    chunks: [{ chunkId: 0, state: "done" as const }],
+  },
+};
+
 /** A promise the test resolves by hand, to hold one step of a scan open. */
 function gate(): { opened: Promise<void>; open: () => void } {
   let open: () => void = () => {};
@@ -151,6 +160,7 @@ function graphClient() {
     jobStatus: vi.fn(),
     graphPage: vi.fn(),
     graphTopics: vi.fn(),
+    cancelJob: vi.fn(),
   };
 }
 
@@ -288,7 +298,7 @@ describe("scan usage totals around a scan", () => {
               }
               scans += 1;
               if (scans > 1) await newerReply.opened;
-              return EMPTY_SCAN_RESULT;
+              return DONE_SCAN_RESULT;
             },
           },
         },
@@ -381,7 +391,7 @@ describe("scan usage totals around a scan", () => {
               }
               return { ok: false as const, error: "no page" };
             }
-            return EMPTY_SCAN_RESULT;
+            return DONE_SCAN_RESULT;
           },
         },
       },

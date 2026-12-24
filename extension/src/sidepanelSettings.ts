@@ -4,34 +4,62 @@
  * and re-read after a write; the handlers redraw through deps.draw.
  */
 
+import type { ChromeLike } from "./messages";
 import type { PanelState } from "./sidepanelState";
 import { SettingsStore } from "./settingsStore";
 import { userTab, type UserTabApi } from "./panelFallback";
+import { readPage } from "./pageRead";
 import type { StorageArea } from "./tokenStore";
 import type { SettingsPageHandlers } from "./types";
 import type { SettingsPage } from "./ui/panel/settingsHome";
 import type { ThemeChoice } from "./ui/panel/settingsPages";
+import { refusalText } from "./ui/failureMessages";
 import { webOriginOf } from "./webOrigin";
 
-/** The part of `chrome` the add-site grant uses: the page the user means (userTab) and the origin permission request. */
+/**
+ * The part of `chrome` the add-site grant uses: the page the user means (userTab), the page read (sendMessage)
+ * for a tab whose address Chrome hides, and the origin permission request.
+ */
 export interface SiteGrantApi extends UserTabApi {
+  tabs: UserTabApi["tabs"] & { sendMessage?: ChromeLike["tabs"]["sendMessage"] };
   permissions: { request(request: { origins: string[] }): Promise<boolean> };
 }
 
 /**
  * Asks the browser for permission to read the active tab's web origin and returns that origin, so the
- * background adds the same origin that was granted. Rejects with the refusal reason when the page has no
- * web origin or the grant is denied. Call only from the add-site click: the request needs its user gesture.
+ * background adds the same origin that was granted. The origin is the tab address when Chrome shows it, else
+ * the address the page reports through readPage. Rejects with the refusal text when the page has no web
+ * address (browser page, PDF, no content script) or the grant is denied; such a refusal asks for no permission.
+ * Call only from the add-site click: the request needs its user gesture, so it follows the one page read.
  */
 export async function requestActiveSite(api: SiteGrantApi): Promise<string> {
-  const tab = await userTab(api);
-  const origin = tab?.url === undefined ? null : webOriginOf(tab.url);
-  if (origin === null) throw new Error("page has no usable URL");
+  const origin = await activeSiteOrigin(api);
   // Chrome match patterns carry no port: the host pattern covers every port of this host.
   const { protocol, hostname } = new URL(origin);
   const granted = await api.permissions.request({ origins: [`${protocol}//${hostname}/*`] });
   if (!granted) throw new Error("Permission to read this site was refused; it was not added.");
   return origin;
+}
+
+/** The web origin of the active tab, read from the tab address or, when hidden, from the page read. Rejects with the refusal text. */
+async function activeSiteOrigin(api: SiteGrantApi): Promise<string> {
+  const tab = await userTab(api);
+  if (tab?.url !== undefined) {
+    const origin = webOriginOf(tab.url);
+    if (origin !== null) return origin;
+  }
+  const { sendMessage } = api.tabs;
+  if (tab?.id === undefined || sendMessage === undefined) throw new Error(refusalText("browser_page"));
+  const read = await readPage({ tabs: { sendMessage } }, tab.id);
+  if (read.kind === "ok") {
+    const origin = webOriginOf(read.page.url);
+    if (origin === null) throw new Error(refusalText("browser_page"));
+    return origin;
+  }
+  // A near-empty or error page still has an address and can be added; other refusals end the add.
+  const origin = read.url === undefined ? null : webOriginOf(read.url);
+  if (origin !== null && (read.refusal === "near_empty" || read.refusal === "error_page")) return origin;
+  throw new Error(refusalText(read.refusal));
 }
 
 /** Dependencies of the settings page handlers: storage, the panel state, redraw and the sign-out. */

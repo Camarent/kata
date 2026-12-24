@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { wireBackground } from "../src/background";
+import { scanPageOf } from "./helpers/scanPageOf";
 import {
   createBackend,
   endScanReport,
@@ -72,7 +73,7 @@ function pageWithChunks(blocks: { id: string; text: string }[]) {
         message: { type: string; results?: { blockId: string }[] },
       ) {
         if (message.type === "scan")
-          return Promise.resolve({ blocks } as ScanResponse);
+          return Promise.resolve({ url: PAGE_URL, blocks } as ScanResponse);
         if (message.type === "highlight") {
           highlights.push({ results: message.results ?? [] });
           log.push("highlight");
@@ -376,7 +377,11 @@ describe("background panel handler", () => {
     expect(
       await handlePanelMessage(backend, { type: "panel:scanCancel" }),
     ).toEqual({ ok: true });
-    expect(await scan).toEqual({ ok: true, data: { error: "scan cancelled" } });
+    expect(await scan).toEqual({
+      ok: true,
+      data: { error: "scan cancelled" },
+      cancelled: true,
+    });
     expect(scans[0].signal?.aborted).toBe(true);
   });
 
@@ -390,10 +395,12 @@ describe("background panel handler", () => {
     expect(await first).toEqual({
       ok: true,
       data: { error: "scan cancelled" },
+      cancelled: true,
     });
     expect(await second).toEqual({
       ok: true,
       data: { error: "scan cancelled" },
+      cancelled: true,
     });
     expect(scans[0].signal?.aborted).toBe(true);
     expect(scans[1].signal?.aborted).toBe(true);
@@ -451,6 +458,7 @@ describe("background panel handler", () => {
     expect(await second).toEqual({
       ok: true,
       data: { error: "scan cancelled" },
+      cancelled: true,
     });
     expect(scans[1].signal?.aborted).toBe(true);
     expect(scans[0].signal?.aborted).toBe(false);
@@ -461,7 +469,9 @@ describe("concept scan over a fake tab", () => {
   it("streams each chunk and highlights each done chunk before the scan ends, keeping earlier highlights", async () => {
     const { api, scanner, progress, highlights, log } =
       pageWithChunks(PAGE_BLOCKS);
-    const result = await scanner.scanPage(
+    const result = await scanPageOf(
+      api,
+      scanner,
       SESSION,
       TAB,
       PAGE_KEY,
@@ -485,7 +495,9 @@ describe("concept scan over a fake tab", () => {
     const { api, scanner, highlights, log } = pageWithChunks(PAGE_BLOCKS);
     const controller = new AbortController();
     const report = reportChunks(api, TAB);
-    const result = await scanner.scanPage(
+    const result = await scanPageOf(
+      api,
+      scanner,
       SESSION,
       TAB,
       PAGE_KEY,
@@ -495,7 +507,7 @@ describe("concept scan over a fake tab", () => {
         if (event.state === "done") controller.abort();
       },
     );
-    expect(result).toEqual({ error: "scan cancelled" });
+    expect(result).toEqual({ error: "scan cancelled", cancelled: true });
     expect(log).toEqual(["highlight"]);
     expect(
       highlights.map((message) => message.results.map((item) => item.blockId)),
@@ -505,7 +517,7 @@ describe("concept scan over a fake tab", () => {
   it("a retry runs only the named chunk, broadcasts its running and done events and highlights every shown block", async () => {
     const { api, scanner, progress, highlights, extracted } =
       pageWithChunks(PAGE_BLOCKS);
-    const first = await scanner.scanPage(SESSION, TAB, PAGE_KEY);
+    const first = await scanPageOf(api, scanner, SESSION, TAB, PAGE_KEY);
     if ("error" in first) throw new Error(first.error);
     scanner.startRescan(TAB, PAGE_KEY, first);
     progress.length = 0;
@@ -536,7 +548,7 @@ describe("concept scan over a fake tab", () => {
 
   it("a retry total counts the chunks not skipped", async () => {
     const { api, scanner, progress } = pageWithChunks(PAGE_BLOCKS);
-    const first = await scanner.scanPage(SESSION, TAB, PAGE_KEY);
+    const first = await scanPageOf(api, scanner, SESSION, TAB, PAGE_KEY);
     if ("error" in first) throw new Error(first.error);
     const skipped = {
       ...first,
@@ -559,7 +571,7 @@ describe("concept scan over a fake tab", () => {
 
   it("a retry of a skipped chunk counts that chunk in the total", async () => {
     const { api, scanner, progress } = pageWithChunks(PAGE_BLOCKS);
-    const first = await scanner.scanPage(SESSION, TAB, PAGE_KEY);
+    const first = await scanPageOf(api, scanner, SESSION, TAB, PAGE_KEY);
     if ("error" in first) throw new Error(first.error);
     const skipped = {
       ...first,
@@ -582,7 +594,7 @@ describe("concept scan over a fake tab", () => {
 
   it("a failed retry of a done chunk keeps that chunk's blocks in the watched result", async () => {
     const { api, scanner, failNext } = pageWithChunks(PAGE_BLOCKS);
-    const first = await scanner.scanPage(SESSION, TAB, PAGE_KEY);
+    const first = await scanPageOf(api, scanner, SESSION, TAB, PAGE_KEY);
     if ("error" in first) throw new Error(first.error);
     scanner.startRescan(TAB, PAGE_KEY, first);
     failNext(true);
@@ -603,7 +615,7 @@ describe("concept scan over a fake tab", () => {
   it("a retry of an edited block with the same block count replaces that chunk's old blocks", async () => {
     const blocks = [...PAGE_BLOCKS];
     const { api, scanner, highlights } = pageWithChunks(blocks);
-    const first = await scanner.scanPage(SESSION, TAB, PAGE_KEY);
+    const first = await scanPageOf(api, scanner, SESSION, TAB, PAGE_KEY);
     if ("error" in first) throw new Error(first.error);
     scanner.startRescan(TAB, PAGE_KEY, first);
     highlights.length = 0;
@@ -634,7 +646,7 @@ describe("concept scan over a fake tab", () => {
 
   it("a cancelled retry ends its chunk with a failed event and replies scan cancelled", async () => {
     const { api, scanner, progress } = pageWithChunks(PAGE_BLOCKS);
-    const first = await scanner.scanPage(SESSION, TAB, PAGE_KEY);
+    const first = await scanPageOf(api, scanner, SESSION, TAB, PAGE_KEY);
     if ("error" in first) throw new Error(first.error);
     scanner.startRescan(TAB, PAGE_KEY, first);
     progress.length = 0;
@@ -647,7 +659,7 @@ describe("concept scan over a fake tab", () => {
         reportChunks(api, watched.tabId, shownHighlights(watched.result)),
       controller.signal,
     );
-    expect(event).toEqual({ error: "scan cancelled" });
+    expect(event).toEqual({ error: "scan cancelled", cancelled: true });
     expect(progress.map((item) => [item.chunkId, item.state])).toEqual([
       [1, "running"],
       [1, "failed"],
@@ -662,7 +674,7 @@ describe("concept scan over a fake tab", () => {
   it("a retry refuses when the page has changed its block count since the scan", async () => {
     const blocks = [...PAGE_BLOCKS];
     const { api, scanner, extracted } = pageWithChunks(blocks);
-    const first = await scanner.scanPage(SESSION, TAB, PAGE_KEY);
+    const first = await scanPageOf(api, scanner, SESSION, TAB, PAGE_KEY);
     if ("error" in first) throw new Error(first.error);
     scanner.startRescan(TAB, PAGE_KEY, first);
     extracted.length = 0;
@@ -679,7 +691,7 @@ describe("concept scan over a fake tab", () => {
 describe("concept rescan stops on navigation only to another page", () => {
   async function watchedScanner() {
     const { api, scanner } = pageWithChunks(PAGE_BLOCKS);
-    const first = await scanner.scanPage(SESSION, TAB, PAGE_KEY);
+    const first = await scanPageOf(api, scanner, SESSION, TAB, PAGE_KEY);
     if ("error" in first) throw new Error(first.error);
     scanner.startRescan(TAB, PAGE_KEY, first);
     return { api, scanner };
@@ -1144,7 +1156,7 @@ describe("fallback panel tab acts on the page it came from", () => {
     expect(sendMessage).toHaveBeenCalledWith(TAB, { type: "scan" });
     sendMessage.mockClear();
     await backend.scanConcepts().catch(() => undefined);
-    expect(sendMessage).toHaveBeenCalledWith(TAB, { type: "scan" });
+    expect(sendMessage).toHaveBeenCalledWith(TAB, { type: "scan", explicit: true });
     expect(sendMessage).not.toHaveBeenCalledWith(PANEL_TAB, expect.anything());
   });
 

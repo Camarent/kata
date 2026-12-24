@@ -1,20 +1,31 @@
-import type { PanelMessage } from "./messages";
+import type { PageRefusal, PanelMessage } from "./messages";
 import type { PanelHandlers } from "./types";
-import type { PanelState } from "./sidepanelState";
+import type { PanelState, TrackScreen } from "./sidepanelState";
 import type { TrackTreeInput, TrackTreePath } from "./trackTree";
 import { buildTree, removeNode, selectedConceptIds } from "./trackTree";
 import { loadTrackSources } from "./trackSources";
 import type { PickedTextFile } from "./sourcePickers";
 import { SOURCE_READ_MAX_CHARS } from "./coreClientSourceRead";
 import { userMessage } from "./ui/userMessage";
-import { failureMessage } from "./ui/failureMessages";
+import { failureMessage, refusalText } from "./ui/failureMessages";
 import { CoreHttpError } from "./coreClientErrors";
 
-/** A picked source before its confirm screen: the text, where it came from, and the file name or page address. */
+/** A picked source before its confirm screen: the text, where it came from, the file name or page address, and the secret parts left out. */
 interface PickedSource {
   text: string;
   sourceKind: "file" | "page";
   label: string;
+  leftOut?: number;
+}
+
+/** The panel:pagePick reply: the page text with its secret-part count, or the refusal the page gave. */
+type PagePickReply = { url: string; text: string; secretBlocks: number } | { refusal: PageRefusal };
+
+/** A page pick the background refused; its message is the refusal copy shown on the add-source screen. */
+class PageRefusedError extends Error {
+  constructor(readonly refusal: PageRefusal) {
+    super(refusalText(refusal));
+  }
 }
 
 /** Longest source label sent: NAME_LIMIT of the core goals route module. */
@@ -76,6 +87,7 @@ export function sourceAddHandlers(
     text: string,
     sourceKind: PickedSource["sourceKind"] | "text" = "text",
     label?: string,
+    leftOut?: number,
   ): Promise<void> {
     const screen = state.trackScreen;
     if (screen == null || screen.kind !== "source-add") return;
@@ -83,6 +95,8 @@ export function sourceAddHandlers(
     if (state.sourceAddStatus === "reading") return;
     const { trackId } = screen;
     if (state.trackGoalIds?.[trackId] === undefined) {
+      // A new submit drops the refusal an earlier Use current page left on this screen.
+      state.trackScreen = { kind: "source-add", trackId };
       state.sourceAddStatus = "failed";
       state.lastJob = { kind: "quiz-source", outcome: "failed" };
       draw();
@@ -112,27 +126,37 @@ export function sourceAddHandlers(
       sourceKind,
       label,
       reason,
+      leftOut,
     };
     draw();
   }
 
   /**
    * Runs one pick (file chooser or page read) from the add-source screen, then opens the confirm screen with
-   * its text. A cancelled pick changes nothing. A rejected pick shows the failed line and sends nothing.
+   * its text. A new pick first clears the refusal the last one left on the screen. A cancelled pick changes
+   * nothing. A rejected pick shows the failed line, with the refusal copy when the page refused, and sends nothing.
    */
   async function pickAndOpen(pick: () => Promise<PickedSource | null>): Promise<void> {
-    const screen = state.trackScreen;
-    if (screen == null || screen.kind !== "source-add") return;
+    const previous = state.trackScreen;
+    if (previous == null || previous.kind !== "source-add") return;
     if (pickRunning || state.sourceAddStatus === "reading") return;
+    const screen: TrackScreen = { kind: "source-add", trackId: previous.trackId };
+    state.trackScreen = screen;
+    draw();
     pickRunning = true;
     let picked: PickedSource | null;
     try {
       picked = await pick();
-    } catch {
+    } catch (err) {
       pickRunning = false;
       // Left during the pick: do not show the failed line on the screen the user left.
       if (state.trackScreen === screen) {
         state.sourceAddStatus = "failed";
+        state.trackScreen = {
+          kind: "source-add",
+          trackId: screen.trackId,
+          reason: err instanceof PageRefusedError ? refusalText(err.refusal) : undefined,
+        };
         draw();
       }
       return;
@@ -141,7 +165,7 @@ export function sourceAddHandlers(
     if (picked === null) return;
     // Left during the pick: do not force the confirm screen over the one the user opened.
     if (state.trackScreen !== screen) return;
-    await openSourceConfirm(picked.text, picked.sourceKind, picked.label);
+    await openSourceConfirm(picked.text, picked.sourceKind, picked.label, picked.leftOut);
   }
 
   /** Choose file: the browser chooser picks one text file; its name labels the source. */
@@ -156,14 +180,21 @@ export function sourceAddHandlers(
 
   /**
    * Use current page: the page text comes from a background page read through panel:pagePick, not a core
-   * route; its host and path label the source.
+   * route; its host and path label the source. A refused page throws PageRefusedError: no confirm screen, no send.
+   * The secret parts the read left out are counted on the confirm screen.
    */
   function usePage(): Promise<void> {
     return pickAndOpen(async () => {
-      const page = await send<{ url: string; text: string }>({ type: "panel:pagePick" });
+      const page = await send<PagePickReply>({ type: "panel:pagePick" });
+      if ("refusal" in page) throw new PageRefusedError(page.refusal);
       if (page.text.trim() === "") throw new Error("page has no text");
       const url = new URL(page.url);
-      return { text: page.text, sourceKind: "page", label: `${url.host}${url.pathname}` };
+      return {
+        text: page.text,
+        sourceKind: "page",
+        label: `${url.host}${url.pathname}`,
+        leftOut: page.secretBlocks,
+      };
     });
   }
 

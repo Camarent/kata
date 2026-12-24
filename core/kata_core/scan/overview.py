@@ -9,10 +9,11 @@ from typing import Any
 
 import psycopg
 
+from kata_core.storage.concept_rank import UNMARKED
 from kata_core.storage.concepts import list_visible_concepts
 from kata_core.storage.taxonomy import topic_area_label, topic_visible
 
-STATES = ("new", "learning", "known")
+STATES = (UNMARKED, "learning", "known")
 
 
 def topic_overview(
@@ -32,7 +33,7 @@ def topic_overview(
     concepts = []
     counts = {state: 0 for state in STATES}
     for concept in sorted(list_visible_concepts(conn, user_id, topic_id), key=lambda c: c.label):
-        state = concept.state or "new"
+        state = concept.state or UNMARKED
         counts[state] += 1
         concepts.append({"conceptId": concept.concept_id, "label": concept.label, "state": state})
     return {

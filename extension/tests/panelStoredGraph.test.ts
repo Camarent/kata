@@ -48,6 +48,7 @@ function scanResult(): ConceptScanResult {
       },
     ],
     chunks: [{ chunkId: 0, state: "done" }],
+    badLines: 0,
   };
 }
 
@@ -77,7 +78,7 @@ const GRAPH_TOPICS: GraphTopicOut[] = [
 
 type GraphClient = Pick<
   CoreClient,
-  "scanGraph" | "jobStatus" | "graphPage" | "graphTopics"
+  "scanGraph" | "jobStatus" | "cancelJob" | "graphPage" | "graphTopics"
 >;
 
 /** A fake graph client whose calls are recorded; jobStatus answers "done" unless a test replaces it. */
@@ -94,6 +95,7 @@ function graphClient(): GraphClient & {
     })),
     graphPage: vi.fn(async (_pageKey: string) => GRAPH_PAGE),
     graphTopics: vi.fn(async () => GRAPH_TOPICS),
+    cancelJob: vi.fn(),
   };
 }
 

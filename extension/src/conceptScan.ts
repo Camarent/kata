@@ -1,7 +1,6 @@
-import { SCAN_CHUNK_CAP, SCAN_CHUNK_HEAD_CHARS } from "./config";
+import { SCAN_CANCELLED, SCAN_CHUNK_HEAD_CHARS } from "./config";
 import type {
   CoreClient,
-  JobStatus,
   ModelhostFailureDetail,
   ScanBlockOutput,
   ScanChunkHead,
@@ -9,13 +8,23 @@ import type {
   ScanExtractInput,
   ScanTopicCandidate,
 } from "./coreClient";
-import { readFailureDetail } from "./coreClientModelhost";
-import { JobPollFailed, JobPollTimedOut, pollJob } from "./jobPoll";
+import { cancelOpenJobs, JobFailed, jobFailureFields, runJob } from "./conceptScanJobs";
+import {
+  NO_MEMORY,
+  NOT_PICKED_SKIP_REASON,
+  planChunks,
+  planMemoryOf,
+  UNSEEN_SKIP_REASON,
+  type PlanMemory,
+} from "./conceptScanPlan";
+import type { ScannedPageMemory, ScannedPageStore } from "./scannedPages";
+
+export { NOT_PICKED_SKIP_REASON, UNSEEN_SKIP_REASON } from "./conceptScanPlan";
 
 /** The part of `CoreClient` the concept scan needs; tests pass a fake with the same methods. */
 export type ConceptScanClient = Pick<
   CoreClient,
-  "getClassification" | "scanClassify" | "scanExtract" | "jobStatus"
+  "getClassification" | "scanClassify" | "scanExtract" | "jobStatus" | "cancelJob"
 >;
 
 /** A page to scan: its key (URL without fragment) and its text blocks in page order. */
@@ -34,7 +43,7 @@ export type ScanChunkState = "waiting" | "running" | "done" | "failed" | "skippe
  * The state of one chunk (one text block of the page); `chunkId` is its index in the page.
  * `code` and `detail` are set only on a failed chunk whose job stored a failure code: the code and the per-provider outcomes.
  */
-interface ScanChunkStatus {
+export interface ScanChunkStatus {
   chunkId: number;
   state: ScanChunkState;
   reason?: string;
@@ -66,6 +75,8 @@ export interface ScanChunkEvent extends ScanChunkStatus {
   model?: string;
   blocks?: ChunkBlock[];
   target?: ChunkTarget;
+  /** Lines the extract job could not read; set on a done event. */
+  badLines?: number;
 }
 
 /**
@@ -78,7 +89,7 @@ export function extractedChunks<T extends { chunkId: number; state: ScanChunkSta
     .sort((a, b) => a.chunkId - b.chunkId);
 }
 
-interface ConceptScanOptions {
+export interface ConceptScanOptions {
   /** Delay between two `jobStatus` polls, in milliseconds. */
   pollMs: number;
   /** Time after which an unfinished job is reported as timed out, in milliseconds. */
@@ -89,6 +100,8 @@ interface ConceptScanOptions {
   signal?: AbortSignal;
   /** Called on every chunk state change, in order; planned chunks start `waiting` once classification ends. */
   onChunk?: (event: ScanChunkEvent) => void;
+  /** Remembers what a finished scan skipped, so a repeat scan plans the same chunks. Absent: every chunk runs. */
+  pages?: ScannedPageStore;
 }
 
 /** Result of a concept scan: the page's topic, the extracted concepts per block and each chunk's state. */
@@ -99,12 +112,15 @@ export interface ConceptScanResult {
   topic: string;
   blocks: ChunkBlock[];
   chunks: ScanChunkStatus[];
+  /** Sum of the extract outputs' `bad_lines`. */
+  badLines: number;
 }
 
 /**
  * A failed scan: `error` is the reason, never a thrown exception. `code` and `detail` are set only when
  * the failed job stored a failure code, as a failed chunk's are. `jobId` and `time` are set when the scan
- * ended on a failed job: its id and the ISO time it was reported failed.
+ * ended on a failed job: its id and the ISO time it was reported failed. `cancelled` is true when the
+ * caller aborted the scan; a failed scan never has it.
  */
 export interface ConceptScanError {
   error: string;
@@ -112,55 +128,7 @@ export interface ConceptScanError {
   detail?: ModelhostFailureDetail[];
   jobId?: number;
   time?: string;
-}
-
-/** Thrown by `waitForOutput` when a job runs past `maxWaitMs`; the chunk fails on it, the user retries it. */
-class JobTimedOut extends Error {}
-
-/**
- * Thrown by `waitForOutput` when a job failed. `failure` holds the stored `code` and `detail` when the job
- * stored a failure code; it is empty otherwise.
- */
-class JobFailed extends Error {
-  readonly failure: Pick<ScanChunkStatus, "code" | "detail">;
-  /** Id of the job that failed. */
-  readonly jobId: number;
-  /** ISO time the job was reported failed. */
-  readonly time: string;
-
-  constructor(output: Record<string, unknown> | null | undefined, jobId: number) {
-    super("job failed");
-    const code = output?.error;
-    this.failure = typeof code === "string" ? { code, detail: readFailureDetail(output?.detail) } : {};
-    this.jobId = jobId;
-    this.time = new Date().toISOString();
-  }
-}
-
-/** The stored failure code and detail of a job error; empty when the error is not a failed job or the job stored none. */
-export function jobFailureFields(err: unknown): Pick<ScanChunkStatus, "code" | "detail"> {
-  return err instanceof JobFailed ? err.failure : {};
-}
-
-/**
- * Poll one job until it is done and return its stored output.
- * Throws with the reason when the job failed, has no output or runs past `maxWaitMs`.
- */
-async function waitForOutput(
-  client: ConceptScanClient,
-  jobId: number,
-  opts: ConceptScanOptions,
-): Promise<Record<string, unknown>> {
-  let status: JobStatus;
-  try {
-    status = await pollJob(client, jobId, opts.pollMs, opts.maxWaitMs, { signal: opts.signal });
-  } catch (err) {
-    if (err instanceof JobPollFailed) throw new JobFailed(err.status.output, jobId);
-    if (err instanceof JobPollTimedOut) throw new JobTimedOut("timed out");
-    throw err;
-  }
-  if (!status.output) throw new Error("job has no output");
-  return status.output;
+  cancelled?: true;
 }
 
 /** Read a classify output into a classification; a malformed field throws. */
@@ -169,12 +137,11 @@ function readClassification(out: Record<string, unknown>): ScanClassification {
   if (typeof areaId !== "number" || typeof topicId !== "number") throw new Error("bad classification ids");
   if (typeof area !== "string" || typeof topic !== "string") throw new Error("bad classification names");
   if (!Array.isArray(candidates)) throw new Error("bad classification candidates");
-  const list: ScanTopicCandidate[] = candidates.map((c: unknown) => {
+  // A candidate the core sent without a numeric topic id is ignored; the scan goes on without it.
+  const list: ScanTopicCandidate[] = candidates.flatMap((c: unknown): ScanTopicCandidate[] => {
     const item = c as { topicId?: unknown; area?: unknown; topic?: unknown };
-    if (typeof item.topicId !== "number" || typeof item.area !== "string" || typeof item.topic !== "string") {
-      throw new Error("bad classification candidate");
-    }
-    return { topic_id: item.topicId, area: item.area, topic: item.topic };
+    if (typeof item.topicId !== "number" || typeof item.area !== "string" || typeof item.topic !== "string") return [];
+    return [{ topic_id: item.topicId, area: item.area, topic: item.topic }];
   });
   return { area_id: areaId, topic_id: topicId, area, topic, candidates: list };
 }
@@ -224,41 +191,29 @@ function readBlocks(
   });
 }
 
-/** Classify the page from its heads, or reuse the stored classification (then no picks: every chunk runs). */
+/**
+ * Classify the page from its heads, or reuse the stored classification. `cached` tells which: a stored
+ * classification carries no picks, so its plan memory comes from the store.
+ */
 async function classifyPage(
   client: ConceptScanClient,
   page: ConceptScanPage,
   opts: ConceptScanOptions,
-): Promise<{ classification: ScanClassification; picks: number[] | undefined; unseen: number[] }> {
+  openJobs?: Set<number>,
+): Promise<{ classification: ScanClassification; cached: boolean; picks: number[] | undefined; unseen: number[] }> {
   const cached = await client.getClassification(page.pageKey);
-  if (cached !== null) return { classification: cached, picks: undefined, unseen: [] };
+  if (cached !== null) return { classification: cached, cached: true, picks: undefined, unseen: [] };
   const chunks: ScanChunkHead[] = page.blocks.map((block, index) => ({
     id: index,
     head: block.text.slice(0, SCAN_CHUNK_HEAD_CHARS),
   }));
-  const jobId = await client.scanClassify(page.pageKey, chunks, JSON.stringify(opts.taxonomy ?? []));
-  const out = await waitForOutput(client, jobId, opts);
-  return { classification: readClassification(out), picks: readPicks(out), unseen: readUnseen(out) };
-}
-
-/**
- * The chunks to extract, in page order, and the reason each other chunk is skipped. A chunk the
- * classifier never saw is skipped first, so it is not reported as merely unpicked.
- */
-function planChunks(
-  blocks: ConceptScanPage["blocks"],
-  picks: number[] | undefined,
-  unseen: number[],
-): { run: { index: number; block: ConceptScanPage["blocks"][number] }[]; skipped: { index: number; reason: string }[] } {
-  const run: { index: number; block: ConceptScanPage["blocks"][number] }[] = [];
-  const skipped: { index: number; reason: string }[] = [];
-  blocks.forEach((block, index) => {
-    if (unseen.includes(index)) skipped.push({ index, reason: "not seen by the classifier" });
-    else if (picks !== undefined && !picks.includes(index)) skipped.push({ index, reason: "not picked" });
-    else if (run.length < SCAN_CHUNK_CAP) run.push({ index, block });
-    else skipped.push({ index, reason: "over cap" });
-  });
-  return { run, skipped };
+  const out = await runJob(
+    client,
+    opts,
+    () => client.scanClassify(page.pageKey, chunks, JSON.stringify(opts.taxonomy ?? [])),
+    openJobs,
+  );
+  return { classification: readClassification(out), cached: false, picks: readPicks(out), unseen: readUnseen(out) };
 }
 
 /** The provider and model an extract output names, when the core reports them. */
@@ -274,18 +229,27 @@ async function extractChunk(
   client: ConceptScanClient,
   input: ScanExtractInput,
   opts: ConceptScanOptions,
+  openJobs?: Set<number>,
 ): Promise<Record<string, unknown>> {
-  return waitForOutput(client, await client.scanExtract(input), opts);
+  return runJob(client, opts, () => client.scanExtract(input), openJobs);
 }
 
-/** The output of one extracted chunk: its blocks and, when the core reports them, the provider and model. */
-type ChunkExtract = { blocks: ChunkBlock[] } & { provider?: string; model?: string };
+/** The lines an extract output could not read (`bad_lines`); 0 when the output does not count any. */
+function readBadLines(out: Record<string, unknown>): number {
+  return typeof out.bad_lines === "number" ? out.bad_lines : 0;
+}
+
+/** The output of one extracted chunk: its blocks, its bad lines and, when the core reports them, the provider and model. */
+type ChunkExtract = { blocks: ChunkBlock[]; badLines: number; noConcepts: boolean } & { provider?: string; model?: string };
+
+/** The extract of a block the scan remembers as having no concepts: no job runs for it. */
+const NO_CONCEPTS_EXTRACT: ChunkExtract = { blocks: [], badLines: 0, noConcepts: true };
 
 /** Extract jobs a scan keeps in flight at once. The worker and relay cap the real parallelism; a larger window only queues jobs. */
 export const SCAN_EXTRACT_WINDOW = 4;
 
 /** The settled extract of one chunk, or the error it threw. */
-type ChunkOutcome = { index: number } & ({ ok: true; extract: ChunkExtract } | { ok: false; error: unknown });
+type ChunkOutcome = { index: number; blockId: string } & ({ ok: true; extract: ChunkExtract } | { ok: false; error: unknown });
 
 /**
  * Extract the concepts of one chunk (one page block) under `target`. Throws with the reason when the
@@ -298,6 +262,7 @@ export async function extractConceptChunk(
   index: number,
   block: ConceptScanPage["blocks"][number],
   opts: ConceptScanOptions,
+  openJobs?: Set<number>,
 ): Promise<ChunkExtract> {
   // The core's block id is the chunk index; the page block id (a content hash) is the block_hash.
   const input: ScanExtractInput = {
@@ -306,12 +271,40 @@ export async function extractConceptChunk(
     blocks: [{ id: index, text: block.text, blockHash: block.id }],
     known: [],
   };
-  const out = await extractChunk(client, input, opts);
-  const blocks = readBlocks(out, index, block).map((chunkBlock) => ({
+  const out = await extractChunk(client, input, opts, openJobs);
+  const read = readBlocks(out, index, block);
+  const noConcepts = read.some((chunkBlock) => chunkBlock.noConcepts === true);
+  const blocks = read.map(({ noConcepts: _noConcepts, ...chunkBlock }) => ({
     ...chunkBlock,
     concepts: chunkBlock.concepts.map((item) => ({ ...item, sources: [pageKey] })),
   }));
-  return { blocks, ...readProvenance(out) };
+  return { blocks, badLines: readBadLines(out), noConcepts, ...readProvenance(out) };
+}
+
+/** The memory of a page; a store that fails to read leaves the scan planned as a first scan, every chunk runs. */
+async function readMemory(pages: ScannedPageStore | undefined, pageKey: string): Promise<ScannedPageMemory> {
+  if (pages === undefined) return NO_MEMORY;
+  try {
+    return (await pages.read(pageKey)) ?? NO_MEMORY;
+  } catch {
+    // Best effort: the scan goes on without memory, as a first scan does.
+    return NO_MEMORY;
+  }
+}
+
+/** Keeps what a finished scan skipped; a failed write only means the next scan of the page runs every chunk. */
+async function rememberScan(pages: ScannedPageStore | undefined, pageKey: string, memory: ScannedPageMemory): Promise<void> {
+  if (pages === undefined) return;
+  try {
+    await pages.write(pageKey, memory);
+  } catch {
+    // Best effort: the next scan of this page runs every chunk, as a first scan does.
+  }
+}
+
+/** The block ids a plan skipped for one reason. */
+function blockIdsSkipped(skipped: { block: ConceptScanPage["blocks"][number]; reason: string }[], reason: string): string[] {
+  return skipped.filter((item) => item.reason === reason).map((item) => item.block.id);
 }
 
 /**
@@ -330,6 +323,8 @@ export async function runConceptScan(
   // The 1-based place of each planned chunk, by chunk index; set with the plan.
   const positions = new Map<number, number>();
   const chunks: ScanChunkStatus[] = [];
+  // Job ids the scan queued and that have not ended; the abort path cancels them.
+  const openJobs = new Set<number>();
   const emit = (index: number, state: ScanChunkState, extra: Omit<ScanChunkEvent, "chunkId" | "state" | "index" | "total" | "position"> = {}): void => {
     const status: ScanChunkStatus = { chunkId: index, state };
     if (extra.reason !== undefined) status.reason = extra.reason;
@@ -339,8 +334,13 @@ export async function runConceptScan(
     const position = positions.get(index);
     opts.onChunk?.({ ...status, index, total, ...(position === undefined ? {} : { position }), ...extra });
   };
+  // What the scan keeps for the page; set once the plan's empty blocks are known. Before that, the store already
+  // holds what the scan learned (the classifier's choice), so an end there keeps nothing more.
+  let kept: { rejected: ReadonlySet<string>; unseen: ReadonlySet<string>; empty: Set<string> } | undefined;
   try {
-    const { classification, picks, unseen } = await classifyPage(client, page, opts);
+    const remembered = await readMemory(opts.pages, page.pageKey);
+    const classified = await classifyPage(client, page, opts, openJobs);
+    const { classification } = classified;
     if (typeof classification.area_id !== "number") throw new Error("classification has no area id");
     const target = {
       areaId: classification.area_id,
@@ -349,14 +349,34 @@ export async function runConceptScan(
       topic: classification.topic,
     };
 
-    const plan = planChunks(page.blocks, picks, unseen);
+    const memory = planMemoryOf(page.blocks, classified, remembered);
+    // The core stores the classification at classify time, without the picks. They are stored here too,
+    // so that a scan stopped before its end does not lose them.
+    if (!classified.cached) {
+      await rememberScan(opts.pages, page.pageKey, {
+        rejected: [...memory.rejected],
+        unseen: [...memory.unseen],
+        empty: [...memory.empty],
+      });
+    }
+    const plan = planChunks(page.blocks, memory);
     total = plan.run.length;
     plan.run.forEach(({ index }, rank) => positions.set(index, rank + 1));
     for (const { index } of plan.run) emit(index, "waiting");
     for (const { index, reason } of plan.skipped) emit(index, "skipped", { reason });
     const blocks: ChunkBlock[] = [];
+    let badLines = 0;
+    // The blocks whose extract found no concepts; a repeat scan runs no job for them. A remembered block that
+    // is still on the page stays listed, also when this scan did not reach it (over cap).
+    const empty = new Set(page.blocks.map((block) => block.id).filter((id) => memory.empty.has(id)));
+    kept = { rejected: memory.rejected, unseen: memory.unseen, empty };
     // Jobs run in a window; each outcome is reported in chunk order, so events and blocks keep page order.
     const inFlight = new Map<number, Promise<number>>();
+    // An abort ends the scan only after every open extract has cancelled its own job.
+    const abortWindow = async (): Promise<never> => {
+      await Promise.allSettled(inFlight.values());
+      throw new Error(SCAN_CANCELLED);
+    };
     const outcomes = new Map<number, ChunkOutcome>();
     const entries = plan.run.entries();
     const settle = (
@@ -364,10 +384,13 @@ export async function runConceptScan(
       index: number,
       block: ConceptScanPage["blocks"][number],
     ): Promise<number> =>
-      extractConceptChunk(client, target, page.pageKey, index, block, opts)
+      (memory.empty.has(block.id)
+        ? Promise.resolve(NO_CONCEPTS_EXTRACT)
+        : extractConceptChunk(client, target, page.pageKey, index, block, opts, openJobs)
+      )
         .then(
-          (extract): ChunkOutcome => ({ index, ok: true, extract }),
-          (error: unknown): ChunkOutcome => ({ index, ok: false, error }),
+          (extract): ChunkOutcome => ({ index, blockId: block.id, ok: true, extract }),
+          (error: unknown): ChunkOutcome => ({ index, blockId: block.id, ok: false, error }),
         )
         .then((outcome) => {
           outcomes.set(position, outcome);
@@ -378,8 +401,11 @@ export async function runConceptScan(
       try {
         if (!outcome.ok) throw outcome.error;
         // Push only after the done event lands: a throwing onChunk marks the chunk failed, and its blocks stay out.
-        emit(outcome.index, "done", { ...outcome.extract, target });
+        const { noConcepts, ...delivered } = outcome.extract;
+        emit(outcome.index, "done", { ...delivered, target });
+        if (noConcepts) empty.add(outcome.blockId);
         blocks.push(...outcome.extract.blocks);
+        badLines += outcome.extract.badLines;
       } catch (err) {
         if (opts.signal?.aborted) throw err;
         const reason = err instanceof Error ? err.message : String(err);
@@ -392,24 +418,41 @@ export async function runConceptScan(
         const next = entries.next();
         if (next.done) break;
         const [position, { index, block }] = next.value;
-        if (opts.signal?.aborted) throw new Error("scan cancelled");
+        if (opts.signal?.aborted) await abortWindow();
         emit(index, "running");
         inFlight.set(position, settle(position, index, block));
       }
       await Promise.race(inFlight.values());
       let ready = outcomes.get(reported);
       while (ready !== undefined) {
-        if (opts.signal?.aborted) throw new Error("scan cancelled");
+        if (opts.signal?.aborted) await abortWindow();
         reportChunk(ready);
         reported += 1;
         ready = outcomes.get(reported);
       }
     }
 
-    return { ...target, blocks, chunks };
+    await rememberScan(opts.pages, page.pageKey, {
+      rejected: blockIdsSkipped(plan.skipped, NOT_PICKED_SKIP_REASON),
+      unseen: blockIdsSkipped(plan.skipped, UNSEEN_SKIP_REASON),
+      empty: [...empty],
+    });
+    return { ...target, blocks, chunks, badLines };
   } catch (err) {
+    // An early end keeps the empty blocks found so far, so a repeat scan runs no job for them.
+    if (kept !== undefined) {
+      await rememberScan(opts.pages, page.pageKey, {
+        rejected: [...kept.rejected],
+        unseen: [...kept.unseen],
+        empty: [...kept.empty],
+      });
+    }
+    // The abort path: every job the scan queued and that has not ended gets one cancelJob, also one
+    // that timed out or whose status poll threw before the Stop.
+    if (opts.signal?.aborted) await cancelOpenJobs(client, openJobs);
     const failure = jobFailureFields(err);
     const job = err instanceof JobFailed ? { jobId: err.jobId, time: err.time } : {};
-    return { error: err instanceof Error ? err.message : String(err), ...job, ...failure };
+    const cancelled: { cancelled?: true } = opts.signal?.aborted ? { cancelled: true } : {};
+    return { error: err instanceof Error ? err.message : String(err), ...job, ...failure, ...cancelled };
   }
 }

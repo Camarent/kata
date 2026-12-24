@@ -7,6 +7,7 @@ import type { ChromeLike } from "./messages";
 import { OfflineQueue } from "./offlineQueue";
 import type { ExamModeFlag } from "./examMode";
 import { validateServerUrl } from "./serverUrl";
+import type { ScannedPageStore } from "./scannedPages";
 import type { StorageArea, TokenStore } from "./tokenStore";
 
 /** What the sign-in and sign-out calls need from the backend. */
@@ -22,6 +23,8 @@ export interface SignInDeps {
   examFlag: ExamModeFlag;
   /** A rescan armed for the old session must stop when the session ends. */
   stopRescan(): void;
+  /** The scanned pages belong to the old session too; emptied with the marks. */
+  scannedPages: ScannedPageStore;
 }
 
 /** The sign-in methods of the Backend, built over the shared deps. */
@@ -37,11 +40,13 @@ export function createSignInBackend({
   area,
   examFlag,
   stopRescan,
+  scannedPages,
 }: SignInDeps): SignInBackend {
-  /** Pending marks and the exam flag are kept per server and account: drop them with the old session. */
+  /** Pending marks, the exam flag and the scanned pages are kept per server and account: drop them with the old session. */
   const clearLocalState = async (): Promise<void> => {
     await OfflineQueue.clear(area);
     await examFlag.clear();
+    await scannedPages.clear();
   };
 
   return {

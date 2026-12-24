@@ -25,7 +25,7 @@ for _path in (SCRIPT_DIR, WORKER_DIR):
 from audit_cases import AuditCase  # noqa: E402 - sys.path set above
 from kata_worker.handlers.course import parse_drafts  # noqa: E402 - sys.path set above
 from kata_worker.handlers.scan_classify import parse_classification  # noqa: E402 - sys.path set above
-from kata_worker.handlers.scan_extract import parse_extraction  # noqa: E402 - sys.path set above
+from kata_worker.handlers.scan_extract import parse_extraction_counted  # noqa: E402 - sys.path set above
 from kata_worker.model import strip_fence  # noqa: E402 - sys.path set above
 
 CHECK_NON_EMPTY = "non_empty"
@@ -43,7 +43,7 @@ PERCENT = 100
 LINE_READERS: dict[str, tuple[Callable[[str], Any], str | None]] = {
     "generate_course": (parse_drafts, "items"),
     "scan_classify": (parse_classification, None),
-    "scan_extract": (parse_extraction, "blocks"),
+    "scan_extract": (lambda reply: parse_extraction_counted(reply)[0], "blocks"),
 }
 
 
