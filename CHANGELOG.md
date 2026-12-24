@@ -5,6 +5,19 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.6.9] - 2026-12-24
+
+### Added
+
+- print slowest pytest tests and a time budget warning in the gate
+- apply durability-off settings to the throwaway test postgres
+
+### Changed
+
+- correct gate budget comment and db fixture docstring
+- fix setup-cost claims and before-row condition
+- describe template-copy test databases and gate budget
+
 ## [0.6.8] - 2026-12-24
 
 ### Added

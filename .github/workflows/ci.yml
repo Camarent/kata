@@ -45,6 +45,9 @@ jobs:
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install -y postgresql-client-19
           echo /usr/lib/postgresql/19/bin >> "$GITHUB_PATH"
+      # Throwaway test server: skip durability work (same file pg.sh applies locally).
+      - name: Apply fast test PostgreSQL settings
+        run: psql -h 127.0.0.1 -p 54329 -U kata_dev -d kata_dev -v ON_ERROR_STOP=1 -f scripts/dev/pg_fast.sql
       - name: Python environment
         run: |
           uv venv --python 3.14 .venv
