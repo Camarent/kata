@@ -106,7 +106,7 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `model_tiers.kata-l` | {"engine": "local", "model": "", "deadline_seconds": 45, "soft_limit_tokens": 0, "soft_limit_calls": 0} | `KATA_MODEL_TIERS_KATA-L` |
 | `model_tiers.kata-m` | {"engine": "local", "model": "", "deadline_seconds": 90, "soft_limit_tokens": 0, "soft_limit_calls": 0} | `KATA_MODEL_TIERS_KATA-M` |
 | `model_tiers.low` | {"engine": "cloud", "model": "claude-haiku-5-5", "deadline_seconds": 60, "soft_limit_tokens": 0, "soft_limit_calls": 0} | `KATA_MODEL_TIERS_LOW` |
-| `model_tiers.mid` | {"engine": "cloud", "model": "claude-sonnet-5-5", "deadline_seconds": 90, "soft_limit_tokens": 0, "soft_limit_calls": 0} | `KATA_MODEL_TIERS_MID` |
+| `model_tiers.mid` | {"engine": "cloud", "model": "claude-sonnet-5-6", "deadline_seconds": 90, "soft_limit_tokens": 0, "soft_limit_calls": 0} | `KATA_MODEL_TIERS_MID` |
 | `model_chains.tag` | ["kata-l", "low"] | `KATA_MODEL_CHAINS_TAG` |
 | `model_chains.summary` | ["kata-l", "low"] | `KATA_MODEL_CHAINS_SUMMARY` |
 | `model_chains.batch` | ["kata-l", "low"] | `KATA_MODEL_CHAINS_BATCH` |
