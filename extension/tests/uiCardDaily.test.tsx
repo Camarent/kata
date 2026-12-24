@@ -10,19 +10,24 @@ import {
   CardAssistant,
   type AssistantApi,
 } from "../src/ui/card/cardAssistant";
-import { userMessage } from "../src/ui/userMessage";
+import { studyMessage } from "../src/ui/userMessage";
 import { mountCardHost } from "../src/cardHost";
 import { OVERLAY_HOST_ID } from "../src/ui/overlay/shadowHost";
 import type {
   StudyDailyAnswerOut,
   StudyDailyOut,
 } from "../src/coreClientStudyFront";
+import type { StudyGradeOut } from "../src/coreClientStudy";
+import { GRADE_READ_LIMIT } from "../src/ui/gradeWait";
 
 const NOOP = (): void => undefined;
 
 /** Flushes pending Preact renders and resolved promises. */
 const flush = (): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, 0));
+
+/** The grade wait's delay for these tests: resolves at once, so no test waits on a real timer. */
+const NO_WAIT = (): Promise<void> => Promise.resolve();
 
 function item(
   pointId: number,
@@ -53,17 +58,28 @@ function graded(quote: string): StudyDailyAnswerOut {
   };
 }
 
+function pending(askId: number): StudyDailyAnswerOut {
+  return { ask_id: askId, attempt_id: null, quote: "", status: "pending", verdict: null };
+}
+
+function gradeOf(status: StudyGradeOut["status"], verdict: StudyGradeOut["verdict"] = null): StudyGradeOut {
+  return { ask_id: 5, quote: "Entries leave when full.", status, verdict };
+}
+
 function fakeApi(items: StudyDailyOut["items"]): {
   api: DailyApi;
   getDaily: ReturnType<typeof vi.fn>;
   answer: ReturnType<typeof vi.fn>;
+  readGrade: ReturnType<typeof vi.fn>;
 } {
   const getDaily = vi.fn(async (): Promise<StudyDailyOut> => ({ items }));
   const answer = vi.fn(async () => graded("Entries leave when full."));
+  const readGrade = vi.fn(async () => gradeOf("graded", "correct"));
   return {
-    api: { getStudyDaily: getDaily, answerStudyDailyItem: answer },
+    api: { getStudyDaily: getDaily, answerStudyDailyItem: answer, getStudyGrade: readGrade },
     getDaily,
     answer,
+    readGrade,
   };
 }
 
@@ -92,7 +108,7 @@ async function answerWith(root: ParentNode, text: string): Promise<void> {
 
 /** Mounts the screen and waits until the session has loaded (its effect runs after the paint). */
 async function mountDaily(api: DailyApi): Promise<HTMLElement> {
-  const root = mountPreactRoot(CardDaily, { api, onBack: NOOP });
+  const root = mountPreactRoot(CardDaily, { api, onBack: NOOP, delay: NO_WAIT });
   await vi.waitFor(() => {
     if (root.querySelector(".daily-status") !== null) throw new Error("still loading");
   });
@@ -131,26 +147,158 @@ describe("the daily session", () => {
     );
   });
 
-  it("keeps the item when the answer reply is pending: no verdict, no quote, no Next", async () => {
-    const { api, answer } = fakeApi(ITEMS);
-    answer.mockResolvedValueOnce({
-      ask_id: null,
-      attempt_id: 1,
-      quote: "Entries leave when full.",
-      status: "pending",
-      verdict: null,
+  it("waits for a pending answer, then shows the verdict and quote, and Next goes on", async () => {
+    const { api, answer, readGrade } = fakeApi(ITEMS);
+    answer.mockResolvedValueOnce(pending(5));
+    let releaseGrade: (grade: StudyGradeOut) => void = () => undefined;
+    readGrade
+      .mockResolvedValueOnce(gradeOf("pending"))
+      .mockImplementationOnce(() => new Promise<StudyGradeOut>((resolve) => { releaseGrade = resolve; }));
+    const root = await mountDaily(api);
+    await answerWith(root, "a store");
+    await vi.waitFor(() => {
+      if (readGrade.mock.calls.length < 2) throw new Error("second read not started");
     });
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    try {
-      const root = await mountDaily(api);
-      await answerWith(root, "a store");
-      expect(root.querySelector(".study-turn-verdict")).toBeNull();
-      expect(root.textContent).not.toContain("Entries leave when full.");
-      expect(root.querySelector(".study-turn-next")).toBeNull();
-      expect(root.querySelector(".question")?.textContent).toBe("What is a cache?");
-    } finally {
-      warn.mockRestore();
-    }
+    expect(root.querySelector(".study-turn-status")?.textContent).toBe("Checking...");
+    releaseGrade(gradeOf("graded", "partial"));
+    await vi.waitFor(() => {
+      if (root.querySelector(".study-turn-verdict") === null) throw new Error("not graded yet");
+    });
+    expect(readGrade).toHaveBeenCalledTimes(2);
+    expect(root.querySelector(".study-turn-verdict")?.textContent).toBe("partial");
+    expect(root.textContent).toContain("Entries leave when full.");
+    clickButton(root, "Next");
+    await flush();
+    expect(root.querySelector(".question")?.textContent).toBe("What is an index?");
+  });
+
+  it("at the read limit says the answer is saved; Check again reads the grade without sending the answer again", async () => {
+    const { api, answer, readGrade } = fakeApi(ITEMS);
+    answer.mockResolvedValueOnce(pending(5));
+    readGrade.mockResolvedValue(gradeOf("pending"));
+    const root = await mountDaily(api);
+    await answerWith(root, "a store");
+    await vi.waitFor(() => {
+      if (root.textContent?.includes("Your answer is saved") !== true) throw new Error("not at limit");
+    });
+    expect(readGrade).toHaveBeenCalledTimes(GRADE_READ_LIMIT);
+    expect(root.querySelector(".study-turn-verdict")).toBeNull();
+    readGrade.mockResolvedValueOnce(gradeOf("graded", "correct"));
+    clickButton(root, "Check again");
+    await vi.waitFor(() => {
+      if (root.querySelector(".study-turn-verdict") === null) throw new Error("not graded yet");
+    });
+    expect(answer).toHaveBeenCalledTimes(1);
+    expect(root.querySelector(".study-turn-verdict")?.textContent).toBe("correct");
+    clickButton(root, "Next");
+    await flush();
+    expect(root.querySelector(".question")?.textContent).toBe("What is an index?");
+  });
+
+  it("at the read limit, Check answer does not send the saved answer again", async () => {
+    const { api, answer, readGrade } = fakeApi(ITEMS);
+    answer.mockResolvedValueOnce(pending(5));
+    readGrade.mockResolvedValue(gradeOf("pending"));
+    const root = await mountDaily(api);
+    await answerWith(root, "a store");
+    await vi.waitFor(() => {
+      if (root.textContent?.includes("Your answer is saved") !== true) throw new Error("not at limit");
+    });
+    clickButton(root, "Check answer");
+    await flush();
+    expect(answer).toHaveBeenCalledTimes(1);
+    expect(root.textContent).toContain("Your answer is saved");
+  });
+
+  it("at the read limit, Next moves on and the item counts as still waiting", async () => {
+    const { api, answer, readGrade } = fakeApi(ITEMS);
+    answer.mockResolvedValueOnce(pending(5));
+    readGrade.mockResolvedValue(gradeOf("pending"));
+    const root = await mountDaily(api);
+    await answerWith(root, "a store");
+    await vi.waitFor(() => {
+      if (root.textContent?.includes("Your answer is saved") !== true) throw new Error("not at limit");
+    });
+    clickButton(root, "Next");
+    await flush();
+    expect(root.querySelector(".question")?.textContent).toBe("What is an index?");
+  });
+
+  it("a Check again read that fails shows the study notice and keeps the item waiting", async () => {
+    const { api, answer, readGrade } = fakeApi(ITEMS);
+    answer.mockResolvedValueOnce(pending(5));
+    readGrade.mockResolvedValue(gradeOf("pending"));
+    const root = await mountDaily(api);
+    await answerWith(root, "a store");
+    await vi.waitFor(() => {
+      if (root.textContent?.includes("Your answer is saved") !== true) throw new Error("not at limit");
+    });
+    const failure = new Error("network down");
+    readGrade.mockRejectedValueOnce(failure);
+    clickButton(root, "Check again");
+    await vi.waitFor(() => {
+      if (root.textContent?.includes(studyMessage(failure)) !== true) throw new Error("no notice");
+    });
+    expect(root.textContent).toContain("Your answer is saved");
+    expect(answer).toHaveBeenCalledTimes(1);
+  });
+
+  it("a grade read that fails during the wait keeps the answer saved and Check again reads it", async () => {
+    const { api, answer, readGrade } = fakeApi(ITEMS);
+    answer.mockResolvedValueOnce(pending(5));
+    const failure = new Error("core is down");
+    readGrade
+      .mockResolvedValueOnce(gradeOf("pending"))
+      .mockRejectedValueOnce(failure);
+    const root = await mountDaily(api);
+    await answerWith(root, "a store");
+    await vi.waitFor(() => {
+      if (root.textContent?.includes("Your answer is saved") !== true) throw new Error("not saved");
+    });
+    expect(root.textContent).toContain(studyMessage(failure));
+    readGrade.mockResolvedValueOnce(gradeOf("graded", "correct"));
+    clickButton(root, "Check again");
+    await vi.waitFor(() => {
+      if (root.querySelector(".study-turn-verdict") === null) throw new Error("not graded yet");
+    });
+    expect(answer).toHaveBeenCalledTimes(1);
+    expect(root.querySelector(".study-turn-verdict")?.textContent).toBe("correct");
+  });
+
+  it("a failed grade says so and lets the person answer the item again", async () => {
+    const { api, answer, readGrade } = fakeApi(ITEMS);
+    answer.mockResolvedValueOnce(pending(5));
+    readGrade.mockResolvedValueOnce(gradeOf("failed"));
+    const root = await mountDaily(api);
+    await answerWith(root, "a store");
+    await vi.waitFor(() => {
+      if (root.textContent?.includes("could not be graded") !== true) throw new Error("no notice");
+    });
+    expect(root.querySelector(".study-turn-next")).toBeNull();
+    expect(root.querySelector(".question")?.textContent).toBe("What is a cache?");
+    await answerWith(root, "a store again");
+    expect(answer).toHaveBeenCalledTimes(2);
+    expect(root.querySelector(".study-turn-verdict")?.textContent).toBe("correct");
+  });
+
+  it("after the last item shows the result line: each verdict count and the answers still waiting", async () => {
+    const { api, answer, readGrade } = fakeApi(ITEMS);
+    answer.mockResolvedValueOnce(pending(5));
+    readGrade.mockResolvedValue(gradeOf("pending"));
+    const root = await mountDaily(api);
+    await answerWith(root, "a store");
+    await vi.waitFor(() => {
+      if (root.textContent?.includes("Your answer is saved") !== true) throw new Error("not at limit");
+    });
+    clickButton(root, "Next");
+    await flush();
+    await answerWith(root, "a list");
+    clickButton(root, "Next");
+    await flush();
+    expect(root.querySelector(".daily-done")?.textContent).toBe("Done for today. Well done.");
+    expect(root.querySelector(".daily-results")?.textContent).toBe(
+      "Results: correct 1, partial 0, wrong 0, skipped 0. Still waiting: 1.",
+    );
   });
 
   it("shows the rest text on an empty day", async () => {
@@ -167,11 +315,17 @@ describe("the daily session", () => {
         throw new Error("core is down");
       },
       answerStudyDailyItem: async () => graded(""),
+      getStudyGrade: async () => gradeOf("graded", "correct"),
     };
-    const root = await mountDaily(api);
-    expect(root.querySelector(".daily-error")?.textContent).toBe(
-      userMessage(new Error("core is down")),
-    );
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const root = await mountDaily(api);
+      expect(root.querySelector(".daily-error")?.textContent).toBe(
+        studyMessage(new Error("core is down")),
+      );
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("shows a cold item the same as the others, with no extra label", async () => {

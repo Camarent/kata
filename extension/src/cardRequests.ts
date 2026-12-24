@@ -5,7 +5,7 @@ import type { ConceptScanError, ConceptScanResult } from "./conceptScan";
 import type { MiniQuestion, SummaryReply } from "./coreClientTypes";
 import type { PanelMessage, PanelReply } from "./messages";
 import type { StudyConversationOut, StudyDailyAnswerOut, StudyDailyOut } from "./coreClientStudyFront";
-import type { StudyExplainQueuedOut, StudyExplainResultOut, StudyQuizAnswerOut } from "./coreClientStudy";
+import type { StudyExplainQueuedOut, StudyExplainResultOut, StudyGradeOut, StudyQuizAnswerOut, StudyQuizOut } from "./coreClientStudy";
 import type { AssistantApi } from "./ui/card/cardAssistant";
 import type { DailyApi } from "./ui/card/cardDaily";
 import type { CalibrationApi } from "./ui/card/cardCalibrate";
@@ -129,6 +129,8 @@ export function assistantApi(runtime: RequestRuntime): AssistantApi {
     postStudyExplainBack: (input) => send<StudyExplainQueuedOut>({ type: "panel:studyExplainBack", input }),
     getStudyExplainBack: (jobId) => send<StudyExplainResultOut>({ type: "panel:studyExplainResult", jobId }),
     getGraphConcept: (conceptId) => send<GraphConceptOut>({ type: "panel:graphConcept", conceptId }),
+    getStudyGrade: (jobId) => send<StudyGradeOut>({ type: "panel:studyGrade", jobId }),
+    getStudyQuiz: (quizId) => send<StudyQuizOut>({ type: "panel:studyQuiz", quizId }),
   };
 }
 
@@ -145,6 +147,7 @@ export function dailyApi(runtime: RequestRuntime): DailyApi {
   return {
     getStudyDaily: () => send<StudyDailyOut>({ type: "panel:studyDaily" }),
     answerStudyDailyItem: (pointId, input) => send<StudyDailyAnswerOut>({ type: "panel:studyDailyAnswer", pointId, input }),
+    getStudyGrade: (jobId) => send<StudyGradeOut>({ type: "panel:studyGrade", jobId }),
   };
 }
 

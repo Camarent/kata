@@ -25,8 +25,10 @@ import type {
   StudyExplainIn,
   StudyExplainQueuedOut,
   StudyExplainResultOut,
+  StudyGradeOut,
   StudyQuizAnswerIn,
   StudyQuizAnswerOut,
+  StudyQuizOut,
 } from "../../coreClientStudy";
 import type { GraphConceptOut } from "../../coreClientGraph";
 
@@ -93,6 +95,10 @@ export interface AssistantApi {
    * until the kata turn of that ask appears. When absent, no answer shows after a turn.
    */
   getStudyAssistant?(conversationId: number): Promise<StudyConversationOut>;
+  /** Reads the grade of one grade ask (`panel:studyGrade`); the card reads it the same way as the daily screen. */
+  getStudyGrade?(jobId: number): Promise<StudyGradeOut>;
+  /** Reads one quiz by its id (`panel:studyQuiz`). */
+  getStudyQuiz?(quizId: number): Promise<StudyQuizOut>;
   /**
    * Grades the answer to one item of a quiz the core created for a Quiz me turn. When absent, the quiz
    * answer is posted but not graded, so no verdict or quote shows.
