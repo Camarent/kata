@@ -1,13 +1,13 @@
 /**
  * Floating card, assistant screen: five mode buttons, a free-text box and the turn list of one assistant
  * conversation. Every call carries the page url and the current text selection, read through `context`
- * when the call is made. Explain it back and Quiz me mount the shared turn views of studyTurns.
+ * when the call is made. Explain it back mounts CardExplainBack and Quiz me mounts CardStudyQuiz; both
+ * use the shared turn views of studyTurns.
  * Text is kept in this file (see the screen text consts below).
  */
 import type { JSX } from "preact";
-import { useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { Btn } from "../jsx/Btn";
-import { ExplainBackTurn, QuizTurn, type ExplainBackGrade, type QuizGrade } from "../studyTurns";
 import {
   CardCalibrate,
   type CalibrationApi,
@@ -15,7 +15,9 @@ import {
 } from "./cardCalibrate";
 import type { StudyConceptId } from "../../studyConcept";
 import { CardDaily, type DailyApi } from "./cardDaily";
-import { userMessage } from "../userMessage";
+import { CardExplainBack, type ExplainBackApi, type ExplainBackTarget } from "./cardExplainBack";
+import { CardStudyQuiz, type StudyQuizApi } from "./cardStudyQuiz";
+import { studyMessage } from "../userMessage";
 import type {
   StudyAssistantStartIn,
   StudyAssistantTurnIn,
@@ -52,22 +54,12 @@ const SEND = "Send";
 const YOU = "You";
 /** The role the core gives the assistant's own turns (core assistant_reply ROLE_KATA); also its label here. */
 const ROLE_KATA = "kata";
-/** Position of the quiz item this screen grades: the quiz turn references the quiz, whose first item is pos 0. */
-const QUIZ_ITEM_POS = 0;
-/** Explain-back polling: the wait between reads of the job, and how many reads before the check is given up. */
-const EXPLAIN_POLL_MS = 1000;
-const EXPLAIN_POLL_LIMIT = 60;
-/** Explain-back error copy: a check the core failed, and a check still pending at the poll limit. */
-const EXPLAIN_FAILED = "explain-back job failed";
-const EXPLAIN_PENDING = "explain-back job still pending after the poll limit";
 /** Ask kata polling: the wait between reads of the conversation, and how many reads before it gives up. */
 const ASK_POLL_MS = 1000;
 const ASK_POLL_LIMIT = 30;
 /** Ask kata copy: the answer still pending at the poll limit, and the button that reads again. */
 const ASK_PENDING = "Kata has not answered yet.";
 const RETRY = "Retry";
-/** Shown with the id of a covered or missed point the concept does not list (should not happen). */
-const POINT_UNNAMED = "point";
 
 /** Resolves after the given milliseconds: the wait between explain-back polls. */
 function delay(ms: number): Promise<void> {
@@ -100,8 +92,8 @@ export interface AssistantApi {
   /** Reads one quiz by its id (`panel:studyQuiz`). */
   getStudyQuiz?(quizId: number): Promise<StudyQuizOut>;
   /**
-   * Grades the answer to one item of a quiz the core created for a Quiz me turn. When absent, the quiz
-   * answer is posted but not graded, so no verdict or quote shows.
+   * Grades the answer to one item of a quiz the core created for a Quiz me turn (the quiz view calls it).
+   * The quiz view mounts only when the quiz reads and this call are all given.
    */
   answerStudyQuizItem?(
     quizId: number,
@@ -109,14 +101,13 @@ export interface AssistantApi {
     input: StudyQuizAnswerIn,
   ): Promise<StudyQuizAnswerOut>;
   /**
-   * Queues the explain-back check of an explanation, and reads its job. When any of these three is absent,
-   * Explain it back posts the explanation as a plain assistant turn, so no covered or missed points show.
+   * Queues the explain-back check of an explanation, and reads its job, and reads the concept of its points.
+   * The explain-back view mounts with a check only when all three are given; without them it checks nothing.
    */
   postStudyExplainBack?(
     input: StudyConceptInput<StudyExplainIn>,
   ): Promise<StudyExplainQueuedOut>;
   getStudyExplainBack?(jobId: number): Promise<StudyExplainResultOut>;
-  /** Reads one concept with its points: the check's covered and missed ids are named by these points' questions. */
   getGraphConcept?(conceptId: StudyConceptId): Promise<GraphConceptOut>;
 }
 
@@ -153,9 +144,9 @@ interface CardAssistantProps {
 }
 
 /** Mode buttons: the turn button each one posts, and the shared view it mounts (if any). */
-type ModeView = "explain" | "quiz" | "calibrate" | "daily" | null;
-/** The views that act on the page's study concept: off while the page has no matched one. */
-const STUDY_BOUND_VIEWS: readonly ModeView[] = ["explain", "calibrate"];
+type ModeView = "explain" | "quiz" | "calibrate" | "daily" | "report" | null;
+/** The views and buttons that act on the page's study concept: off while the page has no matched one. */
+const STUDY_BOUND_VIEWS: readonly ModeView[] = ["explain", "calibrate", "report"];
 const MODE_BUTTONS: readonly {
   readonly label: string;
   readonly button: StudyAssistantTurnIn["button"];
@@ -165,10 +156,10 @@ const MODE_BUTTONS: readonly {
   { label: QUIZ, button: "quiz", view: "quiz" },
   { label: CALIBRATE, button: "calibrate", view: "calibrate" },
   { label: DAILY, button: "daily", view: "daily" },
-  { label: REPORT, button: "report", view: null },
+  { label: REPORT, button: "report", view: "report" },
 ];
 
-/** The turn list of the conversation: one line per turn, labelled by its role. */
+/** The turn list of the conversation: one line per turn with text, labelled by its role. */
 function TurnList({
   turns,
 }: {
@@ -176,7 +167,7 @@ function TurnList({
 }): JSX.Element {
   return (
     <ol class="assistant-turns">
-      {turns.map((turn) => (
+      {turns.filter((turn) => turn.text.trim() !== "").map((turn) => (
         <li
           class={
             turn.role === ROLE_KATA
@@ -195,6 +186,36 @@ function TurnList({
   );
 }
 
+/** The explain-back calls of the screen, or null when one is absent: the check then runs nothing. */
+function explainBackApi(api: AssistantApi): ExplainBackApi | null {
+  if (
+    api.postStudyExplainBack === undefined ||
+    api.getStudyExplainBack === undefined ||
+    api.getGraphConcept === undefined
+  )
+    return null;
+  return {
+    postStudyExplainBack: api.postStudyExplainBack.bind(api),
+    getStudyExplainBack: api.getStudyExplainBack.bind(api),
+    getGraphConcept: api.getGraphConcept.bind(api),
+  };
+}
+
+/** The quiz calls of the screen, or null when one is absent: the quiz view then does not mount. */
+function studyQuizApi(api: AssistantApi): StudyQuizApi | null {
+  if (
+    api.getStudyQuiz === undefined ||
+    api.answerStudyQuizItem === undefined ||
+    api.getStudyGrade === undefined
+  )
+    return null;
+  return {
+    getStudyQuiz: api.getStudyQuiz.bind(api),
+    answerStudyQuizItem: api.answerStudyQuizItem.bind(api),
+    getStudyGrade: api.getStudyGrade.bind(api),
+  };
+}
+
 /** The assistant screen as a Preact component. */
 export function CardAssistant({
   api,
@@ -208,10 +229,6 @@ export function CardAssistant({
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  // The grade of the last quiz answer: null until the core grades it.
-  const [quizGrade, setQuizGrade] = useState<QuizGrade | null>(null);
-  // The grade of the last explanation: null until the core checks it.
-  const [explainGrade, setExplainGrade] = useState<ExplainBackGrade | null>(null);
   // The conversation start in flight or done: concurrent posts await the same start, so one conversation is made.
   const started = useRef<Promise<number> | null>(null);
   // Posts in flight: the buttons stay disabled until the last one settles.
@@ -250,7 +267,7 @@ export function CardAssistant({
         out = await read(conversationId);
       } catch (err: unknown) {
         if (poll === askPoll.current) {
-          setError(userMessage(err));
+          setError(studyMessage(err));
           setAskRetry(retry);
         }
         return;
@@ -312,7 +329,7 @@ export function CardAssistant({
       }
       return true;
     } catch (err: unknown) {
-      setError(userMessage(err));
+      setError(studyMessage(err));
       return false;
     } finally {
       inFlight.current -= 1;
@@ -330,59 +347,15 @@ export function CardAssistant({
     });
   }
 
-  /**
-   * Checks one explanation for the calibrated concept: queues the explain-back job, then polls it until the
-   * core answers. A failed or endless check throws; the turn view shows the shared failure copy.
-   */
-  async function explainBack(text: string): Promise<void> {
-    // A new check clears the last grade first: a failed check then shows its error, not the old points.
-    setExplainGrade(null);
-    const wiring = calibration?.();
-    // Unmatched: the button is off, so no check runs and the text is not posted as a chat turn.
-    if (wiring?.kind === "unmatched") return;
-    if (
-      wiring === undefined ||
-      api.postStudyExplainBack === undefined ||
-      api.getStudyExplainBack === undefined ||
-      api.getGraphConcept === undefined
-    ) {
-      await post({ text });
-      return;
-    }
-    const queued = await api.postStudyExplainBack({
-      concept_id: wiring.conceptId,
-      explanation: text,
-    });
-    for (let read = 0; read < EXPLAIN_POLL_LIMIT; read += 1) {
-      const out = await api.getStudyExplainBack(queued.job_id);
-      if (out.status === "answered") {
-        const concept = await api.getGraphConcept(wiring.conceptId);
-        const questions = new Map(concept.points.map((point) => [point.id, point.question]));
-        const named = (id: number): string => questions.get(id) ?? `${POINT_UNNAMED} ${id}`;
-        setExplainGrade({
-          covered: (out.covered ?? []).map(named),
-          missed: (out.missed ?? []).map(named),
-          followUp: out.follow_up?.question ?? null,
-          quote: "",
-        });
-        return;
-      }
-      if (out.status === "failed") throw new Error(EXPLAIN_FAILED);
-      await delay(EXPLAIN_POLL_MS);
-    }
-    throw new Error(EXPLAIN_PENDING);
-  }
-
-  const explainView = view === "explain" && (
-    <ExplainBackTurn
-      grade={explainGrade}
-      submit={async (text) => {
-        await explainBack(text);
-      }}
-    />
-  );
   const wiring = calibration?.();
   const unmatched = wiring?.kind === "unmatched" ? wiring : null;
+  // The explain-back check target: the matched concept with the read calls; null when the page has no match.
+  const explainCalls = explainBackApi(api);
+  const explainTarget: ExplainBackTarget | null =
+    wiring?.kind === "matched" && explainCalls !== null
+      ? { api: explainCalls, conceptId: wiring.conceptId }
+      : null;
+  const explainView = view === "explain" && <CardExplainBack target={explainTarget} />;
   const calibrationView = view === "calibrate" &&
     wiring?.kind === "matched" && (
       <CardCalibrate api={wiring.api} conceptId={wiring.conceptId} />
@@ -390,26 +363,13 @@ export function CardAssistant({
   const dailyView = view === "daily" && daily !== undefined && (
     <CardDaily api={daily} onBack={() => setView(null)} />
   );
-  const lastKata = [...turns].reverse().find((turn) => turn.role === ROLE_KATA);
   // The Quiz me turn's kata turn references the quiz the core created: its ref carries the quiz id.
+  const lastKata = [...turns].reverse().find((turn) => turn.role === ROLE_KATA);
   const quizId = lastKata?.ref_kind === "quiz" ? lastKata.ref_id : null;
-  const quizView = view === "quiz" && lastKata !== undefined && (
-    <QuizTurn
-      question={lastKata.text}
-      grade={quizGrade}
-      submit={async (text) => {
-        const sent = await post({ text });
-        if (!sent || api.answerStudyQuizItem === undefined || quizId == null) return;
-        try {
-          const out = await api.answerStudyQuizItem(quizId, QUIZ_ITEM_POS, { answer: text });
-          if (out.status === "graded" && out.verdict != null)
-            setQuizGrade({ verdict: out.verdict, quote: out.quote });
-        } catch (err: unknown) {
-          setError(userMessage(err));
-        }
-      }}
-      onNext={() => setView(null)}
-    />
+  // Memoized on api: a new object each render would make CardStudyQuiz read its quiz again on every keystroke.
+  const quizApi = useMemo(() => studyQuizApi(api), [api]);
+  const quizView = view === "quiz" && quizId !== null && quizApi !== null && (
+    <CardStudyQuiz key={quizId} api={quizApi} quizId={quizId} />
   );
 
   return (
@@ -449,10 +409,20 @@ export function CardAssistant({
                 setView("daily");
                 return;
               }
-              if (mode.view === "explain" || mode.view === "quiz") {
-                if (mode.view === "quiz") setQuizGrade(null);
-                if (mode.view === "explain") setExplainGrade(null);
-                setView(mode.view);
+              // Explain it back only opens its view: the explanation is checked when the person sends it.
+              if (mode.view === "explain") {
+                setView("explain");
+                return;
+              }
+              if (mode.view === "quiz") setView("quiz");
+              if (mode.view === "report") {
+                // The report names the matched concept; with no match the button is off above.
+                void post(
+                  clickWiring?.kind === "matched"
+                    ? { button: mode.button, concept_id: clickWiring.conceptId }
+                    : { button: mode.button },
+                );
+                return;
               }
               void post({ button: mode.button });
             }}
