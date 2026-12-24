@@ -4,6 +4,7 @@ import type { ScanResult } from "./scanSession";
 import type { CourseConcept } from "./coreClientCourses";
 import type { TopicOverview, Joke, JokeSource, MiniQuestion, SummaryReply } from "./coreClientTypes";
 import type { ModelhostResult } from "./messages";
+import type { StudyConceptMatch } from "./studyConcept";
 
 /** The one question the gate asks: is an exam session on? `ExamModeFlag` satisfies it. */
 interface ExamFlagLike {
@@ -55,6 +56,9 @@ export function gateBackend(backend: Backend, flag: ExamFlagLike): Backend {
     },
     async storedScan(url: string): Promise<boolean> {
       return flag.isOn() ? false : backend.storedScan(url);
+    },
+    async studyConcept(url: string, names: readonly string[]): Promise<StudyConceptMatch> {
+      return flag.isOn() ? { status: "none" } : backend.studyConcept(url, names);
     },
     async topicOverview(topicId: number): Promise<TopicOverview> {
       if (flag.isOn()) return { topicId, area: "", topic: "", counts: { new: 0, learning: 0, known: 0 }, concepts: [] };

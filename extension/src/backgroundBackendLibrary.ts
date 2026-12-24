@@ -12,6 +12,8 @@ import {
 import { answerStudyCalibration, answerStudyQuizItem, getStudyExplainBack, postStudyExplainBack, startStudyCalibration } from "./coreClientStudy";
 import { getAddonUsage } from "./coreClientUsage";
 import type { Session } from "./types";
+import { pageKeyOf } from "./backgroundRescan";
+import { findStudyConcept } from "./studyConcept";
 
 /** What the track and library calls need from the backend: the signed-in session and its client. */
 interface LibraryDeps {
@@ -45,6 +47,7 @@ type LibraryBackend = Pick<
   | "studyQuizAnswer"
   | "studyExplainBack"
   | "studyExplainResult"
+  | "studyConcept"
   | "graphConcept"
   | "studyCalibrationStart"
   | "studyCalibrationAnswer"
@@ -168,6 +171,10 @@ export function createLibraryBackend({ requireSession, clientFor }: LibraryDeps)
 
     async graphConcept(conceptId) {
       return clientFor(await requireSession()).graphConcept(conceptId);
+    },
+
+    async studyConcept(url, names) {
+      return findStudyConcept(clientFor(await requireSession()), pageKeyOf(url), names);
     },
 
     async studyCalibrationStart(input) {
