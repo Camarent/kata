@@ -48,6 +48,32 @@ def _result(client: TestClient, headers: dict[str, str], job_id: int) -> int:
     return resp.status_code
 
 
+def test_repeat_scan_graph_payload_reuses_the_job_until_it_fails(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    """An unchanged page part queues no second graph job; a failed one, another user or new text does."""
+    ana = _user_token(client, db, cfg, "ana")
+    bob = _user_token(client, db, cfg, "bob")
+
+    def queue(headers: dict[str, str], payload: str, kind: str = "scan.graph") -> int:
+        resp = client.post("/jobs", json={"payload": payload, "kind": kind}, headers=headers)
+        assert resp.status_code == 200
+        job_id: int = resp.json()["id"]
+        return job_id
+
+    first = queue(ana, "page one")
+    assert queue(ana, "page one") == first
+    assert queue(ana, "page one, edited") != first
+    assert queue(bob, "page one") != first
+    assert queue(ana, "page one", kind="tag") != queue(ana, "page one", kind="tag")
+    with db.connect() as conn:
+        conn.execute("UPDATE jobs SET status = 'done' WHERE id = %s", (first,))
+    assert queue(ana, "page one") == first
+    with db.connect() as conn:
+        conn.execute("UPDATE jobs SET status = 'failed' WHERE id = %s", (first,))
+    assert queue(ana, "page one") != first
+
+
 def test_enqueue_claim_result_then_status_shows_unknown(
     client: TestClient, db: ScratchDatabase, cfg: Config
 ) -> None:

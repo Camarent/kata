@@ -31,7 +31,7 @@ from kata_core.graph.concepts import (
 from kata_core.graph.contexts import upsert_context, upsert_mention
 from kata_core.graph.normalise import norm
 from kata_core.graph.points import upsert_point
-from kata_core.jobs.queue import Job, enqueue, store_output
+from kata_core.jobs.queue import Job, enqueue, scheduled_job, store_output
 
 # The kind of the match job queued per stored concept. job_kinds re-exports it.
 SCAN_MATCH_KIND = "scan.match"
@@ -127,7 +127,7 @@ def scan_graph_output_hook(
             if len(match_job_ids) == match_limit:
                 break
             payload = _match_payload(concept_id)
-            if not _match_scheduled(conn, job.user_id, payload):
+            if scheduled_job(conn, job.user_id, payload, SCAN_MATCH_KIND) is None:
                 match_job_ids.append(enqueue(conn, job.user_id, payload, kind=SCAN_MATCH_KIND))
         result = {
             "counts": scan.counts,
@@ -168,16 +168,6 @@ def _part_match_limit(page: dict[str, Any], max_match_jobs: int) -> int:
 def _match_payload(concept_id: int) -> str:
     """The payload of the scan.match job for one concept, as the worker reads it."""
     return json.dumps({"concept_id": concept_id})
-
-
-def _match_scheduled(conn: psycopg.Connection[Any], user_id: int, payload: str) -> bool:
-    """True when a scan.match job with this payload is queued, leased or done for the user."""
-    row = conn.execute(
-        "SELECT 1 FROM jobs WHERE user_id = %s AND kind = %s AND payload = %s "
-        "AND status IN ('queued', 'leased', 'done') LIMIT 1",
-        (user_id, SCAN_MATCH_KIND, payload),
-    ).fetchone()
-    return row is not None
 
 
 def _page(job: Job) -> dict[str, Any]:

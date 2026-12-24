@@ -65,6 +65,18 @@ def enqueue(
     return job_id
 
 
+def scheduled_job(
+    conn: psycopg.Connection[Any], user_id: int, payload: str, kind: str
+) -> int | None:
+    """Id of the user's newest queued, leased or done job of `kind` with exactly this payload, else None."""
+    row = conn.execute(
+        "SELECT id FROM jobs WHERE user_id = %s AND kind = %s AND payload = %s "
+        "AND status IN ('queued', 'leased', 'done') ORDER BY id DESC LIMIT 1",
+        (user_id, kind, payload),
+    ).fetchone()
+    return None if row is None else int(row[0])
+
+
 def fail_exhausted(
     conn: psycopg.Connection[Any],
     user_id: int | None,

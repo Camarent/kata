@@ -127,6 +127,7 @@ HTTP routes are listed in [docs/api.md](../api.md) (Routes table). Code entry po
 - `users.oidc_sub` (migration [core/migrations/0026_oidc_publish.sql](../../core/migrations/0026_oidc_publish.sql)) holds the `sub` claim, unique per user. The learn topic-stats call sends it as the learner id; kata never invents a learner id.
 - User id always comes from the bearer token, never from body or path.
 - Job leases: `claim_next` sets `lease_expires_at = now + lease_seconds` (`[jobs] lease_seconds = 900`); expired leases are reclaimable. `complete`/`fail` return False for a job not leased by that user.
+- `POST /jobs` of a `scan.graph` payload identical to the caller's queued, leased or done job returns that job's id and queues nothing: the graph hook only adds rows, so a second read of an unchanged page part would pile up names.
 - Import is atomic: a bad line returns 422 with line number and changes nothing ([docs/api.md](../api.md)).
 - Cross-user access returns "not found", not "forbidden" (`get_job`, `complete`).
 - Private topics and aliases belong to their creator; shared topics are visible to all users.
