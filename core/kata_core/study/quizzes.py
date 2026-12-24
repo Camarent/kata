@@ -227,8 +227,12 @@ def load_candidates(
         "s.next_review, s.stability, s.last_seen "
         "FROM kg_points p LEFT JOIN study_point_state s "
         "ON s.point_id = p.id AND s.user_id = %s "
-        "WHERE p.owner_user_id IS NULL OR p.owner_user_id = %s",
-        (user_id, user_id, user_id),
+        "WHERE p.owner_user_id = %s "
+        "OR EXISTS (SELECT 1 FROM kg_point_sources ps "
+        "JOIN kg_sources src ON src.id = ps.source_id "
+        "WHERE ps.point_id = p.id AND src.user_id = %s) "
+        "OR s.point_id IS NOT NULL",
+        (user_id, user_id, user_id, user_id),
     ).fetchall()
     candidates: list[CandidatePoint] = []
     texts: dict[int, PointText] = {}

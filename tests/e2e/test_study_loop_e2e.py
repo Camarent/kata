@@ -157,6 +157,23 @@ def _seed_concept(db: Any, name: str, points: list[tuple[str, str, str]]) -> tup
     return int(concept[0]), point_ids
 
 
+def _meet(db: Any, user_name: str, point_id: int) -> None:
+    """Give the point a source page of the user: the user met it."""
+    with db.connect(autocommit=True) as conn:
+        user = conn.execute("SELECT id FROM users WHERE name = %s", (user_name,)).fetchone()
+        assert user is not None
+        source = conn.execute(
+            "INSERT INTO kg_sources (user_id, page_key, url) VALUES (%s, %s, 'https://example.org') "
+            "RETURNING id",
+            (user[0], f"e2e-page-{point_id}"),
+        ).fetchone()
+        assert source is not None
+        conn.execute(
+            "INSERT INTO kg_point_sources (point_id, source_id) VALUES (%s, %s)",
+            (point_id, source[0]),
+        )
+
+
 def _ask_reply(core_base: str, token: str, ask_id: int) -> dict[str, Any]:
     """Poll one study ask until it is answered or failed; return the ask body."""
     deadline = time.monotonic() + ASK_WAIT_SECONDS
@@ -191,6 +208,7 @@ def test_quiz_answer_graded_by_model_cloud_only(
     _concept, (point_id,) = _seed_concept(
         db, "Ratio", [(QUIZ_POINT_QUESTION, QUIZ_POINT_ANSWER, QUIZ_POINT_QUOTE)]
     )
+    _meet(db, USER, point_id)
     quiz = httpx.post(
         f"{live_core}/v1/study/quizzes", headers=_auth(token), timeout=HTTP_TIMEOUT_SECONDS
     )

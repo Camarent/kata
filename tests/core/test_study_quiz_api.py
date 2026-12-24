@@ -46,6 +46,21 @@ def _state(db: ScratchDatabase, user_id: int, point_id: int, next_review: str) -
         )
 
 
+def _source(db: ScratchDatabase, user_id: int, point_id: int) -> None:
+    """Give the point a source page of the user: the user met it."""
+    with db.connect() as conn:
+        row = conn.execute(
+            "INSERT INTO kg_sources (user_id, page_key, url) VALUES (%s, %s, 'https://example.org') "
+            "RETURNING id",
+            (user_id, f"page-{point_id}"),
+        ).fetchone()
+        assert row is not None
+        conn.execute(
+            "INSERT INTO kg_point_sources (point_id, source_id) VALUES (%s, %s)",
+            (point_id, row[0]),
+        )
+
+
 def _report(db: ScratchDatabase, user_id: int, point_id: int) -> None:
     with db.connect() as conn:
         conn.execute(
@@ -72,6 +87,8 @@ def _seed_points(db: ScratchDatabase, user_id: int, other_id: int) -> dict[str, 
         "reported": _point(db, concept, "k-reported"),
         "private": _point(db, concept, "k-private", owner=other_id),
     }
+    for key in ("new", "due", "future", "reported"):
+        _source(db, user_id, points[key])
     _state(db, user_id, points["due"], DUE_PAST)
     _state(db, user_id, points["future"], NOT_DUE_FUTURE)
     _report(db, user_id, points["reported"])
@@ -102,6 +119,52 @@ def test_quiz_holds_only_due_or_new_points(client: TestClient, db: ScratchDataba
     assert points["future"] not in held
     assert points["reported"] not in held
     assert points["private"] not in held
+
+
+def test_own_private_point_is_held(client: TestClient, db: ScratchDatabase) -> None:
+    user_a, headers_a = bearer_and_user(db, "alice")
+    concept = _concept(db, "Cell")
+    own = _point(db, concept, "k-own", owner=user_a)
+    quiz = _create(client, headers_a)
+    assert own in {item["point_id"] for item in quiz["items"]}
+
+
+def test_public_point_from_own_source_is_held(client: TestClient, db: ScratchDatabase) -> None:
+    user_a, headers_a = bearer_and_user(db, "alice")
+    concept = _concept(db, "Cell")
+    point = _point(db, concept, "k-sourced")
+    _source(db, user_a, point)
+    quiz = _create(client, headers_a)
+    assert point in {item["point_id"] for item in quiz["items"]}
+
+
+def test_public_point_with_own_state_is_held(client: TestClient, db: ScratchDatabase) -> None:
+    user_a, headers_a = bearer_and_user(db, "alice")
+    concept = _concept(db, "Cell")
+    point = _point(db, concept, "k-stated")
+    _state(db, user_a, point, DUE_PAST)
+    quiz = _create(client, headers_a)
+    assert point in {item["point_id"] for item in quiz["items"]}
+
+
+def test_public_point_from_other_users_page_is_not_held(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    _, headers_a = bearer_and_user(db, "alice")
+    user_b, _ = bearer_and_user(db, "bob")
+    concept = _concept(db, "Cell")
+    point = _point(db, concept, "k-theirs")
+    _source(db, user_b, point)
+    quiz = _create(client, headers_a)
+    assert point not in {item["point_id"] for item in quiz["items"]}
+
+
+def test_person_who_met_nothing_gets_an_empty_quiz(client: TestClient, db: ScratchDatabase) -> None:
+    _, headers_a = bearer_and_user(db, "alice")
+    concept = _concept(db, "Cell")
+    _point(db, concept, "k-unmet")
+    quiz = _create(client, headers_a)
+    assert quiz["items"] == []
 
 
 def test_answer_writes_one_attempt_and_links_it(client: TestClient, db: ScratchDatabase) -> None:

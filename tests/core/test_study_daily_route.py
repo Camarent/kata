@@ -40,6 +40,21 @@ def _point(db: ScratchDatabase, concept_id: int, key: str, priority: str = "core
         return int(row[0])
 
 
+def _source(db: ScratchDatabase, user_id: int, point_id: int) -> None:
+    """Give the point a source page of the user: the user met it."""
+    with db.connect() as conn:
+        row = conn.execute(
+            "INSERT INTO kg_sources (user_id, page_key, url) VALUES (%s, %s, 'https://example.org') "
+            "RETURNING id",
+            (user_id, f"page-{point_id}"),
+        ).fetchone()
+        assert row is not None
+        conn.execute(
+            "INSERT INTO kg_point_sources (point_id, source_id) VALUES (%s, %s)",
+            (point_id, row[0]),
+        )
+
+
 def _due(db: ScratchDatabase, user_id: int, point_id: int) -> None:
     with db.connect() as conn:
         conn.execute(
@@ -60,8 +75,10 @@ def _seed(db: ScratchDatabase, user_id: int) -> dict[str, int]:
     known_concept = _concept(db, "Atoms")
     points = {key: _point(db, due_concept, key) for key in DUE_KEYS}
     for point_id in points.values():
+        _source(db, user_id, point_id)
         _due(db, user_id, point_id)
     points["cold"] = _point(db, known_concept, "cold-core")
+    _source(db, user_id, points["cold"])
     _known(db, user_id, known_concept)
     return points
 
@@ -97,6 +114,33 @@ def test_day_holds_the_due_points_and_the_cold_point(
     assert cold["kind"] == "cold"
     assert set(cold) == set(by_point[points["due-1"]])
     assert items[-1]["point_id"] == points["cold"]
+
+
+def test_point_from_other_users_page_is_not_a_daily_item(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    _, headers_a = bearer_and_user(db, "alice")
+    user_b, _ = bearer_and_user(db, "bob")
+    point = _point(db, _concept(db, "Cells"), "theirs")
+    _source(db, user_b, point)
+    assert _get(client, headers_a) == []
+
+
+def test_person_who_met_nothing_gets_an_empty_day(client: TestClient, db: ScratchDatabase) -> None:
+    _, headers_a = bearer_and_user(db, "alice")
+    _point(db, _concept(db, "Cells"), "unmet")
+    assert _get(client, headers_a) == []
+
+
+def test_cold_test_on_concept_without_met_point_adds_no_cold_item(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    user_a, headers_a = bearer_and_user(db, "alice")
+    known_concept = _concept(db, "Atoms")
+    _point(db, known_concept, "cold-unmet")
+    _known(db, user_a, known_concept)
+    items = _get(client, headers_a)
+    assert [item for item in items if item["kind"] == "cold"] == []
 
 
 def test_answer_writes_one_daily_attempt(client: TestClient, db: ScratchDatabase) -> None:
