@@ -620,6 +620,8 @@ export function scanHandlers(deps: {
             );
             state.scan = { ...state.scan, chunks };
           }
+          // The retry event carries no left-out counts, so the earlier scan's line is hidden, not kept stale.
+          state.scanLeftOut = undefined;
           await settleRetriedScan();
         } else if (reply.ok && isScanError(reply.data) && reply.data.code !== undefined && isPageRefusal(reply.data.code)) {
           // A refused retry runs no chunk: its failed row names the refusal instead of staying empty.

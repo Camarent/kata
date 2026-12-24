@@ -608,6 +608,32 @@ describe("panel scan graph after a chunk retry", () => {
     expect(state.scan?.stopped).toBe(true);
     expect(state.lastJob).toBeNull();
   });
+
+  it("a chunk retry that succeeds hides the left-out line of the scan before it", async () => {
+    const client = partClient(new Set());
+    const state = stateWith();
+    const failedWithLeftOut = { ...scanResult(), secretBlocks: 2, chunks: [{ chunkId: 0, state: "failed" as const }] };
+    const api = {
+      runtime: {
+        sendMessage: async (message: { type: string }) => {
+          if (message.type === "panel:scanConcepts") return { ok: true as const, data: failedWithLeftOut };
+          if (message.type === "panel:scanPage") return { ok: true as const, data: { ...PAGE, text: TWO_PART_TEXT } };
+          if (message.type === "panel:scanRetryChunk") return { ok: true as const, data: { chunkId: 0, state: "done" } };
+          return { ok: true as const };
+        },
+      },
+    };
+    const scan = scanHandlers({
+      api,
+      state,
+      draw: () => {},
+      graph: { client: () => client, pollMs: 0, maxWaitMs: 1000 },
+    });
+    await scan.onScan();
+    expect(state.scanLeftOut?.secretBlocks).toBe(2);
+    await scan.onScanRetryChunk(0);
+    expect(state.scanLeftOut).toBeUndefined();
+  });
 });
 
 describe("panel scan: a refused chunk retry", () => {
