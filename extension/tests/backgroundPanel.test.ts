@@ -72,7 +72,7 @@ function pageWithChunks(blocks: { id: string; text: string }[]) {
         message: { type: string; results?: { blockId: string }[] },
       ) {
         if (message.type === "scan")
-          return Promise.resolve({ blocks } as ScanResponse);
+          return Promise.resolve({ url: PAGE_URL, blocks } as ScanResponse);
         if (message.type === "highlight") {
           highlights.push({ results: message.results ?? [] });
           log.push("highlight");

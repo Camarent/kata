@@ -23,10 +23,11 @@ import type { StudyCalibrationAnswerIn, StudyCalibrationOut, StudyCalibrationSta
 import type { AddonModelUsage } from "./coreClientUsage";
 import type { DecisionPoint, ExamResult, ConceptAlias, Goal, GoalIn, GoalList, GoalListIn, GoalSource, IgnoredConcept, Joke, JokeSource, ListItem, MiniQuestion, NamedList, PointIn, SourceIn, SummaryReply, Track, TrackIn, TrackPage, TrackPatch } from "./coreClientTypes";
 import type { ConceptScanError, ConceptScanResult, ScanChunkEvent } from "./conceptScan";
+import type { ScanPageResult } from "./backgroundRescan";
 import type { FlushResult, MarkOutcome } from "./offlineQueue";
 import type { ProgressBridge } from "./progressBridge";
 import type { ScanResult } from "./scanSession";
-import type { CourseList, ModelhostRequest, ModelhostResult, ReviewRow, ScanPageInfo } from "./messages";
+import type { CourseList, ModelhostRequest, ModelhostResult, PageRefusal, ReviewRow, ScanPageInfo } from "./messages";
 import type { CourseConcept } from "./coreClientCourses";
 import type { TrackTreeInput } from "./trackTree";
 
@@ -38,11 +39,8 @@ export interface ServerSignIn {
   baseUrl?: string;
 }
 
-/** The active page picked for the add-source screen. */
-interface PagePick {
-  url: string;
-  text: string;
-}
+/** The active page picked for the add-source screen, or the refusal code when the page cannot be read. */
+export type PagePick = { url: string; text: string; secretBlocks: number } | { refusal: PageRefusal };
 
 /** Business logic behind the side panel; each call talks to the core. */
 export interface Backend {
@@ -70,7 +68,7 @@ export interface Backend {
   /** A tab navigated: the rescan of that tab stops. */
   tabNavigated(tabId: number, url?: string): void;
   /** A page finished loading: scans it when its origin is in the auto-scan list. Nothing else is scanned. */
-  autoScanPage(tabId: number, url: string): Promise<void>;
+  autoScanPage(tabId: number, url: string): Promise<ScanPageResult | ConceptScanError | undefined>;
   /** Adds the web origin the panel was granted to the auto-scan list; refuses a value that is not a web origin. */
   addCurrentSite(origin: string): Promise<void>;
   /** Text of the active page for the add-source screen: its blocks joined, the url without query or fragment. */

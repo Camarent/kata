@@ -38,7 +38,7 @@ function editablePage(initialTexts: readonly string[]) {
         if (message.type !== "scan") return Promise.resolve(undefined);
         state.scanCalls += 1;
         const blocks = page.texts.map((text, index) => ({ id: `b${index}`, text }));
-        return Promise.resolve({ blocks } as ScanResponse);
+        return Promise.resolve({ url: PAGE_URL, blocks } as ScanResponse);
       },
     },
     runtime: {

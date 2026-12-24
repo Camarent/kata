@@ -36,7 +36,7 @@ function failingPage(initial: { id: string; text: string }[]) {
     tabs: {
       query: () => Promise.resolve([{ id: TAB, url: PAGE_URL }]),
       sendMessage(_tabId: number, message: { type: string }) {
-        if (message.type === "scan") return Promise.resolve({ blocks } as ScanResponse);
+        if (message.type === "scan") return Promise.resolve({ url: PAGE_URL, blocks } as ScanResponse);
         return Promise.resolve(undefined);
       },
     },

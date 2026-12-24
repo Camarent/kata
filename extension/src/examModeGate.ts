@@ -50,8 +50,8 @@ export function gateBackend(backend: Backend, flag: ExamFlagLike): Backend {
     tabNavigated(tabId: number, url?: string): void {
       if (!flag.isOn()) backend.tabNavigated(tabId, url);
     },
-    async autoScanPage(tabId: number, url: string): Promise<void> {
-      if (!flag.isOn()) await backend.autoScanPage(tabId, url);
+    async autoScanPage(tabId: number, url: string) {
+      return flag.isOn() ? undefined : backend.autoScanPage(tabId, url);
     },
     async storedScan(url: string): Promise<boolean> {
       return flag.isOn() ? false : backend.storedScan(url);

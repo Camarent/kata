@@ -43,7 +43,7 @@ function gatedScanner() {
         if (message.type !== "scan") return Promise.resolve(undefined);
         state.scanCalls += 1;
         if (!state.gated)
-          return Promise.resolve({ blocks: PAGE_BLOCKS } as ScanResponse);
+          return Promise.resolve({ url: PAGE_URL, blocks: PAGE_BLOCKS } as ScanResponse);
         return new Promise<ScanResponse>((resolve, reject) => {
           pendingScans.push({ resolve, reject });
         });
@@ -146,9 +146,9 @@ describe("rescans are single-flight with one trailing rerun", () => {
     const page = await watchedPage();
     await mutateAndDebounce(page.scanner);
     await mutateAndDebounce(page.scanner);
-    await page.settleScan({ blocks: PAGE_BLOCKS } as ScanResponse);
+    await page.settleScan({ url: PAGE_URL, blocks: PAGE_BLOCKS } as ScanResponse);
     expect(page.state.scanCalls).toBe(2);
-    await page.settleScan({ blocks: [PAGE_BLOCKS[0]] } as ScanResponse);
+    await page.settleScan({ url: PAGE_URL, blocks: [PAGE_BLOCKS[0]] } as ScanResponse);
     expect(page.state.scanCalls).toBe(2);
     expect(
       (page.scanner.current()?.result.blocks ?? []).map(
@@ -164,9 +164,9 @@ describe("rescans are single-flight with one trailing rerun", () => {
       await mutateAndDebounce(page.scanner);
     }
     expect(page.state.scanCalls).toBe(1);
-    await page.settleScan({ blocks: PAGE_BLOCKS } as ScanResponse);
+    await page.settleScan({ url: PAGE_URL, blocks: PAGE_BLOCKS } as ScanResponse);
     expect(page.state.scanCalls).toBe(2);
-    await page.settleScan({ blocks: PAGE_BLOCKS } as ScanResponse);
+    await page.settleScan({ url: PAGE_URL, blocks: PAGE_BLOCKS } as ScanResponse);
     expect(page.state.scanCalls).toBe(2);
   });
 
@@ -175,7 +175,7 @@ describe("rescans are single-flight with one trailing rerun", () => {
     await mutateAndDebounce(page.scanner);
     await mutateAndDebounce(page.scanner);
     page.scanner.stopRescan();
-    await page.settleScan({ blocks: PAGE_BLOCKS } as ScanResponse);
+    await page.settleScan({ url: PAGE_URL, blocks: PAGE_BLOCKS } as ScanResponse);
     expect(page.state.scanCalls).toBe(1);
     expect(page.scanner.current()).toBeUndefined();
   });
@@ -193,7 +193,7 @@ describe("rescans are single-flight with one trailing rerun", () => {
     await mutateAndDebounce(page.scanner);
     await mutateAndDebounce(page.scanner);
     page.state.blocked = true;
-    await page.settleScan({ blocks: PAGE_BLOCKS } as ScanResponse);
+    await page.settleScan({ url: PAGE_URL, blocks: PAGE_BLOCKS } as ScanResponse);
     expect(page.state.scanCalls).toBe(1);
   });
 
@@ -204,7 +204,7 @@ describe("rescans are single-flight with one trailing rerun", () => {
     await mutateAndDebounce(page.scanner);
     await mutateAndDebounce(page.scanner);
     page.scanner.startRescan(TAB, "https://ex.test/other", first);
-    await page.settleScan({ blocks: PAGE_BLOCKS } as ScanResponse);
+    await page.settleScan({ url: PAGE_URL, blocks: PAGE_BLOCKS } as ScanResponse);
     expect(page.state.scanCalls).toBe(1);
   });
 });

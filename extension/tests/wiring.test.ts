@@ -333,7 +333,7 @@ describe("background wiring", () => {
       "POST /jobs": () => coreReply("POST /jobs", { id: 1 }),
       "GET /jobs/{job_id}": () => coreReply("GET /jobs/{job_id}", { status: "done", topic: { id: 5, category: "c", label: "l" }, known: false }),
     });
-    const chrome = fakeChrome({ sendMessage: vi.fn(async () => ({ blocks: [{ id: "b1", text: LONG }] })) });
+    const chrome = fakeChrome({ sendMessage: vi.fn(async () => ({ url: "https://ex.test/", blocks: [{ id: "b1", text: LONG }] })) });
     wireBackground(chrome.api, createBackend(chrome.api, area, fetchImpl));
     const reply = (await chrome.send({ type: "panel:scan" })) as PanelReply;
     expect(chrome.api.tabs.sendMessage).toHaveBeenCalledWith(7, { type: "scan" });
@@ -350,12 +350,12 @@ describe("background wiring", () => {
     expect(reply).toEqual({ ok: false, error: "not signed in" });
   });
 
-  it("scan fails clearly when the page gives no blocks", async () => {
+  it("scan refuses a page that gives no reply as browser_page", async () => {
     const area = memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080" } });
     const chrome = fakeChrome({ sendMessage: vi.fn(async () => undefined) });
     wireBackground(chrome.api, createBackend(chrome.api, area));
     const reply = (await chrome.send({ type: "panel:scan" })) as PanelReply;
-    expect(reply).toEqual({ ok: false, error: "page gave no blocks" });
+    expect(reply).toEqual({ ok: false, error: "page cannot be scanned: browser_page" });
   });
 
   it("review merges each concept mark with its lesson check, mark state wins", async () => {
@@ -1191,7 +1191,7 @@ const CONCEPT_OUTPUT = {
 
 /** Page scan answers with one block; any other content message gets no answer. */
 const pageBlocks = async (_tabId: number, message: ContentMessage) =>
-  message.type === "scan" ? { blocks: [{ id: "b1", text: LONG }] } : undefined;
+  message.type === "scan" ? { url: "https://ex.test/page?x=1#top", blocks: [{ id: "b1", text: LONG }] } : undefined;
 
 describe("auto-scan on a finished page load", () => {
   const AUTO = {
@@ -1262,6 +1262,8 @@ describe("background concept scan and rescan", () => {
         topicId: 5,
         area: "a",
         topic: "t",
+        badLines: 0,
+        secretBlocks: 0,
         blocks: [
           {
             blockId: "b1",
@@ -1306,7 +1308,7 @@ describe("background concept scan and rescan", () => {
     const chrome = fakeChrome({ query: vi.fn(async () => PAGE), sendMessage: vi.fn(async () => undefined) });
     wireBackground(chrome.api, createBackend(chrome.api, memoryArea(SESSION)));
     const reply = (await chrome.send({ type: "panel:scanConcepts" })) as PanelReply;
-    expect(reply).toEqual({ ok: true, data: { error: "page gave no blocks" } });
+    expect(reply).toEqual({ ok: true, data: { error: "page cannot be scanned: browser_page", code: "browser_page" } });
   });
 
   it("chooseConcept, reassignConcept and topicOverview call the core with the topic and word", async () => {

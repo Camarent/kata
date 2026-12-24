@@ -61,7 +61,7 @@ describe("Stop reaches every scan variant", () => {
     const api = {
       tabs: {
         sendMessage(_tabId: number, message: { type: string }) {
-          if (message.type === "scan") return Promise.resolve({ blocks: PAGE_BLOCKS } as ScanResponse);
+          if (message.type === "scan") return Promise.resolve({ url: PAGE_URL, blocks: PAGE_BLOCKS } as ScanResponse);
           return Promise.resolve(undefined);
         },
       },
@@ -109,7 +109,7 @@ function stoppableScanner(blocks: { id: string; text: string }[], maxWaitMs = 10
     tabs: {
       query: () => Promise.resolve([{ id: TAB, url: PAGE_URL }]),
       sendMessage(_tabId: number, message: { type: string }) {
-        if (message.type === "scan") return Promise.resolve({ blocks: current } as ScanResponse);
+        if (message.type === "scan") return Promise.resolve({ url: PAGE_URL, blocks: current } as ScanResponse);
         return Promise.resolve(undefined);
       },
     },

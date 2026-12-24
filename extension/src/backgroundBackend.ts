@@ -5,16 +5,17 @@ import { createExamModeBackend } from "./backgroundBackendExamMode";
 import { createLibraryBackend } from "./backgroundBackendLibrary";
 import { createPublishBackend } from "./backgroundBackendPublish";
 import { createSignInBackend } from "./backgroundBackendSignIn";
-import type { Backend } from "./backgroundBackendTypes";
+import type { Backend, PagePick } from "./backgroundBackendTypes";
 import { ExamModeFlag } from "./examMode";
 import type { ChunkBlock, ChunkTarget, ConceptScanResult, ScanChunkEvent } from "./conceptScan";
 import type { HighlightResult } from "./highlight";
-import { createConceptScanner, pageKeyOf } from "./backgroundRescan";
+import { createConceptScanner, pageKeyOf, refusalError } from "./backgroundRescan";
+import { readPage } from "./pageRead";
 import { OfflineQueue } from "./offlineQueue";
 import { userTab } from "./panelFallback";
 import { createProgressBridge } from "./progressBridge";
 import { runScan } from "./scanSession";
-import type { ChromeLike, ReviewRow, ReviewState, ScanProgressMessage, ScanResponse } from "./messages";
+import type { ChromeLike, ReviewRow, ReviewState, ScanPageInfo, ScanProgressMessage, ScanResponse } from "./messages";
 import type { ReviewSortChoice } from "./coreClientTypes";
 import { SettingsStore } from "./settingsStore";
 import { TokenStore, type StorageArea } from "./tokenStore";
@@ -202,12 +203,14 @@ export function createBackend(
   const examClient = async (): Promise<CoreClient> => clientFor(await requireSession());
 
   /** Scans one tab's page and starts its rescan when the scan succeeds; the Scan button and a page load both use it. */
-  const scanTabPage = async (session: Session, tabId: number, url: string, signal?: AbortSignal) => {
-    const pageKey = pageKeyOf(url);
+  const scanTabPage = async (session: Session, tabId: number, signal?: AbortSignal) => {
+    const read = await readPage(api, tabId);
+    if (read.kind === "refused") return refusalError(read.refusal);
+    const pageKey = pageKeyOf(read.page.url);
     const report = reportChunks(api, tabId);
-    let result: Awaited<ReturnType<typeof scanner.scanPage>>;
+    let result: Awaited<ReturnType<typeof scanner.scanBlocks>>;
     try {
-      result = await scanner.scanPage(session, tabId, pageKey, signal, report);
+      result = await scanner.scanBlocks(session, tabId, pageKey, read.page, signal, report);
     } finally {
       endScanReport(report);
     }
@@ -239,9 +242,9 @@ export function createBackend(
       const session = await requireSession();
       const tab = await userTab(api);
       if (tab?.id === undefined) throw new Error("no active tab");
-      const page = (await api.tabs.sendMessage(tab.id, { type: "scan" })) as ScanResponse;
-      if (!page?.blocks) throw new Error("page gave no blocks");
-      return runScan(clientFor(session), page.blocks, { pollMs: POLL_MS, maxWaitMs: MAX_WAIT_MS });
+      const read = await readPage(api, tab.id);
+      if (read.kind === "refused") throw new Error(`page cannot be scanned: ${read.refusal}`);
+      return runScan(clientFor(session), read.page.blocks, { pollMs: POLL_MS, maxWaitMs: MAX_WAIT_MS });
     },
 
     async scanConcepts(signal?: AbortSignal) {
@@ -250,22 +253,21 @@ export function createBackend(
       scanner.stopRescan();
       const tab = await userTab(api);
       if (tab?.id === undefined) throw new Error("no active tab");
-      if (tab.url === undefined) throw new Error("page has no URL");
-      return scanTabPage(session, tab.id, tab.url, signal);
+      return scanTabPage(session, tab.id, signal);
     },
 
     async autoScanPage(tabId: number, url: string) {
       const origin = webOriginOf(url);
-      if (origin === null || !(await new SettingsStore(area).autoScanSites()).includes(origin)) return;
+      if (origin === null || !(await new SettingsStore(area).autoScanSites()).includes(origin)) return undefined;
       const session = await tokens.loadSession();
-      if (!session) return;
+      if (!session) return undefined;
       // No stopRescan here: a failed scan of this tab must leave the rescan of another watched tab running.
       // Registered so panel:scanCancel stops it too; the cancel leaves the set when the scan ends.
       const controller = new AbortController();
       const cancel = (): void => controller.abort();
       runningScanCancels.add(cancel);
       try {
-        await scanTabPage(session, tabId, url, controller.signal);
+        return await scanTabPage(session, tabId, controller.signal);
       } finally {
         runningScanCancels.delete(cancel);
       }
@@ -277,28 +279,31 @@ export function createBackend(
       await new SettingsStore(area).addAutoScanSite(origin);
     },
 
-    async pagePick() {
+    async pagePick(): Promise<PagePick> {
       const tab = await userTab(api);
       if (tab?.id === undefined) throw new Error("no active tab");
-      if (tab.url === undefined) throw new Error("page has no URL");
-      const page = (await api.tabs.sendMessage(tab.id, { type: "scan" })) as ScanResponse;
-      if (!page?.blocks || page.blocks.length === 0) throw new Error("page has no text blocks");
+      const read = await readPage(api, tab.id);
+      if (read.kind === "refused") return { refusal: read.refusal };
+      const { page } = read;
+      if (page.blocks.length === 0) throw new Error("page has no text blocks");
       const text = pageTextOf(page.blocks);
       // The query and fragment can carry tokens or personal data; the add-source screen needs only the page.
-      const url = new URL(tab.url);
+      const url = new URL(page.url);
       url.search = "";
       url.hash = "";
-      return { url: url.toString(), text };
+      return { url: url.toString(), text, secretBlocks: page.secretBlocks };
     },
 
-    async scanPage() {
+    async scanPage(): Promise<ScanPageInfo> {
       const tab = await userTab(api);
       if (tab?.id === undefined) throw new Error("no active tab");
-      if (tab.url === undefined) throw new Error("page has no URL");
-      const page = (await api.tabs.sendMessage(tab.id, { type: "scan" })) as ScanResponse;
-      if (!page?.blocks || page.blocks.length === 0) throw new Error("page has no text blocks");
+      const read = await readPage(api, tab.id);
+      if (read.kind === "refused") throw new Error(`page cannot be scanned: ${read.refusal}`);
+      const { page } = read;
+      if (page.blocks.length === 0) throw new Error("page has no text blocks");
       const text = pageTextOf(page.blocks);
-      return { pageKey: pageKeyOf(tab.url), url: tab.url, title: tab.title ?? "", text };
+      const { url, title, secretBlocks } = page;
+      return { pageKey: pageKeyOf(url), url, title, text, secretBlocks };
     },
 
     async retryScanChunk(chunkId, signal) {
@@ -386,7 +391,9 @@ export function createBackend(
       // the core review tree carries no concept ids per area.
       const tab = await userTab(api);
       const watched = scanner.current();
-      const scan = tab?.url !== undefined && watched?.pageKey === pageKeyOf(tab.url) ? watched.result : null;
+      // A tab whose address is hidden counts as the watched page when it is the watched tab.
+      const onWatchedPage = tab?.url !== undefined ? watched?.pageKey === pageKeyOf(tab.url) : watched?.tabId === tab?.id;
+      const scan = onWatchedPage ? watched?.result : null;
       for (const block of scan?.blocks ?? []) {
         for (const item of block.concepts) if (item.conceptId !== null) pageIds.add(item.conceptId);
       }
@@ -404,6 +411,8 @@ export function createBackend(
           evidence: mark?.evidence ?? evidenceText(check.evidence),
           area: onPage && scan ? scan.area : undefined,
           onPage,
+          // The rescan could not read the watched page: its concepts come from the last good scan.
+          ...(onPage && watched?.refusal !== undefined ? { pageRefusal: watched.refusal } : {}),
         };
       });
       if (choice === undefined) return rows;
