@@ -741,6 +741,33 @@ describe("page read of the panel entry points", () => {
     expect(await backend.pagePick()).toEqual({ url: PAGE_URL, text: CLEAN_BLOCK.text, secretBlocks: 0 });
   });
 
+  it("scanPage reads a near-empty page the panel scanned, so its graph read is not refused", async () => {
+    const api = {
+      tabs: {
+        query: () => Promise.resolve([{ id: TAB, url: PAGE_URL }]),
+        sendMessage: (
+          _tabId: number,
+          message: { type: string; explicit?: boolean },
+        ) => {
+          if (message.type !== "scan") return Promise.resolve(undefined);
+          // The content script answers near_empty unless the scan is explicit, as readPage asks it.
+          return Promise.resolve(
+            message.explicit === true
+              ? { url: PAGE_URL, title: "Lesson", blocks: [CLEAN_BLOCK] }
+              : { url: PAGE_URL, blocks: [], refusal: "near_empty" },
+          );
+        },
+      },
+      runtime: { sendMessage: () => Promise.resolve(undefined) },
+    } as unknown as ChromeLike;
+    const backend = createBackend(
+      api,
+      memoryArea({}),
+      vi.fn(async () => json({}, 500)) as unknown as typeof fetch,
+    );
+    expect((await backend.scanPage()).pageKey).toBe(PAGE_URL);
+  });
+
   it("scanPage works from the address the page reports when the tab address is hidden", async () => {
     const backend = backendWithPage(
       () =>
@@ -776,7 +803,7 @@ describe("every scan entry point over one page read", () => {
   }
 
   /** A one-tab fixture whose jobs fail until `control.jobsFail` is set false; the tab address is hidden when `tabUrl` is undefined. */
-  function fixture(reply: FakeReply, ...tabUrl: [(string | undefined)?]) {
+  function fixture(reply: FakeReply | ((explicit: boolean) => FakeReply), ...tabUrl: [(string | undefined)?]) {
     const page = { reply };
     const control = { jobsFail: true };
     const outputs = new Map<number, unknown>();
@@ -784,8 +811,10 @@ describe("every scan entry point over one page read", () => {
     const api = {
       tabs: {
         query: () => Promise.resolve([{ id: TAB, url }]),
-        sendMessage: (_tabId: number, message: { type: string }) =>
-          Promise.resolve(message.type === "scan" ? page.reply : undefined),
+        sendMessage: (_tabId: number, message: { type: string; explicit?: boolean }) =>
+          Promise.resolve(
+            message.type !== "scan" ? undefined : typeof page.reply === "function" ? page.reply(message.explicit === true) : page.reply,
+          ),
       },
       runtime: { sendMessage: () => Promise.resolve(undefined) },
     } as unknown as ChromeLike;
@@ -892,9 +921,21 @@ describe("every scan entry point over one page read", () => {
       await backend.scanConcepts();
       const before = jobs().length;
       control.jobsFail = false;
-      expect(await backend.retryScanChunk(0)).toMatchObject({ chunkId: 0, state: "done", secretBlocks: 1 });
+      expect(await backend.retryScanChunk(0)).toMatchObject({ chunkId: 0, state: "done" });
       expect(jobs().slice(before).join()).toContain(CLEAN.text);
       expect(jobs().join()).not.toContain(AWS_KEY);
+    } finally {
+      backend.tabNavigated(TAB);
+    }
+  });
+
+  it("a chunk retry after a panel scan reads a short page explicitly, so it is not refused near_empty", async () => {
+    const { backend } = fixture((explicit) =>
+      explicit ? { url: PAGE_URL, blocks: [CLEAN] } : { url: PAGE_URL, blocks: [], refusal: "near_empty" },
+    );
+    try {
+      expect("error" in (await backend.scanConcepts())).toBe(false);
+      expect(await backend.retryScanChunk(0)).toMatchObject({ chunkId: 0 });
     } finally {
       backend.tabNavigated(TAB);
     }
@@ -967,7 +1008,7 @@ describe("every scan entry point over one page read", () => {
       }
     });
 
-    it("queues nothing on a refusal and reports it in the review rows of the page", async () => {
+    it("queues nothing on a refusal and keeps the review rows of the last good scan", async () => {
       const { page, backend, core, jobs } = fixture({ url: PAGE_URL, blocks: [CLEAN] });
       // The extract succeeds with one concept, so review has a row that belongs to the watched page.
       const answer = core.getMockImplementation()!;
@@ -991,7 +1032,7 @@ describe("every scan entry point over one page read", () => {
         page.reply = { url: PAGE_URL, blocks: [], refusal: "error_page" };
         await rescan(backend);
         expect(jobs()).toHaveLength(before);
-        expect(await backend.review()).toEqual([expect.objectContaining({ onPage: true, pageRefusal: "error_page" })]);
+        expect(await backend.review()).toEqual([expect.objectContaining({ onPage: true })]);
       } finally {
         backend.tabNavigated(TAB);
       }

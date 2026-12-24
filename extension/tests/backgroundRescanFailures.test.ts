@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ScanChunkEvent } from "../src/conceptScan";
 import { fakeCoreClient } from "./helpers/coreMocks";
+import { scanPageOf } from "./helpers/scanPageOf";
 import { createConceptScanner } from "../src/backgroundRescan";
 import type { ChromeLike, ScanResponse } from "../src/messages";
 import type { TokenStore } from "../src/tokenStore";
@@ -79,6 +80,7 @@ function failingPage(initial: { id: string; text: string }[]) {
     maxWaitMs: 1000,
   });
   return {
+    api,
     scanner,
     faults,
     setPage(next: { id: string; text: string }[]) {
@@ -108,7 +110,7 @@ describe("rescan keeps the blocks of failed chunks", () => {
 
   async function watched(initial = PAGE_BLOCKS) {
     const page = failingPage(initial);
-    const first = await page.scanner.scanPage(SESSION, TAB, PAGE_URL);
+    const first = await scanPageOf(page.api, page.scanner, SESSION, TAB, PAGE_URL);
     if ("error" in first) throw new Error(first.error);
     page.scanner.startRescan(TAB, PAGE_URL, first);
     return page;

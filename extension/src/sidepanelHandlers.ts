@@ -32,7 +32,7 @@ import type { TrackTreeInput } from "./trackTree";
 import { courseForConcepts, courseHandlers, loadPanelCourses, loadPanelLists } from "./sidepanelCourse";
 import { reviewHandlers } from "./sidepanelReview";
 import { listAllowedSources, removeAllowedSource, trustAllowedSource } from "./coreClientTracks";
-import { scanHandlers } from "./sidepanelScan";
+import { clearScanReadState, scanHandlers } from "./sidepanelScan";
 import { SettingsStore } from "./settingsStore";
 import { focusEndsAt, isFocusOn } from "./ui/card/focus";
 import { applyThenReload } from "./panelApply";
@@ -65,8 +65,7 @@ export function clearPanelSession(state: PanelState): void {
   // The link state belongs to the dropped server: a stale serverUp would draw Connected for the next one.
   state.link = undefined;
   state.scan = undefined;
-  state.graphPartFailures = undefined;
-  state.graphBadLines = undefined;
+  clearScanReadState(state);
   state.review = null;
   state.courses = [];
   state.coursesFailed = false;

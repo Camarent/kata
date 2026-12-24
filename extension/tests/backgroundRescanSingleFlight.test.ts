@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeCoreClient } from "./helpers/coreMocks";
+import { scanPageOf } from "./helpers/scanPageOf";
 import { createConceptScanner } from "../src/backgroundRescan";
 import type { ChromeLike, ScanResponse } from "../src/messages";
 import type { TokenStore } from "../src/tokenStore";
@@ -88,6 +89,7 @@ function gatedScanner() {
     blocked: () => state.blocked,
   });
   return {
+    api,
     scanner,
     state,
     /** Settles the oldest held scan request and lets the scan that follows it run up to its next hold. */
@@ -117,7 +119,7 @@ async function mutateAndDebounce(
 /** A page whose first scan is done and whose rescans are held back until the test settles them. */
 async function watchedPage() {
   const page = gatedScanner();
-  const first = await page.scanner.scanPage(SESSION, TAB, PAGE_URL);
+  const first = await scanPageOf(page.api, page.scanner, SESSION, TAB, PAGE_URL);
   if ("error" in first) throw new Error(first.error);
   page.scanner.startRescan(TAB, PAGE_URL, first);
   page.state.gated = true;

@@ -125,8 +125,6 @@ interface WatchedScan {
   tabId: number;
   pageKey: string;
   result: ConceptScanResult;
-  /** The refusal of the last rescan read, when the watched page cannot be scanned now; undefined otherwise. */
-  refusal?: PageRefusal;
 }
 
 /** What the concept scan and its rescan need from the backend. */
@@ -146,14 +144,6 @@ interface ConceptScannerDeps {
 
 /** The concept scan of a page and the rescan that follows it. */
 interface ConceptScanner {
-  /** Reads the page of `tabId` through pageRead and runs the concept scan over it; `onChunk` gets every chunk event. */
-  scanPage(
-    session: Session,
-    tabId: number,
-    pageKey: string,
-    signal?: AbortSignal,
-    onChunk?: (event: ScanChunkEvent) => void,
-  ): Promise<ScanPageResult | ConceptScanError>;
   /** Runs the concept scan over the blocks of a page already read; `onChunk` gets every chunk event. */
   scanBlocks(
     session: Session,
@@ -164,7 +154,7 @@ interface ConceptScanner {
     onChunk?: (event: ScanChunkEvent) => void,
   ): Promise<ScanPageResult | ConceptScanError>;
   /** Watches the page of `tabId` and rescans it on change, keeping `first` as the last result. */
-  startRescan(tabId: number, pageKey: string, first: ConceptScanResult): void;
+  startRescan(tabId: number, pageKey: string, first: ConceptScanResult, explicit?: boolean): void;
   /** Stops the rescan in progress, if any. */
   stopRescan(): void;
   /**
@@ -203,8 +193,8 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
         tabId: number;
         pageKey: string;
         last: ConceptScanResult;
-        /** The refusal of the last rescan read of the page (see WatchedScan). */
-        refusal?: PageRefusal;
+        /** The scan the user started: its rescan reads the page as explicit, so a near-empty page is not refused. */
+        explicit: boolean;
         blockIds: string[];
         /** Hash of the block texts the last scan read; a rescan of the same texts queues no job. */
         textHash: string | undefined;
@@ -220,12 +210,10 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
   /** Text hash of the last scan of each tab (see textHashOf). */
   const textHashByTab = new Map<number, string>();
 
-  type Watched = { tabId: number; pageKey: string; last: ConceptScanResult; refusal?: PageRefusal };
-  const snapshotOf = (current: Watched): WatchedScan => ({
+  const snapshotOf = (current: { tabId: number; pageKey: string; last: ConceptScanResult }): WatchedScan => ({
     tabId: current.tabId,
     pageKey: current.pageKey,
     result: current.last,
-    refusal: current.refusal,
   });
 
   const stopRescan = (): void => {
@@ -249,20 +237,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     );
     textHashByTab.set(tabId, textHashOf(blocks.map((block) => block.text)));
     return runConceptScan(clientFor(session), { pageKey, blocks }, { pollMs, maxWaitMs, signal, onChunk, pages }).then(
-      (result) => ("error" in result ? result : { ...result, secretBlocks: page.secretBlocks }),
-    );
-  };
-
-  const scanPage = async (
-    session: Session,
-    tabId: number,
-    pageKey: string,
-    signal?: AbortSignal,
-    onChunk?: (event: ScanChunkEvent) => void,
-  ): Promise<ScanPageResult | ConceptScanError> => {
-    const read = await readPage(api, tabId);
-    if (read.kind === "refused") return refusalError(read.refusal);
-    return scanBlocks(session, tabId, pageKey, read.page, signal, onChunk);
+      (result) => ("error" in result ? result : { ...result, secretBlocks: page.secretBlocks }));
   };
 
   const retryChunk = async (
@@ -275,7 +250,9 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     if (!current) return { error: "no scan to retry" };
     const tab = await userTab(api);
     if (tab?.id !== current.tabId) return { error: "page changed since the scan" };
-    const read = await readPage(api, current.tabId);
+    const read = await readPage(api, current.tabId, {
+      explicit: current.explicit,
+    });
     if (read.kind === "refused") return refusalError(read.refusal);
     const { page } = read;
     if (pageKeyOf(page.url) !== current.pageKey) return { error: "page changed since the scan" };
@@ -299,15 +276,17 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
         maxWaitMs,
         signal,
       });
+      // The lines the extract could not read have no reader in the panel: the retry event carries no badLines.
       event = {
         chunkId,
         state: "done",
         index: chunkId,
         total,
         position,
-        ...extract,
+        blocks: extract.blocks,
+        ...(extract.provider === undefined ? {} : { provider: extract.provider }),
+        ...(extract.model === undefined ? {} : { model: extract.model }),
         target,
-        secretBlocks: page.secretBlocks,
       };
     } catch (err) {
       // A cancelled retry still ends the chunk: its `running` state gets a `failed` event, then the error reply.
@@ -321,7 +300,6 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
         position,
         reason,
         ...jobFailureFields(err),
-        secretBlocks: page.secretBlocks,
       };
     }
     if (watched === current) {
@@ -337,15 +315,13 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
   const scanWatched = async (current: NonNullable<typeof watched>): Promise<void> => {
     const session = await tokens.loadSession();
     if (!session) return;
-    // A refused page keeps the last good result: a rescan sends no core request for it; the refusal is recorded on the watch.
-    const read = await readPage(api, current.tabId);
-    if (read.kind === "refused") {
-      current.refusal = read.refusal;
-      return;
-    }
+    // A refused page keeps the last good result: a rescan sends no core request for it.
+    const read = await readPage(api, current.tabId, {
+      explicit: current.explicit,
+    });
+    if (read.kind === "refused") return;
     // A page that reports another address (in-page navigation) is not the watched page: its blocks stay out.
     if (!isSamePage(read.page.url, current.pageKey)) return;
-    current.refusal = undefined;
     const { blocks } = read.page;
     const textHash = textHashOf(blocks.map((block) => block.text));
     if (textHash === current.textHash) return;
@@ -392,7 +368,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     }
   };
 
-  const startRescan = (tabId: number, pageKey: string, first: ConceptScanResult): void => {
+  const startRescan = (tabId: number, pageKey: string, first: ConceptScanResult, explicit = false): void => {
     const rescanner = createRescanner({
       observe(onMutation) {
         mutationHandlers.set(tabId, onMutation);
@@ -413,6 +389,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
       tabId,
       pageKey,
       last: first,
+      explicit,
       blockIds: blockIdsByTab.get(tabId) ?? [],
       textHash: textHashByTab.get(tabId),
       rescanner,
@@ -422,7 +399,6 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
   };
 
   return {
-    scanPage,
     scanBlocks,
     retryChunk,
     startRescan,

@@ -145,8 +145,6 @@ export interface ReviewRow {
   area?: string;
   /** True when the concept is on the scanned page ("Only this page"). */
   onPage?: boolean;
-  /** Set on a row of the watched page when the last rescan could not scan that page. */
-  pageRefusal?: PageRefusal;
 }
 
 /** A ready course the panel can open: its id, title, version and, when the core sends it, its creation time. */

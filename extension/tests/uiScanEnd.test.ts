@@ -158,7 +158,7 @@ describe("a panel scan ends after its graph read", () => {
   });
 
   it.each([
-    { end: "a refused page read", page: { ok: false as const, error: "no page" }, client: () => graphSpy(), outcome: "done" },
+    { end: "a refused page read", page: { ok: false as const, error: "no page" }, client: () => graphSpy(), outcome: "failed" },
     {
       end: "a refused scan.graph job",
       page: PAGE_REPLY,
@@ -227,9 +227,9 @@ describe("a panel scan ends after its graph read", () => {
     // Act: the read ends.
     finishRead();
     await running;
-    // Assert: the scan ends done.
+    // Assert: the scan ends, and a graph page read the background refused reads failed.
     expect(state.scan?.running).toBe(false);
-    expect(state.lastJob).toEqual({ kind: "scan", outcome: "done" });
+    expect(state.lastJob).toEqual({ kind: "scan", outcome: "failed" });
   });
 
   it("no graph job is queued after a scan error", async () => {

@@ -17,7 +17,7 @@ import type { PanelChromeLike } from "./sidepanelBoot";
 import { POLL_MS, SCAN_JOB_MAX_WAIT_MS } from "./config";
 import type { StorageArea } from "./tokenStore";
 import { loadScanUsage, scanUsageSince } from "./scanUsage";
-import { hasFailureCopy, providerOutcomes } from "./ui/failureMessages";
+import { hasFailureCopy, isPageRefusal, providerOutcomes } from "./ui/failureMessages";
 
 /** The core calls a graph read makes on the panel's client. */
 type GraphClient = Pick<CoreClient, "scanGraph" | "jobStatus" | "cancelJob" | "graphPage" | "graphTopics">;
@@ -117,6 +117,12 @@ function belongsToHeldScan(scan: ScanProgress | undefined, message: ScanProgress
   return scan?.cancelledScanIds?.includes(message.scanId) === true;
 }
 
+/** Clears the read state of an earlier scan: its left-out lines and its failed graph parts. A new strip starts with none. */
+export function clearScanReadState(state: PanelState): void {
+  state.scanLeftOut = undefined;
+  state.graphPartFailures = undefined;
+}
+
 /**
  * Applies one `scan:progress` message to the panel state: the latest state per chunk wins, in arrival
  * order, so the strip follows the scan while it runs. The strip follows any scan of the active tab,
@@ -130,6 +136,7 @@ export function applyScanProgress(state: PanelState, message: ScanProgressMessag
     // another scan run (another scan id) is a new scan and does open one.
     const held = state.scan?.stopped === true && belongsToHeldScan(state.scan, message);
     if (!held && startsScan(message, known, message.total)) {
+      clearScanReadState(state);
       state.scan = { running: true, chunks: [], ...(message.scanId === undefined ? {} : { scanId: message.scanId }) };
     } else if (state.scan === undefined || !state.scan.running) {
       // No scan the panel knows is running: a stale event of an ended scan changes nothing.
@@ -215,7 +222,6 @@ function recordScanEnd(state: PanelState): void {
   state.lastJob = { kind: "scan", outcome: scanOutcome(state) };
 }
 
-/** The scan handlers of the Scan tab: chunk scan, its strip actions, all over the panel state. */
 /**
  * Reads the engine note the last job stored, for the failed-chunk rows. Without a failed chunk the note
  * is cleared, so an old note never reaches a row. No area (tests that never store a note): nothing is read.
@@ -238,6 +244,7 @@ function isScanPageInfo(data: unknown): data is ScanPageInfo {
   );
 }
 
+/** The scan handlers of the Scan tab: chunk scan, its strip actions, all over the panel state. */
 export function scanHandlers(deps: {
   api: Pick<PanelChromeLike, "runtime">;
   /** The local storage area where the engine note is kept; absent in tests that never store one. */
@@ -364,7 +371,12 @@ export function scanHandlers(deps: {
    */
   const readGraphParts = async (client: GraphClient, run: number, read: GraphRead): Promise<void> => {
     const reply = await api.runtime.sendMessage({ type: "panel:scanPage" });
-    if (run !== graphRun || !reply.ok || !isScanPageInfo(reply.data)) return;
+    if (run !== graphRun) return;
+    // A page the read cannot reach fails the graph, unless Stop ended the read.
+    if (!reply.ok || !isScanPageInfo(reply.data)) {
+      if (!read.stopped()) failGraph();
+      return;
+    }
     const page = reply.data;
     const results = await runGraphParts(client, graphPartInputs(page), read, graphTiming());
     if (run !== graphRun) return;
@@ -373,7 +385,6 @@ export function scanHandlers(deps: {
       .flatMap((result) => (result.kind === "failed" ? [result.input] : []))
       .sort((a, b) => a.partIndex - b.partIndex);
     state.graphPartFailures = failed.length > 0 ? failed : undefined;
-    state.graphBadLines = results.reduce((sum, result) => (result.kind === "done" ? sum + result.badLines : sum), 0);
     // A read with no part done shows no graph; a stopped read still loads what is stored.
     const anyDone = results.some((result) => result.kind === "done");
     const stored = anyDone || read.stopped() ? await readStoredGraph(client, page.pageKey) : null;
@@ -390,7 +401,6 @@ export function scanHandlers(deps: {
   const retryGraphPart = async (client: GraphClient, input: ScanGraphInput, run: number, read: GraphRead): Promise<void> => {
     const [outcome] = await runGraphParts(client, [input], read, graphTiming());
     if (run !== graphRun || read.stopped() || outcome?.kind !== "done") return;
-    state.graphBadLines = (state.graphBadLines ?? 0) + outcome.badLines;
     const remaining = (state.graphPartFailures ?? []).filter((part) => part.partIndex !== input.partIndex);
     state.graphPartFailures = remaining.length > 0 ? remaining : undefined;
     const stored = await readStoredGraph(client, input.pageKey);
@@ -504,11 +514,8 @@ export function scanHandlers(deps: {
       // The graph view of an earlier scan goes too: the new scan loads its own.
       state.graph = undefined;
       state.graphTopics = undefined;
-      // The failed parts and bad lines belong to the earlier page's read.
-      state.graphPartFailures = undefined;
-      state.graphBadLines = undefined;
-      // The left-out lines of an earlier scan's reply go too: this scan's reply sets its own.
-      state.scanLeftOut = undefined;
+      // The failed parts and left-out lines of an earlier scan's read go too: this scan's reply and graph read set their own.
+      clearScanReadState(state);
       // The loading line of an earlier read or job goes too: this scan's graph run sets its own.
       state.graphLoading = false;
       // The usage line of an earlier scan goes too: this scan's line appears once it has ended.
@@ -614,6 +621,15 @@ export function scanHandlers(deps: {
             state.scan = { ...state.scan, chunks };
           }
           await settleRetriedScan();
+        } else if (reply.ok && isScanError(reply.data) && reply.data.code !== undefined && isPageRefusal(reply.data.code)) {
+          // A refused retry runs no chunk: its failed row names the refusal instead of staying empty.
+          const refusal = reply.data.code;
+          if (state.scan !== undefined) {
+            const chunks = state.scan.chunks.map((chunk) =>
+              chunk.chunkId === chunkId ? { ...chunk, state: "failed" as const, failedCode: refusal } : chunk,
+            );
+            state.scan = { ...state.scan, chunks };
+          }
         }
       } catch {
         // A refused retry keeps the failed-chunk row; the owner can click Retry again.

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBackend, currentScanIds, runningScanCancels } from "../src/backgroundBackend";
+import { scanPageOf } from "./helpers/scanPageOf";
 import { handlePanelMessage } from "../src/backgroundPanel";
 import { createConceptScanner } from "../src/backgroundRescan";
 import { fakeCoreClient, fakeCoreFetch } from "./helpers/coreMocks";
@@ -155,6 +156,7 @@ function stoppableScanner(blocks: { id: string; text: string }[], maxWaitMs = 10
     runningCancels: runningScanCancels,
   });
   return {
+    api,
     scanner,
     cancelled,
     jobCount: () => jobs,
@@ -181,7 +183,7 @@ describe("Stop reaches a rescan queued on page change", () => {
 
   it("cancels the rescan's open jobs and keeps the last good result", async () => {
     const page = stoppableScanner(PAGE_BLOCKS);
-    const first = await page.scanner.scanPage(SESSION, TAB, PAGE_KEY);
+    const first = await scanPageOf(page.api, page.scanner, SESSION, TAB, PAGE_KEY);
     if ("error" in first) throw new Error(first.error);
     page.scanner.startRescan(TAB, PAGE_KEY, first);
     page.setBlocks(CHANGED_BLOCKS);
@@ -201,7 +203,7 @@ describe("Stop reaches a rescan queued on page change", () => {
 
   it("queues no new extract job after Stop when a change arrived during the rescan", async () => {
     const page = stoppableScanner(PAGE_BLOCKS, 60_000);
-    const first = await page.scanner.scanPage(SESSION, TAB, PAGE_KEY);
+    const first = await scanPageOf(page.api, page.scanner, SESSION, TAB, PAGE_KEY);
     if ("error" in first) throw new Error(first.error);
     page.scanner.startRescan(TAB, PAGE_KEY, first);
     page.setBlocks(CHANGED_BLOCKS);
@@ -227,7 +229,7 @@ describe("Stop reaches a rescan queued on page change", () => {
 describe("Stop reaches a chunk retry", () => {
   it("sends one cancelJob for the retry's open extract job", async () => {
     const page = stoppableScanner(PAGE_BLOCKS);
-    const first = await page.scanner.scanPage(SESSION, TAB, PAGE_KEY);
+    const first = await scanPageOf(page.api, page.scanner, SESSION, TAB, PAGE_KEY);
     if ("error" in first) throw new Error(first.error);
     page.scanner.startRescan(TAB, PAGE_KEY, first);
     // What runCancellableScan does for panel:scanRetryChunk: register a cancel that aborts the scan signal.

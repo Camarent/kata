@@ -77,8 +77,6 @@ export interface ScanChunkEvent extends ScanChunkStatus {
   target?: ChunkTarget;
   /** Lines the extract job could not read; set on a done event. */
   badLines?: number;
-  /** Blocks the secret filter left out of the page read; set on the final event of a retried chunk. */
-  secretBlocks?: number;
 }
 
 /**

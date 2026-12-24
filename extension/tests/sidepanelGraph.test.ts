@@ -9,10 +9,11 @@ import type {
 } from "../src/coreClient";
 import type { PanelHandlers } from "../src/types";
 import type { PanelState } from "../src/sidepanelState";
-import { scanHandlers } from "../src/sidepanelScan";
+import { applyScanProgress, scanHandlers } from "../src/sidepanelScan";
 import { renderScanTab } from "../src/sidepanelViews";
 import { renderJobsLine } from "../src/ui/panel/jobsLine";
 import { clearPanelSession } from "../src/sidepanelHandlers";
+import { refusalText } from "../src/ui/failureMessages";
 import { SCAN_STATUS_COPY } from "../src/ui/strings";
 
 const session = { baseUrl: "http://localhost:8000" };
@@ -144,6 +145,56 @@ function clickStripStop(state: PanelState, scan: { onScanStop: () => void }): bo
 function stripState(state: PanelState): string | null | undefined {
   return renderScanTab(state, handlers).querySelector(".scan-strip-state")?.textContent;
 }
+
+describe("panel scan graph: a refused graph page read", () => {
+  it("a graph page read the background refuses fails the graph: the jobs line shows Failed and no graph loads", async () => {
+    const state = stateWith();
+    const api = {
+      runtime: {
+        sendMessage: async (message: { type: string }) => {
+          if (message.type === "panel:scanConcepts")
+            return { ok: true as const, data: scanResult() };
+          if (message.type === "panel:scanPage")
+            return {
+              ok: false as const,
+              error: "page cannot be scanned: near_empty",
+            };
+          return { ok: true as const };
+        },
+      },
+    };
+    const scan = scanHandlers({
+      api,
+      state,
+      draw: () => {},
+      graph: {
+        client: () => partClient(new Set()),
+        pollMs: 0,
+        maxWaitMs: 1000,
+      },
+    });
+    await scan.onScan();
+    expect(state.lastJob).toEqual({ kind: "scan", outcome: "failed" });
+    expect(state.graph).toBeUndefined();
+  });
+});
+
+describe("panel scan: a scan the card starts drops the panel's read state", () => {
+  it("a waiting event that opens a new strip drops the failed parts of the panel's earlier scan", async () => {
+    const client = partClient(new Set([1]));
+    const { state } = await scanText(client, TWO_PART_TEXT);
+    expect(state.graphPartFailures).toHaveLength(1);
+    applyScanProgress(state, {
+      type: "scan:progress",
+      chunkId: 0,
+      state: "waiting",
+      index: 0,
+      total: 2,
+    });
+    expect(state.graphPartFailures).toBeUndefined();
+    expect(state.scanLeftOut).toBeUndefined();
+  });
+});
 
 describe("panel scan graph", () => {
   it("queues scan.graph with page_key, url, title and text, then loads the graph and renders the concept name", async () => {
@@ -462,39 +513,21 @@ describe("panel scan graph in parts", () => {
     expect(state.graphPartFailures).toHaveLength(1);
     await scan.onScan();
     expect(state.graphPartFailures).toBeUndefined();
-    expect(state.graphBadLines).toBeUndefined();
     await scan.onGraphPartRetry(1);
     expect(client.scanGraph).toHaveBeenCalledTimes(2);
   });
 
-  it("dropping the session drops the failed parts and bad lines", async () => {
+  it("dropping the session drops the failed parts", async () => {
     const { state } = await scanText(partClient(new Set([1]), { 0: 2 }), TWO_PART_TEXT);
     clearPanelSession(state);
     expect(state.graphPartFailures).toBeUndefined();
-    expect(state.graphBadLines).toBeUndefined();
   });
 });
 
 /** One macrotask: lets the queued scan reply and graph read reach their pending request. */
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
-describe("panel scan graph: bad lines, queued Stop and chunk retry", () => {
-  it("the bad_lines of the done parts sum into the state", async () => {
-    const client = partClient(new Set(), { 0: 2, 1: 3 });
-    const { state } = await scanText(client, TWO_PART_TEXT);
-    expect(state.graphBadLines).toBe(5);
-  });
-
-  it("a retry adds the bad_lines of its part to the state", async () => {
-    const failing = new Set([1]);
-    const client = partClient(failing, { 0: 2, 1: 3 });
-    const { state, scan } = await scanText(client, TWO_PART_TEXT);
-    expect(state.graphBadLines).toBe(2);
-    failing.clear();
-    await scan.onGraphPartRetry(1);
-    expect(state.graphBadLines).toBe(5);
-  });
-
+describe("panel scan graph: queued Stop and chunk retry", () => {
   it("Stop while a part's queue request is pending cancels that job once and never polls it", async () => {
     const client = partClient(new Set());
     let answerQueue: (jobId: number) => void = () => undefined;
@@ -574,5 +607,39 @@ describe("panel scan graph after a chunk retry", () => {
     expect(client.cancelJob.mock.calls.map((call) => call[0])).toEqual([100, 101]);
     expect(state.scan?.stopped).toBe(true);
     expect(state.lastJob).toBeNull();
+  });
+});
+
+describe("panel scan: a refused chunk retry", () => {
+  it("a retry the background refuses marks the failed chunk with the refusal and the strip shows its text", async () => {
+    const failedResult = {
+      ...scanResult(),
+      chunks: [
+        { chunkId: 0, state: "done" as const },
+        { chunkId: 1, state: "failed" as const },
+      ],
+    };
+    const api = {
+      runtime: {
+        sendMessage: async (message: { type: string }) => {
+          if (message.type === "panel:scanConcepts") return { ok: true as const, data: failedResult };
+          if (message.type === "panel:scanPage") return { ok: true as const, data: PAGE };
+          if (message.type === "panel:scanRetryChunk")
+            return { ok: true as const, data: { error: "page cannot be scanned: near_empty", code: "near_empty" } };
+          return { ok: true as const };
+        },
+      },
+    };
+    const state = stateWith();
+    const scan = scanHandlers({
+      api,
+      state,
+      draw: () => {},
+      graph: { client: () => partClient(new Set()), pollMs: 0, maxWaitMs: 1000 },
+    });
+    await scan.onScan();
+    await scan.onScanRetryChunk(1);
+    expect(state.scan?.chunks[1]).toMatchObject({ chunkId: 1, state: "failed", failedCode: "near_empty" });
+    expect(renderScanTab(state, handlers).textContent).toContain(refusalText("near_empty"));
   });
 });

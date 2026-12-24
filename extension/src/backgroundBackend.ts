@@ -261,7 +261,7 @@ export function createBackend(
     if (!("error" in result)) {
       // No concept in this scan: clear the marks an earlier scan left on the tab.
       if (result.blocks.length === 0) api.tabs.sendMessage(tabId, { type: "highlight", results: [] }).catch(() => undefined);
-      scanner.startRescan(tabId, pageKey, result);
+      scanner.startRescan(tabId, pageKey, result, options?.explicit === true);
     }
     return result;
   };
@@ -343,7 +343,7 @@ export function createBackend(
     async scanPage(): Promise<ScanPageInfo> {
       const tab = await userTab(api);
       if (tab?.id === undefined) throw new Error("no active tab");
-      const read = await readPage(api, tab.id);
+      const read = await readPage(api, tab.id, { explicit: true });
       if (read.kind === "refused") throw new Error(`page cannot be scanned: ${read.refusal}`);
       const { page } = read;
       if (page.blocks.length === 0) throw new Error("page has no text blocks");
@@ -476,9 +476,7 @@ export function createBackend(
           state,
           evidence: mark?.evidence ?? evidenceText(check.evidence),
           area: onPage && scan ? scan.area : undefined,
-          onPage,
-          // The rescan could not read the watched page: its concepts come from the last good scan.
-          ...(onPage && watched?.refusal !== undefined ? { pageRefusal: watched.refusal } : {}),
+          onPage
         };
       });
       if (choice === undefined) return rows;

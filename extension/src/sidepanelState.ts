@@ -174,8 +174,6 @@ export interface PanelState {
   graphPartFailures?: ScanGraphInput[] | undefined;
   /** Parts the last finished scan left out (secret-filtered, unreadable lines, unseen and unpicked chunks); unset before one ends. */
   scanLeftOut?: ScanLeftOut | undefined;
-  /** Sum of the parts' bad_lines of the page's graph read, retries included. Unset before a graph read. */
-  graphBadLines?: number | undefined;
   /** Open match questions and merge details the scan tab shows; unset until a load fills them. */
   matchQuestions?: MatchQuestion[];
   mergeReasons?: MergeReason[];
