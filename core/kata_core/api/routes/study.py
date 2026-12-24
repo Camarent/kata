@@ -18,7 +18,7 @@ from pydantic import BaseModel, BeforeValidator, Field
 from kata_core.api.deps import Conn, current_user
 from kata_core.auth.service import UserContext
 from kata_core.study.asks import read_ask
-from kata_core.study.attempts import NewAttempt, attempts_for_user, write_attempt
+from kata_core.study.attempts import NewAttempt, attempts_for_user, point_concept_id, write_attempt
 from kata_core.study.grading import read_grade
 from kata_core.study.known import FAILED_ANSWER_REASON, known_for_user, lower_after_failed_answer
 from kata_core.study.profile import read_profile, write_profile
@@ -123,14 +123,9 @@ def _failed_answer_concept_id(conn: psycopg.Connection[Any], body: AttemptIn) ->
     """The concept a wrong attempt is about: the body's concept, else the concept of its point."""
     if body.concept_id is not None:
         return body.concept_id
-    row = conn.execute(
-        "SELECT concept_id FROM kg_points WHERE id = %s", (body.point_id,)
-    ).fetchone()
-    if row is None:
-        raise RuntimeError(
-            f"no kg_points row for point {body.point_id} after its attempt was stored"
-        )
-    return int(row[0])
+    if body.point_id is None:
+        raise RuntimeError("attempt names neither a point nor a concept after validation")
+    return point_concept_id(conn, body.point_id)
 
 
 @router.post(

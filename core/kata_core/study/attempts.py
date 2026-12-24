@@ -152,6 +152,16 @@ def _advance_point(
     )
 
 
+def point_concept_id(conn: psycopg.Connection[Any], point_id: int) -> int:
+    """Return the concept of kg point `point_id`; RuntimeError when the point row is missing."""
+    row = conn.execute("SELECT concept_id FROM kg_points WHERE id = %s", (point_id,)).fetchone()
+    if row is None:
+        raise RuntimeError(
+            f"no kg_points row for point {point_id} after its attempt was stored"
+        )
+    return int(row[0])
+
+
 def attempts_for_point(conn: psycopg.Connection[Any], user_id: int, point_id: int) -> list[Attempt]:
     """Return the scored attempts of one user on one point, in time order (input to `replay`)."""
     rows = conn.execute(
