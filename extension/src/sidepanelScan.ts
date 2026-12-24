@@ -215,7 +215,7 @@ export function scanHandlers(deps: {
     pollMs?: number;
     maxWaitMs?: number;
   };
-}): Pick<PanelHandlers, "onScan" | "onScanStop" | "onScanRetryChunk"> & Required<Pick<PanelHandlers, "loadStoredGraph">> {
+}): Required<Pick<PanelHandlers, "onScan" | "onScanStop" | "onScanRetryChunk" | "loadStoredGraph">> {
   const { api, area, state, draw, graph } = deps;
 
   /** Counter of the scan whose graph job may still write the state: the latest scan wins. */
