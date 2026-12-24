@@ -14,7 +14,7 @@ import psycopg
 import pytest
 from kata_core.graph.job_kinds import SCAN_GRAPH_KIND, SCAN_MATCH_KIND
 from kata_core.graph.scan_output import scan_graph_output_hook
-from kata_core.jobs.queue import Job, claim_next, enqueue, get_job
+from kata_core.jobs.queue import Job, cancel, claim_next, enqueue, get_job
 from kata_core.jobs.runner import load_registry
 from support.scratch_db import ScratchDatabase
 
@@ -374,6 +374,47 @@ def test_parts_of_one_page_share_the_match_limit(
     ).fetchone()
     assert queued is not None
     assert queued[0] == 2
+
+
+def test_page_split_in_ten_parts_queues_at_most_the_match_limit(
+    conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("KATA_SCAN_MAX_MATCH_JOBS_PER_SCAN", "4")
+    user = _user(conn, "owner")
+    total = 10
+    for index in range(total):
+        _run(
+            conn,
+            user,
+            _output([_concept(f"Concept {index}")]),
+            part={"index": index, "total": total},
+        )
+
+    queued = conn.execute(
+        "SELECT count(*) FROM jobs WHERE kind = %s", (SCAN_MATCH_KIND,)
+    ).fetchone()
+    assert queued is not None
+    assert queued[0] == 4
+
+
+def test_match_job_cancelled_by_stop_is_queued_again_by_the_next_scan(
+    conn: psycopg.Connection[Any],
+) -> None:
+    user = _user(conn, "owner")
+    output = _output([{"kind": "topic", "path": TOPIC}, _concept()])
+    _run(conn, user, output)
+    found = conn.execute("SELECT id FROM jobs WHERE kind = %s", (SCAN_MATCH_KIND,)).fetchone()
+    assert found is not None
+    match_id = int(found[0])
+    assert cancel(conn, match_id, user)
+
+    _run(conn, user, output)
+
+    queued = conn.execute(
+        "SELECT id FROM jobs WHERE kind = %s AND status = 'queued'", (SCAN_MATCH_KIND,)
+    ).fetchall()
+    assert len(queued) == 1
+    assert int(queued[0][0]) != match_id
 
 
 @pytest.mark.parametrize(

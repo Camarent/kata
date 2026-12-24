@@ -31,8 +31,7 @@ export function scanGraph(client: CoreClient, input: ScanGraphInput): Promise<nu
     url: input.url,
     title: input.title,
     text: input.text,
-    part_index: input.partIndex,
-    part_total: input.partTotal,
+    part: { index: input.partIndex, total: input.partTotal },
   };
   return client.enqueueKind("scan.graph", JSON.stringify(payload));
 }

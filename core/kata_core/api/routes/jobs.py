@@ -31,6 +31,7 @@ from kata_core.jobs.queue import (
     enqueue,
     fail,
     get_job,
+    has_cancelled_match_job,
     scheduled_job,
     store_output,
     topic_row,
@@ -159,7 +160,7 @@ def create_job(body: EnqueueRequest, ctx: Caller, conn: Conn) -> EnqueueResponse
             raise HTTPException(status_code=422, detail=str(exc)) from exc
     if body.kind in REUSED_KINDS:
         job_id = scheduled_job(conn, ctx.user_id, body.payload, body.kind)
-        if job_id is not None:
+        if job_id is not None and not has_cancelled_match_job(conn, ctx.user_id, job_id):
             return EnqueueResponse(id=job_id)
     return EnqueueResponse(id=enqueue(conn, ctx.user_id, body.payload, kind=body.kind))
 

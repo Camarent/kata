@@ -124,8 +124,7 @@ describe("scanGraph", () => {
       url: "https://ex.test/p#top",
       title: "Page",
       text: "Body text",
-      part_index: 1,
-      part_total: 3,
+      part: { index: 1, total: 3 },
     });
   });
 });

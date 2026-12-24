@@ -77,6 +77,27 @@ def scheduled_job(
     return None if row is None else int(row[0])
 
 
+def has_cancelled_match_job(conn: psycopg.Connection[Any], user_id: int, job_id: int) -> bool:
+    """True when a job of `user_id` listed in the `match_job_ids` of job `job_id`'s output is cancelled.
+
+    A cancelled match job is no longer scheduled, so a rescan of the graph job must run again to queue it.
+    """
+    row = conn.execute(
+        "SELECT output FROM jobs WHERE id = %s AND user_id = %s", (job_id, user_id)
+    ).fetchone()
+    if row is None or not isinstance(row[0], dict):
+        return False
+    listed = row[0].get("match_job_ids")
+    if not isinstance(listed, list) or not listed:
+        return False
+    found = conn.execute(
+        "SELECT EXISTS (SELECT 1 FROM jobs WHERE id = ANY(%s) AND user_id = %s "
+        "AND status = 'failed' AND output->>'error' = %s)",
+        (listed, user_id, CANCELLED_ERROR),
+    ).fetchone()
+    return found is not None and bool(found[0])
+
+
 def fail_exhausted(
     conn: psycopg.Connection[Any],
     user_id: int | None,
