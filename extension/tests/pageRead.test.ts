@@ -7,6 +7,13 @@ const TAB = 7;
 const AWS_KEY = "AKIA" + "ABCDEFGH" + "IJKLMNOP";
 const CLEAN_BLOCK = { id: "c1", text: "A plain sentence about transport." };
 const SECRET_BLOCK = { id: "s1", text: `key ${AWS_KEY} here` };
+const FILLER_WORD = "plain text ";
+
+/** A block over the 4000-character scan window: `prefixChars` of plain text, a space, then the key and more text. */
+function longSecretBlock(prefixChars: number): { id: string; text: string } {
+  const prefix = FILLER_WORD.repeat(Math.ceil(prefixChars / FILLER_WORD.length)).slice(0, prefixChars);
+  return { id: "s2", text: `${prefix} ${AWS_KEY} ${FILLER_WORD.repeat(40)}` };
+}
 
 /** A tabs API whose `scan` answers with `reply`; a rejected reply stands for a tab with no content script. */
 function tabsAnswering(reply: () => Promise<unknown>): Pick<ChromeLike, "tabs"> {
@@ -53,6 +60,50 @@ describe("readPage", () => {
         url: PAGE_URL,
         title: "Lesson",
         blocks: [CLEAN_BLOCK, CLEAN_BLOCK],
+        secretBlocks: 1,
+      },
+    });
+  });
+
+  it("leaves out a long block whose secret sits past the first 4000 characters and counts it", async () => {
+    const longBlock = longSecretBlock(4100);
+    expect(longBlock.text.length).toBeGreaterThan(4000);
+    const api = tabsAnswering(() =>
+      Promise.resolve({
+        url: PAGE_URL,
+        title: "Lesson",
+        blocks: [CLEAN_BLOCK, longBlock],
+      }),
+    );
+    const result = await readPage(api, TAB);
+    expect(result).toEqual({
+      kind: "ok",
+      page: {
+        url: PAGE_URL,
+        title: "Lesson",
+        blocks: [CLEAN_BLOCK],
+        secretBlocks: 1,
+      },
+    });
+  });
+
+  it("leaves out a long block whose secret crosses the 4000-character boundary and counts it", async () => {
+    const longBlock = longSecretBlock(3995);
+    expect(longBlock.text.length).toBeGreaterThan(4000);
+    const api = tabsAnswering(() =>
+      Promise.resolve({
+        url: PAGE_URL,
+        title: "Lesson",
+        blocks: [CLEAN_BLOCK, longBlock],
+      }),
+    );
+    const result = await readPage(api, TAB);
+    expect(result).toEqual({
+      kind: "ok",
+      page: {
+        url: PAGE_URL,
+        title: "Lesson",
+        blocks: [CLEAN_BLOCK],
         secretBlocks: 1,
       },
     });
