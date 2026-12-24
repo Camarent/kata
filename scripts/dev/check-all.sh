@@ -64,6 +64,8 @@
 #               OK line, or the failing pieces with the log path). Unset or missing: steps run
 #               directly. The exit code decides red or green either way.
 #   KATA_PG_*   passed to scripts/dev/pg.sh (port, data directory, mode, image).
+#   KATA_PYTEST_BUDGET_SECONDS  time budget of the pytest step (default 480; today 411 s idle, and the
+#               gate runs pytest beside other jobs). Over it: a WARNING line, the exit code stays 0.
 # Env set by this script (only when not already set):
 #   GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0='*'  (git in worktrees)
 set -euo pipefail
@@ -224,10 +226,16 @@ run_lint() {
 # pytest with coverage, one xdist worker per core (-n auto). Each test owns its TMPDIR and scratch
 # database, so workers do not share state. Extra arguments select tests, for example -m 'not flaky'.
 run_tests() {
+  local start="$SECONDS" junit="$RUN_TMP/pytest-junit.xml"
   if [ "${#PYTEST_TARGETS[@]}" -gt 0 ]; then
-    step pytest .venv/bin/python -m pytest "${PYTEST_TARGETS[@]}" -n auto --cov=core --cov=worker --cov-report=term "$@"
+    step pytest .venv/bin/python -m pytest "${PYTEST_TARGETS[@]}" -n auto --cov=core --cov=worker --cov-report=term "$@" --junitxml="$junit"
   else
-    step pytest .venv/bin/python -m pytest tests -n auto --cov=core --cov=worker --cov-report=term "$@"
+    step pytest .venv/bin/python -m pytest tests -n auto --cov=core --cov=worker --cov-report=term "$@" --junitxml="$junit"
+  fi
+  # Called directly, not through run_cmd: qrun would trim the report lines. A failing script
+  # only costs the report, never the gate.
+  if ! python3 -I scripts/dev/pytest_times.py "$junit" "$((SECONDS - start))" "${KATA_PYTEST_BUDGET_SECONDS:-480}"; then
+    echo "check-all: pytest times unavailable: scripts/dev/pytest_times.py failed"
   fi
 }
 
