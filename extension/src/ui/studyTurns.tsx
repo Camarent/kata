@@ -1,6 +1,6 @@
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
-import { userMessage } from "./userMessage";
+import { studyMessage } from "./userMessage";
 
 /**
  * Shared study turn views: the explain-back turn and the quiz turn. The card and the panel both mount them.
@@ -84,7 +84,7 @@ function sendAnswer(
   setStatus({ kind: "sending" });
   submit(input).then(
     () => setStatus({ kind: "idle" }),
-    (err: unknown) => setStatus({ kind: "failed", message: userMessage(err) }),
+    (err: unknown) => setStatus({ kind: "failed", message: studyMessage(err) }),
   );
 }
 

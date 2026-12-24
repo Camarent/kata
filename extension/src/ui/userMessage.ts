@@ -55,3 +55,17 @@ export function userMessage(err: unknown): string {
   console.warn("userMessage: no copy for error", errorName(err));
   return failureMessage(UNKNOWN_FAILURE_CODE).message;
 }
+
+/** The study failure codes that keep their own copy: offline, signed out and server error. */
+const STUDY_KEPT_CODES: ReadonlySet<string> = new Set(["network", "http_401", "http_5xx"]);
+
+/** Study text for any other error: it names no scan and promises no details. */
+const STUDY_OTHER_TEXT = "The study request did not finish. Try again in a few minutes.";
+
+/** Maps a caught error of a study call to user copy: a known cause keeps its copy, anything else gets the study text. */
+export function studyMessage(err: unknown): string {
+  const code = failureCodeOf(err);
+  if (code !== undefined && STUDY_KEPT_CODES.has(code)) return failureMessage(code).message;
+  console.warn("studyMessage: no study copy for error", errorName(err));
+  return STUDY_OTHER_TEXT;
+}

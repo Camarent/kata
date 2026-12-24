@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CoreAuthError, CoreHttpError, CoreOfflineError, CoreTimeoutError, CoreUnreachableError } from "../src/coreClientErrors";
 import { failureMessage } from "../src/ui/failureMessages";
-import { userMessage } from "../src/ui/userMessage";
+import { studyMessage, userMessage } from "../src/ui/userMessage";
 
 const SECRET = "secret internal detail";
 
@@ -69,6 +69,43 @@ describe("userMessage", () => {
   it("does not map an HTTP 412 conflict to a row, so it gets the unknown copy", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     expect(userMessage(new CoreHttpError(412))).toBe(failureMessage("unknown").message);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("studyMessage", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const KEPT: [string, unknown, string][] = [
+    ["offline TypeError", new TypeError(SECRET), "network"],
+    ["core unreachable", new CoreUnreachableError(), "network"],
+    ["core timeout", new CoreTimeoutError(), "network"],
+    ["auth error class", new CoreAuthError(), "http_401"],
+    ["HTTP 500 status", new CoreHttpError(500), "http_5xx"],
+    ["HTTP 503 status", new CoreHttpError(503), "http_5xx"],
+  ];
+
+  it.each(KEPT)("keeps the present copy for a known cause: %s", (_label, err, code) => {
+    expect(studyMessage(err)).toBe(failureMessage(code).message);
+  });
+
+  const OTHER: [string, unknown][] = [
+    ["HTTP 403 status", new CoreHttpError(403)],
+    ["HTTP 404 status", new CoreHttpError(404)],
+    ["permission refused", new Error("Permission to read this site was refused")],
+    ["unmapped error", new Error(SECRET)],
+    ["plain string", "plain"],
+  ];
+
+  it.each(OTHER)("gives the study text, with no scan and no details, for %s", (_label, err) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const text = studyMessage(err);
+    expect(text).not.toMatch(/scan/i);
+    expect(text).not.toMatch(/details/i);
+    expect(text).not.toContain(SECRET);
+    expect(text).not.toBe(failureMessage("unknown").message);
     expect(warn).toHaveBeenCalledTimes(1);
   });
 });
