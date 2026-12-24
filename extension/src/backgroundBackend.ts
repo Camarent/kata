@@ -10,6 +10,7 @@ import { ExamModeFlag } from "./examMode";
 import type { ChunkBlock, ChunkTarget, ConceptScanResult, ScanChunkEvent } from "./conceptScan";
 import type { HighlightResult } from "./highlight";
 import { createConceptScanner, pageKeyOf, refusalError } from "./backgroundRescan";
+import { createScannedPageStore } from "./scannedPages";
 import { readPage } from "./pageRead";
 import { OfflineQueue } from "./offlineQueue";
 import { userTab } from "./panelFallback";
@@ -191,6 +192,7 @@ export function createBackend(
   };
 
   const examFlag = new ExamModeFlag(area, api.storage?.onChanged ?? { addListener() {} });
+  const scannedPages = createScannedPageStore(area);
   const scanner = createConceptScanner({
     api,
     tokens,
@@ -199,6 +201,7 @@ export function createBackend(
     maxWaitMs: SCAN_JOB_MAX_WAIT_MS,
     blocked: () => examFlag.isOn(),
     runningCancels: runningScanCancels,
+    pages: scannedPages,
   });
   const examClient = async (): Promise<CoreClient> => clientFor(await requireSession());
 
@@ -233,6 +236,7 @@ export function createBackend(
       area,
       examFlag,
       stopRescan: () => scanner.stopRescan(),
+      scannedPages,
     }),
     ...createPublishBackend({ api, requireSession, clientFor }),
     ...createLibraryBackend({ requireSession, clientFor }),

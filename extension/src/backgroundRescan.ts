@@ -12,6 +12,7 @@ import {
 import { readPage, type PageRead } from "./pageRead";
 import { userTab } from "./panelFallback";
 import { createRescanner, mergeMarks, type Rescanner } from "./rescan";
+import type { ScannedPageStore } from "./scannedPages";
 import type { TokenStore } from "./tokenStore";
 import type { Session } from "./types";
 
@@ -139,6 +140,8 @@ interface ConceptScannerDeps {
   blocked?: () => boolean;
   /** Cancels of the running scans; a rescan registers its own so a Stop reaches it. Default: a set nothing reads. */
   runningCancels?: Set<() => void>;
+  /** Remembers the skipped blocks of each scanned page. Default: none, so every chunk of a repeat scan runs. */
+  pages?: ScannedPageStore;
 }
 
 /** The concept scan of a page and the rescan that follows it. */
@@ -189,7 +192,7 @@ interface ConceptScanner {
 
 /** Builds the concept scanner over the chrome tabs API, the token store and the core client factory. */
 export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
-  const { api, tokens, clientFor, pollMs, maxWaitMs, blocked, runningCancels = new Set<() => void>() } = deps;
+  const { api, tokens, clientFor, pollMs, maxWaitMs, blocked, runningCancels = new Set<() => void>(), pages } = deps;
 
   /**
    * The rescan in progress: its tab, page key, last merged result, stop function, and the single-flight flags:
@@ -245,7 +248,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
       blocks.map((block) => block.id),
     );
     textHashByTab.set(tabId, textHashOf(blocks.map((block) => block.text)));
-    return runConceptScan(clientFor(session), { pageKey, blocks }, { pollMs, maxWaitMs, signal, onChunk }).then(
+    return runConceptScan(clientFor(session), { pageKey, blocks }, { pollMs, maxWaitMs, signal, onChunk, pages }).then(
       (result) => ("error" in result ? result : { ...result, secretBlocks: page.secretBlocks }),
     );
   };

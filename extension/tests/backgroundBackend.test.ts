@@ -998,3 +998,21 @@ describe("every scan entry point over one page read", () => {
     });
   });
 });
+
+describe("sign-out of the scanned pages", () => {
+  it("disconnect empties the stored scanned pages", async () => {
+    const area = memoryArea({
+      [SESSION_KEY]: { baseUrl: BASE_URL, token: "tok" },
+      scannedPages: [{ pageKey: PAGE_URL, rejected: ["b1"], unseen: [], empty: [] }],
+    });
+    const scripting = {
+      unregisterContentScripts: vi.fn(async () => undefined),
+      registerContentScripts: vi.fn(async () => undefined),
+      getRegisteredContentScripts: vi.fn(async () => []),
+    };
+    const api = { tabs: { query: () => Promise.resolve([]) }, scripting } as unknown as ChromeLike;
+    const backend = createBackend(api, area, vi.fn(async () => new Response("{}", { status: 200 })) as unknown as typeof fetch);
+    await backend.disconnect();
+    expect(await area.get("scannedPages")).toEqual({});
+  });
+});

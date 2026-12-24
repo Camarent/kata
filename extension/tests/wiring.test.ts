@@ -1488,10 +1488,12 @@ describe("content script floating UI mount", () => {
       // The scan also asks for a joke to show while it runs; the joke waits for its due check, so the order is not fixed.
       // Opening the main card also loads the daily line's session.
       // Opening the main card also asks whether the page has a stored scan; that lookup is not counted here.
-      expect(sent.filter((message) => (message as { type?: string }).type !== "panel:storedScan")).toHaveLength(3);
-      expect(sent).toEqual(
-        expect.arrayContaining([{ type: "panel:nextJoke" }, { type: "panel:scanConcepts" }, { type: "panel:studyDaily" }]),
-      );
+      // The scan also asks which study concept the page's names match.
+      const counted = sent
+        .map((message) => (message as { type: string }).type)
+        .filter((type) => type !== "panel:storedScan")
+        .sort();
+      expect(counted).toEqual(["panel:nextJoke", "panel:scanConcepts", "panel:studyConcept", "panel:studyDaily"]);
       expect(deep(".card-scan .status")?.textContent).toContain("2");
 
       // A page change after the scan shows the page-changed prompt.

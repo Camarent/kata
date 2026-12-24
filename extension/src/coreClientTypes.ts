@@ -50,6 +50,8 @@ export interface ScanConceptItem {
 export interface ScanBlockOutput {
   blockId: number;
   skipped?: boolean;
+  /** True when the extract found no concept in the block; a repeat scan then runs no extract for it. Absent: extract again. */
+  noConcepts?: boolean;
   concepts: ScanConceptItem[];
 }
 
