@@ -11,6 +11,7 @@ import type { DailyApi } from "./ui/card/cardDaily";
 import type { CalibrationApi } from "./ui/card/cardCalibrate";
 import type { StudyCalibrationOut } from "./coreClientStudy";
 import type { GraphConceptOut } from "./coreClientGraph";
+import type { StudyConceptMatch } from "./studyConcept";
 
 /** The part of the card runtime the requests need: send one message to the background script. */
 export interface RequestRuntime {
@@ -42,7 +43,7 @@ export function newConceptLabels(result: ConceptScanResult): string[] {
 /** Runs the concept scan through the background script and maps its reply to a card status. */
 export async function requestScan(
   runtime: RequestRuntime,
-): Promise<ScanStatus & { counts?: PageCounts; topGaps?: string[]; conceptId?: number | null }> {
+): Promise<ScanStatus & { counts?: PageCounts; topGaps?: string[]; conceptNames?: string[] }> {
   let reply: PanelReply;
   try {
     reply = (await runtime.sendMessage({ type: "panel:scanConcepts" })) as PanelReply;
@@ -57,7 +58,7 @@ export async function requestScan(
   if (states.includes("failed") && !states.includes("done")) return { kind: "error" };
   const counts = countConcepts(data);
   if (counts.new + counts.learning + counts.known === 0) return { kind: "empty" };
-  return { kind: "done", counts, topGaps: newConceptLabels(data), conceptId: pageConceptId(data) };
+  return { kind: "done", counts, topGaps: newConceptLabels(data), conceptNames: pageConceptNames(data) };
 }
 
 /**
@@ -149,14 +150,41 @@ export function calibrationApi(runtime: RequestRuntime): CalibrationApi {
   };
 }
 
-/** The concept of a scan result the Calibrate button runs on: the first new one with a core id, else the first with an id. */
-export function pageConceptId(result: ConceptScanResult): number | null {
+/**
+ * Names of the page concept a scan result's study buttons act on: the label of the first new concept with a
+ * core id, else of the first concept with an id. Empty when the scan has no such concept. The core matches
+ * these names against the page's stored graph (requestStudyConcept), so no page concept id is sent.
+ */
+export function pageConceptNames(result: ConceptScanResult): string[] {
   const found = result.blocks
     .filter((block) => !block.skipped)
     .flatMap((block) => block.concepts)
     .filter((concept) => concept.conceptId !== null);
   const pick = found.find((concept) => concept.state === "new") ?? found[0];
-  return pick?.conceptId ?? null;
+  return pick === undefined ? [] : [pick.label];
+}
+
+/**
+ * Asks the background script which study concept of the page the names match (`panel:studyConcept`). A
+ * refused, failed or missing reply counts as no match, so the study buttons stay off.
+ */
+export async function requestStudyConcept(
+  runtime: RequestRuntime,
+  pageUrl: string,
+  names: readonly string[],
+): Promise<StudyConceptMatch> {
+  let reply: PanelReply | undefined;
+  try {
+    reply = (await runtime.sendMessage({
+      type: "panel:studyConcept",
+      url: pageUrl,
+      names: [...names],
+    })) as PanelReply | undefined;
+  } catch {
+    return { status: "none" };
+  }
+  if (reply?.ok !== true) return { status: "none" };
+  return reply.data as StudyConceptMatch;
 }
 
 /**

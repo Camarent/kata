@@ -376,12 +376,19 @@ export function mountCardHost(
   }
   loadDailyCount();
   const assistantApi: AssistantApi = options.assistant ?? UNWIRED_ASSISTANT;
-  /** The Calibrate wiring: the client and the concept of the last scan; absent until a scan found a concept. */
+  /**
+   * The Calibrate and Explain it back wiring: the client and the study concept the last scan matched. Absent when
+   * no calibration client is wired; unmatched (no scan yet, none or several matches) keeps the buttons off with a reason.
+   */
   function calibrationWiring(): CalibrationWiring | undefined {
-    const conceptId = run.pageConceptId();
-    if (options.calibrationApi === undefined || conceptId === null)
-      return undefined;
-    return { api: options.calibrationApi, conceptId };
+    const calibrationApi = options.calibrationApi;
+    if (calibrationApi === undefined) return undefined;
+    const match = run.studyMatch();
+    if (match === null || match.status === "none")
+      return { kind: "unmatched", reason: "none" };
+    if (match.status === "ambiguous")
+      return { kind: "unmatched", reason: "ambiguous" };
+    return { kind: "matched", api: calibrationApi, conceptId: match.conceptId };
   }
   /** The card's assistant entry: draws the assistant screen; its calls read the page url, title and selection at call time. */
   function showAssistant(): void {
@@ -468,7 +475,10 @@ export function mountCardHost(
     open: screen.showMain,
     isOpen: () => screen.isMainShown(),
     close: () => screen.draw(null),
-    pageChanged: () => screen.showPageChanged(),
+    pageChanged: () => {
+      run.dropStudyMatch();
+      screen.showPageChanged();
+    },
     scan: () => void run.scan(),
     cancelScan: () => run.cancelScan(),
     pageState: (): PageState => ({

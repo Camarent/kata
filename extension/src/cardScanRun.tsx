@@ -7,9 +7,11 @@ import { JokeCloud } from "./ui/card/jokeCloud";
 import {
   requestScan,
   requestStoredScan,
+  requestStudyConcept,
   requestSummary,
   type RequestRuntime,
 } from "./cardRequests";
+import type { StudyConceptMatch } from "./studyConcept";
 import type { Joke } from "./coreClientTypes";
 import type { PanelReply } from "./messages";
 import { scanBlocks } from "./scanner";
@@ -48,8 +50,10 @@ interface ScanRun {
   /** Whether the last checkStored found a stored scan of the page. */
   storedScan(): boolean;
   topGaps(): string[];
-  /** The concept of the last done scan the Calibrate button runs on; null before a scan or when none has an id. */
-  pageConceptId(): number | null;
+  /** The study concept of the page the last done scan matched; null before a scan, while matching, or after a page change. */
+  studyMatch(): StudyConceptMatch | null;
+  /** Drops the study match: a page change ends the match of the page it was made for. */
+  dropStudyMatch(): void;
   pinNewCount(): number | null;
   serverDown(): boolean;
 }
@@ -62,7 +66,7 @@ export function createScanRun(deps: ScanRunDeps): ScanRun {
   let counts: PageCounts | null = null;
   /** Labels of the new concepts of the last done scan, shown as the card's top gaps. Kept like counts: a page change or a stopped scan does not clear them. */
   let topGaps: string[] = [];
-  let conceptId: number | null = null;
+  let studyMatch: StudyConceptMatch | null = null;
   /** New concepts the pin shows: from the current scan only, null after an empty, failed or stopped scan. */
   let pinNewCount: number | null = null;
   let serverDown = false;
@@ -157,6 +161,7 @@ export function createScanRun(deps: ScanRunDeps): ScanRun {
     scanRun += 1;
     const run = scanRun;
     showScan({ kind: "scanning" });
+    studyMatch = null;
     // A joke keeps the wait short, but never while focus mode or exam mode is on. Progress repaints the scan card, so the
     // joke stays while this scan run is the one shown.
     if (
@@ -169,8 +174,15 @@ export function createScanRun(deps: ScanRunDeps): ScanRun {
     if (run !== scanRun) return;
     serverDown = status.kind === "serverDown";
     pinNewCount = status.kind === "done" ? status.counts.new : null;
-    conceptId = status.kind === "done" ? (status.conceptId ?? null) : null;
     if (status.kind === "done") {
+      const match = await requestStudyConcept(
+        deps.runtime,
+        deps.doc.location.href,
+        status.conceptNames ?? [],
+      );
+      // Stopped or replaced while matching: the late match changes nothing.
+      if (run !== scanRun) return;
+      studyMatch = match;
       counts = status.counts;
       topGaps = status.topGaps ?? [];
       deps.onScanned?.();
@@ -184,7 +196,7 @@ export function createScanRun(deps: ScanRunDeps): ScanRun {
       .sendMessage({ type: "panel:scanCancel" })
       .catch(() => undefined);
     pinNewCount = null;
-    conceptId = null;
+    studyMatch = null;
     deps.reportPage();
     deps.showMain();
   };
@@ -198,7 +210,10 @@ export function createScanRun(deps: ScanRunDeps): ScanRun {
     checkStored,
     storedScan: () => stored,
     topGaps: () => topGaps,
-    pageConceptId: () => conceptId,
+    studyMatch: () => studyMatch,
+    dropStudyMatch: () => {
+      studyMatch = null;
+    },
     pinNewCount: () => pinNewCount,
     serverDown: () => serverDown,
   };

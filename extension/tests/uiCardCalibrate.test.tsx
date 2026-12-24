@@ -6,7 +6,24 @@ import {
 } from "../src/ui/card/cardCalibrate";
 import { CardAssistant, type AssistantApi } from "../src/ui/card/cardAssistant";
 import type { StudyCalibrationOut } from "../src/coreClientStudy";
+import type { GraphPageOut } from "../src/coreClientGraph";
+import { matchStudyConcept, type StudyConceptId } from "../src/studyConcept";
 import { userMessage } from "../src/ui/userMessage";
+
+/** A matched study concept id: the one graph concept named "A" has this id, so the page matches it. */
+function studyId(id: number): StudyConceptId {
+  const page: GraphPageOut = {
+    concepts: [{ id, name: "A", trust: "stored" }],
+    contexts: [],
+    mentions: [],
+    page_key: "p",
+    points: [],
+  };
+  const match = matchStudyConcept(page, ["A"]);
+  if (match.status !== "match")
+    throw new Error("the test page has one concept named A");
+  return match.conceptId;
+}
 
 const PROBING_5: StudyCalibrationOut = {
   run_id: 11,
@@ -53,7 +70,7 @@ describe("CardCalibrate", () => {
       async () => PROBING_5,
       async () => PROBING_5,
     );
-    const root = mountPreactRoot(CardCalibrate, { api, conceptId: 3 });
+    const root = mountPreactRoot(CardCalibrate, { api, conceptId: studyId(3) });
     clickButton(root, "Start calibration");
     await flush();
     expect(startSpy).toHaveBeenCalledWith({ concept_id: 3 });
@@ -74,7 +91,7 @@ describe("CardCalibrate", () => {
       async () => PROBING_5,
       async () => next,
     );
-    const root = mountPreactRoot(CardCalibrate, { api, conceptId: 3 });
+    const root = mountPreactRoot(CardCalibrate, { api, conceptId: studyId(3) });
     clickButton(root, "Start calibration");
     await flush();
     clickButton(root, "Yes, I know it");
@@ -100,7 +117,7 @@ describe("CardCalibrate", () => {
       async () => PROBING_5,
       async () => capped,
     );
-    const root = mountPreactRoot(CardCalibrate, { api, conceptId: 3 });
+    const root = mountPreactRoot(CardCalibrate, { api, conceptId: studyId(3) });
     clickButton(root, "Start calibration");
     await flush();
     clickButton(root, "No");
@@ -120,7 +137,7 @@ describe("CardCalibrate", () => {
       async () => PROBING_5,
       async () => answered,
     );
-    const root = mountPreactRoot(CardCalibrate, { api, conceptId: 3 });
+    const root = mountPreactRoot(CardCalibrate, { api, conceptId: studyId(3) });
     clickButton(root, "Start calibration");
     await flush();
     clickButton(root, "No");
@@ -144,7 +161,7 @@ describe("CardCalibrate", () => {
         throw failure;
       },
     );
-    const root = mountPreactRoot(CardCalibrate, { api, conceptId: 3 });
+    const root = mountPreactRoot(CardCalibrate, { api, conceptId: studyId(3) });
     clickButton(root, "Start calibration");
     await flush();
     clickButton(root, "Yes, I know it");
@@ -156,7 +173,11 @@ describe("CardCalibrate", () => {
 });
 
 describe("CardAssistant Calibrate button", () => {
-  const PAGE = { pageUrl: "https://example.test/", pageTitle: "t", selection: "" };
+  const PAGE = {
+    pageUrl: "https://example.test/",
+    pageTitle: "t",
+    selection: "",
+  };
 
   function assistantApiSpies(): {
     api: AssistantApi;
@@ -187,7 +208,11 @@ describe("CardAssistant Calibrate button", () => {
     const root = mountPreactRoot(CardAssistant, {
       api,
       context: () => PAGE,
-      calibration: () => ({ api: calApi, conceptId: 3 }),
+      calibration: () => ({
+        kind: "matched",
+        api: calApi,
+        conceptId: studyId(3),
+      }),
       onBack: NOOP,
     });
     clickButton(root, "Calibrate");
@@ -206,7 +231,10 @@ describe("CardAssistant Calibrate button", () => {
     const root = mountPreactRoot(CardAssistant, {
       api,
       context: () => PAGE,
-      calibration: () => (wired ? { api: calApi, conceptId: 3 } : undefined),
+      calibration: () =>
+        wired
+          ? { kind: "matched", api: calApi, conceptId: studyId(3) }
+          : undefined,
       onBack: NOOP,
     });
     wired = true;
