@@ -19,7 +19,8 @@ from kata_core.api.deps import Conn, current_user
 from kata_core.auth.service import UserContext
 from kata_core.study.asks import read_ask
 from kata_core.study.attempts import NewAttempt, attempts_for_user, write_attempt
-from kata_core.study.known import known_for_user
+from kata_core.study.grading import read_grade
+from kata_core.study.known import FAILED_ANSWER_REASON, known_for_user, lower_after_failed_answer
 from kata_core.study.profile import read_profile, write_profile
 from kata_core.study.session import StudyProfile
 
@@ -106,8 +107,30 @@ class AskOut(BaseModel):
     output: dict[str, Any] | None
 
 
+class GradeOut(BaseModel):
+    status: Literal["pending", "graded", "failed"]
+    verdict: Verdict | None = None
+    quote: str
+    ask_id: int
+    attempt_id: int | None = None
+
+
 def _profile_out(profile: StudyProfile) -> ProfileOut:
     return ProfileOut(**asdict(profile))
+
+
+def _failed_answer_concept_id(conn: psycopg.Connection[Any], body: AttemptIn) -> int:
+    """The concept a wrong attempt is about: the body's concept, else the concept of its point."""
+    if body.concept_id is not None:
+        return body.concept_id
+    row = conn.execute(
+        "SELECT concept_id FROM kg_points WHERE id = %s", (body.point_id,)
+    ).fetchone()
+    if row is None:
+        raise RuntimeError(
+            f"no kg_points row for point {body.point_id} after its attempt was stored"
+        )
+    return int(row[0])
 
 
 @router.post(
@@ -146,6 +169,14 @@ def post_attempt(body: AttemptIn, ctx: Caller, conn: Conn) -> AttemptCreated:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except psycopg.errors.ForeignKeyViolation as exc:
         raise HTTPException(status_code=422, detail="unknown point or concept") from exc
+    if body.verdict == "wrong":
+        lower_after_failed_answer(
+            conn,
+            ctx.user_id,
+            _failed_answer_concept_id(conn, body),
+            FAILED_ANSWER_REASON,
+            attempt_id,
+        )
     return AttemptCreated(id=attempt_id)
 
 
@@ -199,3 +230,24 @@ def get_ask(job_id: int, ctx: Caller, conn: Conn) -> AskOut:
     if state is None:
         raise HTTPException(status_code=404, detail="ask not found")
     return AskOut(job_id=state.job_id, status=state.status, output=state.output)
+
+
+@router.get(
+    "/asks/{job_id}/grade",
+    responses={404: {"description": "no grade ask with this id for the caller"}},
+)
+def get_grade(job_id: int, ctx: Caller, conn: Conn) -> GradeOut:
+    """The grade of one grade ask of the caller: pending, graded with its verdict, or failed.
+
+    404 for a missing ask, another user's ask and an ask that is not a grade ask.
+    """
+    reading = read_grade(conn, job_id, ctx.user_id)
+    if reading is None:
+        raise HTTPException(status_code=404, detail="grade not found")
+    return GradeOut(
+        status=reading.status,
+        verdict=reading.verdict,
+        quote=reading.quote,
+        ask_id=reading.ask_id,
+        attempt_id=reading.attempt_id,
+    )

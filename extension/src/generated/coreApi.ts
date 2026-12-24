@@ -18,7 +18,7 @@ export interface Schemas {
   AttemptOut: { concept_id: number | null; created_at: string; grader: string; id: number; mode: string; point_id: number | null; qtype: string; verdict: string; };
   BlockStateIn: { concept_ids: number[]; };
   BlockStateOut: { state: string; };
-  CalibrationOut: { asked: number; detail?: string | null; done: boolean; probe: number | null; run_id: number; written?: number[]; };
+  CalibrationOut: { asked: number; detail?: string | null; done: boolean; probe: number | null; probe_name?: string | null; run_id: number; written?: number[]; written_names?: string[]; };
   CallRequest: { kind?: "relay.chat" | "relay.cloud" | null; request: string | Schemas["NeutralRequest"]; target?: "local" | "cloud" | null; user_id: number; };
   CallResponse: { id: number; };
   CallStatusResponse: { output?: { [key: string]: unknown; } | null; status: string; };
@@ -71,6 +71,7 @@ export interface Schemas {
   FollowUpOut: { point_id: number; question: string; };
   GoalListOut: { id: number; item_count: number; name: string; };
   GoalsBatchOut: { goals: { [key: string]: Schemas["kata_core__api__routes__track_goals__GoalOut"][]; }; };
+  GradeOut: { ask_id: number; attempt_id?: number | null; quote: string; status: "pending" | "graded" | "failed"; verdict?: "correct" | "partial" | "wrong" | "skipped" | null; };
   GraphConceptOut: { contexts: Schemas["GraphContextOut"][]; edges: Schemas["GraphEdgeOut"][]; id: number; name: string; points: Schemas["GraphPointOut"][]; trust: string; };
   GraphConceptRefOut: { id: number; name: string; trust: string; };
   GraphContextOut: { id: number; text: string; };
@@ -266,6 +267,7 @@ export interface Routes {
   "GET /v1/review/concepts": { path: Record<string, never>; query: { q?: string | null; state?: ("new" | "learning" | "known")[] | null; ids?: string | null; sort?: "name" | "added" | "viewed" | "relevance"; order?: "asc" | "desc"; }; body: never; response: Schemas["ReviewConceptOut"][]; status: 200; };
   "GET /v1/review/tree": { path: Record<string, never>; query: { q?: string | null; state?: ("new" | "learning" | "known")[] | null; ids?: string | null; }; body: never; response: Schemas["AreaOut"][]; status: 200; };
   "GET /v1/study/asks/{job_id}": { path: { job_id: number; }; query: Record<string, never>; body: never; response: Schemas["AskOut"]; status: 200; };
+  "GET /v1/study/asks/{job_id}/grade": { path: { job_id: number; }; query: Record<string, never>; body: never; response: Schemas["GradeOut"]; status: 200; };
   "GET /v1/study/assistant/conversations/{conversation_id}": { path: { conversation_id: number; }; query: Record<string, never>; body: never; response: Schemas["ConversationOut"]; status: 200; };
   "GET /v1/study/attempts": { path: Record<string, never>; query: { limit?: number; }; body: never; response: Schemas["AttemptOut"][]; status: 200; };
   "GET /v1/study/daily": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["DailyOut"]; status: 200; };

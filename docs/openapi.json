@@ -576,6 +576,17 @@
             ],
             "title": "Probe"
           },
+          "probe_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probe Name"
+          },
           "run_id": {
             "title": "Run Id",
             "type": "integer"
@@ -586,6 +597,14 @@
               "type": "integer"
             },
             "title": "Written",
+            "type": "array"
+          },
+          "written_names": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Written Names",
             "type": "array"
           }
         },
@@ -2230,6 +2249,62 @@
           "goals"
         ],
         "title": "GoalsBatchOut",
+        "type": "object"
+      },
+      "GradeOut": {
+        "properties": {
+          "ask_id": {
+            "title": "Ask Id",
+            "type": "integer"
+          },
+          "attempt_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempt Id"
+          },
+          "quote": {
+            "title": "Quote",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "graded",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "enum": [
+                  "correct",
+                  "partial",
+                  "wrong",
+                  "skipped"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict"
+          }
+        },
+        "required": [
+          "status",
+          "quote",
+          "ask_id"
+        ],
+        "title": "GradeOut",
         "type": "object"
       },
       "GraphConceptOut": {
@@ -14682,6 +14757,71 @@
           }
         ],
         "summary": "Get Ask",
+        "x-kata-auth": "user"
+      }
+    },
+    "/v1/study/asks/{job_id}/grade": {
+      "get": {
+        "description": "The grade of one grade ask of the caller: pending, graded with its verdict, or failed.\n\n404 for a missing ask, another user's ask and an ask that is not a grade ask.",
+        "operationId": "get_grade_v1_study_asks__job_id__grade_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GradeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "no grade ask with this id for the caller"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Grade",
         "x-kata-auth": "user"
       }
     },
