@@ -50,6 +50,9 @@ export const CARD_RULES_CSS = `
 .daily-line { width: 100%; text-align: left; }
 .daily-status, .daily-rest, .daily-done { margin: 0; color: var(--color-text-muted); }
 .daily-error { margin: 0; color: var(--color-error); }
+.daily-finished, .daily-session, .daily-limit { display: flex; flex-direction: column; gap: var(--space-2); }
+.daily-results { margin: 0; color: var(--color-text-muted); }
+.daily-limit .daily-check, .daily-limit .daily-next { align-self: flex-start; }
 .card-calibrate { display: flex; flex-direction: column; gap: var(--space-2); }
 .calibrate-probe { display: flex; flex-direction: column; gap: var(--space-2); }
 .calibrate-asked, .calibrate-status { font-size: var(--font-size-small); color: var(--color-text-muted); margin: 0; }
