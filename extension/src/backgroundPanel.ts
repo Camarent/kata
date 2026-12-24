@@ -1,5 +1,6 @@
 import { currentScanIds, runningScanCancels, type Backend } from "./backgroundBackend";
 import type { ConceptScanError } from "./conceptScan";
+import { SCAN_CANCELLED } from "./config";
 import { CoreHttpError } from "./coreClient";
 import type { PanelMessage, PanelReply, ScanCancelData } from "./messages";
 
@@ -22,9 +23,6 @@ async function refusable(call: () => Promise<unknown>): Promise<PanelReply> {
     throw err;
   }
 }
-
-/** Reply error of a scan the user stopped. */
-export const SCAN_CANCELLED = "scan cancelled";
 
 /** What a scan race ends with: the scan's data, or the cancel's error data (`cancelled` set). */
 type CancelledOutcome = { cancelled: true; data: ConceptScanError };

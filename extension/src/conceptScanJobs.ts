@@ -1,4 +1,4 @@
-import { SCAN_CANCELLED } from "./backgroundPanel";
+import { SCAN_CANCELLED } from "./config";
 import type { JobStatus } from "./coreClient";
 import { readFailureDetail } from "./coreClientModelhost";
 import { JobPollFailed, JobPollTimedOut, pollJob } from "./jobPoll";

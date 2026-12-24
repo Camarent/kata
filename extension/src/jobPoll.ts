@@ -1,4 +1,4 @@
-import { SCAN_CANCELLED } from "./backgroundPanel";
+import { SCAN_CANCELLED } from "./config";
 import type { CoreClient, JobStatus } from "./coreClient";
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));

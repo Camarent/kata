@@ -8,7 +8,7 @@ import {
   type ConceptScanResult,
   type ScanChunkEvent,
 } from "./conceptScan";
-import { SCAN_CANCELLED } from "./backgroundPanel";
+import { SCAN_CANCELLED } from "./config";
 import { jobFailureFields } from "./conceptScanJobs";
 import { readPage, type PageRead } from "./pageRead";
 import { userTab } from "./panelFallback";

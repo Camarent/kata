@@ -1,4 +1,4 @@
-import { SCAN_CHUNK_HEAD_CHARS } from "./config";
+import { SCAN_CANCELLED, SCAN_CHUNK_HEAD_CHARS } from "./config";
 import type {
   CoreClient,
   ModelhostFailureDetail,
@@ -8,7 +8,6 @@ import type {
   ScanExtractInput,
   ScanTopicCandidate,
 } from "./coreClient";
-import { SCAN_CANCELLED } from "./backgroundPanel";
 import { cancelOpenJobs, JobFailed, jobFailureFields, runJob } from "./conceptScanJobs";
 import {
   NO_MEMORY,
