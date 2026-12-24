@@ -49,9 +49,18 @@ export interface ExamPageTextMessage {
   text: string;
 }
 
-/** Answer to `scan`: the page blocks, id and text only (no DOM references). */
+/** Why a page cannot be scanned: not a web page, a PDF, an HTTP error page, or almost no text. */
+export type PageRefusal = "browser_page" | "pdf" | "error_page" | "near_empty";
+
+/**
+ * Answer to `scan`: the page address and title, the page blocks (id and text only, no DOM references), and
+ * `refusal` only when the page cannot be scanned.
+ */
 export interface ScanResponse {
+  url: string;
+  title: string;
   blocks: { id: string; text: string; heading?: string }[];
+  refusal?: PageRefusal;
 }
 
 /** The active page's fields for a `scan.graph` job: its key (URL without fragment), full URL, title and capped text. */
