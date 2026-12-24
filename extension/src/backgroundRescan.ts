@@ -3,12 +3,12 @@ import type { CoreClient } from "./coreClient";
 import {
   extractConceptChunk,
   extractedChunks,
-  jobFailureFields,
   runConceptScan,
   type ConceptScanError,
   type ConceptScanResult,
   type ScanChunkEvent,
 } from "./conceptScan";
+import { jobFailureFields } from "./conceptScanJobs";
 import { readPage, type PageRead } from "./pageRead";
 import { userTab } from "./panelFallback";
 import { createRescanner, mergeMarks, type Rescanner } from "./rescan";
