@@ -25,6 +25,7 @@ from kata_core.jobs.queue import Job, enqueue, get_job
 from kata_core.model_routing import load_routing, resolve_chain
 from kata_core.study.asks import GRADE, STUDY_ASK_KIND, STUDY_QUICK, Ask
 from kata_core.study.attempts import NewAttempt, write_attempt
+from kata_core.study.known import FAILED_ANSWER_REASON, lower_after_failed_answer
 from kata_core.study.lines import ParsedLine
 from kata_core.study.prompts import GRADE_PROMPT_VERSION, build_grade_prompt
 from kata_core.study.scheduler import Verdict
@@ -185,7 +186,7 @@ def apply_reply(
         return
     reason = grade_line.fields[1]
     context = _grading_context(conn, ask)
-    write_attempt(
+    attempt_id = write_attempt(
         conn,
         NewAttempt(
             user_id=ask.user_id,
@@ -202,6 +203,10 @@ def apply_reply(
             prompt_version=GRADE_PROMPT_VERSION,
         ),
     )
+    if verdict == "wrong":
+        lower_after_failed_answer(
+            conn, ask.user_id, context["concept_id"], FAILED_ANSWER_REASON, attempt_id
+        )
 
 
 def _grading_context(conn: psycopg.Connection[Any], ask: Ask) -> dict[str, Any]:
@@ -220,7 +225,7 @@ def _grading_context(conn: psycopg.Connection[Any], ask: Ask) -> dict[str, Any]:
     if point_id is None:
         raise TypeError(f"study ask job {ask.job_id}: ref_ids must carry the point id")
     qtype_row = conn.execute(
-        "SELECT qtype FROM kg_points WHERE id = %s AND merged_into IS NULL", (point_id,)
+        "SELECT qtype, concept_id FROM kg_points WHERE id = %s AND merged_into IS NULL", (point_id,)
     ).fetchone()
     if qtype_row is None:
         raise ValueError(f"point {point_id} does not exist")
@@ -233,6 +238,7 @@ def _grading_context(conn: psycopg.Connection[Any], ask: Ask) -> dict[str, Any]:
     return {
         "point_id": point_id,
         "qtype": str(qtype_row[0]),
+        "concept_id": int(qtype_row[1]),
         "question": question,
         "answer": answer,
         "model": model,

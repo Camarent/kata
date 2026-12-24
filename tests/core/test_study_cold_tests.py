@@ -188,18 +188,24 @@ def test_fail_on_core_point_lowers_known_to_learning_with_history(db: ScratchDat
     assert history == [("known", "learning", "cold_test", attempt_id)]
 
 
-def test_fail_on_detail_point_keeps_known(db: ScratchDatabase) -> None:
+def test_fail_on_detail_point_lowers_known_to_learning(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         ids = _seed_known(conn, USER_A, ("Cell",))
         test = _pick(conn, USER_A, START)
         assert test is not None
-        _answer(conn, test, ids["Cell:detail"], "wrong", START)
+        attempt_id = _answer(conn, test, ids["Cell:detail"], "wrong", START)
         known = get_known(conn, USER_A, ids["Cell"])
         outcome = conn.execute(
             "SELECT outcome FROM study_cold_tests WHERE id = %s", (test.id,)
         ).fetchone()
-    assert known is not None and known.state == "known"
+        history = conn.execute(
+            "SELECT from_state, to_state, reason, attempt_id FROM study_known_history "
+            "WHERE user_id = %s AND concept_id = %s AND reason = 'cold_test'",
+            (USER_A, ids["Cell"]),
+        ).fetchall()
+    assert known is not None and known.state == "learning"
     assert outcome == ("fail",)
+    assert history == [("known", "learning", "cold_test", attempt_id)]
 
 
 def test_answer_for_another_users_cold_test_is_refused(db: ScratchDatabase) -> None:

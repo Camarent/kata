@@ -12,6 +12,7 @@ from kata_core.jobs.queue import enqueue, get_job
 from kata_core.study.asks import GRADE, STUDY_ASK_KIND, ask_from_job, read_ask
 from kata_core.config import Config
 from kata_core.study.grading import apply_reply, grade_recall, grading_model
+from kata_core.study.known import get_known, set_known
 from kata_core.study.lines import parse_reply
 from kata_core.study.prompts import GRADE_PROMPT_VERSION, LINE_FIELDS
 from fakes.study_replies import GRADE_REPLY
@@ -130,6 +131,49 @@ def test_apply_reply_maps_the_verdict_word_and_writes_a_model_attempt(
         assert row[2] == verdict and row[3] == "model"
         assert row[5] == GRADE_PROMPT_VERSION
         assert row[6] == QUESTION and row[7] == learner
+
+
+@pytest.mark.parametrize(
+    "reply, expected_state",
+    [
+        pytest.param("GRADE|wrong|misses the expiry time\n", "learning", id="wrong-lowers"),
+        pytest.param(GRADE_REPLY, "known", id="partial-keeps"),
+        pytest.param("GRADE|correct|exact recall\n", "known", id="correct-keeps"),
+    ],
+)
+def test_apply_reply_lowers_known_only_on_a_wrong_verdict(
+    db: ScratchDatabase, reply: str, expected_state: str
+) -> None:
+    with db.connect() as conn:
+        ids = _seed(conn, STORED_FIVE_WORDS)
+        set_known(conn, ids["user"], ids["concept"], "known", "confirmed", None, "quiz")
+        job_id = _queued_grade_ask(conn, ids, "the job becomes claimable again soon enough")
+        job = get_job(conn, job_id, ids["user"])
+        assert job is not None
+        apply_reply(conn, ask_from_job(job), parse_reply(reply, LINE_FIELDS[GRADE]).lines)
+        known = get_known(conn, ids["user"], ids["concept"])
+    assert known is not None and known.state == expected_state
+
+
+def test_apply_reply_wrong_leaves_another_users_known_row_unchanged(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        ids = _seed(conn, STORED_FIVE_WORDS)
+        other = conn.execute("INSERT INTO users (name) VALUES ('bob') RETURNING id").fetchone()
+        assert other is not None
+        set_known(conn, int(other[0]), ids["concept"], "known", "confirmed", None, "quiz")
+        set_known(conn, ids["user"], ids["concept"], "known", "confirmed", None, "quiz")
+        job_id = _queued_grade_ask(conn, ids, "the job becomes claimable again soon enough")
+        job = get_job(conn, job_id, ids["user"])
+        assert job is not None
+        apply_reply(
+            conn,
+            ask_from_job(job),
+            parse_reply("GRADE|wrong|misses the expiry time\n", LINE_FIELDS[GRADE]).lines,
+        )
+        alice = get_known(conn, ids["user"], ids["concept"])
+        bob = get_known(conn, int(other[0]), ids["concept"])
+    assert alice is not None and alice.state == "learning"
+    assert bob is not None and (bob.state, bob.confidence) == ("known", "confirmed")
 
 
 def test_apply_reply_writes_the_model_name_from_the_ask_payload(db: ScratchDatabase) -> None:
