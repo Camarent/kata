@@ -10,7 +10,7 @@ Verify core behaviour against a real Postgres, check repo-level contracts (confi
 Baseline gate timings (before the speed-up) are in [docs/testing.md](../testing.md).
 
 ## Public surface
-- [tests/support/scratch_db.py](../../tests/support/scratch_db.py) `ScratchDatabase` - per-test database helper (imported by [tests/core/conftest.py](../../tests/core/conftest.py)).
+- [tests/support/scratch_db.py](../../tests/support/scratch_db.py) `ScratchDatabase`, `open_scratch_database` - a test database is a copy of one migrated template, built once per session and xdist worker (imported by [tests/core/conftest.py](../../tests/core/conftest.py)). New tests get their database through the `db` fixture, `module_db` or `shared_db`, or through `open_scratch_database`; only tests of migrations call `create_database` and migrate themselves.
 - [tests/core/conftest.py](../../tests/core/conftest.py) `cfg` fixture - loads config.
 - [tests/core/conftest.py](../../tests/core/conftest.py) `list_test_databases`, `no_leaked_test_databases` - leak check.
 - [tests/core/conftest.py](../../tests/core/conftest.py) `db` fixture, `client` fixture (FastAPI TestClient).
@@ -21,6 +21,7 @@ Baseline gate timings (before the speed-up) are in [docs/testing.md](../testing.
 
 ## Key files
 - [tests/core/conftest.py](../../tests/core/conftest.py) - DB fixtures and leak guard.
+- [tests/core/test_scratch_template.py](../../tests/core/test_scratch_template.py) - scratch databases are copies of one migrated template: copies are migrated, isolated, rebuilt after a drop, and cleaned up.
 - `tests/core/test_api_*.py` - HTTP routes end to end.
 - `tests/core/test_repo_*.py`, [test_job_queue.py](../../tests/core/test_job_queue.py), [test_importer.py](../../tests/core/test_importer.py), [test_provision.py](../../tests/core/test_provision.py) - storage and queue units.
 - [tests/core/test_lesson_check.py](../../tests/core/test_lesson_check.py), [tests/core/test_api_lesson_check.py](../../tests/core/test_api_lesson_check.py) - lesson-check rule order (checker) and `POST /lesson-check` over HTTP.

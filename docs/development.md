@@ -19,7 +19,7 @@ It creates `.venv` from [pyproject.toml](../pyproject.toml) (runtime and `dev` d
 (`-m smoke`, 2 today in [tests/e2e/test_fixtures.py](../tests/e2e/test_fixtures.py); an empty selection is red), pytest with `-m 'not flaky and not browser'`, and the
 extension build and tests, then the editor build and tests (`editor/`). It is safe to run in several checkouts at once: they share one
 Postgres (started under a lock, never stopped by the script; stop it with
-`scripts/dev/pg.sh stop`), and each test creates and drops its own scratch database. The pytest step runs with `-n auto` (pytest-xdist, one worker per core). Flags:
+`scripts/dev/pg.sh stop`), and each test runs on its own scratch database, a copy of a migrated template. The pytest step runs with `-n auto` (pytest-xdist, one worker per core), prints the slowest tests, and warns when its wall time is over `KATA_PYTEST_BUDGET_SECONDS` (default 480) without failing the run. Flags:
 `--unit` runs ruff, mypy and pytest with `-m 'not integration and not e2e and not smoke and not browser'`;
 `--py` runs ruff, mypy and pytest only (the Python part of the full run, with `-m 'not browser'`); `--merge`
 runs pytest with `-m 'not e2e and not browser'` plus the extension and editor build and tests; `--ext`
@@ -210,8 +210,10 @@ scripts/dev/pg.sh stop
 ```
 
 The server listens on `127.0.0.1` only, with trust authentication, role and database
-`kata_dev`. The role is allowed to create databases because each test creates and drops a
-scratch one. Configuration comes from [config/kata.example.toml](../config/kata.example.toml) plus `KATA_*` environment
+`kata_dev`. It is a throwaway server, never one with real data: `scripts/dev/pg.sh start` applies
+[scripts/dev/pg_fast.sql](../scripts/dev/pg_fast.sql), which turns off `fsync`, `synchronous_commit` and
+`full_page_writes`. The role is allowed to create databases because the tests copy a scratch one from a
+migrated template for each test. Configuration comes from [config/kata.example.toml](../config/kata.example.toml) plus `KATA_*` environment
 overrides, which `pg.sh env` prints; no config file is copied or generated. The `[exam_mode]` section (five limits) is in the same two files.
 
 | Variable | Default | Meaning |
