@@ -23,7 +23,7 @@ SMOKE_PATH = REPO_ROOT / "scripts" / "smoke" / "smoke_core.py"
 EXAMPLE_PATH = REPO_ROOT / "config" / "kata.example.toml"
 MODULE_NAME = "smoke_core_under_test"
 HAIKU = "claude-haiku-5-5"
-REFUSED_MODELS = ("claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-5")
+REFUSED_MODELS = ("claude-sonnet-5-6", "claude-opus-5-5", "claude-fable-5-5")
 KEY = "sk-ant-test-SECRET-0123456789"
 EXPECTED_IDS = ["explain", "summary", "generate_course"]
 

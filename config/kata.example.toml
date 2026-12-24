@@ -376,7 +376,7 @@ cloud_retry_backoff_seconds = 2
 kata-l = { engine = "local", model = "", deadline_seconds = 45, soft_limit_tokens = 0, soft_limit_calls = 0 }
 kata-m = { engine = "local", model = "", deadline_seconds = 90, soft_limit_tokens = 0, soft_limit_calls = 0 }
 low = { engine = "cloud", model = "claude-haiku-5-5", deadline_seconds = 60, soft_limit_tokens = 0, soft_limit_calls = 0 }
-mid = { engine = "cloud", model = "claude-sonnet-5-5", deadline_seconds = 90, soft_limit_tokens = 0, soft_limit_calls = 0 }
+mid = { engine = "cloud", model = "claude-sonnet-5-6", deadline_seconds = 90, soft_limit_tokens = 0, soft_limit_calls = 0 }
 
 # [model_chains]: per task class, the tiers in call order. Local tiers first, the cloud tier last.
 # Each chain's deadlines must add up to no more than the add-on's answer budget (195 s).

@@ -149,13 +149,13 @@ def test_chain_name_as_list_is_refused() -> None:
 
 def test_env_override_sets_a_tier_table() -> None:
     env = {
-        "KATA_MODEL_TIERS_LOW": '{ engine = "cloud", model = "claude-sonnet-5-5", '
+        "KATA_MODEL_TIERS_LOW": '{ engine = "cloud", model = "claude-sonnet-5-6", '
         "deadline_seconds = 60, soft_limit_tokens = 0, soft_limit_calls = 0 }"
     }
 
     routing = load_routing(load_config(EXAMPLE_PATH, env=env))
 
-    assert routing.tiers["low"].model == "claude-sonnet-5-5"
+    assert routing.tiers["low"].model == "claude-sonnet-5-6"
 
 
 def test_env_override_of_a_tier_table_must_be_a_table() -> None:
