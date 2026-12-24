@@ -51,19 +51,23 @@ def put_questions(
     conn: psycopg.Connection[Any],
     source_id: int,
     questions: list[dict[str, Any]],
+    owner_user_id: int | None = None,
 ) -> int:
-    """Cache the questions of one source; a question already cached for it is skipped.
+    """Cache the questions of one source for `owner_user_id`; a question already cached for that
+    owner and source is skipped.
 
     Returns the number of rows added by this call.
     """
     added = 0
     for item in questions:
         cursor = conn.execute(
-            "INSERT INTO quiz_question (source_id, question, choices, answer_index, quote) "
-            "VALUES (%s, %s, %s, %s, %s) "
-            "ON CONFLICT (source_id, question) DO NOTHING",
+            "INSERT INTO quiz_question "
+            "(source_id, owner_user_id, question, choices, answer_index, quote) "
+            "VALUES (%s, %s, %s, %s, %s, %s) "
+            "ON CONFLICT (source_id, owner_user_id, question) DO NOTHING",
             (
                 source_id,
+                owner_user_id,
                 item["question"],
                 Jsonb(item["choices"]),
                 item["answer_index"],

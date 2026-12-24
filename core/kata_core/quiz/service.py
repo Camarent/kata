@@ -108,7 +108,7 @@ def store_questions(
     if not isinstance(raw, str):
         raise QuizShapeError("quiz output needs the model reply as text in raw")
     questions = parse_questions(raw, text)[:max_questions]
-    return put_questions(conn, source_id, questions)
+    return put_questions(conn, source_id, questions, owner_user_id=job.user_id)
 
 
 def _host(url: str) -> str:

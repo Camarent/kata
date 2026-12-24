@@ -8,6 +8,7 @@ from typing import Any
 import psycopg
 import pytest
 from kata_core.storage.quiz import MINI_QUIZ_MAX, list_questions, put_questions, put_source
+from kata_core.storage.users import create_user
 from support.scratch_db import ScratchDatabase
 
 URL = "https://docs.python.org/3/library/json.html"
@@ -77,3 +78,14 @@ def test_list_questions_never_returns_more_than_mini_quiz_max(
     assert len(list_questions(conn, 50)) == MINI_QUIZ_MAX
     assert len(list_questions(conn, 2)) == 2
     assert list_questions(conn, -1) == []
+
+
+def test_same_question_for_two_owners_adds_one_row_each(conn: psycopg.Connection[Any]) -> None:
+    source_id = put_source(conn, URL, 1, LICENCE, None, "a" * 64)
+    alice = create_user(conn, "store-alice")
+    bob = create_user(conn, "store-bob")
+    assert put_questions(conn, source_id, [_question(1)], owner_user_id=alice) == 1
+    assert put_questions(conn, source_id, [_question(1)], owner_user_id=bob) == 1
+    assert put_questions(conn, source_id, [_question(1)], owner_user_id=alice) == 0
+    count = conn.execute("SELECT count(*) FROM quiz_question").fetchone()
+    assert count is not None and int(count[0]) == 2
