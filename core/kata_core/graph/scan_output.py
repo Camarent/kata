@@ -6,8 +6,9 @@ job payload carries the page as `{page_key, url, title, text}`.
 
 A point whose quote is not on the page text is dropped and counted in `quote_missing`; its concept
 stays. An edge end that is not a concept of this scan resolves by normalised name to a stored
-concept, else the edge is dropped and counted in `edge_missing`. All rows store in one savepoint:
-a malformed row or a failed write stores nothing.
+concept, else the edge is dropped and counted in `edge_missing`. A row whose store raises ValueError
+(a point or context naming a concept with no row in this scan, an empty name) is rolled back alone
+and counted in `bad_lines`. A malformed output or job payload stores nothing.
 """
 
 from __future__ import annotations
@@ -44,6 +45,9 @@ EDGE_KINDS = {
     "related": "related",
 }
 COUNT_KEYS = ("topics", "concepts", "points", "contexts", "mentions", "edges")
+# Per-user transaction advisory lock: parts of one page store under it, one at a time.
+SCAN_LOCK_KEY_PREFIX = "scan_graph_user:"
+LOCK_KEY_SEED = 0
 _NONE = type(None)
 
 
@@ -98,8 +102,12 @@ def scan_graph_output_hook(
     """
     page = _page(job)
     rows, bad_lines, engine, prompt_version = _checked_output(output)
-    max_match_jobs = int(load_config().get("scan", "max_match_jobs_per_scan"))
+    match_limit = _part_match_limit(page, int(load_config().get("scan", "max_match_jobs_per_scan")))
     with conn.transaction():
+        conn.execute(
+            "SELECT pg_advisory_xact_lock(hashtextextended(%s, %s))",
+            (f"{SCAN_LOCK_KEY_PREFIX}{job.user_id}", LOCK_KEY_SEED),
+        )
         source_id = upsert_source(conn, job.user_id, page["page_key"], page["url"], page["title"])
         scan = _Scan(
             user_id=job.user_id,
@@ -109,18 +117,18 @@ def scan_graph_output_hook(
             page_norm=norm(page["text"]),
         )
         for row in rows:
-            _STORE[row["kind"]](conn, scan, row)
-        # one match job per concept this scan stored, at most max_match_jobs new ones per scan; a
+            if not _store_row(conn, scan, row):
+                bad_lines += 1
+        # one match job per concept this scan stored, at most match_limit new ones per scan; a
         # concept whose match job is queued, leased or done keeps that one, so a rescan adds no copy
         # and judges no pair again
-        queued = 0
+        match_job_ids: list[int] = []
         for concept_id in scan.concepts.values():
-            if queued == max_match_jobs:
+            if len(match_job_ids) == match_limit:
                 break
             payload = _match_payload(concept_id)
             if not _match_scheduled(conn, job.user_id, payload):
-                enqueue(conn, job.user_id, payload, kind=SCAN_MATCH_KIND)
-                queued += 1
+                match_job_ids.append(enqueue(conn, job.user_id, payload, kind=SCAN_MATCH_KIND))
         result = {
             "counts": scan.counts,
             "quote_missing": scan.quote_missing,
@@ -129,9 +137,32 @@ def scan_graph_output_hook(
             "prompt_version": prompt_version,
             "source_id": source_id,
             "page_key": page["page_key"],
+            "match_job_ids": match_job_ids,
         }
         if store_output(conn, job.id, job.user_id, result) is None:
             raise LookupError(f"job {job.id} of user {job.user_id} is not leased")
+
+
+def _store_row(conn: psycopg.Connection[Any], scan: _Scan, row: dict[str, Any]) -> bool:
+    """Store one row in its own savepoint. Returns False when it raised ValueError: that row is rolled back alone."""
+    try:
+        with conn.transaction():
+            _STORE[row["kind"]](conn, scan, row)
+    except ValueError:
+        return False
+    return True
+
+
+def _part_match_limit(page: dict[str, Any], max_match_jobs: int) -> int:
+    """This job's share of the page's match-job limit. Parts of one page split it by index, the first parts taking the remainder."""
+    part = page.get("part")
+    if part is None:
+        return max_match_jobs
+    index = part.get("index") if isinstance(part, dict) else None
+    total = part.get("total") if isinstance(part, dict) else None
+    if type(index) is not int or type(total) is not int or not 0 <= index < total:
+        raise ValueError(f"scan graph job part needs integers 0 <= index < total, got {part!r}")
+    return max_match_jobs // total + (1 if index < max_match_jobs % total else 0)
 
 
 def _match_payload(concept_id: int) -> str:

@@ -25,7 +25,7 @@ PAYLOAD = json.dumps(
         "known": ["Three-way handshake"],
     }
 )
-OUTPUT_META = {"engine": "local"}
+OUTPUT_META = {"engine": "local", "bad_lines": 0}
 BLOCKS = [
     {
         "id": 1,
@@ -404,7 +404,7 @@ GOLDEN_REPLY = "\n".join(
     ]
 )
 GOLDEN_OUTPUT = (
-    '{"blocks": [{"concepts": [{"candidates": ["Bridge pattern"], '
+    '{"bad_lines": 0, "blocks": [{"concepts": [{"candidates": ["Bridge pattern"], '
     '"definition": "Connection setup in three steps.", "name": "Three-way handshake", '
     '"same_as": {"confidence": 0.9, "name": "Three-way handshake"}, "word": "SYN-ACK"}], "id": 1}, '
     '{"concepts": [{"candidates": ["Network bridge", "Bridge pattern"], '
@@ -436,8 +436,24 @@ def test_golden_partial_reply_drops_the_bad_concept_line_and_keeps_the_rest(
 
     assert client.failed == []
     _, output = client.outputs[0]
-    assert json.dumps(output, sort_keys=True) == GOLDEN_OUTPUT
+    assert output == {**json.loads(GOLDEN_OUTPUT), "bad_lines": 1}
     assert "1 line(s) dropped" in caplog.text
+
+
+def test_bad_concept_line_is_counted_and_good_one_is_posted_in_one_call() -> None:
+    reply = "BLOCK: 1\nCONCEPT: only | two\n" + _concept_line(_concept())
+    local = FakeProvider(name="local", script=[reply])
+    client = FakeClient()
+
+    scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
+
+    assert client.failed == []
+    assert len(local.calls) == 1
+    _, output = client.outputs[0]
+    assert output["bad_lines"] == 1
+    assert [concept["name"] for concept in output["blocks"][0]["concepts"]] == [
+        "Three-way handshake"
+    ]
 
 
 def test_golden_garbled_reply_fails_the_job() -> None:
@@ -457,7 +473,7 @@ def test_garbage_first_reply_then_valid_retries_with_hint() -> None:
     scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
 
     # The retry after a bad local reply goes to the cloud, so the output names the cloud engine.
-    assert client.outputs == [(12, {"blocks": BLOCKS, "engine": "cloud"})]
+    assert client.outputs == [(12, {"blocks": BLOCKS, "engine": "cloud", "bad_lines": 0})]
     assert client.failed == []
     assert model_retry.LINE_RETRY_HINT in local.calls[1][0]
 
@@ -543,6 +559,49 @@ def test_blocks_come_back_in_input_order_after_three_shrinks(
     assert client.failed == []
 
 
+def test_bad_line_in_rest_reply_after_shrink_is_summed_into_bad_lines(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Same shrinks as the three-shrink test: the rest request holds 3,4,2 and its reply has one bad line.
+    # Each reply with a bad line counts 1, so the job posts 2: the first reply's line and the rest reply's.
+    cfg = load_config(EXAMPLE_PATH, env={})
+    worker = {**cfg.sections["worker"], "model_attempts": 3}
+    monkeypatch.setattr(
+        model_retry, "worker_config", lambda: Config(sections={**cfg.sections, "worker": worker})
+    )
+    blocks = _blocks(4, 10)
+    bad = "\nCONCEPT: only | two"
+    local = FakeProvider(
+        name="local",
+        script=[
+            "not json",
+            "not json",
+            _reply([{"id": 1, "concepts": [_concept()]}]) + bad,
+            _reply(
+                [
+                    {"id": 3, "concepts": [_concept()]},
+                    {"id": 4, "concepts": [_concept()]},
+                    {"id": 2, "concepts": [_concept()]},
+                ]
+            )
+            + bad,
+        ],
+    )
+    client = FakeClient()
+
+    scan_handler.handle(
+        Job(id=12, payload=_payload(blocks), kind=scan_handler.KIND),
+        fake_router({"local": local}),
+        cast(CoreClient, client),
+    )
+
+    assert client.failed == []
+    assert len(local.calls) == 4
+    _, output = client.outputs[0]
+    assert [block["id"] for block in output["blocks"]] == [1, 2, 3, 4]
+    assert output["bad_lines"] == 2
+
+
 def _cap_relay_chunks(monkeypatch: pytest.MonkeyPatch, cap: int) -> None:
     cfg = load_config(EXAMPLE_PATH, env={})
     relay = {**cfg.sections["relay"], "max_chunk_bytes": cap}
@@ -562,6 +621,34 @@ class EchoProvider(FakeProvider):
         if any(block["id"] == self.bad_block for block in blocks):
             return "not json"
         return _reply([{"id": block["id"], "concepts": []} for block in blocks])
+
+
+class BadLineEcho(EchoProvider):
+    """Answers each request with one good concept per block and one bad CONCEPT line."""
+
+    def complete(self, system: str, user: str) -> str:
+        self.calls.append((system, user))
+        blocks = json.loads(user)["blocks"]
+        reply = _reply([{"id": block["id"], "concepts": [_concept()]} for block in blocks])
+        return reply + "\nCONCEPT: only | two"
+
+
+def test_bad_lines_are_summed_over_every_request_of_the_job(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _cap_relay_chunks(monkeypatch, 2048)
+    local = BadLineEcho(name="local")
+    client = FakeClient()
+
+    scan_handler.handle(
+        Job(id=12, payload=_payload(_blocks(6, 500)), kind=scan_handler.KIND),
+        fake_router({"local": local}),
+        cast(CoreClient, client),
+    )
+
+    assert len(local.calls) > 1
+    _, output = client.outputs[0]
+    assert output["bad_lines"] == len(local.calls)
 
 
 def _payload(blocks: list[dict[str, Any]]) -> str:
