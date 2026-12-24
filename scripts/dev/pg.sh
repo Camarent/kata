@@ -19,6 +19,7 @@ port="${KATA_PG_PORT:-54329}"
 dir="${KATA_PG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/kata/pg}"
 image="${KATA_PG_IMAGE:-pgvector/pgvector:pg19}"
 container="kata-pg-${port}"
+fast_sql="${root}/scripts/dev/pg_fast.sql"
 role="kata_dev"
 database="kata_dev"
 
@@ -64,6 +65,7 @@ start_local() {
   "$psql" -h 127.0.0.1 -p "$port" -U "$role" -d postgres -tAc \
     "SELECT 1 FROM pg_database WHERE datname='${database}'" | grep -q 1 \
     || "$psql" -h 127.0.0.1 -p "$port" -U "$role" -d postgres -c "CREATE DATABASE ${database}" >/dev/null
+  "$psql" -h 127.0.0.1 -p "$port" -U "$role" -d postgres -v ON_ERROR_STOP=1 -f "$fast_sql" >/dev/null
 }
 
 start_docker() {
@@ -77,9 +79,11 @@ start_docker() {
   # The image restarts once during first-time setup, so wait for a real query to succeed.
   local i
   for i in $(seq 1 60); do
-    docker exec "$container" pg_isready -h 127.0.0.1 -U "$role" -d "$database" >/dev/null 2>&1 \
-      && docker exec "$container" psql -U "$role" -d "$database" -tAc "SELECT 1" >/dev/null 2>&1 \
-      && return 0
+    if docker exec "$container" pg_isready -h 127.0.0.1 -U "$role" -d "$database" >/dev/null 2>&1 \
+      && docker exec "$container" psql -U "$role" -d "$database" -tAc "SELECT 1" >/dev/null 2>&1; then
+      docker exec -i "$container" psql -U "$role" -d "$database" -v ON_ERROR_STOP=1 >/dev/null < "$fast_sql"
+      return 0
+    fi
     sleep 1
   done
   echo "pg.sh: container did not become ready" >&2
