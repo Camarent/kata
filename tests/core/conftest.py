@@ -87,7 +87,7 @@ def no_leaked_test_databases() -> Iterator[None]:
 
 @pytest.fixture
 def db(cfg: Config) -> Iterator[ScratchDatabase]:
-    """Create '<configured name>_t<uuid8>', migrate it, and drop it after the test."""
+    """Copy the migrated template into '<configured name>_t<uuid8>' and drop it after the test."""
     database = open_scratch_database(cfg)
     yield database
     close_scratch_database(database)

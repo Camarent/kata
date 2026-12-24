@@ -64,8 +64,8 @@
 #               OK line, or the failing pieces with the log path). Unset or missing: steps run
 #               directly. The exit code decides red or green either way.
 #   KATA_PG_*   passed to scripts/dev/pg.sh (port, data directory, mode, image).
-#   KATA_PYTEST_BUDGET_SECONDS  time budget of the pytest step (default 480; today 411 s idle, and the
-#               gate runs pytest beside other jobs). Over it: a WARNING line, the exit code stays 0.
+#   KATA_PYTEST_BUDGET_SECONDS  time budget of the pytest step, in unit seconds (default 480). Over it:
+#               one WARNING line, the exit code stays 0.
 # Env set by this script (only when not already set):
 #   GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0='*'  (git in worktrees)
 set -euo pipefail
