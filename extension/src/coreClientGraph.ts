@@ -6,12 +6,17 @@
 import type { CoreClient } from "./coreClient";
 import type { Schemas } from "./generated/coreApi";
 
-/** Page the `scan.graph` job reads: its key (URL without fragment), URL, title and text. */
+/**
+ * Page the `scan.graph` job reads: its key (URL without fragment), URL, title and text, and the part it is:
+ * `partIndex` counts from 0 of `partTotal` parts of the same page text.
+ */
 export interface ScanGraphInput {
   pageKey: string;
   url: string;
   title: string;
   text: string;
+  partIndex: number;
+  partTotal: number;
 }
 
 /** Graph reads: answers of `GET /v1/graph/*`, typed from the generated contract. */
@@ -26,6 +31,8 @@ export function scanGraph(client: CoreClient, input: ScanGraphInput): Promise<nu
     url: input.url,
     title: input.title,
     text: input.text,
+    part_index: input.partIndex,
+    part_total: input.partTotal,
   };
   return client.enqueueKind("scan.graph", JSON.stringify(payload));
 }

@@ -95,6 +95,8 @@ export interface PanelHandlers {
   onScanStop?: () => void | Promise<void>;
   /** Re-run one failed chunk (panel:scanRetryChunk); the Retry button of a failed-chunk row. */
   onScanRetryChunk?: (chunkId: number) => void | Promise<void>;
+  /** Queues the failed graph part again (same text, index and total), then reloads the graph; unset when no client is open. */
+  onGraphPartRetry?: (partIndex: number) => void | Promise<void>;
   onReview: () => Promise<void>;
   onSetConcept: (conceptId: number, state: ReviewState) => Promise<void>;
   /** The owner changed the review sort (panel:review with the new choice). */

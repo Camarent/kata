@@ -92,12 +92,14 @@ function graphSpy(): {
   jobStatus: Mock;
   graphPage: Mock;
   graphTopics: Mock;
+  cancelJob: Mock;
 } {
   return {
     scanGraph: vi.fn(),
     jobStatus: vi.fn(),
     graphPage: vi.fn(),
     graphTopics: vi.fn(),
+    cancelJob: vi.fn(),
   };
 }
 
@@ -116,6 +118,7 @@ function graphEnding(status: "done" | "failed"): ReturnType<typeof graphSpy> {
     jobStatus: vi.fn().mockResolvedValue({ status, known: null, topic: null }),
     graphPage: vi.fn().mockResolvedValue(STORED_GRAPH),
     graphTopics: vi.fn().mockResolvedValue([]),
+    cancelJob: vi.fn(),
   };
 }
 
@@ -297,7 +300,7 @@ describe("a panel scan ends after its graph read", () => {
     });
     await scan.onScan();
     expect(sent).toEqual(["panel:scanConcepts", "panel:scanPage"]);
-    expect(graph.scanGraph).toHaveBeenCalledWith(PAGE_REPLY.data);
+    expect(graph.scanGraph).toHaveBeenCalledWith({ ...PAGE_REPLY.data, partIndex: 0, partTotal: 1 });
     expect(state.lastJob).toEqual({ kind: "scan", outcome: "failed" });
   });
 

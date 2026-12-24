@@ -160,6 +160,7 @@ function graphClient() {
     jobStatus: vi.fn(),
     graphPage: vi.fn(),
     graphTopics: vi.fn(),
+    cancelJob: vi.fn(),
   };
 }
 

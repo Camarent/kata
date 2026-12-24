@@ -3,6 +3,7 @@ import type { ScanUsage } from "./scanUsage";
 import type { CourseLink, ReviewRow } from "./messages";
 import type { CourseConcept } from "./coreClientCourses";
 import type { GraphPageOut, GraphTopicOut } from "./coreClient";
+import type { ScanGraphInput } from "./coreClientGraph";
 import type { AllowedSource, ExamResult, ListItem, MatchQuestion, MergeReason, MiniQuestion, NamedList, ReviewSortChoice } from "./coreClientTypes";
 import type { PanelTab, Session } from "./types";
 import type { ConnectionDetailProps } from "./ui/panel/connection";
@@ -150,6 +151,10 @@ export interface PanelState {
   graphTopics?: GraphTopicOut[] | null;
   /** True while the finished scan's scan.graph job is queued or polled; the Scan tab shows the loading line. */
   graphLoading?: boolean;
+  /** Graph parts whose scan.graph job failed, in part order; the scan reads failed while any is left. Unset when none. */
+  graphPartFailures?: ScanGraphInput[] | undefined;
+  /** Sum of the parts' bad_lines of the page's graph read, retries included. Unset before a graph read. */
+  graphBadLines?: number | undefined;
   /** Open match questions and merge details the scan tab shows; unset until a load fills them. */
   matchQuestions?: MatchQuestion[];
   mergeReasons?: MergeReason[];

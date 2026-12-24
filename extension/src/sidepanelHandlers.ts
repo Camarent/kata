@@ -65,6 +65,8 @@ export function clearPanelSession(state: PanelState): void {
   // The link state belongs to the dropped server: a stale serverUp would draw Connected for the next one.
   state.link = undefined;
   state.scan = undefined;
+  state.graphPartFailures = undefined;
+  state.graphBadLines = undefined;
   state.review = null;
   state.courses = [];
   state.coursesFailed = false;
