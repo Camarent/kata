@@ -17,8 +17,24 @@ SCRIPT = REPO_ROOT / "scripts" / "dev" / "pytest_times.py"
 CHECK_ALL = REPO_ROOT / "scripts" / "dev" / "check-all.sh"
 PREFIX = "check-all: "
 
-# Stub for KATA_QRUN: every step exits 0 and writes no junit report.
-STUB_QRUN = "import sys\n\nsys.exit(0)\n"
+# Junit case the stub writes for every pytest step: pytest_times.py prints it as "classname::name".
+STUB_CASE = "tests.sandbox::test_stub_case"
+# Stub for KATA_QRUN: every step exits 0; a step given --junitxml=PATH writes a one-testcase report
+# to PATH, as pytest does, and any other step writes nothing.
+STUB_QRUN = """import sys
+from pathlib import Path
+
+JUNIT_FLAG = "--junitxml="
+for arg in sys.argv:
+    if arg.startswith(JUNIT_FLAG):
+        Path(arg[len(JUNIT_FLAG):]).write_text(
+            '<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest">'
+            '<testcase classname="tests.sandbox" name="test_stub_case" time="0.5"/>'
+            "</testsuite></testsuites>",
+            encoding="utf-8",
+        )
+sys.exit(0)
+"""
 STUB_PG = "#!/usr/bin/env bash\nexit 0\n"
 # install-browsers.sh: --print-dir prints a path, --status fails (browsers missing).
 STUB_BROWSERS = """#!/usr/bin/env bash
@@ -163,6 +179,7 @@ def test_merge_run_prints_time_lines_and_warns_over_a_negative_budget(tmp_path: 
     result = _run_merge_sandbox(tmp_path, budget="-1")
     assert result.returncode == 0, result.stdout + result.stderr
     assert "check-all: pytest wall time" in result.stdout, result.stdout
+    assert STUB_CASE in result.stdout, result.stdout
     assert "WARNING" in result.stdout, result.stdout
 
 
@@ -171,4 +188,5 @@ def test_merge_run_prints_time_lines_within_the_default_budget(tmp_path: Path) -
     result = _run_merge_sandbox(tmp_path, budget="480")
     assert result.returncode == 0, result.stdout + result.stderr
     assert "check-all: pytest wall time" in result.stdout, result.stdout
+    assert STUB_CASE in result.stdout, result.stdout
     assert "WARNING" not in result.stdout, result.stdout
