@@ -58,17 +58,16 @@ CALIBRATE_FINISHED_TEXT = "Calibration finished."
 DAILY_FIRST_QUESTION = "Daily question 11"
 WAIT_SECONDS = 10
 PAGE_KEY = "https://example.test/lesson"
-CONCEPT_ID = 0
 CONCEPT_NAME = "pan"
 STUB_CONCEPT = {
     "word": CONCEPT_NAME,
-    "conceptId": 7,
+    "conceptId": 3,
     "label": CONCEPT_NAME,
     "definition": "a cooking pan",
     "state": "new",
     "candidates": [],
 }
-# The concept the scan picks for the page (STUB_CONCEPT conceptId): the explain-back check runs on it.
+# The study concept comes from the page graph match by name, not from the scan: the explain-back check runs on this id.
 EXPLAIN_CONCEPT_ID = 7
 CONDUCTION_QUESTION = "How does conduction move heat?"
 CONVECTION_QUESTION = "How does convection move heat?"
@@ -120,7 +119,7 @@ SCAN_ROUTES = {
 }
 GRAPH_PAGE = {
     "page_key": PAGE_KEY,
-    "concepts": [{"id": CONCEPT_ID, "name": CONCEPT_NAME, "trust": "high"}],
+    "concepts": [{"id": EXPLAIN_CONCEPT_ID, "name": CONCEPT_NAME, "trust": "high"}],
     "contexts": [],
     "mentions": [],
     "points": [],
