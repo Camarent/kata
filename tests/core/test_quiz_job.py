@@ -9,6 +9,7 @@ from typing import Any
 
 import psycopg
 import pytest
+from kata_core import __version__
 from kata_core.config import Config
 from kata_core.jobs.queue import Job, claim_next, enqueue, get_job
 from kata_core.jobs.runner import load_registry
@@ -33,6 +34,7 @@ TIER_ONE_URL = "https://docs.python.org/3/library/json.html"
 TIER_TWO_URL = "https://en.wikipedia.org/wiki/JSON"
 USER_URL = "https://notes.example.test/json"
 SOURCE_TEXT = "JSON is a text format. It stores data as objects and arrays."
+CONTACT = "ops-team@example.invalid"
 QUESTION = "What is JSON?"
 GOOD_REPLY = json.dumps(
     {
@@ -56,7 +58,9 @@ def conn(db: ScratchDatabase) -> Iterator[psycopg.Connection[Any]]:
 
 @pytest.fixture(autouse=True)
 def _quiz_config(monkeypatch: pytest.MonkeyPatch) -> None:
-    cfg = Config({"quiz": {"max_fetch_bytes": 4096, "max_questions_per_source": 50}})
+    cfg = Config(
+        {"quiz": {"max_fetch_bytes": 4096, "max_questions_per_source": 50, "fetch_contact": ""}}
+    )
     monkeypatch.setattr(job_kinds, "process_config", lambda: cfg)
 
 
@@ -244,6 +248,24 @@ def test_fetch_passes_https_only_to_fetch_text(
     job = _claimed(conn, user_id, QUIZ_FETCH_KIND, json.dumps({"url": TIER_ONE_URL}))
     job_kinds.fetch_handler(conn, job)
     assert schemes == [frozenset({"https"})]
+
+
+def test_fetch_contact_from_config_reaches_the_user_agent(
+    conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg = Config({"quiz": {"max_fetch_bytes": 4096, "fetch_contact": CONTACT}})
+    monkeypatch.setattr(job_kinds, "process_config", lambda: cfg)
+    user_agents: list[str] = []
+
+    def fake(_url: str, **kwargs: Any) -> str:
+        user_agents.append(kwargs["headers"]["User-Agent"])
+        return SOURCE_TEXT
+
+    monkeypatch.setattr(service, "fetch_text", fake)
+    user_id = _user(conn, "quiz-contact")
+    job = _claimed(conn, user_id, QUIZ_FETCH_KIND, json.dumps({"url": TIER_ONE_URL}))
+    job_kinds.fetch_handler(conn, job)
+    assert user_agents == [f"kata/{__version__} ({CONTACT})"]
 
 
 def test_fetch_error_stores_nothing(

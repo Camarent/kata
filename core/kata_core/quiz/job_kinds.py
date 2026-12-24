@@ -36,6 +36,7 @@ def fetch_handler(conn: psycopg.Connection[Any], job: Job) -> None:
         job.user_id,
         url,
         max_bytes=cfg.get("quiz", "max_fetch_bytes"),
+        contact=cfg.get("quiz", "fetch_contact"),
     )
     enqueue(
         conn,

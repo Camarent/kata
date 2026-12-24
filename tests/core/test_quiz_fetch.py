@@ -7,9 +7,11 @@ from __future__ import annotations
 
 import httpx
 import pytest
-from kata_core.quiz.fetch import QuizFetchError, fetch_text, html_to_text
+from kata_core import __version__
+from kata_core.quiz.fetch import QuizFetchError, fetch_text, html_to_text, quiz_headers
 
 PUBLIC_IP = "93.184.216.34"
+CONTACT = "ops-team@example.invalid"
 PUBLIC_URL = "https://reference.example/topic"
 MAX = 1000
 
@@ -219,7 +221,24 @@ def test_request_has_fixed_headers_and_no_cookies_or_secrets() -> None:
     assert "cookie" not in headers
     assert "authorization" not in headers
     assert "proxy-authorization" not in headers
-    assert headers["user-agent"] == "kata-quiz-fetch"
+    assert headers["user-agent"] == f"kata/{__version__}"
+
+
+def test_user_agent_without_contact_is_kata_and_version() -> None:
+    assert quiz_headers("")["User-Agent"] == f"kata/{__version__}"
+
+
+def test_user_agent_with_contact_appends_it_in_brackets() -> None:
+    assert quiz_headers(CONTACT)["User-Agent"] == f"kata/{__version__} ({CONTACT})"
+
+
+@pytest.mark.parametrize(
+    "contact",
+    ["ops\r\nX-Injected: yes", "ops\nteam", "Zoë <zoe@example.invalid>", "tab\there"],
+)
+def test_contact_with_line_break_or_non_ascii_is_refused(contact: str) -> None:
+    with pytest.raises(QuizFetchError, match="fetch_contact"):
+        quiz_headers(contact)
 
 
 def test_timeout_and_transport_errors_are_wrapped() -> None:

@@ -22,11 +22,13 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from kata_core import __version__
+
 ALLOWED_SCHEMES = frozenset({"http", "https"})
 ALLOWED_CONTENT_TYPES = frozenset({"text/html", "text/plain", "application/json"})
 DEFAULT_PORTS = {"http": 80, "https": 443}
 FIXED_HEADERS = {
-    "User-Agent": "kata-quiz-fetch",
+    "User-Agent": f"kata/{__version__}",
     "Accept": "text/html, text/plain, application/json",
 }
 _DROPPED_TAGS = frozenset({"script", "style"})
@@ -149,6 +151,19 @@ def _media_type(content_type: str) -> tuple[str, dict[str, str]]:
         if sep:
             options[key.strip().lower()] = value.strip().strip('"')
     return media.strip().lower(), options
+
+
+def quiz_headers(contact: str) -> dict[str, str]:
+    """Fixed headers for a quiz source fetch. The User-Agent names kata, its version and, when set, `contact`.
+
+    `contact` is the `[quiz] fetch_contact` setting, or "" for none. It must be printable ASCII on
+    one line; raises QuizFetchError otherwise, before any connection.
+    """
+    if not contact:
+        return dict(FIXED_HEADERS)
+    if not (contact.isascii() and contact.isprintable()):
+        raise QuizFetchError("[quiz] fetch_contact must be printable ASCII on one line")
+    return {**FIXED_HEADERS, "User-Agent": f"kata/{__version__} ({contact})"}
 
 
 def fetch_text(
