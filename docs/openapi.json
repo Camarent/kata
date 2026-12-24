@@ -161,6 +161,29 @@
         "title": "AllowedSourceOut",
         "type": "object"
       },
+      "AnswerConceptOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "state"
+        ],
+        "title": "AnswerConceptOut",
+        "type": "object"
+      },
       "AnswerRequest": {
         "description": "The neutral `result` of a call. A body with the removed raw `answer` string is refused with 400.",
         "properties": {
@@ -5662,8 +5685,15 @@
             "type": "integer"
           },
           "concept_id": {
-            "title": "Concept Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concept Id"
           },
           "question_id": {
             "title": "Question Id",
@@ -5672,17 +5702,36 @@
         },
         "required": [
           "question_id",
-          "choice",
-          "concept_id"
+          "choice"
         ],
         "title": "AnswerIn",
         "type": "object"
       },
       "kata_core__api__routes__quiz__AnswerOut": {
         "properties": {
+          "concept": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnswerConceptOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "correct": {
             "title": "Correct",
             "type": "boolean"
+          },
+          "quote": {
+            "default": "",
+            "title": "Quote",
+            "type": "string"
+          },
+          "right_index": {
+            "default": 0,
+            "title": "Right Index",
+            "type": "integer"
           },
           "state": {
             "title": "State",
@@ -9929,7 +9978,7 @@
     },
     "/quiz/answer": {
       "post": {
-        "description": "Check one answer in core. A correct answer moves the concept from New to Learning only.\n\n404 when the question or the concept is not visible to the caller; 422 when the choice is not one of the question's choices.",
+        "description": "Check one answer in core and move the concept's mark on the answer.\n\nA correct answer moves the concept from New to Learning only; a wrong answer moves a Known\nconcept to Learning. Neither ever sets Known. With no concept, nothing is written and state is new.\nThe answer shows the right choice index, the quote and the concept.\n\n404 when the question is not the caller's or the concept is not visible to the caller; 422 when\nthe choice is not one of the question's choices.",
         "operationId": "post_answer_quiz_answer_post",
         "parameters": [
           {
@@ -9988,7 +10037,7 @@
     },
     "/quiz/mini": {
       "get": {
-        "description": "Up to `mini_quiz_size` cached questions (at most 5) from the caller's trusted sources. No answer index, with the source link, tier and licence.",
+        "description": "Up to `mini_quiz_size` cached questions (at most 5) the caller owns, from the caller's trusted sources.\n\nWith `page_url`, only questions of that page; with `track_id`, only questions of the page sources\nof that track; both at once is 422. No answer index, with the source link, tier and licence.",
         "operationId": "get_mini_quiz_quiz_mini_get",
         "parameters": [
           {
@@ -10007,6 +10056,40 @@
                 }
               ],
               "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_url",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 2000,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Page Url"
+            }
+          },
+          {
+            "in": "query",
+            "name": "track_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Track Id"
             }
           },
           {
@@ -10041,15 +10124,11 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "the track is missing or is not the caller's"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "page_url and track_id were both given"
           }
         },
         "security": [

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 import psycopg
@@ -13,8 +13,11 @@ from fastapi.testclient import TestClient
 from kata_core.api.app import create_app
 from kata_core.api.deps import get_conn, get_validator
 from kata_core.config import Config
+from kata_core.planning.goals_store import add_source, create_goal
+from kata_core.planning.tracks_store import create_track
 from kata_core.storage.concepts import set_concept_mark
 from kata_core.storage.quiz import put_questions, put_source
+from psycopg.types.json import Jsonb
 from kata_core.storage.quiz_sources import (
     MAX_PENDING_SOURCES,
     TRUSTED,
@@ -76,9 +79,12 @@ def _concept(client: TestClient, headers: dict[str, str], topic_id: int, label: 
 
 
 def _seed_question(
-    db: ScratchDatabase, question: str = "Which call parses JSON?", answer_index: int = 1
+    db: ScratchDatabase,
+    question: str = "Which call parses JSON?",
+    answer_index: int = 1,
+    owner: str = "ana",
 ) -> int:
-    """Cache one question from a tier 1 source; return its id."""
+    """Cache one question of user `owner` from a tier 1 source; return its id."""
     with db.connect() as conn:
         source_id = put_source(conn, ALLOWED_URL, 1, LICENCE, None, "a" * 64)
         put_questions(
@@ -92,6 +98,7 @@ def _seed_question(
                     "quote": "json.loads parses a string.",
                 }
             ],
+            owner_user_id=_user_id(db, owner),
         )
         row = conn.execute(
             "SELECT id FROM quiz_question WHERE question = %s", (question,)
@@ -254,6 +261,7 @@ def test_tier_2_host_only_its_truster_is_served(
             conn,
             source_id,
             [{"question": "Tier two?", "choices": ["x", "y"], "answer_index": 0, "quote": "q"}],
+            owner_user_id=_user_id(db, "ana"),
         )
     assert [item["question"] for item in client.get("/quiz/mini", headers=a).json()] == [
         "Tier two?"
@@ -273,6 +281,7 @@ def test_mini_quiz_caps_at_five(client: TestClient, db: ScratchDatabase, cfg: Co
                 {"question": f"q{i}?", "choices": ["x", "y"], "answer_index": 0, "quote": "q"}
                 for i in range(8)
             ],
+            owner_user_id=_user_id(db, "ana"),
         )
     resp = client.get("/quiz/mini", headers=a)
     assert resp.status_code == 200
@@ -289,7 +298,8 @@ def test_correct_answer_moves_new_to_learning_only(
         "/quiz/answer", json={"question_id": qid, "choice": 1, "concept_id": concept}, headers=a
     )
     assert resp.status_code == 200
-    assert resp.json() == {"correct": True, "state": "learning"}
+    assert resp.json()["correct"] is True
+    assert resp.json()["state"] == "learning"
     assert _mark_state(db, _user_id(db, "ana"), concept) == "learning"
 
 
@@ -305,7 +315,8 @@ def test_correct_answer_never_sets_known_or_lowers_learning(
     resp = client.post(
         "/quiz/answer", json={"question_id": qid, "choice": 1, "concept_id": concept}, headers=a
     )
-    assert resp.json() == {"correct": True, "state": "known"}
+    assert resp.json()["correct"] is True
+    assert resp.json()["state"] == "known"
     assert _mark_state(db, uid, concept) == "known"
 
 
@@ -318,7 +329,8 @@ def test_wrong_answer_changes_nothing(client: TestClient, db: ScratchDatabase, c
         "/quiz/answer", json={"question_id": qid, "choice": 0, "concept_id": concept}, headers=a
     )
     assert resp.status_code == 200
-    assert resp.json() == {"correct": False, "state": "new"}
+    assert resp.json()["correct"] is False
+    assert resp.json()["state"] == "new"
     assert _mark_state(db, uid, concept) is None
 
 
@@ -376,3 +388,188 @@ def test_answer_body_cannot_carry_answer_index(
     resp = client.post("/quiz/answer", json=body, headers=a)
     assert resp.status_code == 200
     assert resp.json()["correct"] is False
+
+
+RE_URL = "https://docs.python.org/3/library/re.html"
+
+
+def _item(text: str) -> dict[str, Any]:
+    return {"question": text, "choices": ["x", "y"], "answer_index": 0, "quote": "q"}
+
+
+def test_other_users_and_ownerless_questions_are_never_served(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    a = _token_for(client, db, cfg, "ana")
+    _token_for(client, db, cfg, "bob")
+    _seed_defaults(db, "ana")
+    _seed_defaults(db, "bob")
+    bobs_qid = _seed_question(db, owner="bob")
+    with db.connect() as conn:
+        source_id = put_source(conn, ALLOWED_URL, 1, LICENCE, None, "d" * 64)
+        row = conn.execute(
+            "INSERT INTO quiz_question (source_id, owner_user_id, question, choices, answer_index, "
+            "quote) VALUES (%s, NULL, %s, %s, %s, %s) RETURNING id",
+            (source_id, "Old question?", Jsonb(["x", "y"]), 0, "q"),
+        ).fetchone()
+    assert row is not None
+    ownerless_qid = int(row[0])
+    assert client.get("/quiz/mini", headers=a).json() == []
+    concept = _concept(client, a, _topic(client, a), "json")
+    for qid in (bobs_qid, ownerless_qid):
+        resp = client.post(
+            "/quiz/answer", json={"question_id": qid, "choice": 0, "concept_id": concept}, headers=a
+        )
+        assert resp.status_code == 404
+
+
+def test_mini_quiz_items_show_no_answer_index_quote_or_concept(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    a = _token_for(client, db, cfg, "ana")
+    _seed_defaults(db, "ana")
+    _seed_question(db)
+    item = client.get("/quiz/mini", headers=a).json()[0]
+    assert set(item) == {"id", "question", "choices", "source_url", "tier", "licence"}
+
+
+def test_mini_quiz_page_url_serves_only_that_page(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    a = _token_for(client, db, cfg, "ana")
+    _seed_defaults(db, "ana")
+    with db.connect() as conn:
+        uid = _user_id(db, "ana")
+        json_source = put_source(conn, ALLOWED_URL, 1, LICENCE, None, "e" * 64)
+        put_questions(conn, json_source, [_item("On json page?")], owner_user_id=uid)
+        re_source = put_source(conn, RE_URL, 1, LICENCE, None, "f" * 64)
+        put_questions(conn, re_source, [_item("On re page?")], owner_user_id=uid)
+    resp = client.get(
+        "/quiz/mini",
+        params={"page_url": "HTTPS://docs.python.org/3/library/json.html#top"},
+        headers=a,
+    )
+    assert resp.status_code == 200
+    assert [item["question"] for item in resp.json()] == ["On json page?"]
+    other = client.get(
+        "/quiz/mini", params={"page_url": "https://docs.python.org/3/library/zip.html"}, headers=a
+    )
+    assert other.json() == []
+
+
+def test_mini_quiz_track_id_serves_only_track_pages(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    a = _token_for(client, db, cfg, "ana")
+    _seed_defaults(db, "ana")
+    with db.connect() as conn:
+        uid = _user_id(db, "ana")
+        track_id = create_track(conn, uid, "Json", date(2027, 1, 31), 0, []).id
+        goal = create_goal(conn, uid, track_id, "Parsing", None)
+        assert goal is not None
+        add_source(conn, uid, goal.id, "page", ALLOWED_URL, "body")
+        json_source = put_source(conn, ALLOWED_URL, 1, LICENCE, None, "e" * 64)
+        put_questions(conn, json_source, [_item("On track page?")], owner_user_id=uid)
+        re_source = put_source(conn, RE_URL, 1, LICENCE, None, "f" * 64)
+        put_questions(conn, re_source, [_item("Off track page?")], owner_user_id=uid)
+        empty_track = create_track(conn, uid, "Empty", date(2027, 1, 31), 0, []).id
+    resp = client.get("/quiz/mini", params={"track_id": track_id}, headers=a)
+    assert resp.status_code == 200
+    assert [item["question"] for item in resp.json()] == ["On track page?"]
+    assert client.get("/quiz/mini", params={"track_id": empty_track}, headers=a).json() == []
+    assert client.get("/quiz/mini", params={"track_id": 999999}, headers=a).status_code == 404
+
+
+def test_mini_quiz_track_of_another_user_is_404(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    a = _token_for(client, db, cfg, "ana")
+    _token_for(client, db, cfg, "bob")
+    with db.connect() as conn:
+        bob_track = create_track(conn, _user_id(db, "bob"), "Bob", date(2027, 1, 31), 0, []).id
+    resp = client.get("/quiz/mini", params={"track_id": bob_track}, headers=a)
+    assert resp.status_code == 404
+
+
+def test_mini_quiz_page_url_and_track_id_together_is_422(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    a = _token_for(client, db, cfg, "ana")
+    resp = client.get("/quiz/mini", params={"page_url": ALLOWED_URL, "track_id": 1}, headers=a)
+    assert resp.status_code == 422
+
+
+def test_answer_shows_right_index_quote_and_concept(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    a = _token_for(client, db, cfg, "ana")
+    qid = _seed_question(db, answer_index=1)
+    concept = _concept(client, a, _topic(client, a), "json")
+    resp = client.post(
+        "/quiz/answer", json={"question_id": qid, "choice": 0, "concept_id": concept}, headers=a
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["right_index"] == 1
+    assert body["quote"] == "json.loads parses a string."
+    assert body["concept"] == {"id": concept, "label": "json", "state": "new"}
+
+
+def test_answer_without_concept_id_uses_the_tested_concept(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    a = _token_for(client, db, cfg, "ana")
+    qid = _seed_question(db, answer_index=1)
+    concept = _concept(client, a, _topic(client, a), "json")
+    resp = client.post("/quiz/answer", json={"question_id": qid, "choice": 1}, headers=a)
+    assert resp.status_code == 200
+    assert resp.json()["concept"]["id"] == concept
+    assert resp.json()["state"] == "learning"
+    assert _mark_state(db, _user_id(db, "ana"), concept) == "learning"
+
+
+def test_answer_with_no_tested_concept_writes_nothing(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    a = _token_for(client, db, cfg, "ana")
+    qid = _seed_question(db, question="Which call parses text?", answer_index=1)
+    concept = _concept(client, a, _topic(client, a), "xylophone")
+    resp = client.post("/quiz/answer", json={"question_id": qid, "choice": 1}, headers=a)
+    assert resp.status_code == 200
+    assert resp.json()["concept"] is None
+    assert resp.json()["state"] == "new"
+    assert _mark_state(db, _user_id(db, "ana"), concept) is None
+
+
+def test_wrong_answer_lowers_known_to_learning(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    a = _token_for(client, db, cfg, "ana")
+    qid = _seed_question(db, answer_index=1)
+    concept = _concept(client, a, _topic(client, a), "json")
+    uid = _user_id(db, "ana")
+    with db.connect() as conn:
+        set_concept_mark(conn, uid, concept, "known")
+    resp = client.post(
+        "/quiz/answer", json={"question_id": qid, "choice": 0, "concept_id": concept}, headers=a
+    )
+    assert resp.json()["correct"] is False
+    assert resp.json()["state"] == "learning"
+    assert _mark_state(db, uid, concept) == "learning"
+
+
+def test_wrong_answer_leaves_learning_alone(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    a = _token_for(client, db, cfg, "ana")
+    qid = _seed_question(db, answer_index=1)
+    concept = _concept(client, a, _topic(client, a), "json")
+    uid = _user_id(db, "ana")
+    with db.connect() as conn:
+        set_concept_mark(conn, uid, concept, "learning")
+    resp = client.post(
+        "/quiz/answer", json={"question_id": qid, "choice": 0, "concept_id": concept}, headers=a
+    )
+    assert resp.json()["correct"] is False
+    assert resp.json()["state"] == "learning"
+    assert _mark_state(db, uid, concept) == "learning"

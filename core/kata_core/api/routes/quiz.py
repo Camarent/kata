@@ -2,7 +2,7 @@
 
 The user id always comes from `current_user`, never from the body or the query. The answer is
 checked here against the stored `answer_index`; the client sends only its choice. A correct answer
-moves a New concept to Learning (D19); it never sets Known (D40) and a wrong answer changes nothing.
+moves a New concept to Learning (D19); it never sets Known (D40) and a wrong answer moves a Known concept to Learning and changes nothing else.
 """
 
 from __future__ import annotations
@@ -21,7 +21,14 @@ from kata_core.config import Config
 from kata_core.jobs.queue import enqueue
 from kata_core.quiz.allowlist import url_host
 from kata_core.quiz.job_kinds import QUIZ_FETCH_KIND
-from kata_core.storage.concepts import concept_mark_states, concept_visible, set_concept_mark
+from kata_core.quiz.scope import source_key, track_source_keys
+from kata_core.quiz.tested_concept import find as find_tested_concept
+from kata_core.storage.concepts import (
+    concept_label,
+    concept_mark_states,
+    concept_visible,
+    set_concept_mark,
+)
 from kata_core.storage.quiz import MINI_QUIZ_MAX, get_question, list_mini_questions
 from kata_core.storage.quiz_sources import (
     PENDING,
@@ -37,6 +44,7 @@ from kata_core.storage.quiz_sources import (
 
 NEW_STATE = "new"
 LEARNING_STATE = "learning"
+KNOWN_STATE = "known"
 MAX_URL_CHARS = 2000
 MAX_PAGE_TEXT_CHARS = 200_000
 MAX_CHOICE_INDEX = 100
@@ -71,12 +79,22 @@ class QuestionOut(BaseModel):
 class AnswerIn(BaseModel):
     question_id: int
     choice: int = Field(ge=0, le=MAX_CHOICE_INDEX)
-    concept_id: int
+    # Optional: when absent the concept is the one the question tests (tested_concept.find).
+    concept_id: int | None = None
+
+
+class AnswerConceptOut(BaseModel):
+    id: int
+    label: str
+    state: str
 
 
 class AnswerOut(BaseModel):
     correct: bool
     state: str
+    right_index: int = 0
+    quote: str = ""
+    concept: AnswerConceptOut | None = None
 
 
 @router.get("/sources", response_model=list[AllowedSourceOut])
@@ -159,16 +177,39 @@ def request_source(body: SourceIn, ctx: Caller, conn: Conn) -> EnqueueResponse:
     return EnqueueResponse(id=job_id)
 
 
-@router.get("/mini", response_model=list[QuestionOut])
+@router.get(
+    "/mini",
+    response_model=list[QuestionOut],
+    responses={
+        404: {"description": "the track is missing or is not the caller's"},
+        422: {"description": "page_url and track_id were both given"},
+    },
+)
 def get_mini_quiz(
     ctx: Caller,
     conn: Conn,
     cfg: Cfg,
     limit: Annotated[int | None, Query(ge=1, le=MINI_QUIZ_MAX)] = None,
+    page_url: Annotated[str | None, Query(min_length=1, max_length=MAX_URL_CHARS)] = None,
+    track_id: Annotated[int | None, Query()] = None,
 ) -> list[QuestionOut]:
-    """Up to `mini_quiz_size` cached questions (at most 5) from the caller's trusted sources. No answer index, with the source link, tier and licence."""
+    """Up to `mini_quiz_size` cached questions (at most 5) the caller owns, from the caller's trusted sources.
+
+    With `page_url`, only questions of that page; with `track_id`, only questions of the page sources
+    of that track; both at once is 422. No answer index, with the source link, tier and licence.
+    """
+    if page_url is not None and track_id is not None:
+        raise HTTPException(status_code=422, detail="give page_url or track_id, not both")
     size = limit if limit is not None else cfg.get("quiz", "mini_quiz_size")
-    return [QuestionOut(**row) for row in list_mini_questions(conn, ctx.user_id, size)]
+    scope: frozenset[str] | None = None
+    if page_url is not None:
+        scope = frozenset({source_key(page_url)})
+    elif track_id is not None:
+        keys = track_source_keys(conn, ctx.user_id, track_id)
+        if keys is None:
+            raise HTTPException(status_code=404, detail="track not found")
+        scope = frozenset(keys)
+    return [QuestionOut(**row) for row in list_mini_questions(conn, ctx.user_id, size, scope)]
 
 
 @router.post(
@@ -180,22 +221,56 @@ def get_mini_quiz(
     },
 )
 def post_answer(body: AnswerIn, ctx: Caller, conn: Conn) -> AnswerOut:
-    """Check one answer in core. A correct answer moves the concept from New to Learning only.
+    """Check one answer in core and move the concept's mark on the answer.
 
-    404 when the question or the concept is not visible to the caller; 422 when the choice is not one of the question's choices.
+    A correct answer moves the concept from New to Learning only; a wrong answer moves a Known
+    concept to Learning. Neither ever sets Known. With no concept, nothing is written and state is new.
+    The answer shows the right choice index, the quote and the concept.
+
+    404 when the question is not the caller's or the concept is not visible to the caller; 422 when
+    the choice is not one of the question's choices.
     """
     question = get_question(conn, body.question_id)
-    if question is None:
+    if question is None or question["owner_user_id"] != ctx.user_id:
         raise HTTPException(status_code=404, detail="question not found")
     if body.choice >= len(question["choices"]):
         raise HTTPException(status_code=422, detail="choice is not one of the question's choices")
-    if not concept_visible(conn, ctx.user_id, body.concept_id):
-        raise HTTPException(status_code=404, detail="concept not found")
+    concept_id = _answer_concept_id(conn, ctx.user_id, body, question)
     correct = body.choice == question["answer_index"]
-    state = concept_mark_states(conn, ctx.user_id, [body.concept_id]).get(
-        body.concept_id, NEW_STATE
-    )
-    if correct and state == NEW_STATE:
-        set_concept_mark(conn, ctx.user_id, body.concept_id, LEARNING_STATE, evidence="quiz answer")
+    if concept_id is None:
+        return AnswerOut(
+            correct=correct,
+            state=NEW_STATE,
+            right_index=question["answer_index"],
+            quote=question["quote"],
+        )
+    state = concept_mark_states(conn, ctx.user_id, [concept_id]).get(concept_id, NEW_STATE)
+    if (correct and state == NEW_STATE) or (not correct and state == KNOWN_STATE):
+        set_concept_mark(conn, ctx.user_id, concept_id, LEARNING_STATE, evidence="quiz answer")
         state = LEARNING_STATE
-    return AnswerOut(correct=correct, state=state)
+    return AnswerOut(
+        correct=correct,
+        state=state,
+        right_index=question["answer_index"],
+        quote=question["quote"],
+        concept=AnswerConceptOut(id=concept_id, label=concept_label(conn, concept_id), state=state),
+    )
+
+
+def _answer_concept_id(
+    conn: psycopg.Connection[Any], user_id: int, body: AnswerIn, question: dict[str, Any]
+) -> int | None:
+    """The concept the answer marks: the body's `concept_id` when given (must be visible to the
+    caller, else 404), otherwise the concept the question tests, or None when no label occurs."""
+    if body.concept_id is not None:
+        if not concept_visible(conn, user_id, body.concept_id):
+            raise HTTPException(status_code=404, detail="concept not found")
+        return body.concept_id
+    tested = find_tested_concept(
+        conn,
+        user_id,
+        question["question"],
+        question["choices"][question["answer_index"]],
+        question["quote"],
+    )
+    return None if tested is None else tested.concept_id

@@ -8,6 +8,7 @@ export interface Schemas {
   AliasIn: { alias: string; };
   AliasOut: { alias: string; id: number; private: boolean; topic_id: number; };
   AllowedSourceOut: { host: string; id: number; status: string; tier: number; };
+  AnswerConceptOut: { id: number; label: string; state: string; };
   AnswerRequest: { attempts?: Schemas["Attempt"][] | null; result: Schemas["NeutralResult"]; };
   AreaOut: { area: string; counts: Schemas["CountsOut"]; topics: Schemas["kata_core__api__routes__review__TopicOut"][]; };
   AskOut: { job_id: number; output: { [key: string]: unknown; } | null; status: string; };
@@ -180,8 +181,8 @@ export interface Schemas {
   kata_core__api__routes__exam_mode_proposals__ConfirmIn: { key: string; topic_id?: number | null; };
   kata_core__api__routes__exams__ConfirmIn: { concept_ids: number[]; };
   kata_core__api__routes__jokes__SourceOut: { attribution: string; id: string; licence_name: string; licence_url: string; };
-  kata_core__api__routes__quiz__AnswerIn: { choice: number; concept_id: number; question_id: number; };
-  kata_core__api__routes__quiz__AnswerOut: { correct: boolean; state: string; };
+  kata_core__api__routes__quiz__AnswerIn: { choice: number; concept_id?: number | null; question_id: number; };
+  kata_core__api__routes__quiz__AnswerOut: { concept?: Schemas["AnswerConceptOut"] | null; correct: boolean; quote?: string; right_index?: number; state: string; };
   kata_core__api__routes__quiz__SourceIn: { page_text?: string | null; url: string; };
   kata_core__api__routes__review__TopicOut: { counts: Schemas["CountsOut"]; topic: string; topicId: number; };
   kata_core__api__routes__study_assistant__StartIn: { mode: "assistant" | "explain_back" | "quiz" | "daily" | "offer"; page_title?: string; page_url?: string; };
@@ -230,7 +231,7 @@ export interface Routes {
   "GET /jokes/next": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["JokeOut"]; status: 200; };
   "GET /jokes/sources": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["kata_core__api__routes__jokes__SourceOut"][]; status: 200; };
   "GET /marks": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["MarkOut"][]; status: 200; };
-  "GET /quiz/mini": { path: Record<string, never>; query: { limit?: number | null; }; body: never; response: Schemas["QuestionOut"][]; status: 200; };
+  "GET /quiz/mini": { path: Record<string, never>; query: { limit?: number | null; page_url?: string | null; track_id?: number | null; }; body: never; response: Schemas["QuestionOut"][]; status: 200; };
   "GET /quiz/sources": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["AllowedSourceOut"][]; status: 200; };
   "GET /reader/documents/{document_id}": { path: { document_id: number; }; query: Record<string, never>; body: never; response: Schemas["DocumentOut"]; status: 200; };
   "GET /reader/documents/{document_id}/file": { path: { document_id: number; }; query: Record<string, never>; body: never; response: unknown; status: 200; };
