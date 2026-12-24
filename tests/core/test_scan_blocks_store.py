@@ -7,7 +7,7 @@ from typing import Any
 
 import psycopg
 import pytest
-from kata_core.storage.scan_blocks import block_concepts, remember_block_concepts
+from kata_core.storage.scan_blocks import block_concepts, page_block_words, remember_block_concepts
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
 from support.scratch_db import ScratchDatabase
 
@@ -92,3 +92,41 @@ def test_deleting_concept_cascades_to_block_concepts(conn: psycopg.Connection[An
     remember_block_concepts(conn, alice, PAGE, BLOCK, [concept])
     conn.execute("DELETE FROM concepts WHERE id = %s", (concept,))
     assert block_concepts(conn, alice, PAGE, BLOCK) == []
+
+
+def test_remembered_words_read_back_per_concept(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "alice")
+    first = _concept(conn, "Generators")
+    second = _concept(conn, "Iterators")
+    remember_block_concepts(conn, alice, PAGE, BLOCK, [second, first], {first: "generator"})
+    assert page_block_words(conn, alice, PAGE) == {BLOCK: {first: "generator", second: None}}
+
+
+def test_concept_without_words_stores_null(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "alice")
+    first = _concept(conn, "Generators")
+    remember_block_concepts(conn, alice, PAGE, BLOCK, [first])
+    assert page_block_words(conn, alice, PAGE) == {BLOCK: {first: None}}
+
+
+def test_page_block_words_groups_blocks_and_skips_other_pages(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "alice")
+    first = _concept(conn, "Generators")
+    second = _concept(conn, "Iterators")
+    remember_block_concepts(conn, alice, PAGE, "hash-1", [first], {first: "generators"})
+    remember_block_concepts(conn, alice, PAGE, "hash-2", [second], {second: "iterator"})
+    remember_block_concepts(conn, alice, "https://example.com/b", "hash-3", [first])
+    assert page_block_words(conn, alice, PAGE) == {
+        "hash-1": {first: "generators"},
+        "hash-2": {second: "iterator"},
+    }
+
+
+def test_page_block_words_never_returns_another_user(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "alice")
+    bob = _user(conn, "bob")
+    concept = _concept(conn, "Generators")
+    remember_block_concepts(conn, alice, PAGE, BLOCK, [concept], {concept: "generator"})
+    assert page_block_words(conn, bob, PAGE) == {}
