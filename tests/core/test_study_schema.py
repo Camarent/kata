@@ -7,15 +7,13 @@ from typing import Any
 import psycopg
 import pytest
 from kata_core.storage.provision import MIGRATIONS_TABLE, migrate, rollback
+from support.migration_versions import versions_from
 from support.scratch_db import ScratchDatabase
 
 VERSION = "0034_study_core"
 PREVIOUS_VERSION = "0033_kata_graph"
-NEWEST_VERSION = "0035_study_goals"
-VECTORS_VERSION = "0036_concept_vectors"
-MATCHING_VERSION = "0037_concept_matching"
-PLANNING_BUDGET_VERSION = "0038_drop_planning_budget"
-SCAN_BLOCK_WORD_VERSION = "0039_scan_block_word"
+# This migration and every later one, oldest first.
+CHAIN = versions_from(VERSION)
 VECTORS_TABLE = "kg_concept_vectors"
 MATCHING_TABLE = "kg_match_questions"
 # Columns 0037 adds to tables that 0033 created: (table, column).
@@ -305,24 +303,13 @@ def test_attempt_accepts_row_with_point_or_concept(db: ScratchDatabase, sql_text
 
 def test_study_migration_leaves_kg_columns_unchanged(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        # 0035 to 0039 are applied on top of this study migration: revert them first.
-        assert rollback(conn) == SCAN_BLOCK_WORD_VERSION
-        assert rollback(conn) == PLANNING_BUDGET_VERSION
-        assert rollback(conn) == MATCHING_VERSION
-        assert rollback(conn) == VECTORS_VERSION
-        assert rollback(conn) == NEWEST_VERSION
-        assert rollback(conn) == VERSION
+        # The migrations applied on top of this study migration: revert them first, newest first.
+        for version in reversed(CHAIN):
+            assert rollback(conn) == version
     kg_before_apply = _kg_columns(db)
 
     with db.connect() as conn:
-        assert migrate(conn) == [
-            VERSION,
-            NEWEST_VERSION,
-            VECTORS_VERSION,
-            MATCHING_VERSION,
-            PLANNING_BUDGET_VERSION,
-            SCAN_BLOCK_WORD_VERSION,
-        ]
+        assert migrate(conn) == CHAIN
 
     # 0036 and 0037 add kg tables and columns on purpose: compare every other kg_ column.
     kg_after_apply = [
@@ -339,13 +326,9 @@ def test_rollback_drops_study_tables_and_reapply_restores_columns(db: ScratchDat
     assert _study_tables(db)
 
     with db.connect() as conn:
-        # 0035 to 0039 are applied on top of this study migration: revert them first.
-        assert rollback(conn) == SCAN_BLOCK_WORD_VERSION
-        assert rollback(conn) == PLANNING_BUDGET_VERSION
-        assert rollback(conn) == MATCHING_VERSION
-        assert rollback(conn) == VECTORS_VERSION
-        assert rollback(conn) == NEWEST_VERSION
-        assert rollback(conn) == VERSION
+        # The migrations applied on top of this study migration: revert them first, newest first.
+        for version in reversed(CHAIN):
+            assert rollback(conn) == version
 
     assert _study_tables(db) == set()
     applied = _applied_versions(db)
@@ -353,14 +336,7 @@ def test_rollback_drops_study_tables_and_reapply_restores_columns(db: ScratchDat
     assert PREVIOUS_VERSION in applied
 
     with db.connect() as conn:
-        assert migrate(conn) == [
-            VERSION,
-            NEWEST_VERSION,
-            VECTORS_VERSION,
-            MATCHING_VERSION,
-            PLANNING_BUDGET_VERSION,
-            SCAN_BLOCK_WORD_VERSION,
-        ]
+        assert migrate(conn) == CHAIN
 
     assert _study_tables(db)
     assert _study_columns(db) == columns_before

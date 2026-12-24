@@ -7,10 +7,13 @@ from typing import Any
 import psycopg
 from kata_core.storage.provision import migrate, rollback
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
+from support.migration_versions import versions_from
 from support.scratch_db import ScratchDatabase
 
 TABLE = "scan_block_concepts"
 VERSION = "0039_scan_block_word"
+# This migration and every later one, oldest first.
+CHAIN = versions_from(VERSION)
 PAGE = "https://example.com/a"
 BLOCK = "hash-1"
 
@@ -50,11 +53,12 @@ def test_migration_0039_adds_word_column(db: ScratchDatabase) -> None:
 
 def test_migration_0039_old_row_reads_null_word(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        assert rollback(conn) == VERSION
+        for version in reversed(CHAIN):
+            assert rollback(conn) == version
     with db.connect() as conn:
         _seed_block_row(conn)
     with db.connect() as conn:
-        assert migrate(conn) == [VERSION]
+        assert migrate(conn) == CHAIN
     with db.connect() as conn:
         row = conn.execute(f"SELECT block_hash, word FROM {TABLE}").fetchall()
     assert row == [(BLOCK, None)]
@@ -64,7 +68,8 @@ def test_migration_0039_rollback_drops_column_and_keeps_row(db: ScratchDatabase)
     with db.connect() as conn:
         _seed_block_row(conn)
     with db.connect() as conn:
-        assert rollback(conn) == VERSION
+        for version in reversed(CHAIN):
+            assert rollback(conn) == version
     assert "word" not in _columns(db, TABLE)
     with db.connect() as conn:
         assert conn.execute(f"SELECT block_hash FROM {TABLE}").fetchall() == [(BLOCK,)]
