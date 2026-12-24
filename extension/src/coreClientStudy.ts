@@ -16,7 +16,8 @@ export type StudyProfileOut = Schemas["ProfileOut"];
 type StudyAskOut = Schemas["AskOut"];
 export type StudyReportIn = Schemas["ReportIn"];
 type StudyReportOut = Schemas["ReportOut"];
-type StudyQuizOut = Schemas["QuizOut"];
+export type StudyQuizOut = Schemas["QuizOut"];
+export type StudyGradeOut = Schemas["GradeOut"];
 export type StudyQuizAnswerIn =
   Schemas["kata_core__api__routes__study_quiz__AnswerIn"];
 export type StudyQuizAnswerOut =
@@ -123,6 +124,16 @@ export function getStudyQuiz(
 ): Promise<StudyQuizOut> {
   return client.request("GET /v1/study/quizzes/{quiz_id}", {
     path: { quiz_id: quizId },
+  });
+}
+
+/** The grade of one grade ask of the caller (`GET /v1/study/asks/{job_id}/grade`): pending, graded or failed. */
+export function getStudyGrade(
+  client: CoreClient,
+  jobId: number,
+): Promise<StudyGradeOut> {
+  return client.request("GET /v1/study/asks/{job_id}/grade", {
+    path: { job_id: jobId },
   });
 }
 

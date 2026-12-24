@@ -144,9 +144,21 @@ export async function removeAllowedSource(client: CoreClient, sourceId: number):
   await client.request("POST /quiz/sources/{source_id}/revoke", { path: { source_id: sourceId } });
 }
 
-/** `GET /quiz/mini`: up to five cached quiz questions, without the answer index. */
-export function miniQuiz(client: CoreClient): Promise<MiniQuestion[]> {
-  return client.request("GET /quiz/mini", {});
+/** The scope of a mini quiz: one page address, or the page sources of one track. */
+export type MiniQuizScope = { kind: "page"; pageUrl: string } | { kind: "track"; trackId: number };
+
+/** `GET /quiz/mini`: up to five cached quiz questions, without the answer index; scoped by page or track when given. */
+export function miniQuiz(client: CoreClient, scope?: MiniQuizScope): Promise<MiniQuestion[]> {
+  const query =
+    scope === undefined ? {} : scope.kind === "page" ? { page_url: scope.pageUrl } : { track_id: scope.trackId };
+  return client.request("GET /quiz/mini", { query });
+}
+
+export type MiniQuizAnswerOut = Routes["POST /quiz/answer"]["response"];
+
+/** `POST /quiz/answer`: check one mini quiz choice; returns whether it is right and the concept's new state. */
+export function miniQuizAnswer(client: CoreClient, questionId: number, choice: number): Promise<MiniQuizAnswerOut> {
+  return client.request("POST /quiz/answer", { body: { question_id: questionId, choice } });
 }
 
 /** `POST /exams/import`: store an exam result JSON as pending; changes no mark. */

@@ -9,7 +9,7 @@ import {
   postStudyAssistantTurn,
   startStudyAssistant,
 } from "./coreClientStudyFront";
-import { answerStudyCalibration, answerStudyQuizItem, getStudyExplainBack, postStudyExplainBack, startStudyCalibration } from "./coreClientStudy";
+import { answerStudyCalibration, answerStudyQuizItem, getStudyExplainBack, getStudyGrade, getStudyQuiz, postStudyExplainBack, startStudyCalibration } from "./coreClientStudy";
 import { getAddonUsage } from "./coreClientUsage";
 import type { Session } from "./types";
 import { pageKeyOf } from "./backgroundRescan";
@@ -39,12 +39,15 @@ type LibraryBackend = Pick<
   | "addDecisionPoint"
   | "addQuizSource"
   | "miniQuiz"
+  | "miniQuizAnswer"
   | "studyDaily"
   | "studyDailyAnswer"
   | "studyAssistantStart"
   | "studyAssistantTurn"
   | "studyAssistantRead"
   | "studyQuizAnswer"
+  | "studyQuiz"
+  | "studyGrade"
   | "studyExplainBack"
   | "studyExplainResult"
   | "studyConcept"
@@ -133,8 +136,12 @@ export function createLibraryBackend({ requireSession, clientFor }: LibraryDeps)
       return trackApi.addQuizSource(clientFor(await requireSession()), url);
     },
 
-    async miniQuiz() {
-      return trackApi.miniQuiz(clientFor(await requireSession()));
+    async miniQuiz(scope) {
+      return trackApi.miniQuiz(clientFor(await requireSession()), scope);
+    },
+
+    async miniQuizAnswer(questionId, choice) {
+      return trackApi.miniQuizAnswer(clientFor(await requireSession()), questionId, choice);
     },
 
     async studyDaily() {
@@ -159,6 +166,14 @@ export function createLibraryBackend({ requireSession, clientFor }: LibraryDeps)
 
     async studyQuizAnswer(quizId, pos, input) {
       return answerStudyQuizItem(clientFor(await requireSession()), quizId, pos, input);
+    },
+
+    async studyQuiz(quizId) {
+      return getStudyQuiz(clientFor(await requireSession()), quizId);
+    },
+
+    async studyGrade(jobId) {
+      return getStudyGrade(clientFor(await requireSession()), jobId);
     },
 
     async studyExplainBack(input) {
