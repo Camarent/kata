@@ -120,7 +120,12 @@ export interface JobEnd {
 export type TrackScreen =
   | { kind: "detail"; trackId: number }
   | { kind: "create" }
-  | { kind: "source-add"; trackId: number }
+  | {
+      kind: "source-add";
+      trackId: number;
+      /** Why the last Use current page was refused, as fixed user copy; unset when no pick was refused. */
+      reason?: string | undefined;
+    }
   | {
       kind: "source-confirm";
       trackId: number;
@@ -135,6 +140,8 @@ export type TrackScreen =
       failed: boolean;
       /** Why the read failed, as fixed user copy; set only when failed. */
       reason?: string;
+      /** Parts of the page the page read left out for secret text; the screen shows the count when above 0. */
+      leftOut?: number | undefined;
       /** The last Add to track was refused; the tree stays and Add to track can be pressed again. */
       addFailed?: boolean;
     }

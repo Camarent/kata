@@ -70,6 +70,7 @@ describe("readPage", () => {
     expect(await readPage(api, TAB)).toEqual({
       kind: "refused",
       refusal: "near_empty",
+      url: PAGE_URL,
     });
   });
 

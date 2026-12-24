@@ -12,6 +12,8 @@ type SourceAddStatus = "idle" | "reading" | "failed" | "not-teaching";
 /** Props of the add-source screen. */
 interface SourceAddProps {
   status: SourceAddStatus;
+  /** Why the last Use current page was refused, shown under the failed line; unset when no pick was refused. */
+  reason?: string | undefined;
 }
 
 /** Actions of the add-source screen; each runs only on a click. */
@@ -67,6 +69,7 @@ function SourceAdd({ props, handlers }: SourceAddScreenProps): JSX.Element {
       )}
       {reading && <p class="status">{READING}</p>}
       {props.status === "failed" && <p class="status error">{FAILED}</p>}
+      {props.status === "failed" && props.reason !== undefined && <p class="status reason">{props.reason}</p>}
       {props.status === "not-teaching" && <p class="status">{NOT_TEACHING}</p>}
       <wa-button class="btn add-source" type="button" onClick={() => {
           if (text.trim() !== "") handlers.onAddSource(text);

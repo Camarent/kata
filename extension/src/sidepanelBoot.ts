@@ -1,4 +1,4 @@
-import { isScanProgressMessage, type PanelMessage, type PanelReply, type SessionArea } from "./messages";
+import { isScanProgressMessage, type ChromeLike, type PanelMessage, type PanelReply, type SessionArea } from "./messages";
 import type { UserTabApi } from "./panelFallback";
 import { applyScanProgress } from "./sidepanelScan";
 import { renderPanel } from "./sidepanel";
@@ -55,8 +55,8 @@ export interface PanelChromeLike {
   };
   /** Fetch for the server link probe; absent in tests that never probe, so the panel then shows no link state. */
   fetchFn?: typeof fetch;
-  /** Reads the page the user means for the add-site grant (userTab); absent in tests that never add a site. */
-  tabs: UserTabApi["tabs"];
+  /** Reads the page the user means for the add-site grant (userTab); sendMessage reads a page whose address is hidden, absent in tests that never add a site. */
+  tabs: UserTabApi["tabs"] & { sendMessage?: ChromeLike["tabs"]["sendMessage"] };
 }
 
 /**
@@ -240,7 +240,11 @@ if (typeof chrome !== "undefined" && chrome.runtime) {
         remove: (request) => chrome.permissions.remove(request),
         onRemoved: chrome.permissions.onRemoved,
       },
-      tabs: { query: (query) => chrome.tabs.query(query), get: (tabId) => chrome.tabs.get(tabId) },
+      tabs: {
+        query: (query) => chrome.tabs.query(query),
+        get: (tabId) => chrome.tabs.get(tabId),
+        sendMessage: (tabId, message) => chrome.tabs.sendMessage(tabId, message),
+      },
       fetchFn: (input, init) => fetch(input, init),
     });
   }
