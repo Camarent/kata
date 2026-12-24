@@ -1,4 +1,4 @@
-import { currentScanIds, type Backend } from "./backgroundBackend";
+import { currentScanIds, runningScanCancels, type Backend } from "./backgroundBackend";
 import type { ConceptScanError } from "./conceptScan";
 import { CoreHttpError } from "./coreClient";
 import type { PanelMessage, PanelReply, ScanCancelData } from "./messages";
@@ -25,13 +25,6 @@ async function refusable(call: () => Promise<unknown>): Promise<PanelReply> {
 
 /** Reply error of a scan the user stopped. */
 const SCAN_CANCELLED = "scan cancelled";
-
-/**
- * Cancels of the concept scans that run now, one per scan. Module state, because the stop message
- * arrives as a separate panel message while each scan message is still waiting for its reply.
- * Stop cancels every running scan by design: only one scan runs at a time per add-on.
- */
-const runningScanCancels = new Set<() => void>();
 
 /**
  * Runs one concept scan. A `panel:scanCancel` while it runs aborts the backend scan (no further job

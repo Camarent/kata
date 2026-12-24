@@ -126,6 +126,8 @@ interface ConceptScannerDeps {
   maxWaitMs: number;
   /** True while scans must not start (exam mode on): a pending rescan then does nothing. */
   blocked?: () => boolean;
+  /** Cancels of the running scans; a rescan registers its own so a Stop reaches it. Default: a set nothing reads. */
+  runningCancels?: Set<() => void>;
 }
 
 /** The concept scan of a page and the rescan that follows it. */
@@ -167,7 +169,7 @@ interface ConceptScanner {
 
 /** Builds the concept scanner over the chrome tabs API, the token store and the core client factory. */
 export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
-  const { api, tokens, clientFor, pollMs, maxWaitMs, blocked } = deps;
+  const { api, tokens, clientFor, pollMs, maxWaitMs, blocked, runningCancels = new Set<() => void>() } = deps;
 
   /**
    * The rescan in progress: its tab, page key, last merged result, stop function, and the single-flight flags:
@@ -296,7 +298,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     }
     // The final event reports after the merge: its highlights then hold the new blocks, not the old ones.
     reporterFor(snapshotOf(current))(event);
-    return cancelled ? { error: "scan cancelled" } : event;
+    return cancelled ? { error: "scan cancelled", cancelled: true } : event;
   };
 
   /** One scan of the watched page; keeps the states known before. A page with the same block texts queues no job. */
@@ -307,7 +309,20 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     if (!blocks) return;
     const textHash = textHashOf(blocks.map((block) => block.text));
     if (textHash === current.textHash) return;
-    const next = await scanBlocksOf(session, current.tabId, current.pageKey, blocks);
+    // Registered so Stop cancels the rescan's jobs; an aborted rescan returns an error and keeps the last good result.
+    // Stop also clears `pending`: the aborted rescan must not run again and queue jobs the Stop never cancelled.
+    const controller = new AbortController();
+    const cancel = (): void => {
+      current.pending = false;
+      controller.abort();
+    };
+    runningCancels.add(cancel);
+    let next: ConceptScanResult | ConceptScanError;
+    try {
+      next = await scanBlocksOf(session, current.tabId, current.pageKey, blocks, controller.signal);
+    } finally {
+      runningCancels.delete(cancel);
+    }
     if ("error" in next || watched !== current) return;
     const fresh = blockIdsByTab.get(current.tabId);
     const kept = fresh ? keptBlockIds(fresh, current.blockIds, next) : current.blockIds;

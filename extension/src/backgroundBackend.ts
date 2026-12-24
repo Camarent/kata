@@ -80,6 +80,13 @@ type ScanReporter = (event: ScanChunkEvent) => void;
 /** The scan id of each reporter, by reporter. */
 const scanIdOfReporter = new WeakMap<ScanReporter, string>();
 
+/**
+ * Cancels of the concept scans that run now, one per scan. Module state, because the stop message
+ * arrives as a separate panel message while each scan message is still waiting for its reply.
+ * Stop cancels every running scan by design: only one scan runs at a time per add-on.
+ */
+export const runningScanCancels = new Set<() => void>();
+
 /** The reporters of the scan runs that report now; a run leaves the set when `endScanReport` ends it. */
 const runningReporters = new Set<ScanReporter>();
 
@@ -190,6 +197,7 @@ export function createBackend(
     pollMs: POLL_MS,
     maxWaitMs: SCAN_JOB_MAX_WAIT_MS,
     blocked: () => examFlag.isOn(),
+    runningCancels: runningScanCancels,
   });
   const examClient = async (): Promise<CoreClient> => clientFor(await requireSession());
 
@@ -252,7 +260,15 @@ export function createBackend(
       const session = await tokens.loadSession();
       if (!session) return;
       // No stopRescan here: a failed scan of this tab must leave the rescan of another watched tab running.
-      await scanTabPage(session, tabId, url);
+      // Registered so panel:scanCancel stops it too; the cancel leaves the set when the scan ends.
+      const controller = new AbortController();
+      const cancel = (): void => controller.abort();
+      runningScanCancels.add(cancel);
+      try {
+        await scanTabPage(session, tabId, url, controller.signal);
+      } finally {
+        runningScanCancels.delete(cancel);
+      }
     },
 
     async addCurrentSite(origin: string) {

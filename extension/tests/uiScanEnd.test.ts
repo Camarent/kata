@@ -15,6 +15,7 @@ function resultWith(chunkState: "done" | "failed"): ConceptScanResult {
     topic: "Topic",
     blocks: [],
     chunks: [{ chunkId: 0, state: chunkState }],
+    badLines: 0,
   };
 }
 

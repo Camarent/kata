@@ -155,6 +155,11 @@ export class CoreClient {
     return marks.jobStatus(this, id);
   }
 
+  /** Cancel one of the caller's queued or leased jobs. */
+  cancelJob(id: number): Promise<void> {
+    return marks.cancelJob(this, id);
+  }
+
   /** Mark a topic as known. */
   setKnown(topicId: number): Promise<void> {
     return marks.setKnown(this, topicId);

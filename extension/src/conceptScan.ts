@@ -15,7 +15,7 @@ import { JobPollFailed, JobPollTimedOut, pollJob } from "./jobPoll";
 /** The part of `CoreClient` the concept scan needs; tests pass a fake with the same methods. */
 export type ConceptScanClient = Pick<
   CoreClient,
-  "getClassification" | "scanClassify" | "scanExtract" | "jobStatus"
+  "getClassification" | "scanClassify" | "scanExtract" | "jobStatus" | "cancelJob"
 >;
 
 /** A page to scan: its key (URL without fragment) and its text blocks in page order. */
@@ -66,6 +66,8 @@ export interface ScanChunkEvent extends ScanChunkStatus {
   model?: string;
   blocks?: ChunkBlock[];
   target?: ChunkTarget;
+  /** Lines the extract job could not read; set on a done event. */
+  badLines?: number;
 }
 
 /**
@@ -99,12 +101,15 @@ export interface ConceptScanResult {
   topic: string;
   blocks: ChunkBlock[];
   chunks: ScanChunkStatus[];
+  /** Sum of the extract outputs' `bad_lines`. */
+  badLines: number;
 }
 
 /**
  * A failed scan: `error` is the reason, never a thrown exception. `code` and `detail` are set only when
  * the failed job stored a failure code, as a failed chunk's are. `jobId` and `time` are set when the scan
- * ended on a failed job: its id and the ISO time it was reported failed.
+ * ended on a failed job: its id and the ISO time it was reported failed. `cancelled` is true when the
+ * caller aborted the scan; a failed scan never has it.
  */
 export interface ConceptScanError {
   error: string;
@@ -112,6 +117,7 @@ export interface ConceptScanError {
   detail?: ModelhostFailureDetail[];
   jobId?: number;
   time?: string;
+  cancelled?: true;
 }
 
 /** Thrown by `waitForOutput` when a job runs past `maxWaitMs`; the chunk fails on it, the user retries it. */
@@ -163,18 +169,65 @@ async function waitForOutput(
   return status.output;
 }
 
+/**
+ * Queue one job with `queue` and poll it to its stored output (see `waitForOutput`). An aborted scan
+ * queues nothing more. A job the abort leaves open is cancelled once, best effort: a failed cancel
+ * changes nothing else. A job that reported its own failure has ended and is not cancelled. A job that
+ * has not ended and the abort has not reached yet (it timed out or its status poll threw before the
+ * Stop) stays in `openJobs`, so the scan's abort path cancels it at the Stop.
+ */
+async function runJob(
+  client: ConceptScanClient,
+  opts: ConceptScanOptions,
+  queue: () => Promise<number>,
+  openJobs?: Set<number>,
+): Promise<Record<string, unknown>> {
+  let jobId: number | undefined;
+  let ended = false;
+  try {
+    if (opts.signal?.aborted) throw new Error("scan cancelled");
+    jobId = await queue();
+    openJobs?.add(jobId);
+    const output = await waitForOutput(client, jobId, opts);
+    ended = true;
+    return output;
+  } catch (err) {
+    ended = err instanceof JobFailed;
+    throw err;
+  } finally {
+    if (jobId !== undefined && (ended || opts.signal?.aborted === true)) {
+      // An ended job, or one the abort cancels right here, leaves the scan's open set.
+      openJobs?.delete(jobId);
+      if (!ended) await cancelQuietly(client, jobId);
+    }
+  }
+}
+
+/** Cancel a job of an aborted scan; a rejected cancel is dropped, the scan's own result is what the caller sees. */
+async function cancelQuietly(client: ConceptScanClient, jobId: number): Promise<void> {
+  try {
+    await client.cancelJob(jobId);
+  } catch {
+    // Best effort: the job may have ended already, and the scan's error must not change.
+  }
+}
+
+/** Cancel every job the scan still has open when an abort ends it; best effort, a failed cancel changes nothing else. */
+async function cancelOpenJobs(client: ConceptScanClient, openJobs: Set<number>): Promise<void> {
+  await Promise.allSettled([...openJobs].map((jobId) => cancelQuietly(client, jobId)));
+}
+
 /** Read a classify output into a classification; a malformed field throws. */
 function readClassification(out: Record<string, unknown>): ScanClassification {
   const { areaId, topicId, area, topic, candidates } = out;
   if (typeof areaId !== "number" || typeof topicId !== "number") throw new Error("bad classification ids");
   if (typeof area !== "string" || typeof topic !== "string") throw new Error("bad classification names");
   if (!Array.isArray(candidates)) throw new Error("bad classification candidates");
-  const list: ScanTopicCandidate[] = candidates.map((c: unknown) => {
+  // A candidate the core sent without a numeric topic id is ignored; the scan goes on without it.
+  const list: ScanTopicCandidate[] = candidates.flatMap((c: unknown): ScanTopicCandidate[] => {
     const item = c as { topicId?: unknown; area?: unknown; topic?: unknown };
-    if (typeof item.topicId !== "number" || typeof item.area !== "string" || typeof item.topic !== "string") {
-      throw new Error("bad classification candidate");
-    }
-    return { topic_id: item.topicId, area: item.area, topic: item.topic };
+    if (typeof item.topicId !== "number" || typeof item.area !== "string" || typeof item.topic !== "string") return [];
+    return [{ topic_id: item.topicId, area: item.area, topic: item.topic }];
   });
   return { area_id: areaId, topic_id: topicId, area, topic, candidates: list };
 }
@@ -229,6 +282,7 @@ async function classifyPage(
   client: ConceptScanClient,
   page: ConceptScanPage,
   opts: ConceptScanOptions,
+  openJobs?: Set<number>,
 ): Promise<{ classification: ScanClassification; picks: number[] | undefined; unseen: number[] }> {
   const cached = await client.getClassification(page.pageKey);
   if (cached !== null) return { classification: cached, picks: undefined, unseen: [] };
@@ -236,8 +290,12 @@ async function classifyPage(
     id: index,
     head: block.text.slice(0, SCAN_CHUNK_HEAD_CHARS),
   }));
-  const jobId = await client.scanClassify(page.pageKey, chunks, JSON.stringify(opts.taxonomy ?? []));
-  const out = await waitForOutput(client, jobId, opts);
+  const out = await runJob(
+    client,
+    opts,
+    () => client.scanClassify(page.pageKey, chunks, JSON.stringify(opts.taxonomy ?? [])),
+    openJobs,
+  );
   return { classification: readClassification(out), picks: readPicks(out), unseen: readUnseen(out) };
 }
 
@@ -274,12 +332,18 @@ async function extractChunk(
   client: ConceptScanClient,
   input: ScanExtractInput,
   opts: ConceptScanOptions,
+  openJobs?: Set<number>,
 ): Promise<Record<string, unknown>> {
-  return waitForOutput(client, await client.scanExtract(input), opts);
+  return runJob(client, opts, () => client.scanExtract(input), openJobs);
 }
 
-/** The output of one extracted chunk: its blocks and, when the core reports them, the provider and model. */
-type ChunkExtract = { blocks: ChunkBlock[] } & { provider?: string; model?: string };
+/** The lines an extract output could not read (`bad_lines`); 0 when the output does not count any. */
+function readBadLines(out: Record<string, unknown>): number {
+  return typeof out.bad_lines === "number" ? out.bad_lines : 0;
+}
+
+/** The output of one extracted chunk: its blocks, its bad lines and, when the core reports them, the provider and model. */
+type ChunkExtract = { blocks: ChunkBlock[]; badLines: number } & { provider?: string; model?: string };
 
 /** Extract jobs a scan keeps in flight at once. The worker and relay cap the real parallelism; a larger window only queues jobs. */
 export const SCAN_EXTRACT_WINDOW = 4;
@@ -298,6 +362,7 @@ export async function extractConceptChunk(
   index: number,
   block: ConceptScanPage["blocks"][number],
   opts: ConceptScanOptions,
+  openJobs?: Set<number>,
 ): Promise<ChunkExtract> {
   // The core's block id is the chunk index; the page block id (a content hash) is the block_hash.
   const input: ScanExtractInput = {
@@ -306,12 +371,12 @@ export async function extractConceptChunk(
     blocks: [{ id: index, text: block.text, blockHash: block.id }],
     known: [],
   };
-  const out = await extractChunk(client, input, opts);
+  const out = await extractChunk(client, input, opts, openJobs);
   const blocks = readBlocks(out, index, block).map((chunkBlock) => ({
     ...chunkBlock,
     concepts: chunkBlock.concepts.map((item) => ({ ...item, sources: [pageKey] })),
   }));
-  return { blocks, ...readProvenance(out) };
+  return { blocks, badLines: readBadLines(out), ...readProvenance(out) };
 }
 
 /**
@@ -330,6 +395,8 @@ export async function runConceptScan(
   // The 1-based place of each planned chunk, by chunk index; set with the plan.
   const positions = new Map<number, number>();
   const chunks: ScanChunkStatus[] = [];
+  // Job ids the scan queued and that have not ended; the abort path cancels them.
+  const openJobs = new Set<number>();
   const emit = (index: number, state: ScanChunkState, extra: Omit<ScanChunkEvent, "chunkId" | "state" | "index" | "total" | "position"> = {}): void => {
     const status: ScanChunkStatus = { chunkId: index, state };
     if (extra.reason !== undefined) status.reason = extra.reason;
@@ -340,7 +407,7 @@ export async function runConceptScan(
     opts.onChunk?.({ ...status, index, total, ...(position === undefined ? {} : { position }), ...extra });
   };
   try {
-    const { classification, picks, unseen } = await classifyPage(client, page, opts);
+    const { classification, picks, unseen } = await classifyPage(client, page, opts, openJobs);
     if (typeof classification.area_id !== "number") throw new Error("classification has no area id");
     const target = {
       areaId: classification.area_id,
@@ -355,8 +422,14 @@ export async function runConceptScan(
     for (const { index } of plan.run) emit(index, "waiting");
     for (const { index, reason } of plan.skipped) emit(index, "skipped", { reason });
     const blocks: ChunkBlock[] = [];
+    let badLines = 0;
     // Jobs run in a window; each outcome is reported in chunk order, so events and blocks keep page order.
     const inFlight = new Map<number, Promise<number>>();
+    // An abort ends the scan only after every open extract has cancelled its own job.
+    const abortWindow = async (): Promise<never> => {
+      await Promise.allSettled(inFlight.values());
+      throw new Error("scan cancelled");
+    };
     const outcomes = new Map<number, ChunkOutcome>();
     const entries = plan.run.entries();
     const settle = (
@@ -364,7 +437,7 @@ export async function runConceptScan(
       index: number,
       block: ConceptScanPage["blocks"][number],
     ): Promise<number> =>
-      extractConceptChunk(client, target, page.pageKey, index, block, opts)
+      extractConceptChunk(client, target, page.pageKey, index, block, opts, openJobs)
         .then(
           (extract): ChunkOutcome => ({ index, ok: true, extract }),
           (error: unknown): ChunkOutcome => ({ index, ok: false, error }),
@@ -380,6 +453,7 @@ export async function runConceptScan(
         // Push only after the done event lands: a throwing onChunk marks the chunk failed, and its blocks stay out.
         emit(outcome.index, "done", { ...outcome.extract, target });
         blocks.push(...outcome.extract.blocks);
+        badLines += outcome.extract.badLines;
       } catch (err) {
         if (opts.signal?.aborted) throw err;
         const reason = err instanceof Error ? err.message : String(err);
@@ -392,24 +466,28 @@ export async function runConceptScan(
         const next = entries.next();
         if (next.done) break;
         const [position, { index, block }] = next.value;
-        if (opts.signal?.aborted) throw new Error("scan cancelled");
+        if (opts.signal?.aborted) await abortWindow();
         emit(index, "running");
         inFlight.set(position, settle(position, index, block));
       }
       await Promise.race(inFlight.values());
       let ready = outcomes.get(reported);
       while (ready !== undefined) {
-        if (opts.signal?.aborted) throw new Error("scan cancelled");
+        if (opts.signal?.aborted) await abortWindow();
         reportChunk(ready);
         reported += 1;
         ready = outcomes.get(reported);
       }
     }
 
-    return { ...target, blocks, chunks };
+    return { ...target, blocks, chunks, badLines };
   } catch (err) {
+    // The abort path: every job the scan queued and that has not ended gets one cancelJob, also one
+    // that timed out or whose status poll threw before the Stop.
+    if (opts.signal?.aborted) await cancelOpenJobs(client, openJobs);
     const failure = jobFailureFields(err);
     const job = err instanceof JobFailed ? { jobId: err.jobId, time: err.time } : {};
-    return { error: err instanceof Error ? err.message : String(err), ...job, ...failure };
+    const cancelled: { cancelled?: true } = opts.signal?.aborted ? { cancelled: true } : {};
+    return { error: err instanceof Error ? err.message : String(err), ...job, ...failure, ...cancelled };
   }
 }

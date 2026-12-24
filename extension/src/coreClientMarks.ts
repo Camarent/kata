@@ -43,6 +43,11 @@ export function jobStatus(client: CoreClient, id: number): Promise<JobStatus> {
   return client.request("GET /jobs/{job_id}", { path: { job_id: id } });
 }
 
+/** Cancel one of the caller's queued or leased jobs (`POST /jobs/{job_id}/cancel`). */
+export async function cancelJob(client: CoreClient, id: number): Promise<void> {
+  await client.request("POST /jobs/{job_id}/cancel", { path: { job_id: id } });
+}
+
 /** Mark a topic as known. */
 export async function setKnown(client: CoreClient, topicId: number): Promise<void> {
   await client.request("PUT /marks/{topic_id}", { path: { topic_id: topicId }, body: { status: "known" } });

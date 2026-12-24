@@ -495,7 +495,7 @@ describe("concept scan over a fake tab", () => {
         if (event.state === "done") controller.abort();
       },
     );
-    expect(result).toEqual({ error: "scan cancelled" });
+    expect(result).toEqual({ error: "scan cancelled", cancelled: true });
     expect(log).toEqual(["highlight"]);
     expect(
       highlights.map((message) => message.results.map((item) => item.blockId)),
@@ -647,7 +647,7 @@ describe("concept scan over a fake tab", () => {
         reportChunks(api, watched.tabId, shownHighlights(watched.result)),
       controller.signal,
     );
-    expect(event).toEqual({ error: "scan cancelled" });
+    expect(event).toEqual({ error: "scan cancelled", cancelled: true });
     expect(progress.map((item) => [item.chunkId, item.state])).toEqual([
       [1, "running"],
       [1, "failed"],

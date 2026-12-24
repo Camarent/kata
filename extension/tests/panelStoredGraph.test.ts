@@ -48,6 +48,7 @@ function scanResult(): ConceptScanResult {
       },
     ],
     chunks: [{ chunkId: 0, state: "done" }],
+    badLines: 0,
   };
 }
 

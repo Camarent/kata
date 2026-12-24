@@ -30,6 +30,7 @@ function clientWithFailedExtract(extract: JobStatus): ConceptScanClient {
     scanClassify: async () => 1,
     scanExtract: async () => 2,
     jobStatus: async () => extract,
+    cancelJob: async () => undefined,
   };
 }
 
@@ -122,6 +123,7 @@ describe("runConceptScan scan-level failure carries the failed job's id and time
       scanClassify: async () => 1,
       scanExtract: async () => 2,
       jobStatus: async () => failedJob({ error: "relay_offline", detail: [] }),
+      cancelJob: async () => undefined,
     };
     const out = await runConceptScan(client, PAGE, OPTS);
     expect("error" in out).toBe(true);
