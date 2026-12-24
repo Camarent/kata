@@ -186,11 +186,49 @@ def test_bad_output_raises_and_stores_nothing(
 def test_candidates_drop_malformed_and_trim_to_max(conn: psycopg.Connection[Any]) -> None:
     user = _user(conn, "candidates")
     good = [{"area": f"Area {i}", "topic": f"Topic {i}"} for i in range(7)]
+    ids = [_shared_topic(conn, entry["area"], entry["topic"]) for entry in good]
     raw = [good[0], "not a pair", {"area": "No topic"}, {"area": 3, "topic": "x"}, *good[1:]]
 
     result = _run(conn, user, {"area": "Chemistry", "topic": "Bonds", "candidates": raw})
 
-    assert result["candidates"] == good[:5]
+    assert result["candidates"] == [
+        {"topicId": ids[i], "area": good[i]["area"], "topic": good[i]["topic"]} for i in range(5)
+    ]
+
+
+def test_candidate_naming_no_visible_topic_is_dropped_and_job_succeeds(
+    conn: psycopg.Connection[Any],
+) -> None:
+    user = _user(conn, "candidate-unknown")
+    known_id = _shared_topic(conn, "Biology", "Cells")
+    candidates = [{"area": "Biology", "topic": "Ghost"}, {"area": "Biology", "topic": "Cells"}]
+
+    result = _run(conn, user, {"area": "Biology", "topic": "Cells", "candidates": candidates})
+
+    assert result["candidates"] == [{"topicId": known_id, "area": "Biology", "topic": "Cells"}]
+
+
+def test_candidate_prefers_callers_own_topic_over_shared(conn: psycopg.Connection[Any]) -> None:
+    user = _user(conn, "candidate-own")
+    _shared_topic(conn, "Biology", "Cells")
+    own_id = ensure_topic(conn, ensure_category(conn, "Biology"), "Cells", owner_user_id=user)
+    candidates = [{"area": "biology", "topic": "CELLS"}]
+
+    result = _run(conn, user, {"area": "Chemistry", "topic": "Bonds", "candidates": candidates})
+
+    assert result["candidates"] == [{"topicId": own_id, "area": "Biology", "topic": "Cells"}]
+
+
+def test_unseen_list_is_copied_to_output(conn: psycopg.Connection[Any]) -> None:
+    user = _user(conn, "unseen-copy")
+
+    result = _run(
+        conn,
+        user,
+        {"area": "Biology", "topic": "Cells", "candidates": [], "unseen": [2, 3]},
+    )
+
+    assert result["unseen"] == [2, 3]
 
 
 def test_cache_row_written_for_page(conn: psycopg.Connection[Any]) -> None:
