@@ -90,8 +90,10 @@ def record_cold_test_answer(
     verdict: Verdict,
     grader: str,
     at: datetime,
+    *,
+    answer: str,
 ) -> int:
-    """Store the answer to `cold_test` on `point_id` and set its outcome. Returns the attempt id.
+    """Store the learner's `answer` to `cold_test` on `point_id` and set its outcome. Returns the attempt id.
 
     `correct` sets the outcome to pass and keeps the known state. `wrong` sets it to fail and drops
     the known row to learning with reason `cold_test`, whether the point is core or detail.
@@ -116,6 +118,7 @@ def record_cold_test_answer(
                 at=at,
                 point_id=point_id,
                 concept_id=cold_test.concept_id,
+                answer=answer,
             ),
         )
         claimed = conn.execute(

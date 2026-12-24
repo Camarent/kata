@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -139,11 +140,15 @@ def test_answered_item_cannot_be_answered_twice(client: TestClient, db: ScratchD
     user_a, headers_a = bearer_and_user(db, "alice")
     points = _seed(db, user_a)
     _get(client, headers_a)
-    assert _answer(client, headers_a, points["due-2"], "a").status_code == 200
-    assert _answer(client, headers_a, points["due-2"], "a").status_code == 409
+    first = _answer(client, headers_a, points["due-2"], "a")
+    assert first.status_code == 200
+    second = _answer(client, headers_a, points["due-2"], "a")
+    assert second.status_code == 200
+    assert second.json()["attempt_id"] == first.json()["attempt_id"]
+    assert _answer(client, headers_a, points["due-2"], "b").status_code == 409
 
 
-def test_pending_model_answer_cannot_be_answered_twice(
+def test_pending_model_answer_resent_returns_the_same_ask(
     client: TestClient, db: ScratchDatabase
 ) -> None:
     user_a, headers_a = bearer_and_user(db, "alice")
@@ -152,13 +157,68 @@ def test_pending_model_answer_cannot_be_answered_twice(
     first = _answer(client, headers_a, points["due-1"], "wrong words")
     assert first.status_code == 200
     assert first.json()["status"] == "pending"
-    assert _answer(client, headers_a, points["due-1"], "wrong words").status_code == 409
+    second = _answer(client, headers_a, points["due-1"], "wrong words")
+    assert second.status_code == 200
+    assert second.json()["ask_id"] == first.json()["ask_id"]
+    assert _answer(client, headers_a, points["due-1"], "other words").status_code == 409
     queued = _count(
         db,
         "SELECT count(*) FROM jobs WHERE user_id = %s AND kind = 'study.ask'",
         (user_a,),
     )
     assert queued == 1
+
+
+def test_resent_cold_answer_returns_the_recorded_attempt(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    user_a, headers_a = bearer_and_user(db, "alice")
+    points = _seed(db, user_a)
+    _get(client, headers_a)
+    first = _answer(client, headers_a, points["cold"], "wrong words")
+    assert first.status_code == 200
+    second = _answer(client, headers_a, points["cold"], "wrong words")
+    assert second.status_code == 200
+    assert second.json()["attempt_id"] == first.json()["attempt_id"]
+    stored = _count(
+        db,
+        "SELECT count(*) FROM study_attempts WHERE user_id = %s AND mode = 'cold_test' AND answer = %s",
+        (user_a, "wrong words"),
+    )
+    assert stored == 1
+
+
+def test_failed_grade_ask_lets_the_daily_item_be_answered_again(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    user_a, headers_a = bearer_and_user(db, "alice")
+    points = _seed(db, user_a)
+    _get(client, headers_a)
+    first = _answer(client, headers_a, points["due-1"], "wrong words")
+    assert first.json()["status"] == "pending"
+    with db.connect() as conn:
+        conn.execute("UPDATE jobs SET status = 'failed' WHERE user_id = %s", (user_a,))
+    again = _answer(client, headers_a, points["due-1"], "wrong words")
+    assert again.status_code == 200
+    assert again.json()["ask_id"] != first.json()["ask_id"]
+
+
+def test_done_grade_ask_without_a_grade_line_lets_the_daily_item_be_answered_again(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    user_a, headers_a = bearer_and_user(db, "alice")
+    points = _seed(db, user_a)
+    _get(client, headers_a)
+    first = _answer(client, headers_a, points["due-1"], "wrong words")
+    assert first.json()["status"] == "pending"
+    with db.connect() as conn:
+        conn.execute(
+            "UPDATE jobs SET status = 'done', output = %s WHERE user_id = %s",
+            (json.dumps({"raw": "no grade line here\n"}), user_a),
+        )
+    again = _answer(client, headers_a, points["due-1"], "wrong words")
+    assert again.status_code == 200
+    assert again.json()["ask_id"] != first.json()["ask_id"]
 
 
 def test_user_b_cannot_answer_user_a_item(client: TestClient, db: ScratchDatabase) -> None:

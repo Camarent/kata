@@ -15,7 +15,8 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Literal
+from collections.abc import Iterable
+from typing import Any, Literal, cast
 
 import psycopg
 
@@ -23,11 +24,11 @@ from kata_core.config import Config
 from kata_core.graph.normalise import norm
 from kata_core.jobs.queue import Job, enqueue, get_job
 from kata_core.model_routing import load_routing, resolve_chain
-from kata_core.study.asks import GRADE, STUDY_ASK_KIND, STUDY_QUICK, Ask
+from kata_core.study.asks import GRADE, STUDY_ASK_KIND, STUDY_QUICK, Ask, ask_from_job, read_ask
 from kata_core.study.attempts import NewAttempt, write_attempt
 from kata_core.study.known import FAILED_ANSWER_REASON, lower_after_failed_answer
-from kata_core.study.lines import ParsedLine
-from kata_core.study.prompts import GRADE_PROMPT_VERSION, build_grade_prompt
+from kata_core.study.lines import ParsedLine, parse_reply
+from kata_core.study.prompts import GRADE_PROMPT_VERSION, LINE_FIELDS, build_grade_prompt
 from kata_core.study.scheduler import Verdict
 
 # A stored answer of at most this many words matches when every stored word appears in the answer.
@@ -164,6 +165,144 @@ def _queue_grade_ask(
     return enqueue(conn, user_id, payload, kind=STUDY_ASK_KIND)
 
 
+@dataclass(frozen=True, slots=True)
+class GradeReading:
+    """A grade ask as its user reads it. `verdict` and `attempt_id` are set only when graded."""
+
+    status: Literal["pending", "graded", "failed"]
+    verdict: Verdict | None
+    quote: str
+    ask_id: int
+    attempt_id: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RecordedAnswer:
+    """An answer a user already gave to a point in a mode: its text and the result it got."""
+
+    answer: str
+    result: GradeResult
+
+
+def read_grade(conn: psycopg.Connection[Any], ask_id: int, user_id: int) -> GradeReading | None:
+    """Return the state of grade ask `ask_id` for `user_id`.
+
+    Pending while the ask is queued or leased; graded with its verdict and attempt when the reply
+    holds a usable GRADE line; failed when the ask failed or ended without one. Returns None for
+    another user's ask, a missing ask and an ask of another purpose. Raises TypeError when the
+    ask's point id is missing from its payload.
+    """
+    state = read_ask(conn, ask_id, user_id)
+    job = get_job(conn, ask_id, user_id)
+    if state is None or job is None:
+        return None
+    ask = ask_from_job(job)
+    if ask.purpose != GRADE:
+        return None
+    point_id = ask.ref_ids.get("point")
+    if point_id is None:
+        raise TypeError(f"study ask job {ask_id}: ref_ids must carry the point id")
+    point_id = int(point_id)
+    quote = _point_quote(conn, point_id)
+    if state.status == "pending":
+        return GradeReading("pending", None, quote, ask_id)
+    verdict = _grade_verdict(state.output.get("raw") if state.output else None)
+    if state.status != "answered" or verdict is None:
+        return GradeReading("failed", None, quote, ask_id)
+    payload = json.loads(job.payload)
+    stored = _stored_attempt(
+        conn,
+        user_id,
+        point_id,
+        (str(payload.get("mode", DEFAULT_MODE)),),
+        answer=str(payload.get("answer", "")),
+        since=None,
+    )
+    attempt_id = None if stored is None else stored[0]
+    return GradeReading("graded", verdict, quote, ask_id, attempt_id)
+
+
+def recorded_answer(
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    point_id: int,
+    modes: tuple[str, ...],
+    since: datetime,
+) -> RecordedAnswer | None:
+    """The answer `user_id` gave to `point_id` in one of `modes` since `since`, or None.
+
+    A grade ask still queued or leased is a pending answer. Otherwise the latest attempt stands
+    for the answer. A grade ask that failed, or ended without a usable verdict, is no answer, so
+    the item can be answered again. Callers compare the answer text to decide between the same
+    answer again and a different one.
+    """
+    rows = conn.execute(
+        "SELECT id, status, payload FROM jobs WHERE user_id = %s AND kind = %s "
+        "AND created_at >= %s AND payload::jsonb ->> 'purpose' = %s "
+        "AND payload::jsonb ->> 'mode' = ANY(%s) "
+        "AND payload::jsonb -> 'ref_ids' ->> 'point' = %s ORDER BY id DESC",
+        (user_id, STUDY_ASK_KIND, since, GRADE, list(modes), str(point_id)),
+    ).fetchall()
+    quote = _point_quote(conn, point_id)
+    for job_id, status, payload in rows:
+        if status in ("queued", "leased"):
+            answer = str(json.loads(payload).get("answer", ""))
+            pending = GradeResult(status="pending", verdict=None, quote=quote, ask_id=int(job_id))
+            return RecordedAnswer(answer=answer, result=pending)
+    stored = _stored_attempt(conn, user_id, point_id, modes, answer=None, since=since)
+    if stored is None:
+        return None
+    attempt_id, verdict, answer = stored
+    graded = GradeResult(status="graded", verdict=verdict, quote=quote, attempt_id=attempt_id)
+    return RecordedAnswer(answer=answer, result=graded)
+
+
+def _stored_attempt(
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    point_id: int,
+    modes: tuple[str, ...],
+    *,
+    answer: str | None,
+    since: datetime | None,
+) -> tuple[int, Verdict, str] | None:
+    """The latest attempt of `user_id` on `point_id` in `modes`: (attempt id, verdict, answer).
+
+    `answer` and `since` filter when given (None means no filter).
+    """
+    row = conn.execute(
+        "SELECT id, verdict, answer FROM study_attempts WHERE user_id = %s AND point_id = %s "
+        "AND mode = ANY(%s) AND (%s::text IS NULL OR answer = %s::text) "
+        "AND (%s::timestamptz IS NULL OR created_at >= %s::timestamptz) ORDER BY id DESC LIMIT 1",
+        (user_id, point_id, list(modes), answer, answer, since, since),
+    ).fetchone()
+    if row is None:
+        return None
+    return int(row[0]), cast(Verdict, str(row[1])), str(row[2])
+
+
+def _first_grade(lines: Iterable[ParsedLine]) -> tuple[Verdict, str] | None:
+    """The verdict and reason of the first GRADE line, or None when it has no known verdict word."""
+    grade_line = next((line for line in lines if line.kind == "GRADE"), None)
+    if grade_line is None:
+        return None
+    verdict = VERDICT_BY_WORD.get(grade_line.fields[0])
+    return None if verdict is None else (verdict, grade_line.fields[1])
+
+
+def _grade_verdict(raw: object) -> Verdict | None:
+    """The verdict of the reply's first GRADE line, or None when there is no usable one."""
+    if not isinstance(raw, str):
+        return None
+    graded = _first_grade(parse_reply(raw, LINE_FIELDS[GRADE]).lines)
+    return None if graded is None else graded[0]
+
+
+def _point_quote(conn: psycopg.Connection[Any], point_id: int) -> str:
+    row = conn.execute("SELECT quote FROM kg_points WHERE id = %s", (point_id,)).fetchone()
+    return "" if row is None or row[0] is None else str(row[0])
+
+
 def apply_reply(
     conn: psycopg.Connection[Any],
     ask: Ask,
@@ -178,13 +317,10 @@ def apply_reply(
     """
     if ask.purpose != GRADE:
         raise ValueError(f"ask {ask.job_id}: purpose {ask.purpose!r} is not {GRADE!r}")
-    grade_line = next((line for line in parsed_lines if line.kind == "GRADE"), None)
-    if grade_line is None:
+    graded = _first_grade(parsed_lines)
+    if graded is None:
         return
-    verdict = VERDICT_BY_WORD.get(grade_line.fields[0])
-    if verdict is None:
-        return
-    reason = grade_line.fields[1]
+    verdict, reason = graded
     context = _grading_context(conn, ask)
     attempt_id = write_attempt(
         conn,
@@ -224,6 +360,7 @@ def _grading_context(conn: psycopg.Connection[Any], ask: Ask) -> dict[str, Any]:
     point_id = ask.ref_ids.get("point")
     if point_id is None:
         raise TypeError(f"study ask job {ask.job_id}: ref_ids must carry the point id")
+    point_id = int(point_id)
     qtype_row = conn.execute(
         "SELECT qtype, concept_id FROM kg_points WHERE id = %s AND merged_into IS NULL", (point_id,)
     ).fetchone()

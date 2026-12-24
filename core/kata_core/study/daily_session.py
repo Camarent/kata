@@ -4,9 +4,9 @@
 takes the open cold test from `pick_cold_test` and plans the day with `plan_daily`. The cold test's
 point is the caller's visible point of the cold concept with the lowest id. `answer_daily_item`
 grades one item of that plan: a cold item through `record_cold_test_answer` (exact check, verdict
-correct or wrong), any other item through `grade_recall` in mode `daily`. An item with a daily or
-cold attempt, or a queued grade ask, written since the start of the UTC day is refused as already
-answered. The answer holds a transaction-scoped advisory lock on the item, so two concurrent
+correct or wrong), any other item through `grade_recall` in mode `daily`. An item answered today
+with the same text returns its recorded result; another text is refused as already answered (see
+`recorded_answer`). The answer holds a transaction-scoped advisory lock on the item, so two concurrent
 answers of one item cannot both pass the check.
 """
 
@@ -18,7 +18,6 @@ from typing import Any, Final, Literal
 
 import psycopg
 
-from kata_core.study.asks import GRADE, STUDY_ASK_KIND
 from kata_core.study.cold_tests import (
     COLD_TEST_MODE,
     ColdTest,
@@ -27,13 +26,21 @@ from kata_core.study.cold_tests import (
 )
 from kata_core.study.daily import plan_daily
 from kata_core.study.goals import list_goals
-from kata_core.study.grading import GRADER_EXACT, GradeResult, grade_recall, is_exact_answer
+from kata_core.study.grading import (
+    GRADER_EXACT,
+    GradeResult,
+    grade_recall,
+    is_exact_answer,
+    recorded_answer,
+)
 from kata_core.study.scheduler import Verdict
 from kata_core.study.quizzes import known_states, load_candidates, requires_edges
 from kata_core.study.session import CandidatePoint, is_visible
 from kata_core.study.settings import study_setting_int
 
 DAILY_MODE = "daily"
+# The modes whose answers make an item of the day answered.
+ANSWER_MODES = (DAILY_MODE, COLD_TEST_MODE)
 # Advisory lock key of one item: `DAILY_LOCK_KEY_PREFIX` + "user_id:point_id", seeded by DAILY_LOCK_SEED.
 DAILY_LOCK_KEY_PREFIX = "study_daily_item:"
 DAILY_LOCK_SEED = 0
@@ -56,7 +63,7 @@ class DailyItemNotFound(DailyError):
 
 
 class DailyItemAlreadyAnswered(DailyError):
-    """The item already has a daily or cold attempt written today; a second answer is refused."""
+    """The item already has a different answer today; the same answer sent again is not refused."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,8 +108,11 @@ def answer_daily_item(
             "SELECT pg_advisory_xact_lock(hashtextextended(%s, %s))",
             (f"{DAILY_LOCK_KEY_PREFIX}{user_id}:{point_id}", DAILY_LOCK_SEED),
         )
-        if _answered_today(conn, user_id, point_id, now):
-            raise DailyItemAlreadyAnswered(f"daily item {point_id} is already answered")
+        recorded = recorded_answer(conn, user_id, point_id, ANSWER_MODES, _start_of_day(now))
+        if recorded is not None:
+            if recorded.answer != answer:
+                raise DailyItemAlreadyAnswered(f"daily item {point_id} is already answered")
+            return recorded.result
         plan = _plan(conn, user_id, now)
         item = next((entry for entry in plan.items if entry.point_id == point_id), None)
         if item is None:
@@ -171,36 +181,8 @@ def _cold_interval_days() -> int:
     return study_setting_int(COLD_INTERVAL_KEY, DEFAULT_COLD_INTERVAL_DAYS)
 
 
-def _answered_today(
-    conn: psycopg.Connection[Any], user_id: int, point_id: int, now: datetime
-) -> bool:
-    utc_now = now.astimezone(UTC)
-    start_of_day = datetime.combine(utc_now.date(), MIDNIGHT, tzinfo=UTC)
-    # A model-graded answer writes no attempt until its ask is read, so the queued or done grade
-    # ask of the point counts too; a failed ask does not (the learner may answer again).
-    row = conn.execute(
-        "SELECT EXISTS (SELECT 1 FROM study_attempts WHERE user_id = %s AND point_id = %s "
-        "AND mode IN (%s, %s) AND created_at >= %s) "
-        "OR EXISTS (SELECT 1 FROM jobs WHERE user_id = %s AND kind = %s "
-        "AND status IN ('queued', 'leased', 'done') AND created_at >= %s "
-        "AND payload::jsonb ->> 'purpose' = %s "
-        "AND payload::jsonb ->> 'mode' = %s "
-        "AND payload::jsonb -> 'ref_ids' ->> 'point' = %s)",
-        (
-            user_id,
-            point_id,
-            DAILY_MODE,
-            COLD_TEST_MODE,
-            start_of_day,
-            user_id,
-            STUDY_ASK_KIND,
-            start_of_day,
-            GRADE,
-            DAILY_MODE,
-            str(point_id),
-        ),
-    ).fetchone()
-    return row is not None and bool(row[0])
+def _start_of_day(now: datetime) -> datetime:
+    return datetime.combine(now.astimezone(UTC).date(), MIDNIGHT, tzinfo=UTC)
 
 
 def _answer_cold(
@@ -208,7 +190,9 @@ def _answer_cold(
 ) -> GradeResult:
     stored_answer, quote = _stored_answer(conn, item.point_id)
     verdict: Verdict = "correct" if is_exact_answer(stored_answer, answer) else "wrong"
-    attempt_id = record_cold_test_answer(conn, cold_test, item.point_id, verdict, GRADER_EXACT, now)
+    attempt_id = record_cold_test_answer(
+        conn, cold_test, item.point_id, verdict, GRADER_EXACT, now, answer=answer
+    )
     return GradeResult(status="graded", verdict=verdict, quote=quote, attempt_id=attempt_id)
 
 

@@ -59,7 +59,7 @@ def _pick(conn: psycopg.Connection[Any], user_id: int, now: datetime) -> ColdTes
 def _answer(
     conn: psycopg.Connection[Any], test: ColdTest, point_id: int, verdict: Verdict, at: datetime
 ) -> int:
-    return record_cold_test_answer(conn, test, point_id, verdict, "exact", at)
+    return record_cold_test_answer(conn, test, point_id, verdict, "exact", at, answer="")
 
 
 def _pick_then_remove(
