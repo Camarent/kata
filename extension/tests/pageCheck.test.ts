@@ -66,4 +66,17 @@ describe("scan reply", () => {
     const response = handleContentMessage({ type: "scan" }, document);
     expect("refusal" in (response ?? {})).toBe(false);
   });
+
+  it("carries the near_empty refusal for a short page on an implicit scan", () => {
+    document.body.innerHTML = "<p>short text</p>";
+    const response = handleContentMessage({ type: "scan" }, document);
+    expect(response?.refusal).toBe("near_empty");
+  });
+
+  it("lifts only the near_empty refusal for an explicit scan of a short page", () => {
+    document.body.innerHTML = "<p>short text</p>";
+    const response = handleContentMessage({ type: "scan", explicit: true }, document);
+    expect(response?.blocks.length).toBeGreaterThan(0);
+    expect("refusal" in (response ?? {})).toBe(false);
+  });
 });

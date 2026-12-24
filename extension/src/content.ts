@@ -204,11 +204,13 @@ export function handleContentMessage(
         navigationTiming(),
         blocks.map((block) => block.text),
       );
+      // An explicit scan from the card lifts only the near_empty refusal: the user asked for this page.
+      const scanRefusal = message.explicit === true && refusal === "near_empty" ? undefined : refusal;
       return {
         url: doc.URL,
         title: doc.title,
         blocks,
-        ...(refusal === undefined ? {} : { refusal }),
+        ...(scanRefusal === undefined ? {} : { refusal: scanRefusal }),
       };
     }
     case "highlight":

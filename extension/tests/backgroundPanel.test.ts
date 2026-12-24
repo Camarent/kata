@@ -1151,7 +1151,7 @@ describe("fallback panel tab acts on the page it came from", () => {
     expect(sendMessage).toHaveBeenCalledWith(TAB, { type: "scan" });
     sendMessage.mockClear();
     await backend.scanConcepts().catch(() => undefined);
-    expect(sendMessage).toHaveBeenCalledWith(TAB, { type: "scan" });
+    expect(sendMessage).toHaveBeenCalledWith(TAB, { type: "scan", explicit: true });
     expect(sendMessage).not.toHaveBeenCalledWith(PANEL_TAB, expect.anything());
   });
 

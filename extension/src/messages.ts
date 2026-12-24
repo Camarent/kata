@@ -17,7 +17,8 @@ import type { ChunkBlock, ChunkTarget, ScanChunkState } from "./conceptScan";
 
 /** Message the side panel sends to the page through the background script. */
 export type ContentMessage =
-  | { type: "scan" }
+  /** `explicit` marks a scan the user started (the card's Scan button); it lifts only the near_empty refusal. */
+  | { type: "scan"; explicit?: boolean }
   | { type: "highlight"; results: HighlightResult[] }
   | { type: "clear" }
   | { type: "watch" }

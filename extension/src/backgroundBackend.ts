@@ -246,9 +246,9 @@ export function createBackend(
   });
   const examClient = async (): Promise<CoreClient> => clientFor(await requireSession());
 
-  /** Scans one tab's page and starts its rescan when the scan succeeds; the Scan button and a page load both use it. */
-  const scanTabPage = async (session: Session, tabId: number, signal?: AbortSignal) => {
-    const read = await readPage(api, tabId);
+  /** Scans one tab's page and starts its rescan when the scan succeeds; the Scan button and a page load both use it. `options.explicit` marks a scan the user started, which a near-empty page does not refuse. */
+  const scanTabPage = async (session: Session, tabId: number, signal?: AbortSignal, options?: { explicit?: boolean }) => {
+    const read = await readPage(api, tabId, options);
     if (read.kind === "refused") return refusalError(read.refusal);
     const pageKey = pageKeyOf(read.page.url);
     const report = reportChunks(api, tabId);
@@ -298,7 +298,8 @@ export function createBackend(
       scanner.stopRescan();
       const tab = await userTab(api);
       if (tab?.id === undefined) throw new Error("no active tab");
-      return scanTabPage(session, tab.id, signal);
+      // The card's Scan button is an explicit user scan: a near-empty page is scanned, not refused.
+      return scanTabPage(session, tab.id, signal, { explicit: true });
     },
 
     async autoScanPage(tabId: number, url: string) {

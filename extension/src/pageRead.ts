@@ -39,14 +39,19 @@ function hasSecret(text: string): boolean {
 /**
  * Sends `scan` to the tab and reads its page. A tab with no content script, a reply with no address, an address
  * that is not a web page, or a reply that carries a refusal gives the refusal `browser_page` or the reply's own.
+ * `options.explicit` marks a scan the user started, which the page answers without the near_empty refusal.
  */
 export async function readPage(
   api: { tabs: Pick<ChromeLike["tabs"], "sendMessage"> },
   tabId: number,
+  options?: { explicit?: boolean },
 ): Promise<PageReadResult> {
   let reply: Partial<ScanResponse> | undefined;
   try {
-    reply = (await api.tabs.sendMessage(tabId, { type: "scan" })) as Partial<ScanResponse> | undefined;
+    reply = (await api.tabs.sendMessage(tabId, {
+      type: "scan",
+      ...(options?.explicit === true ? { explicit: true } : {}),
+    })) as Partial<ScanResponse> | undefined;
   } catch {
     return { kind: "refused", refusal: "browser_page" };
   }

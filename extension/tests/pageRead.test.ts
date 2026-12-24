@@ -103,4 +103,19 @@ describe("readPage", () => {
       refusal: "browser_page",
     });
   });
+
+  it("marks the scan message as explicit when the read is explicit, and omits the field otherwise", async () => {
+    const sent: unknown[] = [];
+    const api = {
+      tabs: {
+        sendMessage: (_tabId: number, message: unknown) => {
+          sent.push(message);
+          return Promise.resolve({ url: PAGE_URL, title: "", blocks: [CLEAN_BLOCK] });
+        },
+      },
+    } as unknown as Pick<ChromeLike, "tabs">;
+    await readPage(api, TAB);
+    await readPage(api, TAB, { explicit: true });
+    expect(sent).toEqual([{ type: "scan" }, { type: "scan", explicit: true }]);
+  });
 });
