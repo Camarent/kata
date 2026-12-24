@@ -64,6 +64,8 @@ export interface Backend {
   storedScan(url: string): Promise<boolean>;
   /** Concept counts and concept list of one topic. */
   topicOverview(topicId: number): Promise<TopicOverview>;
+  /** The top frame of a tab's page started: restores the marks of a scanned page on the tab (no job, no scan). */
+  pageReady(tabId: number, url: string): Promise<void>;
   /** A watched page changed in the DOM: restarts the rescan debounce for that tab. */
   pageMutated(tabId: number): void;
   /** A tab navigated: the rescan of that tab stops. */

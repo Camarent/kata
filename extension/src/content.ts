@@ -248,6 +248,11 @@ export function registerContentScript(
   lastAction: LastActionStore = createLastActionStore(),
 ): void {
   let stopWatching: (() => void) | undefined;
+  // Only the top frame announces its page: the background restores the page's marks from this message.
+  const view = doc.defaultView;
+  if (view !== null && view.top === view) {
+    runtime.sendMessage({ type: "page:ready", url: doc.URL }).catch(() => undefined);
+  }
   const overlay = createOverlayHost(runtime, pageState, () => gate.quizPinAllowed(), lastAction);
   attachImageMenus(doc, runtime, lastAction);
   runtime.onMessage.addListener((message, _sender, sendResponse) => {

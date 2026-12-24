@@ -28,6 +28,12 @@ export interface PageMutatedMessage {
   type: "page:mutated";
 }
 
+/** Sent by the top frame of a page when its content script starts; `url` is the page address. */
+export interface PageReadyMessage {
+  type: "page:ready";
+  url: string;
+}
+
 /**
  * Sent by the page to the background while exam mode is on, once per changed question. Fire and
  * forget: the content side never reads a reply. `picked` is the index of the chosen choice, or null.
@@ -79,7 +85,7 @@ export interface RuntimeLike {
     addListener(listener: (message: unknown, sender: unknown, sendResponse: (response: unknown) => void) => boolean | void): void;
   };
   sendMessage(
-    message: PageMutatedMessage | ExamReadingMessage | ExamPageTextMessage | PanelMessage | ScanProgressMessage,
+    message: PageMutatedMessage | PageReadyMessage | ExamReadingMessage | ExamPageTextMessage | PanelMessage | ScanProgressMessage,
   ): Promise<unknown>;
   /** chrome.runtime.getURL: the URL of an extension page. Optional in tests that never open one. */
   getURL?(path: string): string;

@@ -69,6 +69,9 @@ export interface ScanExtractInput {
   known: string[];
 }
 
+/** The stored marks of a scanned page, by block hash (`GET /scan/marks`). */
+export type PageMarks = Schemas["PageMarksOut"];
+
 /** Concept counts and concept list of one topic (`GET /scan/overview`). */
 export type TopicOverview = Schemas["ScanOverviewOut"];
 

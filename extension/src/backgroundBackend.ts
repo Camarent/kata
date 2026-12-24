@@ -17,7 +17,7 @@ import { userTab } from "./panelFallback";
 import { createProgressBridge } from "./progressBridge";
 import { runScan } from "./scanSession";
 import type { ChromeLike, ReviewRow, ReviewState, ScanPageInfo, ScanProgressMessage, ScanResponse } from "./messages";
-import type { ReviewSortChoice } from "./coreClientTypes";
+import type { PageMarks, ReviewSortChoice, ScanConceptItem } from "./coreClientTypes";
 import { SettingsStore } from "./settingsStore";
 import { TokenStore, type StorageArea } from "./tokenStore";
 import { webOriginOf } from "./webOrigin";
@@ -71,6 +71,32 @@ function highlightsOf(target: ChunkTarget, blocks: ChunkBlock[]): HighlightResul
   return blocks.map((block) => ({ blockId: block.blockId, topic, known: false, concepts: block.concepts }));
 }
 
+/**
+ * Highlight results restored from a scanned page's stored marks. Only blocks whose content hash is still on
+ * the page get a mark: a block whose text changed has a new hash and stays unmarked.
+ */
+function restoredHighlights(marks: PageMarks, pageBlockIds: ReadonlySet<string>): HighlightResult[] {
+  const topic = { id: marks.topic_id, category: marks.area, label: marks.topic };
+  return marks.blocks
+    .filter((block) => pageBlockIds.has(block.block_hash) && block.concepts.length > 0)
+    .map((block) => ({
+      blockId: block.block_hash,
+      topic,
+      known: false,
+      concepts: block.concepts.map(
+        (concept): ScanConceptItem => ({
+          word: concept.word,
+          conceptId: concept.concept_id,
+          label: concept.label,
+          definition: concept.definition,
+          state: asReviewState(concept.state),
+          candidates: [],
+          alsoKnownAs: concept.also_known_as.map((merge) => ({ mergeId: merge.merge_id, label: merge.label })),
+        }),
+      ),
+    }));
+}
+
 /** The highlights a scan shows on its tab, by block id. */
 export function shownHighlights(result: ConceptScanResult): Map<string, HighlightResult> {
   return new Map(highlightsOf(result, result.blocks).map((item): [string, HighlightResult] => [item.blockId, item]));
@@ -89,12 +115,26 @@ const scanIdOfReporter = new WeakMap<ScanReporter, string>();
  */
 export const runningScanCancels = new Set<() => void>();
 
-/** The reporters of the scan runs that report now; a run leaves the set when `endScanReport` ends it. */
-const runningReporters = new Set<ScanReporter>();
+/** The tab of each scan run that reports now, by reporter; a run leaves the map when `endScanReport` ends it. */
+const runningReporters = new Map<ScanReporter, number>();
+
+/** How many scan runs have started on each tab. */
+const scanStartsByTab = new Map<number, number>();
+
+/**
+ * Watches one tab for scan runs. The returned check answers true when a scan of the tab ran at the time of
+ * this call, runs now, or started in between, even one that has ended since.
+ */
+function watchTabScans(tabId: number): () => boolean {
+  const isScanning = (): boolean => [...runningReporters.values()].includes(tabId);
+  const scanningAtStart = isScanning();
+  const startsAtStart = scanStartsByTab.get(tabId);
+  return () => scanningAtStart || isScanning() || scanStartsByTab.get(tabId) !== startsAtStart;
+}
 
 /** The scan ids of the runs that report now: Stop reads them so the panel knows which runs it stopped. */
 export function currentScanIds(): ReadonlyArray<string> {
-  return [...runningReporters].flatMap((report) => {
+  return [...runningReporters.keys()].flatMap((report) => {
     const scanId = scanIdOfReporter.get(report);
     return scanId === undefined ? [] : [scanId];
   });
@@ -143,7 +183,8 @@ export function reportChunks(
     }
   };
   scanIdOfReporter.set(reporter, scanId);
-  runningReporters.add(reporter);
+  runningReporters.set(reporter, tabId);
+  scanStartsByTab.set(tabId, (scanStartsByTab.get(tabId) ?? 0) + 1);
   return reporter;
 }
 
@@ -361,6 +402,26 @@ export function createBackend(
           throw err;
         },
       );
+    },
+
+    async pageReady(tabId, url) {
+      const scanOwnsTab = watchTabScans(tabId);
+      // The browser hides the address of a site without a grant: a page at another address ends its rescan.
+      scanner.tabNavigated(tabId, url);
+      if (webOriginOf(url) === null) return;
+      const session = await tokens.loadSession();
+      if (!session) return;
+      const pageKey = pageKeyOf(url);
+      // A page the store does not know has no stored marks: no core request.
+      if ((await scannedPages.read(pageKey)) === null) return;
+      const marks = await clientFor(session).getPageMarks(pageKey);
+      if (marks === null) return;
+      const read = await readPage(api, tabId);
+      if (read.kind === "refused") return;
+      // A scan that started meanwhile owns the marks of its tab: the restore sends nothing over it.
+      if (scanOwnsTab()) return;
+      const pageBlockIds = new Set(read.page.blocks.map((block) => block.id));
+      api.tabs.sendMessage(tabId, { type: "highlight", results: restoredHighlights(marks, pageBlockIds) }).catch(() => undefined);
     },
 
     pageMutated(tabId) {

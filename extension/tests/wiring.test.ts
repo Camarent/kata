@@ -174,7 +174,8 @@ describe("content script", () => {
           },
         },
         sendMessage: async (message) => {
-          sent.push(message);
+          // page:ready is the content script's start report, not a page change: these tests check the other messages.
+          if ((message as { type: string }).type !== "page:ready") sent.push(message);
           return undefined;
         },
       };
@@ -207,7 +208,8 @@ describe("content script", () => {
           },
         },
         sendMessage: async (message) => {
-          sent.push(message);
+          // page:ready is the content script's start report, not a page change: these tests check the other messages.
+          if ((message as { type: string }).type !== "page:ready") sent.push(message);
           return undefined;
         },
       };
@@ -245,7 +247,8 @@ describe("content script", () => {
           },
         },
         sendMessage: async (message) => {
-          sent.push(message);
+          // page:ready is the content script's start report, not a page change: these tests check the other messages.
+          if ((message as { type: string }).type !== "page:ready") sent.push(message);
           return undefined;
         },
       };
