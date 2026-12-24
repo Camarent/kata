@@ -1272,6 +1272,7 @@ describe("background concept scan and rescan", () => {
           },
         ],
         chunks: [{ chunkId: 0, state: "done" }],
+        badLines: 0,
       },
     });
     const keyed = fetchImpl.calls.some((call) =>
