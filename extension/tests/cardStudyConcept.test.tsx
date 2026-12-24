@@ -165,6 +165,40 @@ describe("study concept of the page", () => {
     expect(JSON.stringify(sent)).not.toContain('"conceptId":7');
   });
 
+  it("C1: a page concept known only by its also-known-as name matches the study concept of that name", async () => {
+    const sent: { type: string; names?: string[] }[] = [];
+    const aliasReply = {
+      ok: true,
+      data: {
+        blocks: [
+          {
+            blockId: "1",
+            skipped: false,
+            concepts: [
+              {
+                conceptId: 99,
+                state: "new",
+                label: "Z",
+                alsoKnownAs: [{ mergeId: 1, label: "A" }],
+              },
+            ],
+          },
+        ],
+      } as unknown as ConceptScanResult,
+    };
+    const run = createScanRun(depsWith([aliasReply], sent));
+    await run.scan();
+    expect(run.studyMatch()).toEqual({ status: "match", conceptId: 12 });
+    const matchRequest = sent.find(
+      (message) => message.type === "panel:studyConcept",
+    );
+    expect(matchRequest).toEqual({
+      type: "panel:studyConcept",
+      url: document.location.href,
+      names: ["Z", "A"],
+    });
+  });
+
   it("C1: Calibrate starts the run on the matched concept 12", async () => {
     const sent: { type: string; names?: string[] }[] = [];
     const run = createScanRun(depsWith([scanReply(7)], sent));

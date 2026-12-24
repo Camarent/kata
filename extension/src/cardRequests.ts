@@ -163,7 +163,8 @@ export function calibrationApi(runtime: RequestRuntime): CalibrationApi {
 
 /**
  * Names of the page concept a scan result's study buttons act on: the label of the first new concept with a
- * core id, else of the first concept with an id. Empty when the scan has no such concept. The core matches
+ * core id, else of the first concept with an id, then the labels of its also-known-as merges. Empty when the
+ * scan has no such concept. The core matches
  * these names against the page's stored graph (requestStudyConcept), so no page concept id is sent.
  */
 export function pageConceptNames(result: ConceptScanResult): string[] {
@@ -172,7 +173,9 @@ export function pageConceptNames(result: ConceptScanResult): string[] {
     .flatMap((block) => block.concepts)
     .filter((concept) => concept.conceptId !== null);
   const pick = found.find((concept) => concept.state === "new") ?? found[0];
-  return pick === undefined ? [] : [pick.label];
+  return pick === undefined
+    ? []
+    : [pick.label, ...(pick.alsoKnownAs ?? []).map((merge) => merge.label)];
 }
 
 /**
