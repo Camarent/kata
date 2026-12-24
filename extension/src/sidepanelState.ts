@@ -67,6 +67,8 @@ export interface ScanProgress {
   scanId?: string;
   /** Ids of the scan runs Stop cancelled: their late events stay held; a run with another id is a new scan. */
   cancelledScanIds?: ReadonlyArray<string>;
+  /** Set on a scan the panel started: its progress events never end it; onScan ends it after the graph read. */
+  panelOwned?: boolean;
   chunks: ScanStripChunk[];
 }
 

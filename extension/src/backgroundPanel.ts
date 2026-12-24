@@ -26,25 +26,32 @@ async function refusable(call: () => Promise<unknown>): Promise<PanelReply> {
 /** Reply error of a scan the user stopped. */
 const SCAN_CANCELLED = "scan cancelled";
 
+/** What a scan race ends with: the scan's data, or the cancel's error data (`cancelled` set). */
+type CancelledOutcome = { cancelled: true; data: ConceptScanError };
+
 /**
  * Runs one concept scan. A `panel:scanCancel` while it runs aborts the backend scan (no further job
- * poll starts) and ends the reply with the `SCAN_CANCELLED` error at once.
+ * poll starts) and ends the reply at once: `cancelled: true` with the `SCAN_CANCELLED` error as its data.
  */
 async function runCancellableScan<T>(
   scan: (signal: AbortSignal) => Promise<T | ConceptScanError>,
 ): Promise<PanelReply> {
   const controller = new AbortController();
-  let resolveCancelled: (reply: ConceptScanError) => void = () => undefined;
-  const cancelled = new Promise<ConceptScanError>((resolve) => {
+  let resolveCancelled: (outcome: CancelledOutcome) => void = () => undefined;
+  const cancelled = new Promise<CancelledOutcome>((resolve) => {
     resolveCancelled = resolve;
   });
   const cancel = (): void => {
     controller.abort();
-    resolveCancelled({ error: SCAN_CANCELLED });
+    resolveCancelled({ cancelled: true, data: { error: SCAN_CANCELLED } });
   };
   runningScanCancels.add(cancel);
   try {
-    return { ok: true, data: await Promise.race([scan(controller.signal), cancelled]) };
+    const finished = scan(controller.signal).then((data) => ({ cancelled: false as const, data }));
+    const outcome = await Promise.race([finished, cancelled]);
+    return outcome.cancelled
+      ? { ok: true, data: outcome.data, cancelled: true }
+      : { ok: true, data: outcome.data };
   } finally {
     runningScanCancels.delete(cancel);
   }

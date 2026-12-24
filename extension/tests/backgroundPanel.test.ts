@@ -376,7 +376,11 @@ describe("background panel handler", () => {
     expect(
       await handlePanelMessage(backend, { type: "panel:scanCancel" }),
     ).toEqual({ ok: true });
-    expect(await scan).toEqual({ ok: true, data: { error: "scan cancelled" } });
+    expect(await scan).toEqual({
+      ok: true,
+      data: { error: "scan cancelled" },
+      cancelled: true,
+    });
     expect(scans[0].signal?.aborted).toBe(true);
   });
 
@@ -390,10 +394,12 @@ describe("background panel handler", () => {
     expect(await first).toEqual({
       ok: true,
       data: { error: "scan cancelled" },
+      cancelled: true,
     });
     expect(await second).toEqual({
       ok: true,
       data: { error: "scan cancelled" },
+      cancelled: true,
     });
     expect(scans[0].signal?.aborted).toBe(true);
     expect(scans[1].signal?.aborted).toBe(true);
@@ -451,6 +457,7 @@ describe("background panel handler", () => {
     expect(await second).toEqual({
       ok: true,
       data: { error: "scan cancelled" },
+      cancelled: true,
     });
     expect(scans[1].signal?.aborted).toBe(true);
     expect(scans[0].signal?.aborted).toBe(false);
