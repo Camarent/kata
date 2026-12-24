@@ -37,21 +37,6 @@ def remember_block_concepts(
         )
 
 
-def block_concepts(
-    conn: psycopg.Connection[Any],
-    user_id: int,
-    page_key: str,
-    block_hash: str,
-) -> list[int]:
-    """Return the concept ids remembered for this user's block, in ascending order; empty on a miss."""
-    rows = conn.execute(
-        "SELECT concept_id FROM scan_block_concepts "
-        "WHERE user_id = %s AND page_key = %s AND block_hash = %s ORDER BY concept_id",
-        (user_id, page_key, block_hash),
-    ).fetchall()
-    return [int(row[0]) for row in rows]
-
-
 def page_block_words(
     conn: psycopg.Connection[Any],
     user_id: int,

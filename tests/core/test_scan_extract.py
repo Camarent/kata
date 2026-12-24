@@ -19,7 +19,7 @@ from kata_core.scan.job_kinds import OUTPUT_HOOKS, SCAN_EXTRACT_KIND
 from kata_core.storage.concept_merges import effective_state, undo_merge
 from kata_core.storage.concepts import create_concept, ignore_concept, set_concept_mark
 from kata_core.storage.page_scan import remember_choice
-from kata_core.storage.scan_blocks import block_concepts, page_block_words, remember_block_concepts
+from kata_core.storage.scan_blocks import page_block_words, remember_block_concepts
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
 from support.scratch_db import ScratchDatabase
 
@@ -759,7 +759,9 @@ def test_pending_which_one_item_is_added_to_remembered_block(
     concepts = ambiguous["blocks"][0]["concepts"]
     assert [item["conceptId"] for item in concepts] == [mitosis, None]
     assert concepts[1]["candidates"] != []
-    assert block_concepts(conn, alice, payload["page_key"], "hash-pending-join") == [mitosis]
+    assert list(page_block_words(conn, alice, payload["page_key"])["hash-pending-join"]) == [
+        mitosis
+    ]
 
 
 def test_answered_which_one_item_joins_remembered_block(conn: psycopg.Connection[Any]) -> None:
@@ -789,10 +791,6 @@ def test_answered_which_one_item_joins_remembered_block(conn: psycopg.Connection
         },
     )
     assert [item["conceptId"] for item in answered["blocks"][0]["concepts"]] == [mitosis, meiosis]
-    assert block_concepts(conn, alice, payload["page_key"], "hash-answered-join") == [
-        mitosis,
-        meiosis,
-    ]
     assert page_block_words(conn, alice, payload["page_key"]) == {
         "hash-answered-join": {mitosis: "Splitting", meiosis: "Cell"}
     }

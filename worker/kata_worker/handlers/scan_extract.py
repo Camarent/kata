@@ -139,11 +139,6 @@ def _concept(body: str) -> dict[str, Any] | None:
     return concept
 
 
-def parse_extraction(reply: str) -> list[dict[str, Any]]:
-    """Return the blocks of `reply`; see `parse_extraction_counted` for the rules and the errors."""
-    return parse_extraction_counted(reply)[0]
-
-
 def parse_extraction_counted(reply: str) -> tuple[list[dict[str, Any]], int]:
     """Read the reply lines: each BLOCK line starts a block, each CONCEPT line after it adds a concept to that block.
 

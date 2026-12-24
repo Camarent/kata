@@ -7,7 +7,7 @@ from typing import Any
 
 import psycopg
 import pytest
-from kata_core.storage.scan_blocks import block_concepts, page_block_words, remember_block_concepts
+from kata_core.storage.scan_blocks import page_block_words, remember_block_concepts
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
 from support.scratch_db import ScratchDatabase
 
@@ -38,17 +38,23 @@ def _concept(conn: psycopg.Connection[Any], label: str) -> int:
     return int(row[0])
 
 
+def _remembered_ids(
+    conn: psycopg.Connection[Any], user_id: int, page: str, block: str
+) -> list[int]:
+    return list(page_block_words(conn, user_id, page).get(block, {}))
+
+
 def test_remembered_concepts_read_back_in_order(conn: psycopg.Connection[Any]) -> None:
     alice = _user(conn, "alice")
     first = _concept(conn, "Generators")
     second = _concept(conn, "Iterators")
     remember_block_concepts(conn, alice, PAGE, BLOCK, [second, first])
-    assert block_concepts(conn, alice, PAGE, BLOCK) == sorted([first, second])
+    assert _remembered_ids(conn, alice, PAGE, BLOCK) == sorted([first, second])
 
 
 def test_unknown_block_reads_empty(conn: psycopg.Connection[Any]) -> None:
     alice = _user(conn, "alice")
-    assert block_concepts(conn, alice, PAGE, BLOCK) == []
+    assert _remembered_ids(conn, alice, PAGE, BLOCK) == []
 
 
 def test_remember_replaces_the_block_set(conn: psycopg.Connection[Any]) -> None:
@@ -57,7 +63,7 @@ def test_remember_replaces_the_block_set(conn: psycopg.Connection[Any]) -> None:
     second = _concept(conn, "Iterators")
     remember_block_concepts(conn, alice, PAGE, BLOCK, [first])
     remember_block_concepts(conn, alice, PAGE, BLOCK, [second])
-    assert block_concepts(conn, alice, PAGE, BLOCK) == [second]
+    assert _remembered_ids(conn, alice, PAGE, BLOCK) == [second]
 
 
 def test_remember_with_empty_set_clears_the_block(conn: psycopg.Connection[Any]) -> None:
@@ -65,7 +71,7 @@ def test_remember_with_empty_set_clears_the_block(conn: psycopg.Connection[Any])
     first = _concept(conn, "Generators")
     remember_block_concepts(conn, alice, PAGE, BLOCK, [first])
     remember_block_concepts(conn, alice, PAGE, BLOCK, [])
-    assert block_concepts(conn, alice, PAGE, BLOCK) == []
+    assert _remembered_ids(conn, alice, PAGE, BLOCK) == []
 
 
 def test_replace_leaves_other_blocks_alone(conn: psycopg.Connection[Any]) -> None:
@@ -75,7 +81,7 @@ def test_replace_leaves_other_blocks_alone(conn: psycopg.Connection[Any]) -> Non
     remember_block_concepts(conn, alice, PAGE, "hash-1", [first])
     remember_block_concepts(conn, alice, PAGE, "hash-2", [second])
     remember_block_concepts(conn, alice, PAGE, "hash-1", [second])
-    assert block_concepts(conn, alice, PAGE, "hash-2") == [second]
+    assert _remembered_ids(conn, alice, PAGE, "hash-2") == [second]
 
 
 def test_another_user_sees_no_block_concepts(conn: psycopg.Connection[Any]) -> None:
@@ -83,7 +89,7 @@ def test_another_user_sees_no_block_concepts(conn: psycopg.Connection[Any]) -> N
     bob = _user(conn, "bob")
     concept = _concept(conn, "Generators")
     remember_block_concepts(conn, alice, PAGE, BLOCK, [concept])
-    assert block_concepts(conn, bob, PAGE, BLOCK) == []
+    assert _remembered_ids(conn, bob, PAGE, BLOCK) == []
 
 
 def test_deleting_concept_cascades_to_block_concepts(conn: psycopg.Connection[Any]) -> None:
@@ -91,7 +97,7 @@ def test_deleting_concept_cascades_to_block_concepts(conn: psycopg.Connection[An
     concept = _concept(conn, "Generators")
     remember_block_concepts(conn, alice, PAGE, BLOCK, [concept])
     conn.execute("DELETE FROM concepts WHERE id = %s", (concept,))
-    assert block_concepts(conn, alice, PAGE, BLOCK) == []
+    assert _remembered_ids(conn, alice, PAGE, BLOCK) == []
 
 
 def test_remembered_words_read_back_per_concept(conn: psycopg.Connection[Any]) -> None:

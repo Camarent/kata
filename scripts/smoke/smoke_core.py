@@ -21,7 +21,7 @@ from kata_worker.handlers.course import COURSE_SYSTEM_PROMPT, parse_drafts
 from kata_worker.handlers.scan_classify import SCAN_SYSTEM_PROMPT as SCAN_CLASSIFY_SYSTEM_PROMPT
 from kata_worker.handlers.scan_classify import parse_classification
 from kata_worker.handlers.scan_extract import SCAN_SYSTEM_PROMPT as SCAN_EXTRACT_SYSTEM_PROMPT
-from kata_worker.handlers.scan_extract import parse_extraction
+from kata_worker.handlers.scan_extract import parse_extraction_counted
 from kata_worker.model import strip_fence
 
 SMOKE_SECTION = "smoke"
@@ -50,7 +50,7 @@ PROMPTS: dict[str, str] = {
 SHAPE_CHECKS: dict[str, Callable[[str], object]] = {
     "generate_course": parse_drafts,
     "scan_classify": parse_classification,
-    "scan_extract": parse_extraction,
+    "scan_extract": lambda reply: parse_extraction_counted(reply)[0],
 }
 
 

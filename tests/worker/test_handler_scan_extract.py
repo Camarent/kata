@@ -126,14 +126,16 @@ def _same_as_reply(suffix: str) -> str:
 
 
 def test_concept_without_same_as_still_parses() -> None:
-    blocks = scan_handler.parse_extraction(_same_as_reply(""))
+    blocks, _ = scan_handler.parse_extraction_counted(_same_as_reply(""))
 
     assert blocks[0]["concepts"][0]["name"] == "Three-way handshake"
     assert "same_as" not in blocks[0]["concepts"][0]
 
 
 def test_same_as_without_confidence_is_dropped_and_concept_stays() -> None:
-    blocks = scan_handler.parse_extraction(_same_as_reply(" | same_as: Three-way handshake"))
+    blocks, _ = scan_handler.parse_extraction_counted(
+        _same_as_reply(" | same_as: Three-way handshake")
+    )
 
     concept = blocks[0]["concepts"][0]
     assert "same_as" not in concept
@@ -146,7 +148,7 @@ def test_same_as_without_confidence_is_dropped_and_concept_stays() -> None:
 def test_same_as_with_confidence_in_range_parses(confidence: str) -> None:
     reply = _same_as_reply(f" | same_as: Three-way handshake | confidence: {confidence}")
 
-    blocks = scan_handler.parse_extraction(reply)
+    blocks, _ = scan_handler.parse_extraction_counted(reply)
 
     same_as = {"name": "Three-way handshake", "confidence": float(confidence)}
     assert blocks[0]["concepts"][0]["same_as"] == same_as
@@ -170,7 +172,7 @@ def test_same_as_with_confidence_in_range_parses(confidence: str) -> None:
     ],
 )
 def test_bad_same_as_is_dropped_and_concept_still_parses(suffix: str) -> None:
-    blocks = scan_handler.parse_extraction(_same_as_reply(suffix))
+    blocks, _ = scan_handler.parse_extraction_counted(_same_as_reply(suffix))
 
     concept = blocks[0]["concepts"][0]
     assert "same_as" not in concept
@@ -181,7 +183,7 @@ def test_concept_before_any_block_is_dropped_and_counted(caplog: pytest.LogCaptu
     reply = "CONCEPT: a | b | c\nBLOCK: 1\nCONCEPT: x | y | z"
 
     with caplog.at_level("WARNING"):
-        blocks = scan_handler.parse_extraction(reply)
+        blocks, _ = scan_handler.parse_extraction_counted(reply)
 
     assert blocks == [
         {"id": 1, "concepts": [{"word": "x", "name": "y", "definition": "z", "candidates": []}]}
@@ -210,7 +212,7 @@ def test_concept_before_any_block_is_dropped_and_counted(caplog: pytest.LogCaptu
     ],
 )
 def test_pipe_inside_definition_keeps_the_whole_definition(body: str, definition: str) -> None:
-    blocks = scan_handler.parse_extraction(f"BLOCK: 1\nCONCEPT: {body}")
+    blocks, _ = scan_handler.parse_extraction_counted(f"BLOCK: 1\nCONCEPT: {body}")
 
     assert blocks[0]["concepts"][0]["definition"] == definition
 
@@ -226,31 +228,31 @@ def test_concept_with_an_empty_field_is_dropped_and_counted(
     body: str, caplog: pytest.LogCaptureFixture
 ) -> None:
     with caplog.at_level("WARNING"), pytest.raises(TypeError):
-        scan_handler.parse_extraction(f"BLOCK: 1\nCONCEPT: {body}")
+        scan_handler.parse_extraction_counted(f"BLOCK: 1\nCONCEPT: {body}")
 
     assert "1 line(s) dropped" in caplog.text
 
 
 def test_concept_line_with_two_fields_raises_type_error() -> None:
     with pytest.raises(TypeError):
-        scan_handler.parse_extraction("BLOCK: 1\nCONCEPT: word | name")
+        scan_handler.parse_extraction_counted("BLOCK: 1\nCONCEPT: word | name")
 
 
 def test_block_without_concept_line_returns_empty_concepts() -> None:
-    blocks = scan_handler.parse_extraction("BLOCK: 1")
+    blocks, _ = scan_handler.parse_extraction_counted("BLOCK: 1")
 
     assert blocks == [{"id": 1, "concepts": []}]
 
 
 def test_non_integer_block_id_drops_its_concepts() -> None:
     with pytest.raises(TypeError):
-        scan_handler.parse_extraction("BLOCK: 1\nBLOCK: one\nCONCEPT: a | b | c")
+        scan_handler.parse_extraction_counted("BLOCK: 1\nBLOCK: one\nCONCEPT: a | b | c")
 
 
 def test_repeated_block_line_adds_to_the_same_block() -> None:
     reply = "BLOCK: 1\nCONCEPT: a | b | c\nBLOCK: 2\nBLOCK: 1\nCONCEPT: d | e | f"
 
-    blocks = scan_handler.parse_extraction(reply)
+    blocks, _ = scan_handler.parse_extraction_counted(reply)
 
     assert [block["id"] for block in blocks] == [1, 2]
     assert [concept["word"] for concept in blocks[0]["concepts"]] == ["a", "d"]
@@ -267,7 +269,7 @@ def test_repeated_block_line_adds_to_the_same_block() -> None:
 )
 def test_no_valid_block_line_raises_type_error(reply: str) -> None:
     with pytest.raises(TypeError):
-        scan_handler.parse_extraction(reply)
+        scan_handler.parse_extraction_counted(reply)
 
 
 def test_scan_prompt_states_the_short_concept_name_rule() -> None:
