@@ -25,14 +25,18 @@ from kata_core.auth.service import AuthContext, UserContext
 from kata_core.config import Config
 from kata_core.jobs.queue import (
     DEFAULT_KIND,
+    cancel,
     claim_next,
     complete,
     enqueue,
     fail,
     get_job,
+    has_cancelled_match_job,
+    scheduled_job,
     store_output,
     topic_row,
 )
+from kata_core.graph.job_kinds import SCAN_GRAPH_KIND
 from kata_core.jobs.runner import Registry, run_output_hook
 from kata_core.modelhost import spec as modelhost_spec
 from kata_core.planning.job_kinds import SOURCE_READ_KIND
@@ -66,6 +70,10 @@ WORKER_ONLY_KINDS = frozenset(
         SOURCE_READ_KIND,
     }
 )
+
+# Kinds that answer an identical payload with the job already queued, leased or done: the hook only
+# adds rows, so a second read of an unchanged page part would add the model's new names beside the old.
+REUSED_KINDS = frozenset({SCAN_GRAPH_KIND})
 
 Caller = Annotated[UserContext, Depends(current_user)]
 # Worker routes: a machine token passes (it leases and reports across users), an interactive token is scoped to its user.
@@ -150,6 +158,10 @@ def create_job(body: EnqueueRequest, ctx: Caller, conn: Conn) -> EnqueueResponse
             modelhost_spec.validate_payload(body.kind, body.payload)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if body.kind in REUSED_KINDS:
+        job_id = scheduled_job(conn, ctx.user_id, body.payload, body.kind)
+        if job_id is not None and not has_cancelled_match_job(conn, ctx.user_id, job_id):
+            return EnqueueResponse(id=job_id)
     return EnqueueResponse(id=enqueue(conn, ctx.user_id, body.payload, kind=body.kind))
 
 
@@ -225,6 +237,21 @@ def report_result(
     return Response(status_code=204)
 
 
+PARSE_ERROR = "parse_error"
+
+
+def _fail_with_parse_error(
+    conn: psycopg.Connection[Any],
+    job_id: int,
+    user_id: int | None,
+    lease: datetime | None,
+) -> None:
+    """Store the parse_error code as the output of a leased job, mark it failed, commit. Call after rollback."""
+    store_output(conn, job_id, user_id, {"error": PARSE_ERROR}, lease)
+    fail(conn, job_id, user_id, lease)
+    conn.commit()
+
+
 @router.post(
     "/{job_id}/output",
     status_code=204,
@@ -258,23 +285,22 @@ def report_output(
     except psycopg.DataError as exc:
         # Postgres cannot store the reply (a NUL or a lone surrogate in a string): fail the job, never leak the text.
         conn.rollback()
-        fail(conn, job_id, ctx.user_id, lease)
-        conn.commit()
+        _fail_with_parse_error(conn, job_id, ctx.user_id, lease)
         raise HTTPException(status_code=422, detail="output cannot be stored") from exc
     if job is None:
         conn.rollback()
         raise HTTPException(status_code=404, detail="job not found or not leased")
     if job.kind not in registry.output_hooks:
         conn.rollback()
+        _fail_with_parse_error(conn, job_id, ctx.user_id, lease)
         raise HTTPException(status_code=422, detail=f"no output hook for job kind {job.kind}")
     try:
         run_output_hook(conn, registry, job, body.output)
     except (ValueError, TypeError, LookupError) as exc:
         # A LookupError is a course deleted mid-job: fail it here, not on lease expiry.
-        # Reject the reply: drop the stored output, mark the job failed, commit that, then 422.
+        # Reject the reply: drop the stored output, mark the job failed with parse_error, commit, then 422.
         conn.rollback()
-        fail(conn, job_id, ctx.user_id, lease)
-        conn.commit()
+        _fail_with_parse_error(conn, job_id, ctx.user_id, lease)
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     # The hook ran on a leased job: finish it, or the lease runs out and the worker repeats the call.
     if not complete(conn, job_id, ctx.user_id, None, lease):
@@ -325,6 +351,22 @@ def report_failure(
     if not fail(conn, job_id, ctx.user_id, lease):
         conn.rollback()
         raise HTTPException(status_code=404, detail="job not found or not leased")
+    return Response(status_code=204)
+
+
+@router.post(
+    "/{job_id}/cancel",
+    status_code=204,
+    responses={404: {"description": "job not found or not the caller's"}},
+)
+def cancel_job(job_id: int, ctx: Caller, conn: Conn) -> Response:
+    """Cancel the caller's queued or leased job: it fails with the cancelled code and is never claimed.
+
+    204 also when the job is already done or failed (nothing changes). 404 for other users' or missing jobs.
+    """
+    if get_job(conn, job_id, ctx.user_id) is None:
+        raise HTTPException(status_code=404, detail="job not found")
+    cancel(conn, job_id, ctx.user_id)
     return Response(status_code=204)
 
 

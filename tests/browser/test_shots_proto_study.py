@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 
 from browser.panel_page import panel_url
-from browser.stub_core import NO_CONTENT
+from browser.stub_core import NO_CONTENT, HeldReply
 from tests.browser.proto_seed import (
     CONCEPT_BY_ID,
     COURSE_TITLE,
@@ -97,10 +97,9 @@ QUIZ_GATE_TIMEOUT_SECONDS = 30
 LOADING_LINE_SELECTOR = "section.quiz-run p.status"
 
 
-def _gated_quiz_mini() -> Any:
-    """The stub's /quiz/mini answer: hold until the test opens QUIZ_GATE, then answer 204 (no questions)."""
-    QUIZ_GATE.wait(QUIZ_GATE_TIMEOUT_SECONDS)
-    return NO_CONTENT
+def _gated_quiz_mini() -> HeldReply:
+    """The stub's /quiz/mini answer: held until the test opens QUIZ_GATE, then 204 (no questions)."""
+    return HeldReply(QUIZ_GATE, QUIZ_GATE_TIMEOUT_SECONDS, NO_CONTENT)
 
 
 def _open_quiz_run_loading(driver: Any, wait: Any) -> None:
@@ -133,8 +132,8 @@ UNREACHABLE: dict[str, str] = {
         "from a finished or stopped quiz run to the track detail or the Review tab, never to quiz-end"
     ),
     "exam-run": (
-        "no route: renderExamRun (panel/examRun.tsx) is not imported by the running extension, so no handler "
-        "opens the exam run; the exam run is a course-page surface served by the core, not the extension"
+        "no route: the exam run runs in the dojo and the extension has no exam run screen, so no handler "
+        "in the extension opens it"
     ),
 }
 

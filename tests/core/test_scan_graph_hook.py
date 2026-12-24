@@ -14,7 +14,7 @@ import psycopg
 import pytest
 from kata_core.graph.job_kinds import SCAN_GRAPH_KIND, SCAN_MATCH_KIND
 from kata_core.graph.scan_output import scan_graph_output_hook
-from kata_core.jobs.queue import Job, claim_next, enqueue, get_job
+from kata_core.jobs.queue import Job, cancel, claim_next, enqueue, get_job
 from kata_core.jobs.runner import load_registry
 from support.scratch_db import ScratchDatabase
 
@@ -48,18 +48,33 @@ def _user(conn: psycopg.Connection[Any], name: str) -> int:
     return int(row[0])
 
 
-def _job(conn: psycopg.Connection[Any], user_id: int, page_text: str = PAGE_TEXT) -> Job:
-    payload = json.dumps(
-        {"page_key": PAGE_KEY, "url": PAGE_URL, "title": "Mitosis", "text": page_text}
-    )
-    job_id = enqueue(conn, user_id, payload, kind=SCAN_GRAPH_KIND)
+def _job(
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    page_text: str = PAGE_TEXT,
+    part: dict[str, Any] | None = None,
+) -> Job:
+    body: dict[str, Any] = {
+        "page_key": PAGE_KEY,
+        "url": PAGE_URL,
+        "title": "Mitosis",
+        "text": page_text,
+    }
+    if part is not None:
+        body["part"] = part
+    job_id = enqueue(conn, user_id, json.dumps(body), kind=SCAN_GRAPH_KIND)
     job = claim_next(conn, user_id, T0, 60, kinds=(SCAN_GRAPH_KIND,))
     assert job is not None and job.id == job_id
     return job
 
 
-def _run(conn: psycopg.Connection[Any], user_id: int, output: dict[str, Any]) -> dict[str, Any]:
-    job = _job(conn, user_id)
+def _run(
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    output: dict[str, Any],
+    part: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    job = _job(conn, user_id, part=part)
     scan_graph_output_hook(conn, job, output)
     stored = get_job(conn, job.id, user_id)
     assert stored is not None and stored.output is not None
@@ -252,10 +267,6 @@ def test_public_point_has_no_owner_and_private_point_has_the_user(
             ],
             id="concept-without-topic",
         ),
-        pytest.param(
-            [{"kind": "topic", "path": TOPIC}, _concept("...")],
-            id="empty-concept-name-after-a-topic",
-        ),
     ],
 )
 def test_malformed_output_raises_and_stores_nothing(
@@ -271,15 +282,155 @@ def test_malformed_output_raises_and_stores_nothing(
     assert {table: _count(conn, table) for table in KG_TABLES} == dict.fromkeys(KG_TABLES, 0)
 
 
-def test_point_naming_concept_absent_from_scan_raises_and_stores_nothing(
+def test_point_and_context_naming_absent_concept_are_dropped_and_counted(
     conn: psycopg.Connection[Any],
 ) -> None:
     user = _user(conn, "owner")
-    job = _job(conn, user)
-    output = _output([_point(concept="Mitosis")])
+    rows = [
+        _concept(),
+        _point(concept="Nucleus"),
+        _point(question="Q kept"),
+        {
+            "kind": "context",
+            "text": "Ctx dropped",
+            "concept": "Nucleus",
+            "topic": None,
+            "scope": "private",
+        },
+        {
+            "kind": "context",
+            "text": "Ctx kept",
+            "concept": None,
+            "topic": TOPIC,
+            "scope": "private",
+        },
+    ]
 
-    with pytest.raises(ValueError, match="no concept row in this scan"):
-        scan_graph_output_hook(conn, job, output)
+    stored = _run(conn, user, _output(rows))
+
+    assert stored["bad_lines"] == 2
+    assert _count(conn, "kg_concepts") == 1
+    assert _count(conn, "kg_points") == 1
+    assert _count(conn, "kg_contexts") == 1
+
+
+def test_row_whose_store_raises_is_rolled_back_alone_and_counted(
+    conn: psycopg.Connection[Any],
+) -> None:
+    user = _user(conn, "owner")
+    _run(conn, user, _output([_concept()]))
+    topics_before = _count(conn, "kg_topics")
+    rows = [{"kind": "concept", "name": "...", "topic": ["Other"]}, _concept()]
+
+    stored = _run(conn, user, _output(rows, bad_lines=1))
+
+    assert stored["bad_lines"] == 2
+    assert _count(conn, "kg_topics") == topics_before
+    assert _count(conn, "kg_concepts") == 1
+
+
+def test_same_output_stored_twice_keeps_concepts_points_contexts_mentions_and_edges(
+    conn: psycopg.Connection[Any],
+) -> None:
+    user = _user(conn, "owner")
+    rows = [_concept(), _concept("Nucleus"), _point(), {"kind": "mentioned", "name": "Flemming"}]
+    _run(conn, user, _output(rows))
+    before = {table: _count(conn, table) for table in KG_TABLES}
+
+    _run(conn, user, _output(rows))
+
+    assert {table: _count(conn, table) for table in KG_TABLES} == before
+
+
+def test_match_job_ids_lists_the_jobs_this_output_queued(conn: psycopg.Connection[Any]) -> None:
+    user = _user(conn, "owner")
+
+    stored = _run(conn, user, _output([_concept(), _concept("Nucleus")]))
+
+    queued = conn.execute(
+        "SELECT id FROM jobs WHERE kind = %s ORDER BY id", (SCAN_MATCH_KIND,)
+    ).fetchall()
+    assert stored["match_job_ids"] == [int(r[0]) for r in queued]
+    assert len(stored["match_job_ids"]) == 2
+
+
+def test_parts_of_one_page_share_the_match_limit(
+    conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("KATA_SCAN_MAX_MATCH_JOBS_PER_SCAN", "2")
+    user = _user(conn, "owner")
+    _run(conn, user, _output([_concept(), _concept("Nucleus")]), part={"index": 0, "total": 2})
+    second = _run(
+        conn,
+        user,
+        _output([_concept("Cell"), _concept("Spindle")]),
+        part={"index": 1, "total": 2},
+    )
+
+    assert len(second["match_job_ids"]) == 1
+    assert _count(conn, "kg_concepts") == 4
+    queued = conn.execute(
+        "SELECT count(*) FROM jobs WHERE kind = %s", (SCAN_MATCH_KIND,)
+    ).fetchone()
+    assert queued is not None
+    assert queued[0] == 2
+
+
+def test_page_split_in_ten_parts_queues_at_most_the_match_limit(
+    conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("KATA_SCAN_MAX_MATCH_JOBS_PER_SCAN", "4")
+    user = _user(conn, "owner")
+    total = 10
+    for index in range(total):
+        _run(
+            conn,
+            user,
+            _output([_concept(f"Concept {index}")]),
+            part={"index": index, "total": total},
+        )
+
+    queued = conn.execute(
+        "SELECT count(*) FROM jobs WHERE kind = %s", (SCAN_MATCH_KIND,)
+    ).fetchone()
+    assert queued is not None
+    assert queued[0] == 4
+
+
+def test_match_job_cancelled_by_stop_is_queued_again_by_the_next_scan(
+    conn: psycopg.Connection[Any],
+) -> None:
+    user = _user(conn, "owner")
+    output = _output([{"kind": "topic", "path": TOPIC}, _concept()])
+    _run(conn, user, output)
+    found = conn.execute("SELECT id FROM jobs WHERE kind = %s", (SCAN_MATCH_KIND,)).fetchone()
+    assert found is not None
+    match_id = int(found[0])
+    assert cancel(conn, match_id, user)
+
+    _run(conn, user, output)
+
+    queued = conn.execute(
+        "SELECT id FROM jobs WHERE kind = %s AND status = 'queued'", (SCAN_MATCH_KIND,)
+    ).fetchall()
+    assert len(queued) == 1
+    assert int(queued[0][0]) != match_id
+
+
+@pytest.mark.parametrize(
+    "part",
+    [
+        pytest.param({"index": 2, "total": 2}, id="index-past-total"),
+        pytest.param({"index": 0, "total": 0}, id="zero-total"),
+        pytest.param("first", id="not-an-object"),
+    ],
+)
+def test_malformed_part_raises_and_stores_nothing(conn: psycopg.Connection[Any], part: Any) -> None:
+    user = _user(conn, "owner")
+    job = _job(conn, user, part=part)
+
+    with pytest.raises(ValueError):
+        scan_graph_output_hook(conn, job, _output([_concept()]))
 
     assert {table: _count(conn, table) for table in KG_TABLES} == dict.fromkeys(KG_TABLES, 0)
 
@@ -305,3 +456,19 @@ def test_edge_end_resolves_by_norm_name_and_missing_end_is_counted(
     assert stored["edge_missing"] == 1
     assert stored["counts"]["edges"] == 1
     assert _count(conn, "kg_edges") == 1
+
+
+def test_scan_queues_at_most_max_match_jobs_per_scan(
+    conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("KATA_SCAN_MAX_MATCH_JOBS_PER_SCAN", "2")
+    user = _user(conn, "owner")
+    concepts = [_concept(), _concept("Nucleus"), _concept("Cell")]
+    _run(conn, user, _output([{"kind": "topic", "path": TOPIC}, *concepts]))
+
+    queued = conn.execute(
+        "SELECT count(*) FROM jobs WHERE kind = %s", (SCAN_MATCH_KIND,)
+    ).fetchone()
+    assert queued is not None
+    assert queued[0] == 2
+    assert len(_ids(conn, "kg_concepts")) == 3

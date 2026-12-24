@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 from dataclasses import dataclass, field
 from typing import cast
@@ -24,7 +23,7 @@ ITEM = ExamAnalysisItem(
     kind="page",
 )
 QUESTIONS = [{"question": "Which protocol is faster?", "choices": ["UDP", "TCP"], "picked": 0}]
-REPLY = json.dumps({"questions": QUESTIONS})
+REPLY = "Q: Which protocol is faster?\nPICKED: UDP\nCHOICE: TCP"
 
 
 @dataclass
@@ -79,35 +78,62 @@ def test_page_text_goes_to_the_router_under_the_exam_analyse_class() -> None:
 def test_fenced_reply_is_read() -> None:
     client = FakeClient()
 
-    _run(FakeRouter(reply=f"```json\n{REPLY}\n```"), client)
+    _run(FakeRouter(reply=f"```\n{REPLY}\n```"), client)
 
     assert client.pages == [(8, QUESTIONS)]
 
 
-def test_reply_missing_its_last_closer_is_read() -> None:
+def test_picked_line_gives_its_position_among_the_choices() -> None:
     client = FakeClient()
 
-    _run(FakeRouter(reply=REPLY[:-1]), client)
+    _run(FakeRouter(reply="Q: q\nCHOICE: A\nCHOICE: B\nPICKED: C\nCHOICE: D"), client)
 
-    assert client.pages == [(8, QUESTIONS)]
+    assert client.pages == [(8, [{"question": "q", "choices": ["A", "B", "C", "D"], "picked": 2}])]
+
+
+def test_question_without_a_picked_line_has_no_pick() -> None:
+    client = FakeClient()
+
+    _run(FakeRouter(reply="Q: q\nCHOICE: A\nCHOICE: B"), client)
+
+    assert client.pages == [(8, [{"question": "q", "choices": ["A", "B"], "picked": None}])]
+
+
+def test_none_reply_posts_no_questions() -> None:
+    client = FakeClient()
+
+    _run(FakeRouter(reply="NONE:"), client)
+
+    assert client.pages == [(8, [])]
     assert client.failed == []
+
+
+def test_malformed_question_is_dropped_and_the_others_kept(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.WARNING)
+    client = FakeClient()
+    reply = (
+        "Q: double pick\nPICKED: A\nPICKED: B\n"
+        "Q: empty choice\nCHOICE: A\nCHOICE:\n"
+        "Q: good\nCHOICE: A\nPICKED: B"
+    )
+
+    _run(FakeRouter(reply=reply), client)
+
+    assert client.pages == [(8, [{"question": "good", "choices": ["A", "B"], "picked": 1}])]
+    assert "dropped 2 malformed question(s)" in caplog.text
 
 
 @pytest.mark.parametrize(
     "reply",
     [
-        pytest.param("not json", id="not_json"),
-        pytest.param("[]", id="not_an_object"),
-        pytest.param('{"questions": "one"}', id="questions_not_a_list"),
-        pytest.param('{"questions": ["one"]}', id="question_not_an_object"),
-        pytest.param('{"questions": [{"question": 1, "choices": []}]}', id="question_not_text"),
-        pytest.param('{"questions": [{"question": "q", "choices": [1]}]}', id="choice_not_text"),
-        pytest.param(
-            '{"questions": [{"question": "q", "choices": [], "picked": true}]}', id="picked_bool"
-        ),
+        pytest.param("", id="empty"),
+        pytest.param("not json", id="no_q_and_no_none"),
+        pytest.param("CHOICE: A\nPICKED: B", id="choices_without_a_question"),
     ],
 )
-def test_bad_shape_gives_the_ticket_back(reply: str) -> None:
+def test_reply_without_a_question_or_none_gives_the_ticket_back(reply: str) -> None:
     client = FakeClient()
 
     _run(FakeRouter(reply=reply), client)
@@ -139,18 +165,13 @@ def test_core_error_from_post_gives_the_ticket_back() -> None:
 def test_sentinel_page_text_never_reaches_the_log(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.DEBUG)
 
+    _run(FakeRouter(reply=f"Q: {SENTINEL}\nPICKED: A\nPICKED: B"), FakeClient())
     _run(FakeRouter(reply=f"not json {SENTINEL}"), FakeClient())
     _run(FakeRouter(error=RuntimeError(SENTINEL)), FakeClient())
-    _run(
-        FakeRouter(
-            reply=json.dumps({"questions": [{"question": SENTINEL, "choices": [], "picked": None}]})
-        ),
-        FakeClient(),
-    )
     _run(FakeRouter(), FakeClient())
 
     assert SENTINEL not in caplog.text
-    assert "exam page ticket 8 failed: ReplyJsonError" in caplog.text
+    assert "exam page ticket 8 failed: TypeError" in caplog.text
 
 
 def test_page_handler_is_not_a_job_kind() -> None:

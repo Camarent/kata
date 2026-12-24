@@ -1,8 +1,9 @@
 """Deterministic checks of one audit reply: no model call, no network, no clock of its own.
 
-A reply passes a case when every applicable check passes: non-empty, fence-stripped valid JSON
-for a JSON case, the required fields and item count of its list, the expected script, the
-length bounds and the time bound. Every bound comes from the case (data/audit_cases.json).
+A reply passes a case when every applicable check passes: non-empty, a valid parse for a JSON case
+(fence-stripped JSON, or for the line-format classes the handlers line parser), the required fields
+and item count of its list, the expected script, the length bounds and the time bound. Every bound
+comes from the case (data/audit_cases.json).
 """
 
 from __future__ import annotations
@@ -10,7 +11,7 @@ from __future__ import annotations
 import json
 import sys
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -22,6 +23,9 @@ for _path in (SCRIPT_DIR, WORKER_DIR):
         sys.path.insert(0, str(_path))
 
 from audit_cases import AuditCase  # noqa: E402 - sys.path set above
+from kata_worker.handlers.course import parse_drafts  # noqa: E402 - sys.path set above
+from kata_worker.handlers.scan_classify import parse_classification  # noqa: E402 - sys.path set above
+from kata_worker.handlers.scan_extract import parse_extraction_counted  # noqa: E402 - sys.path set above
 from kata_worker.model import strip_fence  # noqa: E402 - sys.path set above
 
 CHECK_NON_EMPTY = "non_empty"
@@ -32,6 +36,15 @@ CHECK_SCRIPT = "script"
 CHECK_LENGTH = "length"
 CHECK_TIME = "time"
 PERCENT = 100
+
+# Line-format task classes: the handlers line parser reads the reply into the same structure the
+# JSON form had. The key wraps a bare list under the case's list_key; None keeps an object the
+# parser already returns. Keyed by task class.
+LINE_READERS: dict[str, tuple[Callable[[str], Any], str | None]] = {
+    "generate_course": (parse_drafts, "items"),
+    "scan_classify": (parse_classification, None),
+    "scan_extract": (lambda reply: parse_extraction_counted(reply)[0], "blocks"),
+}
 
 
 @dataclass(frozen=True)
@@ -67,6 +80,20 @@ def check_json(reply: str) -> tuple[CheckResult, Any]:
     except ValueError as exc:
         return CheckResult(CHECK_JSON, False, f"not valid JSON: {exc}"), None
     return CheckResult(CHECK_JSON, True, "valid JSON"), parsed
+
+
+def check_lines(
+    reader: Callable[[str], Any], key: str | None, reply: str
+) -> tuple[CheckResult, Any]:
+    """Read the reply with a line parser; return the check and the value (None when it raises).
+
+    The value is {key: parsed}, or parsed itself when the key is None.
+    """
+    try:
+        parsed = reader(reply)
+    except (ValueError, TypeError) as exc:
+        return CheckResult(CHECK_JSON, False, f"no valid lines: {exc}"), None
+    return CheckResult(CHECK_JSON, True, "valid lines"), parsed if key is None else {key: parsed}
 
 
 def _items(case: AuditCase, parsed: Any) -> list[Any] | None:
@@ -123,7 +150,9 @@ def check_length(case: AuditCase, reply: str) -> CheckResult:
     """The stripped reply has between min_chars and max_chars characters, both included."""
     count = len(reply.strip())
     passed = case.min_chars <= count <= case.max_chars
-    return CheckResult(CHECK_LENGTH, passed, f"{count} chars, bounds {case.min_chars} to {case.max_chars}")
+    return CheckResult(
+        CHECK_LENGTH, passed, f"{count} chars, bounds {case.min_chars} to {case.max_chars}"
+    )
 
 
 def check_time(case: AuditCase, seconds: float) -> CheckResult:
@@ -132,14 +161,16 @@ def check_time(case: AuditCase, seconds: float) -> CheckResult:
     return CheckResult(CHECK_TIME, passed, f"{seconds:.1f}s, bound {case.max_seconds:g}s")
 
 
-def score_reply(
-    case: AuditCase, reply: str, seconds: float, script_min_percent: int
-) -> AuditScore:
+def score_reply(case: AuditCase, reply: str, seconds: float, script_min_percent: int) -> AuditScore:
     """Run every check that applies to the case and return the scored reply."""
     checks: list[CheckResult] = [check_non_empty(reply)]
     if case.is_json:
-        json_check, parsed = check_json(reply)
-        checks.append(json_check)
+        if case.task_class in LINE_READERS:
+            reader, key = LINE_READERS[case.task_class]
+            format_check, parsed = check_lines(reader, key, reply)
+        else:
+            format_check, parsed = check_json(reply)
+        checks.append(format_check)
         if parsed is not None:
             checks.append(check_fields(case, parsed))
             checks.append(check_items(case, parsed))

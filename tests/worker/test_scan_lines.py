@@ -234,6 +234,54 @@ def test_page_of_2000_lines_parses_every_line() -> None:
     assert parsed["bad_lines"] == 0
 
 
+@pytest.mark.parametrize(
+    "level",
+    ["CORE", "Core", "DETAIL", "Detail"],
+    ids=["upper-core", "title-core", "upper-detail", "title-detail"],
+)
+def test_level_word_is_accepted_in_any_case_and_stored_lower(level: str) -> None:
+    point = rows_of(f"CONCEPT: Osmosis\nPOINT: Q | A | quote | {level}")[1]
+
+    assert point["level"] == level.lower()
+
+
+@pytest.mark.parametrize("level", ["Kern", "noyau", "ядро"], ids=["german", "french", "russian"])
+def test_non_english_level_word_is_bad_line(level: str) -> None:
+    parsed = parse_scan(f"CONCEPT: Osmosis\nPOINT: Q | A | quote | {level}")
+
+    assert parsed["rows"] == [{"kind": "concept", "name": "Osmosis", "topic": None}]
+    assert parsed["bad_lines"] == 1
+
+
+def test_quote_with_leading_label_is_stripped() -> None:
+    point = rows_of("CONCEPT: Osmosis\nPOINT: Q | A | quote: Water moves across a membrane | core")[
+        1
+    ]
+
+    assert point["quote"] == "Water moves across a membrane"
+
+
+def test_quote_label_alone_is_bad_line() -> None:
+    parsed = parse_scan("CONCEPT: Osmosis\nPOINT: Q | A | quote: | core")
+
+    assert parsed == {
+        "rows": [{"kind": "concept", "name": "Osmosis", "topic": None}],
+        "bad_lines": 1,
+    }
+
+
+def test_edge_related_to_is_stored_as_related() -> None:
+    edge = rows_of("EDGE: Mitochondrion | related to | Cells")[0]
+
+    assert edge["relation"] == "related"
+
+
+def test_edge_other_relation_alias_is_bad_line() -> None:
+    parsed = parse_scan("EDGE: Mitochondrion | is part of | Cells")
+
+    assert parsed == {"rows": [], "bad_lines": 1}
+
+
 def test_module_imports_nothing_from_kata_core() -> None:
     source = inspect.getsource(scan_lines)
     imported: list[str] = []

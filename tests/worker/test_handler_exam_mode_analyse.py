@@ -22,7 +22,7 @@ ITEM = ExamAnalysisItem(
     choices=("UDP", "TCP"),
     picked=1,
 )
-REPLY = json.dumps({"topic": "Networks", "concepts": ["ordering"], "outcome": "likely_right"})
+REPLY = "TOPIC: Networks\nCONCEPT: ordering\nOUTCOME: likely_right"
 
 
 @dataclass
@@ -78,26 +78,30 @@ def test_router_gets_exam_analyse_class_and_the_question_as_json() -> None:
 
 def test_fenced_reply_is_accepted() -> None:
     client = FakeClient()
-    _run(FakeRouter(reply=f"```json\n{REPLY}\n```"), client)
+    _run(FakeRouter(reply=f"```\n{REPLY}\n```"), client)
     assert client.reported == [(5, "Networks", ["ordering"], "likely_right")]
 
 
-def test_reply_missing_its_last_closer_is_read() -> None:
+def test_partial_reply_gives_no_topic_and_no_concepts() -> None:
     client = FakeClient()
-    _run(FakeRouter(reply=REPLY[:-1]), client)
-    assert client.reported == [(5, "Networks", ["ordering"], "likely_right")]
+    _run(FakeRouter(reply="OUTCOME: unsure"), client)
+    assert client.reported == [(5, None, [], "unsure")]
     assert client.failed == []
+
+
+def test_null_topic_and_mixed_case_outcome_are_read() -> None:
+    client = FakeClient()
+    _run(FakeRouter(reply="TOPIC: null\nCONCEPT: a\nOUTCOME: Likely_Wrong"), client)
+    assert client.reported == [(5, None, ["a"], "likely_wrong")]
 
 
 @pytest.mark.parametrize(
     "reply",
     [
+        "",
         "not json",
-        '["a", "list"]',
-        '{"topic": 3, "concepts": [], "outcome": "unsure"}',
-        '{"topic": "x", "concepts": "ordering", "outcome": "unsure"}',
-        '{"topic": "x", "concepts": [3], "outcome": "unsure"}',
-        '{"topic": "x"}',
+        "TOPIC: Networks\nCONCEPT: ordering",
+        "TOPIC: Networks\nOUTCOME:",
     ],
 )
 def test_unreadable_reply_gives_the_ticket_back(reply: str) -> None:

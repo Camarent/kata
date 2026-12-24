@@ -231,7 +231,7 @@ def test_ok_mode_classifies_a_recognised_classification_prompt(
     assert json.loads(_unfence(_message(body)["content"])) == {"label": "stub-class"}
 
 
-def test_ok_mode_returns_tag_json_for_a_recognised_tag_prompt(
+def test_ok_mode_returns_a_tag_line_for_a_recognised_tag_prompt(
     make_stub: Callable[..., Any],
 ) -> None:
     stub = make_stub(mode="ok")
@@ -240,19 +240,15 @@ def test_ok_mode_returns_tag_json_for_a_recognised_tag_prompt(
         stub, "POST", "/v1/chat/completions", body=_chat(content="TAGS for this note")
     )
 
-    assert json.loads(_unfence(_message(body)["content"])) == {
-        "category": "stub-category",
-        "topic": "stub-topic",
-    }
+    assert _message(body)["content"] == "TAG: stub-category | stub-topic"
 
 
-def _worker_model_module() -> ModuleType:
-    spec = importlib.util.spec_from_file_location(
-        "kata_worker_model", REPO_ROOT / "worker" / "kata_worker" / "model.py"
-    )
+def _worker_module(relative_path: str) -> ModuleType:
+    path = REPO_ROOT / "worker" / "kata_worker" / relative_path
+    spec = importlib.util.spec_from_file_location(f"kata_worker_{path.stem}", path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
-    # model.py imports kata_worker.*; worker/ is on sys.path only in tests/worker, so add it here
+    # The module imports kata_worker.*; worker/ is on sys.path only in tests/worker, so add it here
     # alone and restore sys.path and sys.modules after.
     saved_path = list(sys.path)
     saved_modules = set(sys.modules)
@@ -267,11 +263,11 @@ def _worker_model_module() -> ModuleType:
     return module
 
 
-def test_ok_mode_answers_the_worker_tag_prompt_with_parseable_tag_json(
+def test_ok_mode_answers_the_worker_tag_prompt_with_a_parseable_tag_line(
     make_stub: Callable[..., Any],
 ) -> None:
     # The worker's real SYSTEM_PROMPT (kata_worker.model), loaded so a prompt change fails here.
-    system_prompt = str(_worker_model_module().SYSTEM_PROMPT)
+    system_prompt = str(_worker_module("model.py").SYSTEM_PROMPT)
     stub = make_stub(mode="ok")
     body = json.dumps(
         {
@@ -285,15 +281,14 @@ def test_ok_mode_answers_the_worker_tag_prompt_with_parseable_tag_json(
 
     _, reply = _request(stub, "POST", "/v1/chat/completions", body=body)
 
-    category, topic = _worker_model_module().tag_fields(
-        json.loads(_unfence(_message(reply)["content"]))
-    )
+    category, topic = _worker_module("model.py").tag_fields(_message(reply)["content"])
     assert (category, topic) == ("stub-category", "stub-topic")
 
 
-def test_ok_mode_answers_the_worker_scan_prompt_with_parseable_classification_json(
+def test_ok_mode_answers_the_worker_scan_prompt_with_a_parseable_class_line(
     make_stub: Callable[..., Any],
 ) -> None:
+    parse_classification = _worker_module("handlers/scan_classify.py").parse_classification
     stub = make_stub(mode="ok")
 
     _, body = _request(
@@ -303,10 +298,100 @@ def test_ok_mode_answers_the_worker_scan_prompt_with_parseable_classification_js
         body=_chat(content="You classify one scanned page of course material for a trainer."),
     )
 
-    assert json.loads(_unfence(_message(body)["content"])) == {
+    assert parse_classification(_message(body)["content"]) == {
         "area": "stub-area",
         "topic": "stub-topic",
         "candidates": [],
+    }
+
+
+def test_ok_mode_answers_the_exam_page_prompt_with_a_parseable_question_line(
+    make_stub: Callable[..., Any],
+) -> None:
+    parse_page_reply = _worker_module("handlers/exam_mode_extract.py").parse_page_reply
+    stub = make_stub(mode="ok")
+
+    _, body = _request(
+        stub,
+        "POST",
+        "/v1/chat/completions",
+        body=_chat(content="You read one exam page for a student."),
+    )
+
+    assert parse_page_reply(_message(body)["content"]) == [
+        {"question": "stub question", "choices": ["stub a", "stub b"], "picked": 0}
+    ]
+
+
+def test_ok_mode_answers_the_exam_analyse_prompt_with_a_parseable_outcome_line(
+    make_stub: Callable[..., Any],
+) -> None:
+    parse_reply = _worker_module("handlers/exam_mode_analyse.py").parse_reply
+    stub = make_stub(mode="ok")
+
+    _, body = _request(
+        stub,
+        "POST",
+        "/v1/chat/completions",
+        body=_chat(content="You analyse one answered exam question for a student."),
+    )
+
+    assert parse_reply(_message(body)["content"]) == {
+        "topic": "stub-topic",
+        "concepts": ["stub-concept"],
+        "outcome": "unsure",
+    }
+
+
+def test_ok_mode_answers_the_exam_import_prompt_with_a_parseable_line_reply(
+    make_stub: Callable[..., Any],
+) -> None:
+    parse_import_reply = _worker_module("handlers/exam_mode_import.py").parse_import_reply
+    stub = make_stub(mode="ok")
+
+    _, body = _request(
+        stub,
+        "POST",
+        "/v1/chat/completions",
+        body=_chat(content="You read one exam file for a student."),
+    )
+
+    assert parse_import_reply(_message(body)["content"]) == {
+        "title": "stub exam",
+        "questions": [
+            {
+                "question": "stub question",
+                "choices": ["stub a", "stub b"],
+                "answer": "stub a",
+                "correct": True,
+            }
+        ],
+    }
+
+
+def test_exam_import_prompt_with_unmarked_text_answers_answer_null(
+    make_stub: Callable[..., Any],
+) -> None:
+    parse_import_reply = _worker_module("handlers/exam_mode_import.py").parse_import_reply
+    stub = make_stub(mode="ok")
+
+    _, body = _request(
+        stub,
+        "POST",
+        "/v1/chat/completions",
+        body=_chat(content="You read one exam file for a student. UNMARKED-EXAM stub question"),
+    )
+
+    assert parse_import_reply(_message(body)["content"]) == {
+        "title": "stub exam",
+        "questions": [
+            {
+                "question": "stub question",
+                "choices": ["stub a", "stub b"],
+                "answer": "",
+                "correct": False,
+            }
+        ],
     }
 
 

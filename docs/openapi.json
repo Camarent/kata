@@ -3674,6 +3674,122 @@
         "title": "PageAcceptedOut",
         "type": "object"
       },
+      "PageAlsoKnownAsOut": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "merge_id": {
+            "title": "Merge Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "merge_id",
+          "label"
+        ],
+        "title": "PageAlsoKnownAsOut",
+        "type": "object"
+      },
+      "PageBlockOut": {
+        "properties": {
+          "block_hash": {
+            "title": "Block Hash",
+            "type": "string"
+          },
+          "concepts": {
+            "items": {
+              "$ref": "#/components/schemas/PageConceptOut"
+            },
+            "title": "Concepts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "block_hash",
+          "concepts"
+        ],
+        "title": "PageBlockOut",
+        "type": "object"
+      },
+      "PageConceptOut": {
+        "properties": {
+          "also_known_as": {
+            "items": {
+              "$ref": "#/components/schemas/PageAlsoKnownAsOut"
+            },
+            "title": "Also Known As",
+            "type": "array"
+          },
+          "concept_id": {
+            "title": "Concept Id",
+            "type": "integer"
+          },
+          "definition": {
+            "title": "Definition",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "word": {
+            "title": "Word",
+            "type": "string"
+          }
+        },
+        "required": [
+          "concept_id",
+          "word",
+          "label",
+          "definition",
+          "state",
+          "also_known_as"
+        ],
+        "title": "PageConceptOut",
+        "type": "object"
+      },
+      "PageMarksOut": {
+        "properties": {
+          "area": {
+            "title": "Area",
+            "type": "string"
+          },
+          "area_id": {
+            "title": "Area Id",
+            "type": "integer"
+          },
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/PageBlockOut"
+            },
+            "title": "Blocks",
+            "type": "array"
+          },
+          "topic": {
+            "title": "Topic",
+            "type": "string"
+          },
+          "topic_id": {
+            "title": "Topic Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "area_id",
+          "topic_id",
+          "area",
+          "topic",
+          "blocks"
+        ],
+        "title": "PageMarksOut",
+        "type": "object"
+      },
       "PointIn": {
         "properties": {
           "after_position": {
@@ -8765,6 +8881,64 @@
         "x-kata-auth": "user"
       }
     },
+    "/jobs/{job_id}/cancel": {
+      "post": {
+        "description": "Cancel the caller's queued or leased job: it fails with the cancelled code and is never claimed.\n\n204 also when the job is already done or failed (nothing changes). 404 for other users' or missing jobs.",
+        "operationId": "cancel_job_jobs__job_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "job not found or not the caller's"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel Job",
+        "x-kata-auth": "user"
+      }
+    },
     "/jobs/{job_id}/document/file": {
       "get": {
         "description": "The raw bytes of the document of a job the caller leased, with its stored media type.\n\n404 under the same rules as the usage route, and when the job's document is gone.",
@@ -10909,6 +11083,71 @@
           }
         ],
         "summary": "Get Page Classification",
+        "x-kata-auth": "user"
+      }
+    },
+    "/scan/marks": {
+      "get": {
+        "description": "The caller's stored marks of a page: each remembered block with its remembered concepts,\nbuilt as a rescan builds them. Ignored concepts are left out. Writes nothing and queues no job.\n\n404 when the caller has no classification for the page, or its topic is not visible.",
+        "operationId": "get_page_marks_scan_marks_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page_key",
+            "required": true,
+            "schema": {
+              "title": "Page Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageMarksOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "no cached classification for the page, or its topic not visible"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Page Marks",
         "x-kata-auth": "user"
       }
     },

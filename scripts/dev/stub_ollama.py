@@ -3,8 +3,10 @@
 Routes: GET /api/tags, GET /v1/models and POST /v1/chat/completions. The reply depends on the mode, set
 at start or per request with the X-Stub-Mode header:
   ok         classification or tag reply when the prompt has the marker, else fixed text; the worker's
-             real tag and scan prompts get the fenced JSON replies tag_fields and parse_classification read;
-             the exam-mode page, analyse and import prompts get the unfenced JSON replies those handlers read back
+             real tag and scan prompts get the TAG and CLASS lines tag_fields and parse_classification read;
+             the exam-mode page and analyse prompts get the reply lines those handlers read back; the import
+             prompt gets the TITLE, Q, CHOICE and ANSWER lines its handler reads back; an exam text holding
+             UNMARKED-EXAM gets ANSWER: null, so the question has no marked answer
   length     content cut short with finish_reason 'length', the way a model stops at max_tokens
   garbage    200 with a body that is not JSON
   reasoning  empty content, a reasoning field and finish_reason 'length' when max_tokens is small
@@ -41,46 +43,29 @@ REASONING_MAX_TOKENS = 64
 CLASSIFY_MARKER = "CLASSIFY"
 TAG_MARKER = "TAGS"
 # Substrings of the worker's real system prompts (kata_worker.model.SYSTEM_PROMPT and
-# kata_worker.handlers.scan_classify.SCAN_SYSTEM_PROMPT); the JSON replies match what tag_fields and
+# kata_worker.handlers.scan_classify.SCAN_SYSTEM_PROMPT); the line replies match what tag_fields and
 # parse_classification read back.
-WORKER_TAG_MARKER = '"category"'
+WORKER_TAG_MARKER = "TAG: <category> | <topic>"
 WORKER_SCAN_MARKER = "classify one scanned page"
 # Substrings of the exam-mode worker prompts (kata_worker.handlers.exam_mode_extract.SYSTEM_PROMPT and
-# kata_worker.handlers.exam_mode_analyse.SYSTEM_PROMPT); the unfenced JSON replies match what they read back.
+# kata_worker.handlers.exam_mode_analyse.SYSTEM_PROMPT); the page, analyse and import replies are lines.
 EXAM_PAGE_MARKER = "You read one exam page"
 EXAM_ANALYSE_MARKER = "You analyse one answered exam question"
 EXAM_IMPORT_MARKER = "You read one exam file"
-EXAM_IMPORT_REPLY = json.dumps(
-    {
-        "title": "stub exam",
-        "questions": [
-            {
-                "question": "stub question",
-                "choices": ["stub a", "stub b"],
-                "answer": "stub a",
-                "correct": True,
-            }
-        ],
-    }
+# An exam file text holding this marker has no marked answer: the import reply says ANSWER: null.
+UNMARKED_EXAM_MARKER = "UNMARKED-EXAM"
+EXAM_IMPORT_REPLY = "\n".join(
+    ["TITLE: stub exam", "Q: stub question", "CHOICE: stub a", "CHOICE: stub b", "ANSWER: stub a"]
 )
-EXAM_PAGE_REPLY = json.dumps(
-    {"questions": [{"question": "stub question", "choices": ["stub a", "stub b"], "picked": 0}]}
+EXAM_IMPORT_UNMARKED_REPLY = "\n".join(
+    ["TITLE: stub exam", "Q: stub question", "CHOICE: stub a", "CHOICE: stub b", "ANSWER: null"]
 )
-EXAM_ANALYSE_REPLY = json.dumps(
-    {"topic": "stub-topic", "concepts": ["stub-concept"], "outcome": "unsure"}
-)
+EXAM_PAGE_REPLY = "Q: stub question\nPICKED: stub a\nCHOICE: stub b"
+EXAM_ANALYSE_REPLY = "TOPIC: stub-topic\nCONCEPT: stub-concept\nOUTCOME: unsure"
 FENCE = "```"
 CLASSIFY_REPLY = f'{FENCE}json\n{{"label": "stub-class"}}\n{FENCE}'
-TAG_REPLY = (
-    f"{FENCE}json\n"
-    + json.dumps({"category": "stub-category", "topic": "stub-topic"})
-    + f"\n{FENCE}"
-)
-SCAN_REPLY = (
-    f"{FENCE}json\n"
-    + json.dumps({"area": "stub-area", "topic": "stub-topic", "candidates": []})
-    + f"\n{FENCE}"
-)
+TAG_REPLY = "TAG: stub-category | stub-topic"
+SCAN_REPLY = "CLASS: stub-area | stub-topic"
 FIXED_REPLY = "stub reply"
 TRUNCATED_REPLY = "stub reply cut"
 REASONING_TEXT = "stub reasoning"
@@ -105,6 +90,8 @@ def _ok_content(prompt: str) -> str:
     if WORKER_SCAN_MARKER in prompt:
         return SCAN_REPLY
     if EXAM_IMPORT_MARKER in prompt:
+        if UNMARKED_EXAM_MARKER in prompt:
+            return EXAM_IMPORT_UNMARKED_REPLY
         return EXAM_IMPORT_REPLY
     if EXAM_PAGE_MARKER in prompt:
         return EXAM_PAGE_REPLY

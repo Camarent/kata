@@ -105,6 +105,8 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .mc .ico { width: 14px; height: 14px; }
 .rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .settings-home ul { list-style: none; margin: 0; padding: 0; }
+.modelhost-actions { display: flex; flex-wrap: wrap; gap: var(--gap); }
+.modelhost-actions > .btn { overflow-wrap: anywhere; }
 .modelhost-engine-row { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--gap); }
 .rrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); }
 .rrow > .nm { flex: 1 1 auto; min-width: 0; }

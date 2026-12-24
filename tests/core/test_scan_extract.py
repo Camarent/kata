@@ -16,8 +16,10 @@ from kata_core.scan import extract
 from kata_core.scan.auto_merge import maybe_merge
 from kata_core.scan.extract import extract_output_hook
 from kata_core.scan.job_kinds import OUTPUT_HOOKS, SCAN_EXTRACT_KIND
-from kata_core.storage.concept_merges import effective_state
+from kata_core.storage.concept_merges import effective_state, undo_merge
 from kata_core.storage.concepts import create_concept, ignore_concept, set_concept_mark
+from kata_core.storage.page_scan import remember_choice
+from kata_core.storage.scan_blocks import page_block_words, remember_block_concepts
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
 from support.scratch_db import ScratchDatabase
 
@@ -211,7 +213,7 @@ def test_stored_output_is_the_rewritten_result(conn: psycopg.Connection[Any]) ->
     area, topic = _shared_topic(conn)
     worker = {"blocks": [{"id": 1, "concepts": [_concept("Mitosis", "Mitosis")]}]}
     output = _run(conn, alice, area, topic, [(1, TEACHABLE)], worker)
-    assert set(output) == {"areaId", "topicId", "blocks"}
+    assert set(output) == {"areaId", "topicId", "blocks", "bad_lines"}
     assert output["areaId"] == area
     assert output["topicId"] == topic
     assert set(output["blocks"][0]["concepts"][0]) == {
@@ -320,6 +322,33 @@ def test_remembered_concept_merged_later_comes_back_canonical(
     assert [known["label"] for known in concepts[0]["alsoKnownAs"]] == ["Cell division"]
 
 
+def test_rescan_after_a_merge_keeps_the_stored_id_so_undo_returns_it(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "extract-remember-undo")
+    area, topic = _shared_topic(conn)
+    _shared_concept(conn, topic, "Mitosis")
+    cell = create_concept(conn, topic, "Cell division", owner_user_id=alice)
+    payload = _hashed_payload(area, topic, "hash-remember-undo")
+    empty = {"blocks": [{"id": 1, "concepts": []}]}
+    _run_payload(
+        conn,
+        alice,
+        payload,
+        {"blocks": [{"id": 1, "concepts": [_concept("Cell division", "Cell division")]}]},
+    )
+    assert maybe_merge(conn, alice, topic, cell, {"name": "Mitosis", "confidence": 0.99}, 0.95)
+    _run_payload(conn, alice, payload, empty)
+    row = conn.execute(
+        "SELECT id FROM concept_merges WHERE user_id = %s AND merged_id = %s", (alice, cell)
+    ).fetchone()
+    assert row is not None
+    undo_merge(conn, alice, int(row[0]))
+
+    third = _run_payload(conn, alice, payload, empty)
+    assert [item["conceptId"] for item in third["blocks"][0]["concepts"]] == [cell]
+
+
 def test_block_without_hash_reuses_nothing(conn: psycopg.Connection[Any]) -> None:
     alice = _user(conn, "extract-nohash")
     area, topic = _shared_topic(conn)
@@ -344,10 +373,10 @@ def test_remembered_concepts_are_per_user(conn: psycopg.Connection[Any]) -> None
     assert other["blocks"][0]["concepts"] == []
 
 
-def test_remembered_concepts_not_reused_under_another_topic(conn: psycopg.Connection[Any]) -> None:
+def test_remembered_concepts_returned_under_another_topic(conn: psycopg.Connection[Any]) -> None:
     alice = _user(conn, "extract-moved")
     area, topic = _shared_topic(conn)
-    _shared_concept(conn, topic, "Mitosis")
+    mitosis = _shared_concept(conn, topic, "Mitosis")
     other_topic = ensure_topic(conn, area, "Genetics", owner_user_id=None)
     worker = {"blocks": [{"id": 1, "concepts": [_concept("Mitosis", "Mitosis")]}]}
     _run_payload(conn, alice, _hashed_payload(area, topic, "hash-moved"), worker)
@@ -358,7 +387,7 @@ def test_remembered_concepts_not_reused_under_another_topic(conn: psycopg.Connec
         _hashed_payload(area, other_topic, "hash-moved"),
         {"blocks": [{"id": 1, "concepts": []}]},
     )
-    assert moved["blocks"][0]["concepts"] == []
+    assert [item["conceptId"] for item in moved["blocks"][0]["concepts"]] == [mitosis]
 
 
 def test_memory_survives_a_move_away_and_back(conn: psycopg.Connection[Any]) -> None:
@@ -409,7 +438,7 @@ def test_which_one_answer_keeps_the_remembered_concept(conn: psycopg.Connection[
             ]
         },
     )
-    assert ambiguous["blocks"][0]["concepts"][0]["conceptId"] is None
+    assert [item["conceptId"] for item in ambiguous["blocks"][0]["concepts"]] == [mitosis, None]
 
     back = _run_payload(conn, alice, payload, {"blocks": [{"id": 1, "concepts": []}]})
     assert [item["conceptId"] for item in back["blocks"][0]["concepts"]] == [mitosis]
@@ -438,7 +467,7 @@ def test_rescan_with_other_topic_and_wording_keeps_concept_and_mark(
     assert effective_state(conn, alice, mitosis) == "known"
 
 
-def test_rescan_reuses_remembered_concept_by_normalised_name(
+def test_rescan_returns_remembered_concepts_not_the_worker_names(
     conn: psycopg.Connection[Any],
 ) -> None:
     alice = _user(conn, "extract-name-match")
@@ -475,9 +504,7 @@ def test_rescan_reuses_remembered_concept_by_normalised_name(
             ]
         },
     )
-    matched, fresh = rescan["blocks"][0]["concepts"]
-    assert matched["conceptId"] == mitosis
-    assert fresh["conceptId"] not in {mitosis, cytokinesis}
+    assert [item["conceptId"] for item in rescan["blocks"][0]["concepts"]] == [mitosis, cytokinesis]
 
 
 def test_rescan_with_other_block_hash_does_not_reuse(conn: psycopg.Connection[Any]) -> None:
@@ -551,3 +578,284 @@ def test_old_output_with_provider_and_model_drops_them_and_no_vendor_name(
     assert "model" not in output
     assert "anthropic" not in json.dumps(output)
     assert "claude-old-model" not in json.dumps(output)
+
+
+def test_unmarked_concept_state_is_new_never_null(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "extract-state-new")
+    area, topic = _shared_topic(conn)
+    _shared_concept(conn, topic, "Mitosis")
+    worker = {
+        "blocks": [
+            {
+                "id": 1,
+                "concepts": [
+                    _concept("Mitosis", "Mitosis"),
+                    _concept("Cell", "Cell", ["Cell (biology)", "Cell (battery)"]),
+                ],
+            }
+        ]
+    }
+    output = _run_payload(conn, alice, _hashed_payload(area, topic, "hash-state-new"), worker)
+    assert [item["state"] for item in output["blocks"][0]["concepts"]] == ["new", "new"]
+
+
+def test_remembered_known_concept_comes_back_known_with_stored_word_and_definition(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "extract-known-memory")
+    area, topic = _shared_topic(conn)
+    mitosis = create_concept(conn, topic, "Mitosis", owner_user_id=alice)
+    payload = _hashed_payload(area, topic, "hash-known")
+    worker = {
+        "blocks": [
+            {
+                "id": 1,
+                "concepts": [
+                    {
+                        "word": "Splitting",
+                        "name": "Mitosis",
+                        "definition": "Cell division into two daughter cells.",
+                        "candidates": [],
+                    }
+                ],
+            }
+        ]
+    }
+    _run_payload(conn, alice, payload, worker)
+    set_concept_mark(conn, alice, mitosis, "known")
+
+    rescan = _run_payload(conn, alice, payload, {"blocks": [{"id": 1, "concepts": []}]})
+    item = rescan["blocks"][0]["concepts"][0]
+    assert (item["conceptId"], item["state"], item["word"], item["label"]) == (
+        mitosis,
+        "known",
+        "Splitting",
+        "Mitosis",
+    )
+    assert item["definition"] == "Cell division into two daughter cells."
+
+
+def test_worker_word_is_stored_and_returned_on_rescan(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "extract-word-store")
+    area, topic = _shared_topic(conn)
+    mitosis = _shared_concept(conn, topic, "Mitosis")
+    payload = _hashed_payload(area, topic, "hash-word")
+    _run_payload(
+        conn,
+        alice,
+        payload,
+        {"blocks": [{"id": 1, "concepts": [_concept("Splitting", "Mitosis")]}]},
+    )
+    assert page_block_words(conn, alice, payload["page_key"]) == {
+        "hash-word": {mitosis: "Splitting"}
+    }
+
+    rescan = _run_payload(conn, alice, payload, {"blocks": [{"id": 1, "concepts": []}]})
+    assert rescan["blocks"][0]["concepts"][0]["word"] == "Splitting"
+
+
+def test_first_word_is_kept_when_block_names_one_concept_twice(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "extract-first-word")
+    area, topic = _shared_topic(conn)
+    mitosis = _shared_concept(conn, topic, "Mitosis")
+    payload = _hashed_payload(area, topic, "hash-first-word")
+    worker = {
+        "blocks": [
+            {
+                "id": 1,
+                "concepts": [_concept("Splitting", "Mitosis"), _concept("Division", "Mitosis")],
+            }
+        ]
+    }
+    _run_payload(conn, alice, payload, worker)
+    assert page_block_words(conn, alice, payload["page_key"]) == {
+        "hash-first-word": {mitosis: "Splitting"}
+    }
+
+
+def test_remembered_block_ignores_other_worker_concepts(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "extract-two-replies")
+    area, topic = _shared_topic(conn)
+    mitosis = _shared_concept(conn, topic, "Mitosis")
+    payload = _hashed_payload(area, topic, "hash-two-replies")
+    first = _run_payload(
+        conn, alice, payload, {"blocks": [{"id": 1, "concepts": [_concept("Mitosis", "Mitosis")]}]}
+    )
+    second = _run_payload(
+        conn, alice, payload, {"blocks": [{"id": 1, "concepts": [_concept("Meiosis", "Meiosis")]}]}
+    )
+    summary = [(item["conceptId"], item["state"]) for item in first["blocks"][0]["concepts"]]
+    assert summary == [(mitosis, "new")]
+    assert [
+        (item["conceptId"], item["state"]) for item in second["blocks"][0]["concepts"]
+    ] == summary
+
+
+def test_remembered_concept_without_stored_word_returns_its_label(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "extract-label-fallback")
+    area, topic = _shared_topic(conn)
+    mitosis = _shared_concept(conn, topic, "Mitosis")
+    payload = _hashed_payload(area, topic, "hash-label-fallback")
+    remember_block_concepts(conn, alice, payload["page_key"], "hash-label-fallback", [mitosis])
+    rescan = _run_payload(conn, alice, payload, {"blocks": [{"id": 1, "concepts": []}]})
+    item = rescan["blocks"][0]["concepts"][0]
+    assert item["conceptId"] == mitosis
+    assert item["word"] == "Mitosis"
+
+
+def test_ignored_remembered_concept_is_left_out_on_rescan(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "extract-ignore-after")
+    area, topic = _shared_topic(conn)
+    mitosis = _shared_concept(conn, topic, "Mitosis")
+    meiosis = _shared_concept(conn, topic, "Meiosis")
+    payload = _hashed_payload(area, topic, "hash-ignore-after")
+    _run_payload(
+        conn,
+        alice,
+        payload,
+        {
+            "blocks": [
+                {
+                    "id": 1,
+                    "concepts": [_concept("Mitosis", "Mitosis"), _concept("Meiosis", "Meiosis")],
+                }
+            ]
+        },
+    )
+    ignore_concept(conn, alice, mitosis)
+    rescan = _run_payload(conn, alice, payload, {"blocks": [{"id": 1, "concepts": []}]})
+    assert [item["conceptId"] for item in rescan["blocks"][0]["concepts"]] == [meiosis]
+
+
+def test_pending_which_one_item_is_added_to_remembered_block(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "extract-pending-join")
+    area, topic = _shared_topic(conn)
+    mitosis = _shared_concept(conn, topic, "Mitosis")
+    payload = _hashed_payload(area, topic, "hash-pending-join")
+    _run_payload(
+        conn, alice, payload, {"blocks": [{"id": 1, "concepts": [_concept("Mitosis", "Mitosis")]}]}
+    )
+    ambiguous = _run_payload(
+        conn,
+        alice,
+        payload,
+        {
+            "blocks": [
+                {
+                    "id": 1,
+                    "concepts": [_concept("Cell", "Cell", ["Cell (biology)", "Cell (battery)"])],
+                }
+            ]
+        },
+    )
+    concepts = ambiguous["blocks"][0]["concepts"]
+    assert [item["conceptId"] for item in concepts] == [mitosis, None]
+    assert concepts[1]["candidates"] != []
+    assert list(page_block_words(conn, alice, payload["page_key"])["hash-pending-join"]) == [
+        mitosis
+    ]
+
+
+def test_answered_which_one_item_joins_remembered_block(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "extract-answered-join")
+    area, topic = _shared_topic(conn)
+    mitosis = _shared_concept(conn, topic, "Mitosis")
+    meiosis = _shared_concept(conn, topic, "Meiosis")
+    payload = _hashed_payload(area, topic, "hash-answered-join")
+    _run_payload(
+        conn,
+        alice,
+        payload,
+        {"blocks": [{"id": 1, "concepts": [_concept("Splitting", "Mitosis")]}]},
+    )
+    remember_choice(conn, alice, topic, "Cell", meiosis)
+    answered = _run_payload(
+        conn,
+        alice,
+        payload,
+        {
+            "blocks": [
+                {
+                    "id": 1,
+                    "concepts": [_concept("Cell", "Cell", ["Cell (biology)", "Cell (battery)"])],
+                }
+            ]
+        },
+    )
+    assert [item["conceptId"] for item in answered["blocks"][0]["concepts"]] == [mitosis, meiosis]
+    assert page_block_words(conn, alice, payload["page_key"]) == {
+        "hash-answered-join": {mitosis: "Splitting", meiosis: "Cell"}
+    }
+
+
+@pytest.mark.parametrize(
+    ("extra", "expected"),
+    [
+        pytest.param({"bad_lines": 2}, 2, id="integer-copied"),
+        pytest.param({}, 0, id="missing-reads-zero"),
+    ],
+)
+def test_bad_lines_is_copied_and_missing_reads_zero(
+    conn: psycopg.Connection[Any], extra: dict[str, Any], expected: int
+) -> None:
+    alice = _user(conn, "extract-bad-lines")
+    area, topic = _shared_topic(conn)
+    worker = {"blocks": [{"id": 1, "concepts": []}], **extra}
+    output = _run(conn, alice, area, topic, [(1, TEACHABLE)], worker)
+    assert output["bad_lines"] == expected
+
+
+@pytest.mark.parametrize("value", ["2", True], ids=["text", "bool"])
+def test_non_integer_bad_lines_is_rejected(conn: psycopg.Connection[Any], value: object) -> None:
+    alice = _user(conn, "extract-bad-lines-type")
+    area, topic = _shared_topic(conn)
+    worker = {"blocks": [{"id": 1, "concepts": []}], "bad_lines": value}
+    with pytest.raises(ValueError, match="bad_lines must be an integer"):
+        _run(conn, alice, area, topic, [(1, TEACHABLE)], worker)
+
+
+def test_block_with_no_concept_and_no_memory_has_no_concepts_flag(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "extract-no-concepts")
+    area, topic = _shared_topic(conn)
+    worker = {"blocks": [{"id": 1, "concepts": []}]}
+    output = _run(conn, alice, area, topic, [(1, TEACHABLE)], worker)
+    assert output["blocks"][0]["noConcepts"] is True
+
+
+def test_skipped_block_has_no_concepts_flag(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "extract-skipped-flag")
+    area, topic = _shared_topic(conn)
+    worker = {"blocks": [{"id": 1, "concepts": []}]}
+    output = _run(conn, alice, area, topic, [(1, PHONE)], worker)
+    assert "noConcepts" not in output["blocks"][0]
+
+
+def test_block_with_all_concepts_ignored_has_no_concepts_flag(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "extract-ignored-flag")
+    area, topic = _shared_topic(conn)
+    mitosis = _shared_concept(conn, topic, "Mitosis")
+    ignore_concept(conn, alice, mitosis)
+    worker = {"blocks": [{"id": 1, "concepts": [_concept("Mitosis", "Mitosis")]}]}
+    output = _run(conn, alice, area, topic, [(1, TEACHABLE)], worker)
+    assert output["blocks"][0]["concepts"] == []
+    assert "noConcepts" not in output["blocks"][0]
+
+
+def test_block_with_bad_lines_has_no_concepts_flag(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "extract-bad-flag")
+    area, topic = _shared_topic(conn)
+    worker = {"bad_lines": 1, "blocks": [{"id": 1, "concepts": []}]}
+    output = _run(conn, alice, area, topic, [(1, TEACHABLE)], worker)
+    assert "noConcepts" not in output["blocks"][0]

@@ -23,7 +23,7 @@ SMOKE_PATH = REPO_ROOT / "scripts" / "smoke" / "smoke_core.py"
 EXAMPLE_PATH = REPO_ROOT / "config" / "kata.example.toml"
 MODULE_NAME = "smoke_core_under_test"
 HAIKU = "claude-haiku-5-5"
-REFUSED_MODELS = ("claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-5")
+REFUSED_MODELS = ("claude-sonnet-5-6", "claude-opus-5-5", "claude-fable-5-5")
 KEY = "sk-ant-test-SECRET-0123456789"
 EXPECTED_IDS = ["explain", "summary", "generate_course"]
 
@@ -160,7 +160,7 @@ def test_run_case_empty_reply_fails(smoke: ModuleType) -> None:
     assert result.passed is False
 
 
-SCAN_EXTRACT_REPLY = '{"blocks": [{"id": 1, "concepts": [{"word": "w", "name": "n", "definition": "d", "candidates": []}]}]}'
+SCAN_EXTRACT_REPLY = "BLOCK: 1\nCONCEPT: w | n | d"
 
 
 def _scan_extract_case(smoke: ModuleType) -> Any:
@@ -176,13 +176,37 @@ def _scan_extract_case(smoke: ModuleType) -> Any:
 def test_shape_ok_accepts_a_valid_scan_extract_reply(smoke: ModuleType) -> None:
     case = _scan_extract_case(smoke)
     assert smoke.shape_ok(case, SCAN_EXTRACT_REPLY) is True
-    assert smoke.shape_ok(case, "```json\n" + SCAN_EXTRACT_REPLY + "\n```") is True
+    assert smoke.shape_ok(case, "```\n" + SCAN_EXTRACT_REPLY + "\n```") is True
 
 
 def test_shape_ok_rejects_a_bad_scan_extract_reply(smoke: ModuleType) -> None:
     case = _scan_extract_case(smoke)
-    assert smoke.shape_ok(case, '{"blocks": "no"}') is False
+    assert smoke.shape_ok(case, "BLOCK: one") is False
     assert smoke.shape_ok(case, "not json") is False
+
+
+SCAN_CLASSIFY_REPLY = "CLASS: Networks | TCP\nCANDIDATE: Networks | UDP"
+
+
+def _scan_classify_case(smoke: ModuleType) -> Any:
+    return smoke.Case(
+        id="scan_classify",
+        task_class="scan_classify",
+        system="s",
+        input_path=Path("unused"),
+        is_json=True,
+    )
+
+
+def test_shape_ok_accepts_a_valid_scan_classify_line_reply(smoke: ModuleType) -> None:
+    case = _scan_classify_case(smoke)
+    assert smoke.shape_ok(case, SCAN_CLASSIFY_REPLY) is True
+
+
+def test_shape_ok_rejects_a_scan_classify_reply_without_a_class_line(smoke: ModuleType) -> None:
+    case = _scan_classify_case(smoke)
+    assert smoke.shape_ok(case, '{"area": "Networks", "topic": "TCP"}') is False
+    assert smoke.shape_ok(case, "CANDIDATE: Networks | UDP") is False
 
 
 def test_excerpt_masks_the_secret_before_the_cut(smoke: ModuleType) -> None:

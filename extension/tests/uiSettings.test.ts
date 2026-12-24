@@ -7,6 +7,7 @@ import {
   type SiteGrantApi,
 } from "../src/sidepanelSettings";
 import type { StorageArea } from "../src/tokenStore";
+import { refusalText } from "../src/ui/failureMessages";
 import {
   ignoredClientHandlers,
   renderIgnoredList,
@@ -915,9 +916,7 @@ describe("requestActiveSite", () => {
 
   it("refuses a page with no web origin without asking the browser", async () => {
     const { api, request } = fakeApi("chrome://settings/", true);
-    await expect(requestActiveSite(api)).rejects.toThrow(
-      "page has no usable URL",
-    );
+    await expect(requestActiveSite(api)).rejects.toThrow(refusalText("browser_page"));
     expect(request).not.toHaveBeenCalled();
   });
 });

@@ -21,23 +21,22 @@ from support.fake_idp import CLIENT_ID, FakeIdp
 from browser import oidc_harness
 from browser.oidc_harness import (
     authorize_urls,
-    install_identity_stub,
     send_panel_message,
     storage_get,
     storage_set,
 )
-from browser.panel_page import PANEL_INPUT_SELECTOR, PANEL_WAIT_SECONDS, open_panel
-from browser.signed_in import OIDC_KEY, SESSION_KEY, grant_host_permission
+from browser.panel_page import PANEL_WAIT_SECONDS, open_panel
+from browser.signed_in import OIDC_KEY, SESSION_KEY
 
 # Re-exported so pytest registers the harness fixtures for this module.
 cfg = oidc_harness.cfg
 db = oidc_harness.db
 fake_idp = oidc_harness.fake_idp
 oidc_core = oidc_harness.oidc_core
+dev_db_env = oidc_harness.dev_db_env
 
 TABS_SELECTOR = "nav.tabs"
 SIGNIN_FORM_SELECTOR = "form.signin"
-SUBMIT_SELECTOR = "form.signin wa-button"
 COURSES_ROUTE = "/v1/courses"
 HTTP_OK = 200
 # An expiry in the past (epoch ms): the stored token reads as expired, so the next call refreshes it.
@@ -63,16 +62,9 @@ def test_oidc_sign_in_refresh_and_sign_out(
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
     wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
     open_panel(driver, browser_name)
-    grant_host_permission(driver, oidc_core)
-    install_identity_stub(driver, fake_idp.issuer)
 
-    # Step 1: the core URL is entered and submitted.
-    # wa-input is not editable itself: the typed text goes to the real <input> in its shadow root.
-    host = driver.find_element("css selector", PANEL_INPUT_SELECTOR)
-    server = host.shadow_root.find_element("css selector", "input")
-    server.clear()
-    server.send_keys(oidc_core)
-    driver.find_element("css selector", SUBMIT_SELECTOR).click()
+    # Step 1: the core URL is entered and submitted (the shared sign-in helper).
+    oidc_harness.sign_in_panel(driver, oidc_core, fake_idp.issuer)
     wait.until(lambda d: d.execute_script(f"return !!document.querySelector('{TABS_SELECTOR}')"))
     assert driver.find_elements("css selector", SIGNIN_FORM_SELECTOR) == []
 

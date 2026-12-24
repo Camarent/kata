@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from kata_worker.providers.router import Router
 
 KIND = "scan.graph"
-PROMPT_VERSION = "scan-graph-1"
+PROMPT_VERSION = "scan-graph-2"
 PARAGRAPH_SEPARATOR = "\n\n"
 SCAN_GRAPH_PROMPT = (
     "You read one course page for a trainer and write its knowledge graph as tagged lines, one item per line. "
@@ -42,7 +42,11 @@ SCAN_GRAPH_PROMPT = (
     "A name only mentioned in passing is MENTIONED, not a CONCEPT. "
     "Scope public only for general knowledge; otherwise scope private, or omit the scope. "
     "A quote is copied verbatim from the page. "
-    "Write lines only, with no prose and no code fence."
+    "Write lines only, with no prose and no code fence. "
+    "Write each CONCEPT line directly followed by its own POINT lines, and each TOPIC line before its concepts. "
+    "Separate fields with ' | ' only, never commas. "
+    "Write the quote as the bare copied text, with no label. "
+    "Use the edge kind exactly as listed."
 )
 
 log = logging.getLogger(__name__)

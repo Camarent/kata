@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ScanChunkEvent } from "../src/conceptScan";
 import { fakeCoreClient } from "./helpers/coreMocks";
+import { scanPageOf } from "./helpers/scanPageOf";
 import { createConceptScanner } from "../src/backgroundRescan";
 import type { ChromeLike, ScanResponse } from "../src/messages";
 import type { TokenStore } from "../src/tokenStore";
@@ -36,7 +37,7 @@ function failingPage(initial: { id: string; text: string }[]) {
     tabs: {
       query: () => Promise.resolve([{ id: TAB, url: PAGE_URL }]),
       sendMessage(_tabId: number, message: { type: string }) {
-        if (message.type === "scan") return Promise.resolve({ blocks } as ScanResponse);
+        if (message.type === "scan") return Promise.resolve({ url: PAGE_URL, blocks } as ScanResponse);
         return Promise.resolve(undefined);
       },
     },
@@ -79,6 +80,7 @@ function failingPage(initial: { id: string; text: string }[]) {
     maxWaitMs: 1000,
   });
   return {
+    api,
     scanner,
     faults,
     setPage(next: { id: string; text: string }[]) {
@@ -108,7 +110,7 @@ describe("rescan keeps the blocks of failed chunks", () => {
 
   async function watched(initial = PAGE_BLOCKS) {
     const page = failingPage(initial);
-    const first = await page.scanner.scanPage(SESSION, TAB, PAGE_URL);
+    const first = await scanPageOf(page.api, page.scanner, SESSION, TAB, PAGE_URL);
     if ("error" in first) throw new Error(first.error);
     page.scanner.startRescan(TAB, PAGE_URL, first);
     return page;
@@ -116,7 +118,8 @@ describe("rescan keeps the blocks of failed chunks", () => {
 
   it("a rescan whose second chunk job fails keeps that chunk's old block", async () => {
     const page = await watched();
-    page.faults.texts.add(PAGE_BLOCKS[1].text);
+    page.setPage([PAGE_BLOCKS[0], { id: "b2", text: "Call 555-0199." }]);
+    page.faults.texts.add("Call 555-0199.");
     await rescanAfterChange(page.scanner);
     expect(blockIdsOf(page.scanner)).toEqual(["b1", "b2"]);
     expect(page.scanner.current()?.result.chunks.find((status) => status.chunkId === 1)?.state).toBe("failed");
@@ -125,8 +128,12 @@ describe("rescan keeps the blocks of failed chunks", () => {
 
   it("a rescan where every extract fails keeps all previous blocks", async () => {
     const page = await watched();
-    page.faults.texts.add(PAGE_BLOCKS[0].text);
-    page.faults.texts.add(PAGE_BLOCKS[1].text);
+    page.setPage([
+      { id: "b1", text: "The TCP handshake has four steps." },
+      { id: "b2", text: "Call 555-0199." },
+    ]);
+    page.faults.texts.add("The TCP handshake has four steps.");
+    page.faults.texts.add("Call 555-0199.");
     await rescanAfterChange(page.scanner);
     expect(blockIdsOf(page.scanner)).toEqual(["b1", "b2"]);
     page.scanner.stopRescan();

@@ -110,6 +110,29 @@ describe("exam import confirmation screen", () => {
     expect(el.querySelectorAll("input[type=checkbox]")).toHaveLength(2);
   });
 
+  it("marks a question with no answer Unknown, with neither Right nor Wrong", () => {
+    const props: ExamImportConfirmProps = {
+      kind: "ready",
+      title: "t",
+      questions: [
+        {
+          position: 0,
+          question: "What is ARP?",
+          choices: ["x", "y"],
+          answer: "",
+          correct: false,
+          kept: true,
+        },
+      ],
+      concepts: [],
+    };
+    const el = renderExamImportConfirm(props, handlers());
+    const mark = el.querySelector(".em-import-unknown");
+    expect(mark?.textContent).toBe(EXAM_MODE_TEXT.importUnknown);
+    expect(el.textContent).not.toContain(EXAM_MODE_TEXT.importRight);
+    expect(el.textContent).not.toContain(EXAM_MODE_TEXT.importWrong);
+  });
+
   it("lists the new concepts as text with no untick control", () => {
     const el = renderExamImportConfirm(readyProps(), handlers());
     const concept = el.querySelector(".em-import-concept");

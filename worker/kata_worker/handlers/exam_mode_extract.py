@@ -9,51 +9,59 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
+from kata_worker.block_lines import is_none_line, joined_lines
 from kata_worker.handlers.exam_mode_analyse import EXAM_ANALYSE_CLASS
-from kata_worker.json_repair import parse_model_json
 
 if TYPE_CHECKING:
     from kata_worker.core_client import CoreClient, ExamAnalysisItem
     from kata_worker.providers.router import Router
 
+Q_LINE = "Q"
+CHOICE_LINE = "CHOICE"
+PICKED_LINE = "PICKED"
 SYSTEM_PROMPT = (
-    "You read one exam page for a student. The user message is the page text. Reply with one JSON "
-    'object only, shaped as {"questions": [{"question": <text>, "choices": [<text>], "picked": <index or null>}]}. '
-    "List every question on the page in order; picked is the index of the choice the student picked, or null. "
-    "Do not wrap the JSON in a code fence."
+    "You read one exam page for a student. For each question on the page, in order, reply with one "
+    "Q: <question> line, then one line per choice in order: CHOICE: <text>, or PICKED: <text> for the "
+    "choice the student picked. A page with no question: reply with the single line NONE. "
+    "Reply with these lines only: no prose, no code fence."
 )
 
 log = logging.getLogger(__name__)
 
 
+def _finish(question: str, rows: list[tuple[str, str]]) -> dict[str, Any] | None:
+    """Return the question from its (tag, body) choice rows, or None when malformed: no text, an empty
+    choice, or two PICKED rows."""
+    choices = [body for _, body in rows]
+    picks = [index for index, (tag, _) in enumerate(rows) if tag == PICKED_LINE]
+    if not question or "" in choices or len(picks) > 1:
+        return None
+    return {"question": question, "choices": choices, "picked": picks[0] if picks else None}
+
+
 def parse_page_reply(reply: str) -> list[dict[str, Any]]:
-    """Read the model reply: an object whose `questions` list holds text `question`, text `choices`, `picked`.
+    """Read the reply lines: each Q line starts a question, each CHOICE or PICKED line after it a choice.
 
-    Raise TypeError on another shape; ReplyJsonError (a ValueError) on text that is not JSON, even after
-    missing closers are added. A code fence around the reply is dropped first.
+    picked is the position of the PICKED line among the choices, or None. A malformed question is dropped
+    and counted in one log line with no page text. Raise TypeError when the reply has no Q line and no
+    NONE line; a NONE reply gives no questions.
     """
-    data, _ = parse_model_json(reply)
-    if not isinstance(data, dict):
-        raise TypeError("reply is not a JSON object")
-    questions = data.get("questions")
-    if not isinstance(questions, list):
-        raise TypeError("questions is not a list")
-    return [_parse_question(raw) for raw in questions]
-
-
-def _parse_question(raw: object) -> dict[str, Any]:
-    if not isinstance(raw, dict):
-        raise TypeError("question is not a JSON object")
-    question = raw.get("question")
-    if not isinstance(question, str):
-        raise TypeError("question is not text")
-    choices = raw.get("choices")
-    if not isinstance(choices, list) or not all(isinstance(choice, str) for choice in choices):
-        raise TypeError("choices is not a list of text")
-    picked = raw.get("picked")
-    if picked is not None and (not isinstance(picked, int) or isinstance(picked, bool)):
-        raise TypeError("picked is neither an index nor null")
-    return {"question": question, "choices": choices, "picked": picked}
+    blocks: list[tuple[str, list[tuple[str, str]]]] = []
+    for tag, body in joined_lines(reply, (Q_LINE, CHOICE_LINE, PICKED_LINE)):
+        if tag == Q_LINE:
+            blocks.append((body, []))
+        elif blocks:
+            blocks[-1][1].append((tag, body))
+    none_seen = any(is_none_line(raw) for raw in reply.splitlines())
+    if not blocks and not none_seen:
+        raise TypeError("reply has no Q line and no NONE line")
+    questions = [
+        parsed for parsed in (_finish(q, rows) for q, rows in blocks) if parsed is not None
+    ]
+    dropped = len(blocks) - len(questions)
+    if dropped:
+        log.warning("dropped %d malformed question(s) from an exam page reply", dropped)
+    return questions
 
 
 def handle_page(item: ExamAnalysisItem, router: Router, client: CoreClient) -> None:

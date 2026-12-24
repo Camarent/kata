@@ -20,6 +20,10 @@ JOB_COLUMNS = (
     "id, user_id, payload, status, lease_expires_at, attempts, result_topic_id, kind, output"
 )
 DEFAULT_KIND = "tag"
+# The stored output `error` of a job its owner cancelled.
+CANCELLED_ERROR = "cancelled"
+# Kinds that yield to every other claimable kind: a bulk backlog must not hold up interactive work.
+BACKGROUND_KINDS: tuple[str, ...] = ("scan.match",)
 
 
 @dataclass(frozen=True)
@@ -59,6 +63,39 @@ def enqueue(
         raise RuntimeError("enqueue: INSERT ... RETURNING id returned no row")
     job_id: int = row[0]
     return job_id
+
+
+def scheduled_job(
+    conn: psycopg.Connection[Any], user_id: int, payload: str, kind: str
+) -> int | None:
+    """Id of the user's newest queued, leased or done job of `kind` with exactly this payload, else None."""
+    row = conn.execute(
+        "SELECT id FROM jobs WHERE user_id = %s AND kind = %s AND payload = %s "
+        "AND status IN ('queued', 'leased', 'done') ORDER BY id DESC LIMIT 1",
+        (user_id, kind, payload),
+    ).fetchone()
+    return None if row is None else int(row[0])
+
+
+def has_cancelled_match_job(conn: psycopg.Connection[Any], user_id: int, job_id: int) -> bool:
+    """True when a job of `user_id` listed in the `match_job_ids` of job `job_id`'s output is cancelled.
+
+    A cancelled match job is no longer scheduled, so a rescan of the graph job must run again to queue it.
+    """
+    row = conn.execute(
+        "SELECT output FROM jobs WHERE id = %s AND user_id = %s", (job_id, user_id)
+    ).fetchone()
+    if row is None or not isinstance(row[0], dict):
+        return False
+    listed = row[0].get("match_job_ids")
+    if not isinstance(listed, list) or not listed:
+        return False
+    found = conn.execute(
+        "SELECT EXISTS (SELECT 1 FROM jobs WHERE id = ANY(%s) AND user_id = %s "
+        "AND status = 'failed' AND output->>'error' = %s)",
+        (listed, user_id, CANCELLED_ERROR),
+    ).fetchone()
+    return found is not None and bool(found[0])
 
 
 def fail_exhausted(
@@ -102,9 +139,11 @@ def claim_next(
     kinds: tuple[str, ...] = (DEFAULT_KIND,),
     max_attempts: int | None = None,
     lease_seconds_by_kind: Mapping[str, int] | None = None,
+    background_kinds: tuple[str, ...] = BACKGROUND_KINDS,
 ) -> Job | None:
     """Lease the oldest job of `user_id` with a kind in `kinds`: queued, or lease expired.
 
+    A job whose kind is in `background_kinds` is claimed only after every other claimable job.
     `user_id` None leases across all users (a machine worker).
     A queued job with run_after later than `now` is not yet claimable.
     The claimed job is set to leased with lease_expires_at = now + lease, where lease is
@@ -119,8 +158,8 @@ def claim_next(
         "WHERE (%s::int IS NULL OR user_id = %s) AND kind = ANY(%s) AND ((status = 'queued' "
         "AND (run_after IS NULL OR run_after <= %s)) "
         "OR (status = 'leased' AND lease_expires_at <= %s)) "
-        "ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED",
-        (user_id, user_id, list(kinds), now, now),
+        "ORDER BY (kind = ANY(%s)), id LIMIT 1 FOR UPDATE SKIP LOCKED",
+        (user_id, user_id, list(kinds), now, now, list(background_kinds)),
     ).fetchone()
     if picked is None:
         return None
@@ -205,6 +244,20 @@ def fail(
         "WHERE id = %s AND (%s::int IS NULL OR user_id = %s) AND status = 'leased' "
         "AND (%s::timestamptz IS NULL OR lease_expires_at = %s) RETURNING id",
         (job_id, user_id, user_id, lease_expires_at, lease_expires_at),
+    ).fetchone()
+    return row is not None
+
+
+def cancel(conn: psycopg.Connection[Any], job_id: int, user_id: int) -> bool:
+    """Mark a queued or leased job of `user_id` failed with the cancelled code, in one statement.
+
+    Clears the lease and stores `{"error": CANCELLED_ERROR}` as the output. Returns False when no
+    queued or leased job of `user_id` has that id (missing, another user's, or already done or failed).
+    """
+    row = conn.execute(
+        "UPDATE jobs SET status = 'failed', lease_expires_at = NULL, output = %s "
+        "WHERE id = %s AND user_id = %s AND status IN ('queued', 'leased') RETURNING id",
+        (Jsonb({"error": CANCELLED_ERROR}), job_id, user_id),
     ).fetchone()
     return row is not None
 

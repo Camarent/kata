@@ -22,6 +22,7 @@ from typing import Any
 
 import pytest
 
+from browser.oidc_harness import ACTIVATE_PAGE_AND_CLICK
 from browser.panel_page import PANEL_WAIT_SECONDS, deep_exists, deep_find, open_panel, panel_url
 from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import JOB_FAILED, claim_page, graph_routes, scan_job_routes, stub_core
@@ -92,22 +93,6 @@ const pagePath = arguments[0];
   const page = tabs.find((tab) => tab.url && tab.url.endsWith(pagePath));
   if (!page) throw new Error("scan page tab not found");
   await chrome.tabs.update(page.id, { active: true });
-  return true;
-})().then(() => done({ ok: true }), (err) => done({ error: String(err) }));
-"""
-# Makes the fixture tab active, then clicks the panel element `selector` (the arguments are the page path
-# and the selector).
-ACTIVATE_PAGE_AND_CLICK = """
-const done = arguments[arguments.length - 1];
-const [pagePath, selector] = arguments;
-(async () => {
-  const tabs = await chrome.tabs.query({});
-  const page = tabs.find((tab) => tab.url && tab.url.endsWith(pagePath));
-  if (!page) throw new Error("scan page tab not found");
-  await chrome.tabs.update(page.id, { active: true });
-  const node = document.querySelector(selector);
-  if (!node) throw new Error(`no element ${selector}`);
-  node.click();
   return true;
 })().then(() => done({ ok: true }), (err) => done({ error: String(err) }));
 """

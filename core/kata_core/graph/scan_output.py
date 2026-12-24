@@ -6,8 +6,9 @@ job payload carries the page as `{page_key, url, title, text}`.
 
 A point whose quote is not on the page text is dropped and counted in `quote_missing`; its concept
 stays. An edge end that is not a concept of this scan resolves by normalised name to a stored
-concept, else the edge is dropped and counted in `edge_missing`. All rows store in one savepoint:
-a malformed row or a failed write stores nothing.
+concept, else the edge is dropped and counted in `edge_missing`. A row whose store raises ValueError
+(a point or context naming a concept with no row in this scan, an empty name) is rolled back alone
+and counted in `bad_lines`. A malformed output or job payload stores nothing.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from typing import Any
 
 import psycopg
 
+from kata_core.config import load_config
 from kata_core.graph.concepts import (
     canonical_concept_id,
     upsert_concept,
@@ -29,7 +31,7 @@ from kata_core.graph.concepts import (
 from kata_core.graph.contexts import upsert_context, upsert_mention
 from kata_core.graph.normalise import norm
 from kata_core.graph.points import upsert_point
-from kata_core.jobs.queue import Job, enqueue, store_output
+from kata_core.jobs.queue import Job, enqueue, scheduled_job, store_output
 
 # The kind of the match job queued per stored concept. job_kinds re-exports it.
 SCAN_MATCH_KIND = "scan.match"
@@ -43,6 +45,9 @@ EDGE_KINDS = {
     "related": "related",
 }
 COUNT_KEYS = ("topics", "concepts", "points", "contexts", "mentions", "edges")
+# Per-user transaction advisory lock: parts of one page store under it, one at a time.
+SCAN_LOCK_KEY_PREFIX = "scan_graph_user:"
+LOCK_KEY_SEED = 0
 _NONE = type(None)
 
 
@@ -97,7 +102,12 @@ def scan_graph_output_hook(
     """
     page = _page(job)
     rows, bad_lines, engine, prompt_version = _checked_output(output)
+    match_limit = _part_match_limit(page, int(load_config().get("scan", "max_match_jobs_per_scan")))
     with conn.transaction():
+        conn.execute(
+            "SELECT pg_advisory_xact_lock(hashtextextended(%s, %s))",
+            (f"{SCAN_LOCK_KEY_PREFIX}{job.user_id}", LOCK_KEY_SEED),
+        )
         source_id = upsert_source(conn, job.user_id, page["page_key"], page["url"], page["title"])
         scan = _Scan(
             user_id=job.user_id,
@@ -107,13 +117,18 @@ def scan_graph_output_hook(
             page_norm=norm(page["text"]),
         )
         for row in rows:
-            _STORE[row["kind"]](conn, scan, row)
-        # one match job per concept this scan stored; a concept whose match job is queued, leased or
-        # done keeps that one, so a rescan adds no copy and judges no pair again
+            if not _store_row(conn, scan, row):
+                bad_lines += 1
+        # one match job per concept this scan stored, at most match_limit new ones per scan; a
+        # concept whose match job is queued, leased or done keeps that one, so a rescan adds no copy
+        # and judges no pair again
+        match_job_ids: list[int] = []
         for concept_id in scan.concepts.values():
+            if len(match_job_ids) == match_limit:
+                break
             payload = _match_payload(concept_id)
-            if not _match_scheduled(conn, job.user_id, payload):
-                enqueue(conn, job.user_id, payload, kind=SCAN_MATCH_KIND)
+            if scheduled_job(conn, job.user_id, payload, SCAN_MATCH_KIND) is None:
+                match_job_ids.append(enqueue(conn, job.user_id, payload, kind=SCAN_MATCH_KIND))
         result = {
             "counts": scan.counts,
             "quote_missing": scan.quote_missing,
@@ -122,24 +137,37 @@ def scan_graph_output_hook(
             "prompt_version": prompt_version,
             "source_id": source_id,
             "page_key": page["page_key"],
+            "match_job_ids": match_job_ids,
         }
         if store_output(conn, job.id, job.user_id, result) is None:
             raise LookupError(f"job {job.id} of user {job.user_id} is not leased")
 
 
+def _store_row(conn: psycopg.Connection[Any], scan: _Scan, row: dict[str, Any]) -> bool:
+    """Store one row in its own savepoint. Returns False when it raised ValueError: that row is rolled back alone."""
+    try:
+        with conn.transaction():
+            _STORE[row["kind"]](conn, scan, row)
+    except ValueError:
+        return False
+    return True
+
+
+def _part_match_limit(page: dict[str, Any], max_match_jobs: int) -> int:
+    """This job's share of the page's match-job limit. Parts of one page split it by index, the first parts taking the remainder."""
+    part = page.get("part")
+    if part is None:
+        return max_match_jobs
+    index = part.get("index") if isinstance(part, dict) else None
+    total = part.get("total") if isinstance(part, dict) else None
+    if type(index) is not int or type(total) is not int or not 0 <= index < total:
+        raise ValueError(f"scan graph job part needs integers 0 <= index < total, got {part!r}")
+    return max_match_jobs // total + (1 if index < max_match_jobs % total else 0)
+
+
 def _match_payload(concept_id: int) -> str:
     """The payload of the scan.match job for one concept, as the worker reads it."""
     return json.dumps({"concept_id": concept_id})
-
-
-def _match_scheduled(conn: psycopg.Connection[Any], user_id: int, payload: str) -> bool:
-    """True when a scan.match job with this payload is queued, leased or done for the user."""
-    row = conn.execute(
-        "SELECT 1 FROM jobs WHERE user_id = %s AND kind = %s AND payload = %s "
-        "AND status IN ('queued', 'leased', 'done') LIMIT 1",
-        (user_id, SCAN_MATCH_KIND, payload),
-    ).fetchone()
-    return row is not None
 
 
 def _page(job: Job) -> dict[str, Any]:

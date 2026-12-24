@@ -30,17 +30,8 @@ SOURCE_BODY = "Cells divide by mitosis, and a nucleus holds the genes."
 GARBAGE_REPLIES = ["this is not json at all", "still no json here { ["]
 GARBAGE_SPARE = 2
 
-OK_CONCEPTS = [
-    {"area": "Biology", "topic": "Cells", "name": "Mitosis"},
-    {"area": "Biology", "topic": "Cells", "name": "Nucleus"},
-]
-# The valid reply minus its last "]}": the closers are missing, the worker repairs them.
-OK_REPLY = json.dumps({"concepts": OK_CONCEPTS})[:-2]
-HOSTILE_CONCEPTS = [
-    {"area": "Biology", "topic": "Cells", "name": "Mitosis"},
-    {"area": "Biology", "topic": "Cells", "name": "Nu\u0007cleus"},
-]
-HOSTILE_REPLY = json.dumps({"concepts": HOSTILE_CONCEPTS})
+OK_REPLY = "CONCEPT: Biology | Cells | Mitosis\nCONCEPT: Biology | Cells | Nucleus"
+HOSTILE_REPLY = "CONCEPT: Biology | Cells | Mitosis\nCONCEPT: Biology | Cells | Nu\u0007cleus"
 
 
 def _bearer(token: str) -> dict[str, str]:
@@ -124,7 +115,7 @@ def test_source_read_ends_done_with_rows_for_the_user(
             assert found is not None and int(found[0]) in visible_topics, row
 
 
-def test_garbage_reply_fails_the_source_read_job_with_parse_error(
+def test_garbage_reply_local_parse_error_goes_to_cloud_and_ends_no_cloud_key(
     db: ScratchDatabase,
     live_core: str,
     enrolled: Callable[[str, str], str],

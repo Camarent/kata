@@ -82,10 +82,11 @@ def test_machine_output_on_leased_job_reaches_the_hook_path(
     machine = _machine(cfg)
     client.get("/jobs/next", headers=machine)
 
-    # The default kind has no output hook: 422 means the job was found and leased for the machine.
+    # The default kind has no output hook: 422 means the job was found and leased for the machine,
+    # and the core fails it with parse_error.
     resp = client.post(f"/jobs/{job_id}/output", json={"output": {"x": 1}}, headers=machine)
     assert resp.status_code == 422
-    assert _job_row(db, job_id)[0] == "leased"
+    assert _job_row(db, job_id)[0] == "failed"
 
 
 def test_interactive_worker_is_scoped_to_its_own_user(

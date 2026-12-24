@@ -48,10 +48,15 @@ def classify_output_hook(
         "area": area,
         "topic": topic,
         "isNew": is_new,
-        "candidates": candidates,
+        "candidates": [
+            {"topicId": match_id, "area": match_area, "topic": match_topic}
+            for match_id, match_area, match_topic in match_candidates(visible, candidates)
+        ],
     }
     if "picks" in output:
         result["picks"] = output["picks"]
+    if isinstance(output.get("unseen"), list):
+        result["unseen"] = output["unseen"]
     if store_output(conn, job.id, job.user_id, result) is None:
         raise LookupError(f"job {job.id} of user {job.user_id} is not leased")
 
@@ -63,6 +68,28 @@ def match_taxonomy(taxonomy: Sequence[tuple[str, str]], area: str, topic: str) -
         if (taxonomy_area.lower(), taxonomy_topic.lower()) == wanted:
             return index
     return None
+
+
+def match_candidates(
+    visible: list[tuple[int, str, str, bool]],
+    candidates: Sequence[dict[str, str]],
+) -> list[tuple[int, str, str]]:
+    """Return (topic_id, area, topic) of each candidate that names a visible topic, ignoring case, in candidate order.
+
+    When the caller's own topic and a shared one have the same name, the caller's own topic wins.
+    A candidate with no visible topic is dropped.
+    """
+    by_name: dict[tuple[str, str], tuple[int, str, str]] = {}
+    for topic_id, area, topic, private in visible:
+        key = (area.lower(), topic.lower())
+        if key not in by_name or private:
+            by_name[key] = (topic_id, area, topic)
+    matched: list[tuple[int, str, str]] = []
+    for candidate in candidates:
+        hit = by_name.get((candidate["area"].lower(), candidate["topic"].lower()))
+        if hit is not None:
+            matched.append(hit)
+    return matched
 
 
 def _stored_topic(

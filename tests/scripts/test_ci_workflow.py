@@ -44,6 +44,22 @@ def test_checks_job_runs_the_full_pytest_suite():
     assert any("pytest tests" in run for run in runs)
 
 
+def test_checks_job_applies_fast_settings_to_postgres_before_pytest():
+    _, doc = _workflow()
+    steps = doc["jobs"]["checks"]["steps"]
+    runs = [str(step.get("run", "")) for step in steps]
+    names = [str(step.get("name", "")) for step in steps]
+    fast = [i for i, run in enumerate(runs) if "pg_fast.sql" in run]
+    assert len(fast) == 1
+    client = names.index("PostgreSQL 19 client tools")
+    pytest_step = next(i for i, run in enumerate(runs) if "pytest tests" in run)
+    assert client < fast[0] < pytest_step
+    assert runs[fast[0]].strip() == (
+        "psql -h 127.0.0.1 -p 54329 -U kata_dev -d kata_dev -v ON_ERROR_STOP=1 "
+        "-f scripts/dev/pg_fast.sql"
+    )
+
+
 def test_browser_chrome_job_is_secretless_and_runs_the_chrome_tier():
     text, doc = _workflow()
     job = doc["jobs"]["browser-chrome"]

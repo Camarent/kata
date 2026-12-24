@@ -162,10 +162,15 @@ export function renderLocalModel(handlers: PanelHandlers): HTMLElement {
   // The engine choice and Use engine share one row (modelhost-engine-row) so Use engine never wraps below its select.
   const engineRow = el("div", undefined, "modelhost-engine-row");
   engineRow.append(engine, useEngine);
-  section.append(
+  // Start, Measure and Status share one wrapping row (modelhost-actions) so their labels never overflow a narrow panel.
+  const actionRow = el("div", undefined, "modelhost-actions");
+  actionRow.append(
     button("Start", "modelhost-start", () => ({ action: "start" })),
     button("Measure", "modelhost-measure", () => ({ action: "measure" })),
     button("Status", "modelhost-status", () => ({ action: "status" })),
+  );
+  section.append(
+    actionRow,
     engineRow,
     text,
     models,

@@ -5,10 +5,15 @@
  * Text is kept in this file (see the screen text consts below).
  */
 import type { JSX } from "preact";
-import { useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Btn } from "../jsx/Btn";
 import { ExplainBackTurn, QuizTurn, type ExplainBackGrade, type QuizGrade } from "../studyTurns";
-import { CardCalibrate, type CalibrationApi } from "./cardCalibrate";
+import {
+  CardCalibrate,
+  type CalibrationApi,
+  type StudyConceptInput,
+} from "./cardCalibrate";
+import type { StudyConceptId } from "../../studyConcept";
 import { CardDaily, type DailyApi } from "./cardDaily";
 import { userMessage } from "../userMessage";
 import type {
@@ -33,6 +38,11 @@ const BACK = "Back";
 const EXPLAIN = "Explain it back";
 const QUIZ = "Quiz me";
 const CALIBRATE = "Calibrate";
+/** Why Explain it back and Calibrate are off: no study concept of the page, or several match it. */
+const UNMATCHED_TEXT: Record<UnmatchedReason, string> = {
+  none: "No study concept matches this page. Scan the page in the panel first.",
+  ambiguous: "Several study concepts match this page, so none can be picked.",
+};
 const DAILY = "Today's five minutes";
 const REPORT = "Report wrong";
 const PLACEHOLDER = "Type a question";
@@ -48,6 +58,12 @@ const EXPLAIN_POLL_LIMIT = 60;
 /** Explain-back error copy: a check the core failed, and a check still pending at the poll limit. */
 const EXPLAIN_FAILED = "explain-back job failed";
 const EXPLAIN_PENDING = "explain-back job still pending after the poll limit";
+/** Ask kata polling: the wait between reads of the conversation, and how many reads before it gives up. */
+const ASK_POLL_MS = 1000;
+const ASK_POLL_LIMIT = 30;
+/** Ask kata copy: the answer still pending at the poll limit, and the button that reads again. */
+const ASK_PENDING = "Kata has not answered yet.";
+const RETRY = "Retry";
 /** Shown with the id of a covered or missed point the concept does not list (should not happen). */
 const POINT_UNNAMED = "point";
 
@@ -73,6 +89,11 @@ export interface AssistantApi {
     input: StudyAssistantTurnIn,
   ): Promise<StudyConversationOut>;
   /**
+   * Reads one conversation with its turns. After a turn whose user turn carries an ask id, the screen reads
+   * until the kata turn of that ask appears. When absent, no answer shows after a turn.
+   */
+  getStudyAssistant?(conversationId: number): Promise<StudyConversationOut>;
+  /**
    * Grades the answer to one item of a quiz the core created for a Quiz me turn. When absent, the quiz
    * answer is posted but not graded, so no verdict or quote shows.
    */
@@ -85,17 +106,34 @@ export interface AssistantApi {
    * Queues the explain-back check of an explanation, and reads its job. When any of these three is absent,
    * Explain it back posts the explanation as a plain assistant turn, so no covered or missed points show.
    */
-  postStudyExplainBack?(input: StudyExplainIn): Promise<StudyExplainQueuedOut>;
+  postStudyExplainBack?(
+    input: StudyConceptInput<StudyExplainIn>,
+  ): Promise<StudyExplainQueuedOut>;
   getStudyExplainBack?(jobId: number): Promise<StudyExplainResultOut>;
   /** Reads one concept with its points: the check's covered and missed ids are named by these points' questions. */
-  getGraphConcept?(conceptId: number): Promise<GraphConceptOut>;
+  getGraphConcept?(conceptId: StudyConceptId): Promise<GraphConceptOut>;
 }
 
-/** The calibration run of the card: the client and the concept of the page it calibrates. */
-export interface CalibrationWiring {
-  readonly api: CalibrationApi;
-  readonly conceptId: number;
+/** An Ask kata answer that did not show: the conversation and the ask to read again. */
+interface AskRetry {
+  readonly conversationId: number;
+  readonly askId: number;
 }
+
+/** Why no study concept of the page is matched: none found (or no scan yet), or several match. */
+export type UnmatchedReason = "none" | "ambiguous";
+
+/**
+ * The study wiring of Explain it back and Calibrate: the client and the matched study concept of the page, or the
+ * reason the page has none (both buttons then stay off and show it).
+ */
+export type CalibrationWiring =
+  | {
+      readonly kind: "matched";
+      readonly api: CalibrationApi;
+      readonly conceptId: StudyConceptId;
+    }
+  | { readonly kind: "unmatched"; readonly reason: UnmatchedReason };
 
 interface CardAssistantProps {
   readonly api: AssistantApi;
@@ -110,6 +148,8 @@ interface CardAssistantProps {
 
 /** Mode buttons: the turn button each one posts, and the shared view it mounts (if any). */
 type ModeView = "explain" | "quiz" | "calibrate" | "daily" | null;
+/** The views that act on the page's study concept: off while the page has no matched one. */
+const STUDY_BOUND_VIEWS: readonly ModeView[] = ["explain", "calibrate"];
 const MODE_BUTTONS: readonly {
   readonly label: string;
   readonly button: StudyAssistantTurnIn["button"];
@@ -173,6 +213,51 @@ export function CardAssistant({
   // Sequence of the last post issued, and of the reply last shown: an older reply never replaces a newer one.
   const issued = useRef(0);
   const shown = useRef(0);
+  // The Ask kata poll in progress: a newer post or Back moves it on, so an older poll stops.
+  const askPoll = useRef(0);
+  // Set when the screen is removed (the host drew another card): no poll reads or starts after that.
+  const removed = useRef(false);
+  useLayoutEffect(
+    () => () => {
+      removed.current = true;
+    },
+    [],
+  );
+  // The Ask kata answer that did not show: its Retry button reads it again.
+  const [askRetry, setAskRetry] = useState<AskRetry | null>(null);
+
+  /**
+   * Reads the conversation until the kata turn of the ask appears, then shows the turns. Reads are spaced by
+   * ASK_POLL_MS and stop after ASK_POLL_LIMIT reads, or at a read error; both show a message with Retry.
+   */
+  async function pollAnswer(conversationId: number, askId: number): Promise<void> {
+    const read = api.getStudyAssistant;
+    if (read === undefined || removed.current) return;
+    const poll = ++askPoll.current;
+    setAskRetry(null);
+    const retry: AskRetry = { conversationId, askId };
+    for (let attempt = 0; attempt < ASK_POLL_LIMIT; attempt += 1) {
+      if (attempt > 0) await delay(ASK_POLL_MS);
+      if (poll !== askPoll.current || removed.current) return;
+      let out: StudyConversationOut;
+      try {
+        out = await read(conversationId);
+      } catch (err: unknown) {
+        if (poll === askPoll.current) {
+          setError(userMessage(err));
+          setAskRetry(retry);
+        }
+        return;
+      }
+      if (poll !== askPoll.current) return;
+      if (out.turns.some((turn) => turn.role === ROLE_KATA && turn.ask_id === askId)) {
+        setTurns(out.turns);
+        return;
+      }
+    }
+    setError(ASK_PENDING);
+    setAskRetry(retry);
+  }
 
   /**
    * Posts one turn; starts the conversation first when none exists yet. Resolves true when the turn was sent,
@@ -183,9 +268,11 @@ export function CardAssistant({
   ): Promise<boolean> {
     const ctx = context();
     const seq = ++issued.current;
+    askPoll.current += 1;
     inFlight.current += 1;
     setPending(true);
     setError(null);
+    setAskRetry(null);
     try {
       if (started.current === null) {
         const start = api
@@ -210,6 +297,12 @@ export function CardAssistant({
       if (seq > shown.current) {
         shown.current = seq;
         setTurns(out.turns);
+        // The user turn of an ask: its kata answer comes later, so the screen reads the conversation for it.
+        const asked = [...out.turns].reverse().find((turn) => turn.role !== ROLE_KATA);
+        const askId = asked?.ask_id ?? null;
+        if (askId !== null && !out.turns.some((turn) => turn.role === ROLE_KATA && turn.ask_id === askId)) {
+          void pollAnswer(id, askId);
+        }
       }
       return true;
     } catch (err: unknown) {
@@ -239,6 +332,8 @@ export function CardAssistant({
     // A new check clears the last grade first: a failed check then shows its error, not the old points.
     setExplainGrade(null);
     const wiring = calibration?.();
+    // Unmatched: the button is off, so no check runs and the text is not posted as a chat turn.
+    if (wiring?.kind === "unmatched") return;
     if (
       wiring === undefined ||
       api.postStudyExplainBack === undefined ||
@@ -281,9 +376,11 @@ export function CardAssistant({
     />
   );
   const wiring = calibration?.();
-  const calibrationView = view === "calibrate" && wiring !== undefined && (
-    <CardCalibrate api={wiring.api} conceptId={wiring.conceptId} />
-  );
+  const unmatched = wiring?.kind === "unmatched" ? wiring : null;
+  const calibrationView = view === "calibrate" &&
+    wiring?.kind === "matched" && (
+      <CardCalibrate api={wiring.api} conceptId={wiring.conceptId} />
+    );
   const dailyView = view === "daily" && daily !== undefined && (
     <CardDaily api={daily} onBack={() => setView(null)} />
   );
@@ -312,16 +409,33 @@ export function CardAssistant({
   return (
     <div class="card card-assistant">
       <div class="card-head">
-        <Btn label={BACK} onClick={onBack} cls="back" />
+        <Btn
+          label={BACK}
+          onClick={() => {
+            askPoll.current += 1;
+            onBack();
+          }}
+          cls="back"
+        />
       </div>
       <div class="btn-row">
         {MODE_BUTTONS.map((mode) => (
           <Btn
             key={mode.button}
             label={mode.label}
-            disabled={pending}
+            disabled={
+              pending ||
+              (unmatched !== null && STUDY_BOUND_VIEWS.includes(mode.view))
+            }
             onClick={() => {
-              if (mode.view === "calibrate" && calibration?.() !== undefined) {
+              // Read at click time, so a scan finished after the screen was drawn is seen.
+              const clickWiring = calibration?.();
+              if (
+                clickWiring?.kind === "unmatched" &&
+                STUDY_BOUND_VIEWS.includes(mode.view)
+              )
+                return;
+              if (mode.view === "calibrate" && clickWiring !== undefined) {
                 setView("calibrate");
                 return;
               }
@@ -340,6 +454,9 @@ export function CardAssistant({
           />
         ))}
       </div>
+      {unmatched !== null && (
+        <p class="assistant-reason">{UNMATCHED_TEXT[unmatched.reason]}</p>
+      )}
       {explainView}
       {quizView}
       {calibrationView}
@@ -356,6 +473,13 @@ export function CardAssistant({
         <Btn label={SEND} onClick={sendDraft} cls="send" disabled={pending} />
       </div>
       {error !== null && <p class="assistant-error err">{error}</p>}
+      {askRetry !== null && (
+        <Btn
+          label={RETRY}
+          onClick={() => void pollAnswer(askRetry.conversationId, askRetry.askId)}
+          cls="retry"
+        />
+      )}
       <TurnList turns={turns} />
     </div>
   );

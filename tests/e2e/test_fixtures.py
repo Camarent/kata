@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import threading
 import time
 from collections.abc import Callable
@@ -55,7 +54,7 @@ def test_running_worker_tags_a_queued_job(
     relay_addon: threading.Thread,
     running_worker: threading.Thread,
 ) -> None:
-    fake_model.add_reply(json.dumps({"category": "Languages", "topic": "Python"}))
+    fake_model.add_reply("TAG: Languages | Python")
     headers = {"Authorization": f"Bearer {enrolled('worker', 'client-phone')}"}
 
     queued = httpx.post(

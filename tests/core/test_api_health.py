@@ -15,7 +15,7 @@ from kata_core.storage.usage import add_addon_usage
 from support.scratch_db import ScratchDatabase
 
 DB_DOWN_SECRET = "hunter2-not-for-clients"
-MID_MODEL = "claude-sonnet-5-5"
+MID_MODEL = "claude-sonnet-5-6"
 
 
 def _routing_cfg(mid_soft_limit_calls: int) -> Config:

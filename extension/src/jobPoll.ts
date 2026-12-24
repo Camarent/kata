@@ -1,3 +1,4 @@
+import { SCAN_CANCELLED } from "./config";
 import type { CoreClient, JobStatus } from "./coreClient";
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -25,7 +26,7 @@ export class JobPollTimedOut extends Error {
  * Polls one core job until it is done. Resolves with the done status, so the caller reads its output or
  * topic. Throws `JobPollFailed` when the job reports failed, and `JobPollTimedOut` once `maxWaitMs` has
  * passed while it still runs. Checks the status before the first wait, and waits `pollMs` between checks.
- * Throws `Error("scan cancelled")` before a status check when `signal` is aborted.
+ * Throws `Error(SCAN_CANCELLED)` before a status check when `signal` is aborted.
  */
 export async function pollJob(
   client: Pick<CoreClient, "jobStatus">,
@@ -36,7 +37,7 @@ export async function pollJob(
 ): Promise<JobStatus> {
   const started = Date.now();
   for (;;) {
-    if (opts.signal?.aborted) throw new Error("scan cancelled");
+    if (opts.signal?.aborted) throw new Error(SCAN_CANCELLED);
     const status = await client.jobStatus(jobId);
     if (status.status === "done") return status;
     if (status.status === "failed") throw new JobPollFailed(status);

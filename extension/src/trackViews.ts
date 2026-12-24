@@ -10,6 +10,7 @@ import type {
 } from "./ui/panel/tracksTab";
 import type { SortOrder } from "./ui/sortControl";
 import { routeScreen } from "./ui/panel/router";
+import { renderReviewQuiz } from "./sidepanelReviewView";
 import { VELOCITY_WEEK_SUFFIX } from "./ui/strings";
 
 /** Scale of a progress fraction to a percentage. */
@@ -29,6 +30,11 @@ function goalVelocityText(goal: Goal | undefined): string {
     : `${(goal.velocity_per_day * DAYS_PER_WEEK).toFixed(1)}${VELOCITY_WEEK_SUFFIX}`;
 }
 
+/** Pace claims (early finish, too slow) need some progress: with none the core paces a goal fast, so no claim is made. */
+function hasPaceClaim(goal: Goal | undefined): boolean {
+  return goal !== undefined && goal.progress > 0;
+}
+
 /** The card's goal line: the goal name, then ` - ` and its deadline when it has one. */
 function goalLineText(goal: Goal): string {
   return goal.deadline === null ? goal.name : `${goal.name} - ${goal.deadline}`;
@@ -44,7 +50,7 @@ export function trackRowView(track: Track, goal?: Goal): TrackRowView {
     progressPercent:
       goal === undefined ? null : Math.round(goal.progress * PERCENT),
     velocity: goalVelocityText(goal),
-    tooSlow: goal?.pace === "slow",
+    tooSlow: hasPaceClaim(goal) && goal?.pace === "slow",
     added: track.created_at,
     priority: track.priority,
   };
@@ -64,8 +70,8 @@ export function trackDetailView(track: Track, goal?: Goal): TrackDetailView {
     progressPercent:
       goal === undefined ? null : Math.round(goal.progress * PERCENT),
     velocity: goalVelocityText(goal),
-    finishEarly: goal?.pace === "fast",
-    tooSlow: goal?.pace === "slow",
+    finishEarly: hasPaceClaim(goal) && goal?.pace === "fast",
+    tooSlow: hasPaceClaim(goal) && goal?.pace === "slow",
     dropReason: null,
     sources: [],
   };
@@ -101,7 +107,7 @@ export function renderTracksView(
   ) {
     return routeScreen(
       "source-add",
-      { status: state.sourceAddStatus ?? "idle" },
+      { status: state.sourceAddStatus ?? "idle", reason: state.trackScreen.reason },
       handlers.sourceAdd,
     );
   }
@@ -115,16 +121,16 @@ export function renderTracksView(
         tree: state.trackScreen.tree,
         failed: state.trackScreen.failed,
         reason: state.trackScreen.reason,
+        leftOut: state.trackScreen.leftOut,
         addFailed: state.trackScreen.addFailed,
       },
       handlers.sourceConfirm,
     );
   }
   if (state.trackScreen?.kind === "quiz" && handlers.quizRun !== undefined) {
-    // No quiz questions are loaded yet, so the run shows its loading line.
-    return routeScreen(
-      "quiz-run",
-      { state: "loading", index: 0, total: 0 },
+    // Until the mini quiz is requested the run has no state; it shows the loading line.
+    return renderReviewQuiz(
+      state.reviewQuiz ?? { status: "loading", questions: [], index: 0 },
       handlers.quizRun,
     );
   }

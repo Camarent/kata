@@ -27,7 +27,7 @@ ATTEMPTS_ENV = "KATA_WORKER_MODEL_ATTEMPTS"
 
 @pytest.fixture(autouse=True)
 def config_example(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """Point KATA_CONFIG at the example config for every worker test: ask_json reads [worker] model_attempts."""
+    """Point KATA_CONFIG at the example config for every worker test: ask_lines reads [worker] model_attempts."""
     monkeypatch.setenv("KATA_CONFIG", str(EXAMPLE_CONFIG))
     monkeypatch.delenv(ATTEMPTS_ENV, raising=False)
     worker_config.cache_clear()

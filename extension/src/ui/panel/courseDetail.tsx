@@ -6,14 +6,17 @@ import type { CourseSummary } from "../../coreClient";
 import { CoreOfflineError } from "../../coreClient";
 import type { CourseConcept } from "../../coreClientCourses";
 import { askConfirm } from "../confirm";
+import { COURSE_ACTION_TEXT } from "../courseStrings";
 import { mountPreactRoot } from "../jsx/mount";
 import {
   COURSE_DETAIL_TEXT,
   COURSE_GENERATE_TEXT,
   COURSE_REGENERATE_TEXT,
   COURSE_VERSION_LABEL,
+  COURSES_TAB_TEXT,
   REVIEW_TEXT,
 } from "../strings";
+import { userMessage } from "../userMessage";
 
 const {
   preview: PREVIEW,
@@ -88,6 +91,17 @@ function CourseDetail(props: CourseDetailViewProps): JSX.Element {
       setRemoveError(true);
     }
   };
+  // Open course page and Start exam both open the course page; a refused open shows why under the buttons.
+  const [actionError, setActionError] = useState("");
+  const openCourse = async (): Promise<void> => {
+    setActionError("");
+    try {
+      await handlers.onOpenCourse(course.id);
+    } catch (err) {
+      const notReady = err instanceof Error && err.message === COURSES_TAB_TEXT.notPublished;
+      setActionError(notReady ? COURSE_ACTION_TEXT.notReady : userMessage(err));
+    }
+  };
   let body: JSX.Element | null = null;
   if (loadFailed) {
     body = <p class="error">{LOAD_FAILED}</p>;
@@ -124,7 +138,7 @@ function CourseDetail(props: CourseDetailViewProps): JSX.Element {
           type="button"
           class="btn primary"
           disabled={loadFailed}
-          onClick={() => void handlers.onOpenCourse(course.id)}
+          onClick={() => void openCourse()}
         >
           {OPEN_PAGE}
         </button>
@@ -132,7 +146,7 @@ function CourseDetail(props: CourseDetailViewProps): JSX.Element {
           {REGENERATE}
         </button>
         {/* Start exam opens the course page (handlers.onOpenCourse); the exam runs there. */}
-        <button type="button" class="btn" onClick={() => void handlers.onOpenCourse(course.id)}>
+        <button type="button" class="btn" onClick={() => void openCourse()}>
           {START_EXAM}
         </button>
         <button type="button" class="btn" onClick={() => props.onBack()}>
@@ -142,6 +156,7 @@ function CourseDetail(props: CourseDetailViewProps): JSX.Element {
           {REMOVE}
         </button>
       </div>
+      {actionError !== "" && <p class="error">{actionError}</p>}
       {removeError && <p class="error">{REMOVE_FAILED}</p>}
     </section>
   );

@@ -7,13 +7,13 @@ Status: early release (0.x). Interfaces may change between releases.
 ## What it does
 
 - Keeps a model of what each learner already knows, per area, topic and concept. Each concept is marked new, learning or known.
-- Organises concepts into areas, topics and concepts. Aliases merge duplicate names, and the API can ignore or delete a concept.
-- Reads the lesson page open in the browser when you click "Scan this page", classifies the page, and shows which parts are new to you. The core asks "Which one?" when the topic is unclear. A rescan after the page changes keeps your marks.
+- Keeps what you read as a knowledge graph of topics, concepts and short question points. A new concept is matched to an existing one by meaning, not by name: close matches are merged (with a reason and an undo), related ones are linked, and unsure ones are asked to you. The API can ignore or delete a concept.
+- Teaches back what you read: a daily session and quizzes with recall, why, apply and compare questions, a spaced-repetition schedule, explain-back, a log of misconceptions, "this is wrong" reports on any question, and a calibration check of how sure you were.
+- Reads the lesson page open in the browser when you click "Scan page", classifies the page, and shows which parts are new to you. The core asks "Which one?" when the topic is unclear. A rescan after the page changes keeps your marks.
 - Lets you mark each concept on a page as New, Learning or Known with the state buttons, on the scan card and in the side panel. The pressed button shows the current state.
-- Imports a skill list as text to set your marks in bulk.
 - Turns knowledge gaps into short practice courses. A course can be regenerated in place, with a preview of what carries over, and opens in the browser through a signed link. The side panel lists, creates and deletes courses; each user has a course limit and unique course names.
-- Keeps named concept lists and tracks with goals, progress and pace. Plans a syllabus into time-boxed tracks that share one time budget. Course progress is saved back from the course page through the extension.
-- Gives mini quizzes from allowlisted public sources, shows each source's licence, checks answers, and imports exam results after you confirm them.
+- Keeps named concept lists and tracks with a deadline, goals with an optional deadline, and progress.
+- Gives mini quizzes from allowlisted public sources, checks answers, and imports exam questions from a `.txt` or `.md` file after you confirm them.
 - Shows a review tree of areas and topics with new, learning and known counts, a searchable, filterable and sortable concept list, and an "Only this page" filter. Marks made while the core is unreachable wait in a queue and sync later.
 - Shows short jokes from a fixed list of sources in the page card.
 - Writes a short summary of the page into the page card. Summaries are cached per page text.
@@ -67,15 +67,15 @@ Chrome:
 1. Unzip the Chrome zip into a folder, or use `extension/dist/chrome/`.
 2. Open `chrome://extensions`, turn on Developer mode, choose "Load unpacked", and pick that folder.
 
-### 3. Connect
+### 3. Sign in
 
 1. Sign in with Pocket ID (the OIDC issuer set in `[oidc]`). The core creates your user on the first signed-in request. To create a user ahead of time, run `PYTHONPATH=core python3 -m kata_core.auth.admin create-user NAME` on the core machine, with `KATA_CONFIG` set to your config file.
 2. Open the kata side panel from the toolbar button.
-3. Type the server URL (origin only, for example `http://127.0.0.1:8080`), then click Connect and sign in with Pocket ID in the browser tab that opens. Accept the browser's permission prompt for that address.
+3. Type the server URL (origin only, for example `http://127.0.0.1:8080`), then click Sign in and sign in with Pocket ID in the browser tab that opens. Accept the browser's permission prompt for that address.
 
 Not tested in a real browser yet: the permission prompt, the bridge registration and the course-page bridge (see [`docs/decisions.md`](docs/decisions.md), the entry titled "Extension has no build-time server config").
 
-To scan a page, open a lesson page, open the side panel and click "Scan this page". The page is read only when you click the button; kata never crawls pages.
+To scan a page, open a lesson page, open the side panel and click "Scan page". The page is read when you click the button, and again when it changes while the scan is watched. Opening the panel while signed in, outside exam mode, also reads the open page to look up its stored concepts; it sends the page's address, not its text, to your core. kata never crawls pages.
 
 ### Worker (not yet verified end to end)
 

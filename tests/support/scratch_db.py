@@ -19,6 +19,8 @@ from psycopg import sql
 
 # Names of every test database created in this run, for leak checks in test modules.
 CREATED_DB_NAMES: list[str] = []
+# The migrated template that open_scratch_database copies. Built on first use, one per process.
+_template_name: str | None = None
 
 
 class ScratchDatabase:
@@ -40,19 +42,49 @@ class ScratchDatabase:
         self._conns.clear()
 
 
+def _new_database_name(cfg: Config) -> str:
+    """A test database name: the configured name, '_t', and 8 random hex digits."""
+    return f"{cfg.get('database', 'name')}_t{uuid.uuid4().hex[:8]}"
+
+
+def _template_database(cfg: Config) -> str:
+    """Name of the migrated template, created and migrated on first use in this process."""
+    global _template_name
+    if _template_name is None:
+        name = _new_database_name(cfg)
+        CREATED_DB_NAMES.append(name)
+        create_database(cfg, name)
+        try:
+            with connect(cfg, name) as conn:
+                migrate(conn)
+        except BaseException:
+            drop_database(cfg, name)
+            raise
+        _template_name = name
+    return _template_name
+
+
+def drop_template_database(cfg: Config) -> None:
+    """Drop the template so the next open_scratch_database builds it again. No-op when none was built."""
+    global _template_name
+    if _template_name is None:
+        return
+    drop_database(cfg, _template_name)
+    _template_name = None
+
+
 def open_scratch_database(cfg: Config) -> ScratchDatabase:
-    """Create, register and migrate a fresh database. Close it with close_scratch_database."""
-    name = f"{cfg.get('database', 'name')}_t{uuid.uuid4().hex[:8]}"
-    create_database(cfg, name)
+    """Copy the migrated template into a fresh database. Close it with close_scratch_database."""
+    template = _template_database(cfg)
+    name = _new_database_name(cfg)
     CREATED_DB_NAMES.append(name)
-    database = ScratchDatabase(cfg, name)
-    try:
-        with connect(cfg, name) as conn:
-            migrate(conn)
-    except BaseException:
-        close_scratch_database(database)
-        raise
-    return database
+    with connect(cfg, autocommit=True) as conn:
+        conn.execute(
+            sql.SQL("CREATE DATABASE {} TEMPLATE {}").format(
+                sql.Identifier(name), sql.Identifier(template)
+            )
+        )
+    return ScratchDatabase(cfg, name)
 
 
 def close_scratch_database(database: ScratchDatabase) -> None:

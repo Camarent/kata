@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from browser.oidc_harness import ACTIVATE_PAGE_AND_CLICK
 from browser.panel_page import (
     PANEL_WAIT_SECONDS,
     deep_click,
@@ -70,22 +71,6 @@ CACHED_CLASSIFICATION = {
     "topic": "Virtual machines",
     "candidates": [],
 }
-# Makes the fixture tab active, then clicks the panel element `selector` (the arguments are the page path
-# and the selector). The last argument of execute_async_script is the callback.
-ACTIVATE_PAGE_AND_CLICK = """
-const done = arguments[arguments.length - 1];
-const [pagePath, selector] = arguments;
-(async () => {
-  const tabs = await chrome.tabs.query({});
-  const page = tabs.find((tab) => tab.url && tab.url.endsWith(pagePath));
-  if (!page) throw new Error("scan page tab not found");
-  await chrome.tabs.update(page.id, { active: true });
-  const node = document.querySelector(selector);
-  if (!node) throw new Error(`no element ${selector}`);
-  node.click();
-  return true;
-})().then(() => done({ ok: true }), (err) => done({ error: String(err) }));
-"""
 # Clicks the panel element `selector` (the argument is the selector).
 CLICK_SCRIPT = """
 const node = document.querySelector(arguments[0]);

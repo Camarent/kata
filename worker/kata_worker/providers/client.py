@@ -64,8 +64,8 @@ ENGINE_FAILURES: dict[str, tuple[str, FailureCode]] = {
 NO_KEY_REASON = "no_key"
 AUTH_REASON = "auth"
 NO_CLOUD_KEY_CODE: FailureCode = "no_cloud_key"
-NO_CLOUD_KEY_MESSAGE = "No Anthropic key: add yours in the add-on under Settings, Cloud key."
-AUTH_MESSAGE = "Anthropic rejected the key: check it in the add-on under Settings, Cloud key."
+NO_CLOUD_KEY_MESSAGE = "No cloud key: add yours in the add-on under Settings, Cloud key."
+AUTH_MESSAGE = "Cloud key rejected: check it in the add-on under Settings, Cloud key."
 
 
 class ClientCore(Protocol):

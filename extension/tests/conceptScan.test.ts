@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { runConceptScan, type ConceptScanClient, type ConceptScanPage } from "../src/conceptScan";
+import {
+  runConceptScan,
+  type ConceptScanClient,
+  type ConceptScanPage,
+  type ScanChunkEvent,
+} from "../src/conceptScan";
 import type { JobStatus, ScanChunkHead, ScanClassification, ScanExtractInput } from "../src/coreClient";
 
 const PAGE: ConceptScanPage = {
@@ -222,7 +227,7 @@ describe("runConceptScan", () => {
       return running;
     });
     const out = await runConceptScan(asClient(client), PAGE, { ...OPTS, signal: controller.signal });
-    expect(out).toEqual({ error: "scan cancelled" });
+    expect(out).toEqual({ error: "scan cancelled", cancelled: true });
     expect(client.jobStatus).toHaveBeenCalledTimes(1);
   });
 
@@ -236,7 +241,7 @@ describe("runConceptScan", () => {
         if (e.chunkId === 0 && e.state === "done") controller.abort();
       },
     });
-    expect(out).toEqual({ error: "scan cancelled" });
+    expect(out).toEqual({ error: "scan cancelled", cancelled: true });
     // Chunk 1 was already in flight when chunk 0 finished, so both jobs were started.
     expect(client.scanExtract).toHaveBeenCalledTimes(2);
   });
@@ -418,5 +423,73 @@ describe("runConceptScan", () => {
     ]);
     expect(events.filter((event) => event.state === "done").map((event) => event.position)).toEqual([1, 2, 3]);
     expect(events.filter((event) => event.state === "skipped").every((event) => event.position === undefined)).toBe(true);
+  });
+});
+
+/** A client whose classify job is `classify`; the n-th extract job (ids 2, 3, ...) returns `extracts[n]`. */
+function outputsClient(classify: Record<string, unknown>, extracts: Record<string, unknown>[]): ConceptScanClient {
+  const outputs = new Map<number, Record<string, unknown>>([[1, classify]]);
+  extracts.forEach((out, n) => outputs.set(n + 2, out));
+  let lastId = 1;
+  return {
+    getClassification: async () => null,
+    scanClassify: async () => 1,
+    scanExtract: async () => {
+      lastId += 1;
+      return lastId;
+    },
+    jobStatus: async (id: number) => done(outputs.get(id) ?? {}),
+    cancelJob: async () => undefined,
+  };
+}
+
+const CLASSIFY_BASE = { areaId: 3, topicId: 7, area: "Networking", topic: "Transport", candidates: [] };
+const TWO_BLOCKS: ConceptScanPage = {
+  pageKey: "https://ex.test/lesson",
+  blocks: [
+    { id: "b1", text: "The TCP handshake has three steps." },
+    { id: "b2", text: "Retransmission follows a timeout." },
+  ],
+};
+
+describe("runConceptScan reads the core's classify and extract outputs", () => {
+  it("ignores a candidate without a numeric topic id and the scan goes on", async () => {
+    const classify = {
+      ...CLASSIFY_BASE,
+      candidates: [
+        { topicId: "seven", area: "Networking", topic: "Transport" },
+        { topicId: 9, area: "Networking", topic: "Routing" },
+      ],
+      picks: [0],
+    };
+    const out = await runConceptScan(outputsClient(classify, [EXTRACT_OUT_CHUNK0]), PAGE, OPTS);
+    expect(out).toMatchObject({ topicId: 7, badLines: 0 });
+    expect("error" in out).toBe(false);
+  });
+
+  it("reports a chunk the classifier never saw as not seen by the classifier", async () => {
+    const classify = { ...CLASSIFY_BASE, picks: [0, 1], unseen: [1] };
+    const out = await runConceptScan(outputsClient(classify, [EXTRACT_OUT_CHUNK0]), TWO_BLOCKS, OPTS);
+    expect(out).toMatchObject({
+      chunks: [
+        { chunkId: 0, state: "done" },
+        { chunkId: 1, state: "skipped", reason: "not seen by the classifier" },
+      ],
+    });
+  });
+
+  it("puts each extract output's bad_lines on its done event and sums them as badLines", async () => {
+    const classify = { ...CLASSIFY_BASE, picks: [0, 1] };
+    const events: ScanChunkEvent[] = [];
+    const extracts = [
+      { ...EXTRACT_OUT_CHUNK0, bad_lines: 1 },
+      { ...EXTRACT_OUT_CHUNK1, bad_lines: 2 },
+    ];
+    const out = await runConceptScan(outputsClient(classify, extracts), TWO_BLOCKS, {
+      ...OPTS,
+      onChunk: (event) => events.push(event),
+    });
+    expect(events.filter((event) => event.state === "done").map((event) => event.badLines)).toEqual([1, 2]);
+    expect(out).toMatchObject({ badLines: 3 });
   });
 });

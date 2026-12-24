@@ -7,6 +7,7 @@ from collections.abc import Mapping
 import pytest
 from kata_worker.match_lines import MatchAnswer, parse_match
 from kata_worker.match_prompt import (
+    MATCH_SYSTEM_PROMPT,
     PROMPT_VERSION,
     MatchSide,
     build_match_prompt,
@@ -45,7 +46,17 @@ def test_prompt_carries_both_descriptions_and_quotes() -> None:
 
 
 def test_prompt_version_is_pinned() -> None:
-    assert PROMPT_VERSION == "match-1"
+    assert PROMPT_VERSION == "match-2"
+
+
+def test_system_prompt_has_no_bracket_placeholder() -> None:
+    assert "[" not in MATCH_SYSTEM_PROMPT
+
+
+def test_system_prompt_gives_one_example_line() -> None:
+    assert (
+        "ANSWER: part_of b_to_a | confidence: high | reason: B contains A." in MATCH_SYSTEM_PROMPT
+    )
 
 
 def test_prompt_puts_first_concept_as_a() -> None:
@@ -76,6 +87,20 @@ def test_directed_label_keeps_its_direction(direction: str) -> None:
     assert parse_match(reply)["answers"] == [
         MatchAnswer("part_of", direction, "low", "one is inside the other")
     ]
+
+
+@pytest.mark.parametrize("direction", ["[a_to_b]", "[b_to_a]"])
+def test_directed_label_accepts_bracketed_direction(direction: str) -> None:
+    reply = f"ANSWER: requires {direction} | confidence: high | reason: needed first"
+    assert parse_match(reply)["answers"] == [
+        MatchAnswer("requires", direction.strip("[]"), "high", "needed first")
+    ]
+
+
+@pytest.mark.parametrize("direction", ["[b_to_a", "b_to_a]", "[b_to_a)", "(b_to_a]"])
+def test_half_bracketed_direction_is_bad(direction: str) -> None:
+    reply = f"ANSWER: part_of {direction} | confidence: high | reason: x"
+    assert parse_match(reply) == {"answers": [], "bad_lines": 1}
 
 
 def test_directed_label_without_direction_is_bad() -> None:

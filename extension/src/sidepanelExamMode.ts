@@ -163,18 +163,30 @@ export function examModeWiring(deps: ExamModeDeps): ExamModeWiring {
   /** True while the user's end of exam mode is sent and re-read (see onExamModeToggle). */
   let examEndInFlight = false;
   /**
-   * Reads whether exam mode is on from the background; a refused or failed read counts as off. Never rejects.
+   * Reads whether exam mode is on from the background. A refused or failed read keeps the last known value and
+   * sets examReadFailed, so the stored graph stays hidden until a read succeeds. Never rejects.
    * A flag that was on and now reads as expired (idle timeout) shows the idle message, unless the user ended it.
    */
   const loadExamMode = async (userEnded = false): Promise<void> => {
     const wasOn = state.examMode === true;
     let expired = false;
+    let readFailed = false;
     try {
       const reply = await sendMessage({ type: "panel:examMode:state" });
-      state.examMode = reply.ok && reply.data != null;
-      expired = wasOn && reply.ok && reply.data == null;
+      if (reply.ok) {
+        state.examMode = reply.data != null;
+        expired = wasOn && reply.data == null;
+      } else {
+        readFailed = true;
+      }
     } catch {
-      state.examMode = false;
+      readFailed = true;
+    }
+    state.examReadFailed = readFailed;
+    // Exam mode on, or the read failed: the page's stored answers go, so a later panel open draws none until a read succeeds.
+    if (state.examMode || readFailed) {
+      state.graph = null;
+      state.graphTopics = null;
     }
     if (expired && !userEnded) state.status = { kind: "notice", text: EXAM_MODE_TEXT.errorIdle };
   };

@@ -239,7 +239,7 @@ def test_poll_timeout_raises_relay_timeout(target: str) -> None:
         ("cloud", "no_engine", NO_ENGINE_MESSAGE, "no_engine"),
         ("local", "secret_blocked", SECRET_BLOCKED_MESSAGE, "secret_blocked"),
         ("cloud", "secret_blocked", SECRET_BLOCKED_MESSAGE, "secret_blocked"),
-        ("cloud", "no_key", "No Anthropic key", "no_cloud_key"),
+        ("cloud", "no_key", "No cloud key", "no_cloud_key"),
         ("local", "model_rejected", MODEL_REJECTED_MESSAGE, "model_error"),
         ("local", "unknown", FAILED_MESSAGE, "model_error"),
     ],

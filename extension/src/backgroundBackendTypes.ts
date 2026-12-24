@@ -1,6 +1,7 @@
 import type { ConceptMarkState, TopicOverview } from "./coreClient";
 import type { ReviewSortChoice } from "./coreClientTypes";
 import type { GraphConceptOut } from "./coreClientGraph";
+import type { StudyConceptMatch } from "./studyConcept";
 import type {
   ExamImportPreviewBody,
   ExamImportTicket,
@@ -23,10 +24,11 @@ import type { StudyCalibrationAnswerIn, StudyCalibrationOut, StudyCalibrationSta
 import type { AddonModelUsage } from "./coreClientUsage";
 import type { DecisionPoint, ExamResult, ConceptAlias, Goal, GoalIn, GoalList, GoalListIn, GoalSource, IgnoredConcept, Joke, JokeSource, ListItem, MiniQuestion, NamedList, PointIn, SourceIn, SummaryReply, Track, TrackIn, TrackPage, TrackPatch } from "./coreClientTypes";
 import type { ConceptScanError, ConceptScanResult, ScanChunkEvent } from "./conceptScan";
+import type { ScanPageResult } from "./backgroundRescan";
 import type { FlushResult, MarkOutcome } from "./offlineQueue";
 import type { ProgressBridge } from "./progressBridge";
 import type { ScanResult } from "./scanSession";
-import type { CourseList, ModelhostRequest, ModelhostResult, ReviewRow, ScanPageInfo } from "./messages";
+import type { CourseList, ModelhostRequest, ModelhostResult, PageRefusal, ReviewRow, ScanPageInfo } from "./messages";
 import type { CourseConcept } from "./coreClientCourses";
 import type { TrackTreeInput } from "./trackTree";
 
@@ -38,11 +40,8 @@ export interface ServerSignIn {
   baseUrl?: string;
 }
 
-/** The active page picked for the add-source screen. */
-interface PagePick {
-  url: string;
-  text: string;
-}
+/** The active page picked for the add-source screen, or the refusal code when the page cannot be read. */
+export type PagePick = { url: string; text: string; secretBlocks: number } | { refusal: PageRefusal };
 
 /** Business logic behind the side panel; each call talks to the core. */
 export interface Backend {
@@ -61,14 +60,18 @@ export interface Backend {
   reassignConcept(topicId: number, word: string, fromConceptId: number, toConceptId: number): Promise<void>;
   /** Undoes one concept merge by its merge id. */
   undoConceptMerge(mergeId: number): Promise<void>;
+  /** Whether the page of `url` has a stored scan: the watched result, else the core's classification or graph. */
+  storedScan(url: string): Promise<boolean>;
   /** Concept counts and concept list of one topic. */
   topicOverview(topicId: number): Promise<TopicOverview>;
+  /** The top frame of a tab's page started: restores the marks of a scanned page on the tab (no job, no scan). */
+  pageReady(tabId: number, url: string): Promise<void>;
   /** A watched page changed in the DOM: restarts the rescan debounce for that tab. */
   pageMutated(tabId: number): void;
   /** A tab navigated: the rescan of that tab stops. */
   tabNavigated(tabId: number, url?: string): void;
   /** A page finished loading: scans it when its origin is in the auto-scan list. Nothing else is scanned. */
-  autoScanPage(tabId: number, url: string): Promise<void>;
+  autoScanPage(tabId: number, url: string): Promise<ScanPageResult | ConceptScanError | undefined>;
   /** Adds the web origin the panel was granted to the auto-scan list; refuses a value that is not a web origin. */
   addCurrentSite(origin: string): Promise<void>;
   /** Text of the active page for the add-source screen: its blocks joined, the url without query or fragment. */
@@ -122,6 +125,8 @@ export interface Backend {
   studyAssistantStart(input: StudyAssistantStartIn): Promise<StudyConversationOut>;
   /** Posts one turn to an assistant conversation; returns the conversation with its turns. */
   studyAssistantTurn(conversationId: number, input: StudyAssistantTurnIn): Promise<StudyConversationOut>;
+  /** Reads one assistant conversation with its turns; Ask kata polls it until the answer turn shows. */
+  studyAssistantRead(conversationId: number): Promise<StudyConversationOut>;
   /** Grades one quiz item answer; returns the verdict and the point quote. */
   studyQuizAnswer(quizId: number, pos: number, input: StudyQuizAnswerIn): Promise<StudyQuizAnswerOut>;
   /** Queues an explain-back check of the explanation; returns the job to poll. */
@@ -129,6 +134,8 @@ export interface Backend {
   /** Reads one explain-back job: pending until the core has checked the explanation. */
   studyExplainResult(jobId: number): Promise<StudyExplainResultOut>;
   graphConcept(conceptId: number): Promise<GraphConceptOut>;
+  /** The study concept of a page concept, matched by its names on the page's stored graph. */
+  studyConcept(url: string, names: readonly string[]): Promise<StudyConceptMatch>;
   /** Starts a calibration run on one concept. */
   studyCalibrationStart(input: StudyCalibrationStartIn): Promise<StudyCalibrationOut>;
   /** Records the answer to the probe of a calibration run. */

@@ -25,6 +25,7 @@ from kata_core.storage.taxonomy import ensure_category
 from kata_core.exam_mode.file_import import (
     ImportFileError,
     PreviewStore,
+    build_preview,
     complete_import,
     store_from_config,
     validate_output,
@@ -405,6 +406,62 @@ def test_import_output_that_fails_validation_is_422_and_the_ticket_is_gone(
 def test_a_null_title_is_kept_as_an_empty_title(cfg: Config) -> None:
     checked = validate_output({"title": None, "questions": _output()["questions"]}, cfg)
     assert checked["title"] == ""
+
+
+def test_an_unmarked_question_with_no_answer_builds_a_preview_with_no_proposed_name(
+    db: ScratchDatabase, cfg: Config
+) -> None:
+    bearer_for(db, "alice")
+    unmarked = {
+        "question": "Which port is HTTP?",
+        "choices": ["80", "443"],
+        "answer": "",
+        "correct": False,
+    }
+    checked = validate_output({"title": "", "questions": [unmarked]}, cfg)
+    with db.connect() as conn:
+        preview = build_preview(conn, _user_id(db, "alice"), checked)
+    item = preview["questions"][0]
+    assert item["answer"] == ""
+    assert item["concept_ids"] == []
+    assert item["proposed_names"] == []
+
+
+def test_a_confirmed_unmarked_question_is_stored_as_unsure_not_wrong(
+    http: TestClient,
+    db: ScratchDatabase,
+    cfg: Config,
+    store: PreviewStore,
+    clock: dict[str, datetime],
+) -> None:
+    alice = bearer_for(db, "alice")
+    ticket = _post_file(http, alice, _file_text()).json()["ticket"]
+    unmarked = {
+        "question": "Which port is HTTP?",
+        "choices": ["80"],
+        "answer": "",
+        "correct": False,
+    }
+    output = {"title": "", "questions": [unmarked]}
+    with db.connect() as conn:
+        complete_import(
+            conn, store, cfg, ticket, _user_id(db, "alice"), output, clock["now"].timestamp()
+        )
+    confirmed = http.post(f"{IMPORT_URL}/{ticket}/confirm", json={"positions": [0]}, headers=alice)
+    assert confirmed.status_code == 200
+    session_id = confirmed.json()["session_id"]
+    with db.connect() as conn:
+        outcome = conn.execute(
+            "SELECT outcome FROM exam_mode_signal WHERE session_id = %s AND position = 0",
+            (session_id,),
+        ).fetchone()
+    assert outcome == ("unsure",)
+
+
+def test_a_marked_question_with_no_answer_text_is_refused(cfg: Config) -> None:
+    marked = {"question": "Which port is HTTP?", "choices": ["80"], "answer": "", "correct": True}
+    with pytest.raises(ImportFileError):
+        validate_output({"title": "", "questions": [marked]}, cfg)
 
 
 def test_preview_matches_a_seeded_concept_and_confirm_shows_it_in_proposals(

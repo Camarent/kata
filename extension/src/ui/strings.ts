@@ -436,6 +436,16 @@ export const REVIEW_PENDING_COPY = {
 } as const;
 
 /**
+ * Copy of a concept scan refused while exam mode is on (failure code exam_mode). Kept apart from
+ * FAILURE_PENDING_COPY so the screen inventory pin stays exact. Wording pending owner approval.
+ */
+export const EXAM_MODE_COPY = {
+  happened: "This page was not scanned because exam mode is on.",
+  cause: "Scanning is off while exam mode is on.",
+  next: "Turn exam mode off to scan.",
+} as const;
+
+/**
  * Failure copy for failureMessage, keyed by failure code (server code or client error). Each code entry
  * has three parts: what happened, the cause, and the next step. Wording pending owner approval.
  * relay_timeout_no_cloud_key replaces relay_timeout when no cloud key was set.
@@ -579,6 +589,9 @@ export const STRIP_PENDING_COPY = {
   details: "Details",
   failedCount: "chunks failed",
   retryFailed: "Retry failed chunks",
+  /** Label of a failed page-graph part row: "Page graph part {part} of {total}" plus the failure. */
+  graphPart: "Page graph part",
+  graphPartFailed: "could not be read",
 } as const;
 
 /** Compact panel header: the app name shown beside the connection status. */
@@ -1238,6 +1251,7 @@ export const TEXT_EM_IMPORT = [
   "Confirm import",
   "Cancel",
   "The file could not be read.",
+  "Unknown",
 ] as const;
 
 /** Named exam-mode strings: read these by key, not by TEXT_EM_<ID> position. Each value is one entry of the named TEXT_EM_ array. */
@@ -1277,6 +1291,7 @@ export const EXAM_MODE_TEXT = {
   importConfirm: TEXT_EM_IMPORT[10],
   importCancel: TEXT_EM_IMPORT[11],
   importFailed: TEXT_EM_IMPORT[12],
+  importUnknown: TEXT_EM_IMPORT[13],
   importOpen: TEXT_EM_SWITCH[2],
 } as const;
 

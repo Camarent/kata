@@ -1,16 +1,19 @@
-import type { ChromeLike, ScanResponse } from "./messages";
+import type { ChromeLike, PageRefusal } from "./messages";
 import type { CoreClient } from "./coreClient";
 import {
   extractConceptChunk,
   extractedChunks,
-  jobFailureFields,
   runConceptScan,
   type ConceptScanError,
   type ConceptScanResult,
   type ScanChunkEvent,
 } from "./conceptScan";
+import { SCAN_CANCELLED } from "./config";
+import { jobFailureFields } from "./conceptScanJobs";
+import { readPage, type PageRead } from "./pageRead";
 import { userTab } from "./panelFallback";
 import { createRescanner, mergeMarks, type Rescanner } from "./rescan";
+import type { ScannedPageStore } from "./scannedPages";
 import type { TokenStore } from "./tokenStore";
 import type { Session } from "./types";
 
@@ -31,6 +34,20 @@ function isSamePage(url: string, pageKey: string): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * 32-bit FNV-1a hash of the block texts, as hex. The JSON array keeps texts apart (["a b"] and ["a", "b"] differ).
+ * A hash collision would skip one rescan of a changed page; the chance is about one in 4 billion per rescan.
+ */
+function textHashOf(texts: readonly string[]): string {
+  const json = JSON.stringify(texts);
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < json.length; i += 1) {
+    hash ^= json.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16);
 }
 
 /**
@@ -96,6 +113,14 @@ function withChunkEvent(
   return { ...last, blocks, chunks };
 }
 
+/** A concept scan result with the number of blocks the secret filter left out of it. */
+export type ScanPageResult = ConceptScanResult & { secretBlocks: number };
+
+/** The scan error of a page that cannot be read: the refusal code is its `code`, and no core request is sent. */
+export function refusalError(refusal: PageRefusal): ConceptScanError {
+  return { error: `page cannot be scanned: ${refusal}`, code: refusal };
+}
+
 /** The watched page: its tab, page key and last merged result. */
 interface WatchedScan {
   tabId: number;
@@ -112,20 +137,25 @@ interface ConceptScannerDeps {
   maxWaitMs: number;
   /** True while scans must not start (exam mode on): a pending rescan then does nothing. */
   blocked?: () => boolean;
+  /** Cancels of the running scans; a rescan registers its own so a Stop reaches it. Default: a set nothing reads. */
+  runningCancels?: Set<() => void>;
+  /** Remembers the skipped blocks of each scanned page. Default: none, so every chunk of a repeat scan runs. */
+  pages?: ScannedPageStore;
 }
 
 /** The concept scan of a page and the rescan that follows it. */
 interface ConceptScanner {
-  /** Asks the page for its blocks and runs the concept scan over them; `onChunk` gets every chunk event. */
-  scanPage(
+  /** Runs the concept scan over the blocks of a page already read; `onChunk` gets every chunk event. */
+  scanBlocks(
     session: Session,
     tabId: number,
     pageKey: string,
+    page: PageRead,
     signal?: AbortSignal,
     onChunk?: (event: ScanChunkEvent) => void,
-  ): Promise<ConceptScanResult | ConceptScanError>;
+  ): Promise<ScanPageResult | ConceptScanError>;
   /** Watches the page of `tabId` and rescans it on change, keeping `first` as the last result. */
-  startRescan(tabId: number, pageKey: string, first: ConceptScanResult): void;
+  startRescan(tabId: number, pageKey: string, first: ConceptScanResult, explicit?: boolean): void;
   /** Stops the rescan in progress, if any. */
   stopRescan(): void;
   /**
@@ -153,7 +183,7 @@ interface ConceptScanner {
 
 /** Builds the concept scanner over the chrome tabs API, the token store and the core client factory. */
 export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
-  const { api, tokens, clientFor, pollMs, maxWaitMs, blocked } = deps;
+  const { api, tokens, clientFor, pollMs, maxWaitMs, blocked, runningCancels = new Set<() => void>(), pages } = deps;
 
   /**
    * The rescan in progress: its tab, page key, last merged result, stop function, and the single-flight flags:
@@ -164,7 +194,11 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
         tabId: number;
         pageKey: string;
         last: ConceptScanResult;
+        /** The scan the user started: its rescan reads the page as explicit, so a near-empty page is not refused. */
+        explicit: boolean;
         blockIds: string[];
+        /** Hash of the block texts the last scan read; a rescan of the same texts queues no job. */
+        textHash: string | undefined;
         rescanner: Rescanner;
         running: boolean;
         pending: boolean;
@@ -174,6 +208,8 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
   const mutationHandlers = new Map<number, () => void>();
   /** Page block ids of the last scan of each tab; index = chunk id. A chunk's blocks carry its page block id. */
   const blockIdsByTab = new Map<number, string[]>();
+  /** Text hash of the last scan of each tab (see textHashOf). */
+  const textHashByTab = new Map<number, string>();
 
   const snapshotOf = (current: { tabId: number; pageKey: string; last: ConceptScanResult }): WatchedScan => ({
     tabId: current.tabId,
@@ -186,20 +222,23 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     watched = undefined;
   };
 
-  const scanPage = async (
+  /** Runs the concept scan over the blocks of a page read from `tabId` and remembers their block ids and text hash. */
+  const scanBlocks = (
     session: Session,
     tabId: number,
     pageKey: string,
+    page: PageRead,
     signal?: AbortSignal,
     onChunk?: (event: ScanChunkEvent) => void,
-  ): Promise<ConceptScanResult | ConceptScanError> => {
-    const page = (await api.tabs.sendMessage(tabId, { type: "scan" })) as ScanResponse;
-    if (!page?.blocks) return { error: "page gave no blocks" };
+  ): Promise<ScanPageResult | ConceptScanError> => {
+    const { blocks } = page;
     blockIdsByTab.set(
       tabId,
-      page.blocks.map((block) => block.id),
+      blocks.map((block) => block.id),
     );
-    return runConceptScan(clientFor(session), { pageKey, blocks: page.blocks }, { pollMs, maxWaitMs, signal, onChunk });
+    textHashByTab.set(tabId, textHashOf(blocks.map((block) => block.text)));
+    return runConceptScan(clientFor(session), { pageKey, blocks }, { pollMs, maxWaitMs, signal, onChunk, pages }).then(
+      (result) => ("error" in result ? result : { ...result, secretBlocks: page.secretBlocks }));
   };
 
   const retryChunk = async (
@@ -211,13 +250,13 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     const current = watched;
     if (!current) return { error: "no scan to retry" };
     const tab = await userTab(api);
-    if (tab?.id !== current.tabId || tab.url === undefined || pageKeyOf(tab.url) !== current.pageKey) {
-      return { error: "page changed since the scan" };
-    }
-    const page = (await api.tabs.sendMessage(current.tabId, {
-      type: "scan",
-    })) as ScanResponse;
-    if (!page?.blocks) return { error: "page gave no blocks" };
+    if (tab?.id !== current.tabId) return { error: "page changed since the scan" };
+    const read = await readPage(api, current.tabId, {
+      explicit: current.explicit,
+    });
+    if (read.kind === "refused") return refusalError(read.refusal);
+    const { page } = read;
+    if (pageKeyOf(page.url) !== current.pageKey) return { error: "page changed since the scan" };
     if (page.blocks.length !== current.last.chunks.length) return { error: "page changed since the scan" };
     const block = page.blocks[chunkId];
     if (!block) return { error: `no chunk ${chunkId} on the page` };
@@ -238,20 +277,31 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
         maxWaitMs,
         signal,
       });
+      // The lines the extract could not read have no reader in the panel: the retry event carries no badLines.
       event = {
         chunkId,
         state: "done",
         index: chunkId,
         total,
         position,
-        ...extract,
+        blocks: extract.blocks,
+        ...(extract.provider === undefined ? {} : { provider: extract.provider }),
+        ...(extract.model === undefined ? {} : { model: extract.model }),
         target,
       };
     } catch (err) {
       // A cancelled retry still ends the chunk: its `running` state gets a `failed` event, then the error reply.
       cancelled = signal?.aborted === true;
       const reason = cancelled ? "cancelled" : err instanceof Error ? err.message : String(err);
-      event = { chunkId, state: "failed", index: chunkId, total, position, reason, ...jobFailureFields(err) };
+      event = {
+        chunkId,
+        state: "failed",
+        index: chunkId,
+        total,
+        position,
+        reason,
+        ...jobFailureFields(err),
+      };
     }
     if (watched === current) {
       current.last = withChunkEvent(current.last, oldBlockId, event);
@@ -259,19 +309,43 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     }
     // The final event reports after the merge: its highlights then hold the new blocks, not the old ones.
     reporterFor(snapshotOf(current))(event);
-    return cancelled ? { error: "scan cancelled" } : event;
+    return cancelled ? { error: SCAN_CANCELLED, cancelled: true } : event;
   };
 
-  /** One scan of the watched page; keeps the states known before. */
+  /** One scan of the watched page; keeps the states known before. A page with the same block texts queues no job. */
   const scanWatched = async (current: NonNullable<typeof watched>): Promise<void> => {
     const session = await tokens.loadSession();
     if (!session) return;
-    const next = await scanPage(session, current.tabId, current.pageKey);
+    // A refused page keeps the last good result: a rescan sends no core request for it.
+    const read = await readPage(api, current.tabId, {
+      explicit: current.explicit,
+    });
+    if (read.kind === "refused") return;
+    // A page that reports another address (in-page navigation) is not the watched page: its blocks stay out.
+    if (!isSamePage(read.page.url, current.pageKey)) return;
+    const { blocks } = read.page;
+    const textHash = textHashOf(blocks.map((block) => block.text));
+    if (textHash === current.textHash) return;
+    // Registered so Stop cancels the rescan's jobs; an aborted rescan returns an error and keeps the last good result.
+    // Stop also clears `pending`: the aborted rescan must not run again and queue jobs the Stop never cancelled.
+    const controller = new AbortController();
+    const cancel = (): void => {
+      current.pending = false;
+      controller.abort();
+    };
+    runningCancels.add(cancel);
+    let next: ConceptScanResult | ConceptScanError;
+    try {
+      next = await scanBlocks(session, current.tabId, current.pageKey, read.page, controller.signal);
+    } finally {
+      runningCancels.delete(cancel);
+    }
     if ("error" in next || watched !== current) return;
     const fresh = blockIdsByTab.get(current.tabId);
     const kept = fresh ? keptBlockIds(fresh, current.blockIds, next) : current.blockIds;
     current.last = mergeScanResult(current.last, next, kept);
     current.blockIds = kept;
+    current.textHash = textHash;
   };
 
   /**
@@ -295,7 +369,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     }
   };
 
-  const startRescan = (tabId: number, pageKey: string, first: ConceptScanResult): void => {
+  const startRescan = (tabId: number, pageKey: string, first: ConceptScanResult, explicit = false): void => {
     const rescanner = createRescanner({
       observe(onMutation) {
         mutationHandlers.set(tabId, onMutation);
@@ -316,7 +390,9 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
       tabId,
       pageKey,
       last: first,
+      explicit,
       blockIds: blockIdsByTab.get(tabId) ?? [],
+      textHash: textHashByTab.get(tabId),
       rescanner,
       running: false,
       pending: false,
@@ -324,7 +400,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
   };
 
   return {
-    scanPage,
+    scanBlocks,
     retryChunk,
     startRescan,
     stopRescan,

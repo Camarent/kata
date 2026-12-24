@@ -31,7 +31,7 @@ NO_EXTRA_CALL_S = 0.5
 CLOUD = "cloud"
 JOB_COUNT = 10
 BOOM_TOPIC = "boom"
-REPLY = json.dumps({"blocks": [{"id": 1, "concepts": []}]})
+REPLY = "BLOCK: 1"
 EXTRACT_CONCURRENCY_KEY = "extract_concurrency"
 
 

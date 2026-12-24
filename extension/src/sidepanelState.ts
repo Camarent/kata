@@ -1,7 +1,9 @@
 import type { EngineMissing } from "./engineStatus";
+import type { ScanUsage } from "./scanUsage";
 import type { CourseLink, ReviewRow } from "./messages";
 import type { CourseConcept } from "./coreClientCourses";
 import type { GraphPageOut, GraphTopicOut } from "./coreClient";
+import type { ScanGraphInput } from "./coreClientGraph";
 import type { AllowedSource, ExamResult, ListItem, MatchQuestion, MergeReason, MiniQuestion, NamedList, ReviewSortChoice } from "./coreClientTypes";
 import type { PanelTab, Session } from "./types";
 import type { ConnectionDetailProps } from "./ui/panel/connection";
@@ -66,6 +68,8 @@ export interface ScanProgress {
   scanId?: string;
   /** Ids of the scan runs Stop cancelled: their late events stay held; a run with another id is a new scan. */
   cancelledScanIds?: ReadonlyArray<string>;
+  /** Set on a scan the panel started: its progress events never end it; onScan ends it after the graph read. */
+  panelOwned?: boolean;
   chunks: ScanStripChunk[];
 }
 
@@ -81,6 +85,18 @@ export interface ScanFailure {
   detail: ProviderOutcome[];
   jobId?: number;
   time?: string;
+}
+
+/** Counts of the parts a finished scan left out, shown as lines under the strip. */
+export interface ScanLeftOut {
+  /** Blocks the secret filter kept out of the page read. */
+  secretBlocks: number;
+  /** Lines of the extract answers that could not be read. */
+  badLines: number;
+  /** Chunks the classifier never saw. */
+  unseen: number;
+  /** Chunks the classifier saw and did not pick. */
+  notPicked: number;
 }
 
 /** Status line shown above the results. `failure` is set when the failed job stored a code. */
@@ -104,7 +120,12 @@ export interface JobEnd {
 export type TrackScreen =
   | { kind: "detail"; trackId: number }
   | { kind: "create" }
-  | { kind: "source-add"; trackId: number }
+  | {
+      kind: "source-add";
+      trackId: number;
+      /** Why the last Use current page was refused, as fixed user copy; unset when no pick was refused. */
+      reason?: string | undefined;
+    }
   | {
       kind: "source-confirm";
       trackId: number;
@@ -119,6 +140,8 @@ export type TrackScreen =
       failed: boolean;
       /** Why the read failed, as fixed user copy; set only when failed. */
       reason?: string;
+      /** Parts of the page the page read left out for secret text; the screen shows the count when above 0. */
+      leftOut?: number | undefined;
       /** The last Add to track was refused; the tree stays and Add to track can be pressed again. */
       addFailed?: boolean;
     }
@@ -145,13 +168,23 @@ export interface PanelState {
   graph?: GraphPageOut | null;
   /** Topic tree of the knowledge graph, loaded with the graph; the graph view keeps its concepts. Unset until the graph loads. */
   graphTopics?: GraphTopicOut[] | null;
+  /** True while the finished scan's scan.graph job is queued or polled; the Scan tab shows the loading line. */
+  graphLoading?: boolean;
+  /** Graph parts whose scan.graph job failed, in part order; the scan reads failed while any is left. Unset when none. */
+  graphPartFailures?: ScanGraphInput[] | undefined;
+  /** Parts the last finished scan left out (secret-filtered, unreadable lines, unseen and unpicked chunks); unset before one ends. */
+  scanLeftOut?: ScanLeftOut | undefined;
   /** Open match questions and merge details the scan tab shows; unset until a load fills them. */
   matchQuestions?: MatchQuestion[];
   mergeReasons?: MergeReason[];
   /** The engine note the last job stored, read when a scan chunk failed; the failed-chunk rows read its copy. */
   engineMissing?: EngineMissing | null;
+  /** The stored engine note, kept whether or not a chunk failed: the Scan tab shows matching as paused while it is set. */
+  storedEngineMissing?: EngineMissing | null;
   /** The last background job that ended, done or failed; the jobs line shows it on every tab until the next job starts. */
   lastJob?: JobEnd | null;
+  /** Model calls and tokens of the last scan, the difference of the totals before the scan and after its graph load; unset until that load ends. */
+  scanUsage?: ScanUsage;
   changing?: boolean;
   /** The server URL the owner typed in the last sign-in try; re-filled on failure. */
   pendingUrl?: string;
@@ -224,6 +257,8 @@ export interface PanelState {
   ignored?: IgnoredRowView[];
   /** Exam mode is on; the settings tab draws its switch in this state. */
   examMode?: boolean;
+  /** True while the last exam-mode state read was refused or threw; the stored graph stays hidden until a read succeeds. */
+  examReadFailed?: boolean;
   /** Local model settings, last probe and notice; the settings tab draws its section from this. */
   localModel?: LocalModelView;
   /** Cloud key page: masked key, today's add-on usage and notice; drawn when the cloud key settings page is open. */

@@ -237,6 +237,8 @@ min_block_chars = 40
 max_blocks_per_job = 40
 # How many nearest vector candidates one scan.match job judges per scanned concept.
 match_candidates = 5
+# Cap on the new scan.match jobs one scan.graph output queues; concepts already scheduled do not count.
+max_match_jobs_per_scan = 8
 
 [exams]
 # Cap on the bytes one exam result import body may have. Larger bodies get 413.
@@ -351,18 +353,18 @@ cloud_retry_backoff_seconds = 2
 kata-l = { engine = "local", model = "", deadline_seconds = 45, soft_limit_tokens = 0, soft_limit_calls = 0 }
 kata-m = { engine = "local", model = "", deadline_seconds = 90, soft_limit_tokens = 0, soft_limit_calls = 0 }
 low = { engine = "cloud", model = "claude-haiku-5-5", deadline_seconds = 60, soft_limit_tokens = 0, soft_limit_calls = 0 }
-mid = { engine = "cloud", model = "claude-sonnet-5-5", deadline_seconds = 90, soft_limit_tokens = 0, soft_limit_calls = 0 }
+mid = { engine = "cloud", model = "claude-sonnet-5-6", deadline_seconds = 90, soft_limit_tokens = 0, soft_limit_calls = 0 }
 
 [model_chains]
 tag = ["kata-l", "low"]
 summary = ["kata-l", "low"]
 batch = ["kata-l", "low"]
 scan_classify = ["kata-l", "low"]
-explain = ["kata-m", "mid"]
-generate_course = ["kata-m", "mid"]
+explain = ["kata-l", "low"]
+generate_course = ["kata-l", "low"]
 scan_extract = ["kata-m", "mid"]
-scan_match = ["kata-m", "mid"]
-quiz_generate = ["kata-m", "mid"]
+scan_match = ["kata-l", "low"]
+quiz_generate = ["kata-l", "low"]
 exam_analyse = ["kata-m", "mid"]
 vision = ["mid"]
 study_quick = ["kata-l", "low"]

@@ -34,7 +34,7 @@ from kata_worker.match_prompt import (
     MatchSide,
     build_match_prompt,
 )
-from kata_worker.providers.base import failure_detail, reason_code
+from kata_worker.providers.base import ProviderError, failure_detail, reason_code
 
 if TYPE_CHECKING:
     from kata_core.config import Config
@@ -169,9 +169,16 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
         return
     cfg = worker_config()
     k = int(cfg.get("scan", "match_candidates"))
+    provider_errors: list[ProviderError] = []
 
     def judge(first: MatchSide, second: MatchSide) -> Judged:
-        routed = router.route(MATCH_CLASS, MATCH_SYSTEM_PROMPT, build_match_prompt(first, second))
+        try:
+            routed = router.route(
+                MATCH_CLASS, MATCH_SYSTEM_PROMPT, build_match_prompt(first, second)
+            )
+        except ProviderError as exc:
+            provider_errors.append(exc)
+            raise
         return Judged(routed.reply, routed.engine)
 
     try:
@@ -180,6 +187,14 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
     except Exception as exc:  # noqa: BLE001 - a database or embedder failure fails this job
         log.warning("job %s failed while matching concept %s: %s", job.id, concept_id, exc)
         client.fail(job.id, reason_code(exc), failure_detail(exc))
+        return
+    if provider_errors and run.counts["judged"] == 0:
+        # No judge call could run: fail with the provider's reason so a later scan queues the concept again.
+        first_error = provider_errors[0]
+        log.warning(
+            "job %s failed: no judge call ran for concept %s: %s", job.id, concept_id, first_error
+        )
+        client.fail(job.id, reason_code(first_error), failure_detail(first_error))
         return
     log.info("job %s matched concept %s: %s", job.id, concept_id, run.counts)
     client.output(

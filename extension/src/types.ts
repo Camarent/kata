@@ -1,6 +1,5 @@
 import type { ModelhostRequest, ModelhostResult, ReviewState } from "./messages";
 import type { ReviewSortChoice } from "./coreClientTypes";
-import type { MatchAnswer } from "./coreClientMatch";
 import type {
   ConceptAlias,
   DecisionPoint,
@@ -78,10 +77,10 @@ export interface PanelHandlers {
   onFocusToggle?: () => void | Promise<void>;
   /** Sends a Report wrong from the panel graph view to the core; unset when no client is open. */
   onReportWrong?: ReportSend | undefined;
-  /** Answers one open match question on the scan tab; unset when no client is open. */
-  onMatchAnswer?: (questionId: number, answer: MatchAnswer) => void | Promise<void>;
   /** Undoes one concept merge shown on the scan tab; unset when no client is open. */
   onUndoMerge?: (mergeId: number) => void | Promise<void>;
+  /** Loads the open match questions and their merge rows for the Scan tab; signed out does nothing. */
+  loadMatchQuestions?: () => Promise<void>;
   onSignIn: (input: ServerFormInput) => void | Promise<void>;
   onDisconnect: () => void | Promise<void>;
   onChangeServer: () => void;
@@ -96,6 +95,8 @@ export interface PanelHandlers {
   onScanStop?: () => void | Promise<void>;
   /** Re-run one failed chunk (panel:scanRetryChunk); the Retry button of a failed-chunk row. */
   onScanRetryChunk?: (chunkId: number) => void | Promise<void>;
+  /** Queues the failed graph part again (same text, index and total), then reloads the graph; unset when no client is open. */
+  onGraphPartRetry?: (partIndex: number) => void | Promise<void>;
   onReview: () => Promise<void>;
   onSetConcept: (conceptId: number, state: ReviewState) => Promise<void>;
   /** The owner changed the review sort (panel:review with the new choice). */
@@ -173,6 +174,8 @@ export interface PanelHandlers {
   onSortCourses?: (sort: SortKey, order: SortOrder) => void;
   /** Scan tab: the user changed the sort of the graph points; the panel keeps it and redraws the graph. */
   onGraphSort?: (sort: SortKey, order: SortOrder) => void;
+  /** Panel open: reads the stored graph of the active page into the Scan tab. Queues no job. */
+  loadStoredGraph?: () => Promise<void>;
   /** Courses tab Lists section: the user opened one list; the panel draws its list-detail screen. */
   onOpenList?: (listName: string) => void;
   /** Back from the list-detail screen to the Courses tab. */

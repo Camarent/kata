@@ -1,22 +1,25 @@
-"""ask_json: parse the model reply, repair missing closers, retry with a hint and a smaller payload."""
+"""ask_lines: parse the model reply lines, retry with a hint and a smaller payload."""
 
 from __future__ import annotations
 
-import json
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
 from kata_worker.config import worker_config
-from kata_worker.model_retry import RETRY_HINT, WRONG_SHAPE_MESSAGE, ask_json
+from kata_worker.model_retry import (
+    LINE_RETRY_HINT,
+    WRONG_SHAPE_MESSAGE,
+    ask_lines,
+)
 from kata_worker.providers.base import ProviderAttempt, ProviderError, ReplyParseError
 from kata_worker.providers.client import LOCAL_TARGET
 from kata_worker.providers.router import Routed
 
 EXAMPLE_CONFIG = Path(__file__).resolve().parents[2] / "config" / "kata.example.toml"
 ATTEMPTS_ENV = "KATA_WORKER_MODEL_ATTEMPTS"
-VALID_REPLY = json.dumps({"topic": "pasta"})
+VALID_REPLY = "TAG: pasta"
 
 
 class ScriptedRouter:
@@ -58,10 +61,10 @@ class LocalBadThenDownRouter:
         raise ProviderError("provider down", attempts=self._own_attempts)
 
 
-def parse_topic(data: Any) -> str:
-    if not isinstance(data, dict) or "topic" not in data:
-        raise ValueError("reply has no topic")
-    return str(data["topic"])
+def parse_tag_line(text: str) -> str:
+    if not text.startswith("TAG:"):
+        raise ValueError("reply has no TAG line")
+    return text[len("TAG:") :].strip()
 
 
 def first_half_of_blocks(payload: str) -> str:
@@ -81,51 +84,33 @@ def config_example(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 def test_valid_reply_on_first_attempt_makes_one_call(config_example: None) -> None:
     router = ScriptedRouter([VALID_REPLY])
 
-    result = ask_json(router, "tag", "SYSTEM", "payload", parse_topic)
+    result = ask_lines(router, "tag", "SYSTEM", "payload", parse_tag_line)
 
     assert result.value == "pasta"
-    assert (result.engine, result.repaired, result.attempts) == ("local", False, 1)
+    assert (result.engine, result.attempts) == ("local", 1)
     assert len(router.calls) == 1
 
 
-def test_missing_closers_are_repaired_and_reported(config_example: None) -> None:
-    router = ScriptedRouter(['{"topic": "pasta", "items": [1, 2]'])
-
-    result = ask_json(router, "tag", "SYSTEM", "payload", parse_topic)
-
-    assert result.value == "pasta"
-    assert (result.repaired, result.attempts) == (True, 1)
-
-
-def test_repaired_is_reported_when_a_failed_attempt_needed_closers(config_example: None) -> None:
-    # The first reply is repaired, then its shape fails; the second reply is valid and clean.
-    router = ScriptedRouter(['{"items": [1, 2]', VALID_REPLY])
-
-    result = ask_json(router, "tag", "SYSTEM", "payload", parse_topic)
-
-    assert (result.value, result.repaired, result.attempts) == ("pasta", True, 2)
-
-
 def test_second_attempt_sends_a_different_system_prompt(config_example: None) -> None:
-    router = ScriptedRouter(["not json at all", VALID_REPLY])
+    router = ScriptedRouter(["not a tag at all", VALID_REPLY])
 
-    result = ask_json(router, "tag", "SYSTEM", "payload", parse_topic)
+    result = ask_lines(router, "tag", "SYSTEM", "payload", parse_tag_line)
 
     first_system, second_system = router.calls[0][1], router.calls[1][1]
     assert first_system == "SYSTEM"
-    assert second_system == f"SYSTEM\n\n{RETRY_HINT}"
+    assert second_system == f"SYSTEM\n\n{LINE_RETRY_HINT}"
     assert result.attempts == 2
 
 
 def test_second_attempt_sends_a_shrunk_payload_when_shrink_is_given(config_example: None) -> None:
     router = ScriptedRouter(["broken", VALID_REPLY])
 
-    ask_json(
+    ask_lines(
         router,
         "scan.extract",
         "SYSTEM",
         "block-a\nblock-b",
-        parse_topic,
+        parse_tag_line,
         shrink=first_half_of_blocks,
     )
 
@@ -135,7 +120,7 @@ def test_second_attempt_sends_a_shrunk_payload_when_shrink_is_given(config_examp
 def test_empty_reply_is_retried(config_example: None) -> None:
     router = ScriptedRouter(["", VALID_REPLY])
 
-    result = ask_json(router, "tag", "SYSTEM", "payload", parse_topic)
+    result = ask_lines(router, "tag", "SYSTEM", "payload", parse_tag_line)
 
     assert (result.value, result.attempts) == ("pasta", 2)
 
@@ -143,7 +128,7 @@ def test_empty_reply_is_retried(config_example: None) -> None:
 def test_blank_reply_is_retried(config_example: None) -> None:
     router = ScriptedRouter(["   \n  ", VALID_REPLY])
 
-    result = ask_json(router, "tag", "SYSTEM", "payload", parse_topic)
+    result = ask_lines(router, "tag", "SYSTEM", "payload", parse_tag_line)
 
     assert result.attempts == 2
 
@@ -151,7 +136,7 @@ def test_blank_reply_is_retried(config_example: None) -> None:
 def test_wrong_shape_is_retried(config_example: None) -> None:
     router = ScriptedRouter(['{"other": 1}', VALID_REPLY])
 
-    result = ask_json(router, "tag", "SYSTEM", "payload", parse_topic)
+    result = ask_lines(router, "tag", "SYSTEM", "payload", parse_tag_line)
 
     assert result.attempts == 2
 
@@ -160,7 +145,7 @@ def test_attempts_stop_at_the_configured_default_of_two(config_example: None) ->
     router = ScriptedRouter(["broken", "still broken", "third reply never sent"])
 
     with pytest.raises(ReplyParseError) as raised:
-        ask_json(router, "tag", "SYSTEM", "payload", parse_topic)
+        ask_lines(router, "tag", "SYSTEM", "payload", parse_tag_line)
 
     assert len(router.calls) == 2
     assert raised.value.code == "parse_error"
@@ -176,7 +161,7 @@ def test_attempts_follow_the_configured_count(
     router = ScriptedRouter(["broken", "broken", "broken", "never sent"])
 
     with pytest.raises(ReplyParseError):
-        ask_json(router, "tag", "SYSTEM", "payload", parse_topic)
+        ask_lines(router, "tag", "SYSTEM", "payload", parse_tag_line)
 
     assert len(router.calls) == 3
 
@@ -185,7 +170,7 @@ def test_provider_error_is_raised_at_once_without_retry(config_example: None) ->
     router = FailingRouter()
 
     with pytest.raises(ProviderError, match="provider down"):
-        ask_json(router, "tag", "SYSTEM", "payload", parse_topic)
+        ask_lines(router, "tag", "SYSTEM", "payload", parse_tag_line)
 
     assert router.calls == 1
 
@@ -197,7 +182,7 @@ def test_provider_error_after_a_local_parse_failure_lists_the_local_attempt_firs
     router = LocalBadThenDownRouter(own)
 
     with pytest.raises(ProviderError) as raised:
-        ask_json(router, "tag", "SYSTEM", "payload", parse_topic)
+        ask_lines(router, "tag", "SYSTEM", "payload", parse_tag_line)
 
     assert raised.value.attempts == (ProviderAttempt(LOCAL_TARGET, "parse_error"), *own)
     assert router.calls == 2
@@ -211,10 +196,79 @@ def test_parser_message_with_reply_text_is_replaced_by_the_wrong_shape_message(
     def parse_with_reply_text(data: Any) -> Any:
         raise ValueError(f"item {marker} is not a list")
 
-    router = ScriptedRouter(['{"other": 1}', '{"other": 2}'])
+    router = ScriptedRouter(["TAG: one", "TAG: two"])
 
     with pytest.raises(ReplyParseError) as raised:
-        ask_json(router, "tag", "SYSTEM", "payload", parse_with_reply_text)
+        ask_lines(router, "tag", "SYSTEM", "payload", parse_with_reply_text)
 
     assert marker not in str(raised.value)
     assert str(raised.value) == WRONG_SHAPE_MESSAGE
+
+
+def test_line_reply_is_parsed_from_the_text_on_first_attempt(config_example: None) -> None:
+    router = ScriptedRouter(["TAG: pasta"])
+
+    result = ask_lines(router, "tag", "SYSTEM", "payload", parse_tag_line)
+
+    assert (result.value, result.engine, result.attempts) == ("pasta", "local", 1)
+    assert len(router.calls) == 1
+
+
+def test_reply_text_reaches_the_parser_unchanged(config_example: None) -> None:
+    router = ScriptedRouter(['TAG: pasta {"items": [1'])
+
+    result = ask_lines(router, "tag", "SYSTEM", "payload", parse_tag_line)
+
+    assert result.value == 'pasta {"items": [1'
+
+
+def test_blank_line_reply_is_retried(config_example: None) -> None:
+    router = ScriptedRouter(["   \n  ", "TAG: pasta"])
+
+    # The parser accepts any text, so only the loop's own blank check can force the retry.
+    result = ask_lines(router, "tag", "SYSTEM", "payload", lambda text: text)
+
+    assert (result.value, result.attempts) == ("TAG: pasta", 2)
+
+
+def test_wrong_line_reply_is_retried_with_the_line_hint(config_example: None) -> None:
+    router = ScriptedRouter(["no tag here", "TAG: pasta"])
+
+    result = ask_lines(router, "tag", "SYSTEM", "payload", parse_tag_line)
+
+    assert result.attempts == 2
+    assert router.calls[0][1] == "SYSTEM"
+    assert router.calls[1][1] == f"SYSTEM\n\n{LINE_RETRY_HINT}"
+
+
+def test_line_retry_sends_a_shrunk_payload_when_shrink_is_given(config_example: None) -> None:
+    router = ScriptedRouter(["broken", "TAG: pasta"])
+
+    ask_lines(
+        router,
+        "scan.extract",
+        "SYSTEM",
+        "block-a\nblock-b",
+        parse_tag_line,
+        shrink=first_half_of_blocks,
+    )
+
+    assert [call[2] for call in router.calls] == ["block-a\nblock-b", "block-a"]
+
+
+def test_line_reply_failing_every_attempt_raises_wrong_shape(config_example: None) -> None:
+    router = ScriptedRouter(["broken", "still broken"])
+
+    with pytest.raises(ReplyParseError) as raised:
+        ask_lines(router, "tag", "SYSTEM", "payload", parse_tag_line)
+
+    assert str(raised.value) == WRONG_SHAPE_MESSAGE
+
+
+def test_line_provider_error_is_raised_at_once(config_example: None) -> None:
+    router = FailingRouter()
+
+    with pytest.raises(ProviderError):
+        ask_lines(router, "tag", "SYSTEM", "payload", parse_tag_line)
+
+    assert router.calls == 1

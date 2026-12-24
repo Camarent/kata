@@ -15,6 +15,7 @@ NEWEST_VERSION = "0035_study_goals"
 VECTORS_VERSION = "0036_concept_vectors"
 MATCHING_VERSION = "0037_concept_matching"
 PLANNING_BUDGET_VERSION = "0038_drop_planning_budget"
+SCAN_BLOCK_WORD_VERSION = "0039_scan_block_word"
 VECTORS_TABLE = "kg_concept_vectors"
 MATCHING_TABLE = "kg_match_questions"
 # Columns 0037 adds to tables that 0033 created: (table, column).
@@ -304,7 +305,8 @@ def test_attempt_accepts_row_with_point_or_concept(db: ScratchDatabase, sql_text
 
 def test_study_migration_leaves_kg_columns_unchanged(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        # 0035 to 0038 are applied on top of this study migration: revert them first.
+        # 0035 to 0039 are applied on top of this study migration: revert them first.
+        assert rollback(conn) == SCAN_BLOCK_WORD_VERSION
         assert rollback(conn) == PLANNING_BUDGET_VERSION
         assert rollback(conn) == MATCHING_VERSION
         assert rollback(conn) == VECTORS_VERSION
@@ -319,6 +321,7 @@ def test_study_migration_leaves_kg_columns_unchanged(db: ScratchDatabase) -> Non
             VECTORS_VERSION,
             MATCHING_VERSION,
             PLANNING_BUDGET_VERSION,
+            SCAN_BLOCK_WORD_VERSION,
         ]
 
     # 0036 and 0037 add kg tables and columns on purpose: compare every other kg_ column.
@@ -336,7 +339,8 @@ def test_rollback_drops_study_tables_and_reapply_restores_columns(db: ScratchDat
     assert _study_tables(db)
 
     with db.connect() as conn:
-        # 0035 to 0038 are applied on top of this study migration: revert them first.
+        # 0035 to 0039 are applied on top of this study migration: revert them first.
+        assert rollback(conn) == SCAN_BLOCK_WORD_VERSION
         assert rollback(conn) == PLANNING_BUDGET_VERSION
         assert rollback(conn) == MATCHING_VERSION
         assert rollback(conn) == VECTORS_VERSION
@@ -355,6 +359,7 @@ def test_rollback_drops_study_tables_and_reapply_restores_columns(db: ScratchDat
             VECTORS_VERSION,
             MATCHING_VERSION,
             PLANNING_BUDGET_VERSION,
+            SCAN_BLOCK_WORD_VERSION,
         ]
 
     assert _study_tables(db)

@@ -13,6 +13,15 @@ import type {
   StudyCalibrationOut,
   StudyCalibrationStartIn,
 } from "../../coreClientStudy";
+import type { StudyConceptId } from "../../studyConcept";
+
+/** A study call's input with its concept id typed as a matched study concept: a page concept id does not fit. */
+export type StudyConceptInput<TIn extends { concept_id: number }> = Omit<
+  TIn,
+  "concept_id"
+> & {
+  readonly concept_id: StudyConceptId;
+};
 
 const START = "Start calibration";
 const KNOW = "Yes, I know it";
@@ -24,7 +33,7 @@ const TEXT_FINISHED = "Calibration finished.";
 /** The client calls the view makes, named after the client functions; the caller binds the client. */
 export interface CalibrationApi {
   startStudyCalibration(
-    input: StudyCalibrationStartIn,
+    input: StudyConceptInput<StudyCalibrationStartIn>,
   ): Promise<StudyCalibrationOut>;
   answerStudyCalibration(
     runId: number,
@@ -45,8 +54,8 @@ type CalibrationView =
 
 interface CardCalibrateProps {
   readonly api: CalibrationApi;
-  /** The concept of the page the run calibrates from. */
-  readonly conceptId: number;
+  /** The study concept of the page the run calibrates from. */
+  readonly conceptId: StudyConceptId;
 }
 
 /** Maps one core reply to the view: a reply with `done` finishes the run, any other shows its probe. */

@@ -1,5 +1,6 @@
-import { currentScanIds, type Backend } from "./backgroundBackend";
+import { currentScanIds, runningScanCancels, type Backend } from "./backgroundBackend";
 import type { ConceptScanError } from "./conceptScan";
+import { SCAN_CANCELLED } from "./config";
 import { CoreHttpError } from "./coreClient";
 import type { PanelMessage, PanelReply, ScanCancelData } from "./messages";
 
@@ -23,35 +24,32 @@ async function refusable(call: () => Promise<unknown>): Promise<PanelReply> {
   }
 }
 
-/** Reply error of a scan the user stopped. */
-const SCAN_CANCELLED = "scan cancelled";
-
-/**
- * Cancels of the concept scans that run now, one per scan. Module state, because the stop message
- * arrives as a separate panel message while each scan message is still waiting for its reply.
- * Stop cancels every running scan by design: only one scan runs at a time per add-on.
- */
-const runningScanCancels = new Set<() => void>();
+/** What a scan race ends with: the scan's data, or the cancel's error data (`cancelled` set). */
+type CancelledOutcome = { cancelled: true; data: ConceptScanError };
 
 /**
  * Runs one concept scan. A `panel:scanCancel` while it runs aborts the backend scan (no further job
- * poll starts) and ends the reply with the `SCAN_CANCELLED` error at once.
+ * poll starts) and ends the reply at once: `cancelled: true` with the `SCAN_CANCELLED` error as its data.
  */
 async function runCancellableScan<T>(
   scan: (signal: AbortSignal) => Promise<T | ConceptScanError>,
 ): Promise<PanelReply> {
   const controller = new AbortController();
-  let resolveCancelled: (reply: ConceptScanError) => void = () => undefined;
-  const cancelled = new Promise<ConceptScanError>((resolve) => {
+  let resolveCancelled: (outcome: CancelledOutcome) => void = () => undefined;
+  const cancelled = new Promise<CancelledOutcome>((resolve) => {
     resolveCancelled = resolve;
   });
   const cancel = (): void => {
     controller.abort();
-    resolveCancelled({ error: SCAN_CANCELLED });
+    resolveCancelled({ cancelled: true, data: { error: SCAN_CANCELLED } });
   };
   runningScanCancels.add(cancel);
   try {
-    return { ok: true, data: await Promise.race([scan(controller.signal), cancelled]) };
+    const finished = scan(controller.signal).then((data) => ({ cancelled: false as const, data }));
+    const outcome = await Promise.race([finished, cancelled]);
+    return outcome.cancelled
+      ? { ok: true, data: outcome.data, cancelled: true }
+      : { ok: true, data: outcome.data };
   } finally {
     runningScanCancels.delete(cancel);
   }
@@ -119,6 +117,7 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
     return { ok: true };
   },
   "panel:topicOverview": async (backend, message) => ({ ok: true, data: await backend.topicOverview(message.topicId) }),
+  "panel:storedScan": (backend, message) => refusable(() => backend.storedScan(message.url)),
   "panel:known": async (backend, message) => ({ ok: true, data: await backend.markKnown(message.topicId) }),
   "panel:review": async (backend, message) => ({ ok: true, data: await backend.review(message.choice) }),
   "panel:setConcept": async (backend, message) => {
@@ -164,10 +163,12 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
     refusable(() => backend.studyDailyAnswer(message.pointId, message.input)),
   "panel:studyAssistantStart": (backend, message) => refusable(() => backend.studyAssistantStart(message.input)),
   "panel:studyCalibrationStart": (backend, message) => refusable(() => backend.studyCalibrationStart(message.input)),
+  "panel:studyConcept": (backend, message) => refusable(() => backend.studyConcept(message.url, message.names)),
   "panel:studyCalibrationAnswer": (backend, message) =>
     refusable(() => backend.studyCalibrationAnswer(message.runId, message.input)),
   "panel:studyAssistantTurn": (backend, message) =>
     refusable(() => backend.studyAssistantTurn(message.conversationId, message.input)),
+  "panel:studyAssistantRead": (backend, message) => refusable(() => backend.studyAssistantRead(message.conversationId)),
   "panel:studyQuizAnswer": (backend, message) =>
     refusable(() => backend.studyQuizAnswer(message.quizId, message.pos, message.input)),
   "panel:studyExplainBack": (backend, message) => refusable(() => backend.studyExplainBack(message.input)),

@@ -31,6 +31,7 @@ import {
   type CloudKeyView,
 } from "./ui/panel/CloudKeyForm";
 import { failureMessage } from "./ui/failureMessages";
+import { ENGINE_MISSING_TEXT } from "./ui/scanStateStrings";
 import { TEXT_CLOUD_KEY } from "./ui/strings";
 import { userMessage } from "./ui/userMessage";
 
@@ -42,22 +43,12 @@ const TEST_NOTICE: Record<CloudKeyTest, string> = {
   unreachable: failureMessage("network").message,
 };
 
-/** Missing-note text for each reason no engine ran; "both" names the local model and the cloud key. */
-const MISSING_TEXT: Record<EngineMissing, string> = {
-  local: TEXT_CLOUD_KEY.engineMissingLocal,
-  cloud: TEXT_CLOUD_KEY.engineMissingCloud,
-  both: TEXT_CLOUD_KEY.engineMissingBoth,
-  permission: TEXT_CLOUD_KEY.engineMissingPermission,
-  local_permission: TEXT_CLOUD_KEY.engineMissingLocalPermission,
-  images: TEXT_CLOUD_KEY.engineMissingImages,
-};
-
 /**
  * The engine status line. A missing note from the last call wins: that call failed for the reason it names.
  * Otherwise the last engine that answered, or no call yet when nothing is recorded.
  */
 function engineStatusLine(last: LastEngine | null, missing: EngineMissing | null): string {
-  if (missing !== null) return MISSING_TEXT[missing];
+  if (missing !== null) return ENGINE_MISSING_TEXT[missing];
   if (last === null) return TEXT_CLOUD_KEY.engineStatusNone;
   const engine = last.engine === "local" ? TEXT_CLOUD_KEY.engineStatusLocal : TEXT_CLOUD_KEY.engineStatusCloud;
   return `${TEXT_CLOUD_KEY.engineStatusLast} ${engine}`;

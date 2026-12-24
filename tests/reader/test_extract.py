@@ -6,7 +6,7 @@ import dataclasses
 import io
 
 from kata_reader import Limits, extract
-from kata_reader.extract import PDF, PNG
+from kata_reader.extract import PDF, PNG, _extract_image
 from PIL import Image
 
 from tests.reader.conftest import PAGE_TEXT, Corpus, bomb_png, make_pdf, png_bytes
@@ -110,6 +110,19 @@ def test_palette_png_keeps_its_colours(corpus: Corpus) -> None:
     out = Image.open(corpus.out_dir() / result.pages[0].image).convert("RGB")
     assert out.getpixel((5, 10)) == (255, 0, 0)
     assert out.getpixel((35, 10)) == (0, 0, 255)
+
+
+def test_mode_i_tiff_int32_min_is_converted_not_evaluated(corpus: Corpus) -> None:
+    # GHSA-rr9w-vmjp-9cg9: integer divide/modulo on INT32_MIN against -1 crashes Pillow.
+    # The image path must convert mode "I" to RGB before any pixel work.
+    src = Image.new("I", (4, 4), -2147483648)
+    buf = io.BytesIO()
+    src.save(buf, format="TIFF")
+    out_dir = corpus.out_dir()
+    page = _extract_image(buf.getvalue(), Limits(), out_dir)[0]
+    assert page.image is not None
+    stored = Image.open(out_dir / page.image)
+    assert stored.mode in ("RGB", "RGBA"), stored.mode
 
 
 def test_png_input_is_reencoded_within_side_cap(corpus: Corpus) -> None:

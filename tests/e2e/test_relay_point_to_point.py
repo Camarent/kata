@@ -7,7 +7,6 @@ on 127.0.0.1. The browser cases come from tests/browser/conftest.py (a missing b
 
 from __future__ import annotations
 
-import json
 import time
 from typing import Any
 
@@ -45,7 +44,14 @@ RELAY_TOPIC = {"category": "Maths", "topic": "Ratios"}
 MODEL_ROUTES: dict[str, Any] = {
     MODELS_PATH: {"data": [{"id": MODEL_NAME}]},
     CHAT_PATH: {
-        "choices": [{"message": {"role": "assistant", "content": json.dumps(RELAY_TOPIC)}}]
+        "choices": [
+            {
+                "message": {
+                    "role": "assistant",
+                    "content": f"TAG: {RELAY_TOPIC['category']} | {RELAY_TOPIC['topic']}",
+                }
+            }
+        ]
     },
 }
 TERMINAL_STATUSES = frozenset({"done", "failed"})

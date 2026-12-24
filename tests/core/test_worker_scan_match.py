@@ -26,6 +26,8 @@ from kata_worker.core_client import CoreError, Job
 from kata_worker.handlers import scan_match as scan_match_handler
 from kata_worker.handlers.scan_match import Judged, run_match
 from kata_worker.match_prompt import PROMPT_VERSION, MatchSide
+from kata_worker.providers.base import ProviderError, failure_detail
+from kata_worker.providers.client import NO_CLOUD_KEY_CODE
 from kata_worker.providers.router import Routed
 
 DIMENSIONS = 384
@@ -68,6 +70,8 @@ class FakeClient:
 
     outputs: list[tuple[int, dict[str, Any]]] = field(default_factory=list)
     failed: list[int] = field(default_factory=list)
+    fail_codes: list[str | None] = field(default_factory=list)
+    fail_details: list[list[dict[str, str]] | None] = field(default_factory=list)
 
     def output(self, job_id: int, obj: dict[str, Any]) -> None:
         self.outputs.append((job_id, obj))
@@ -76,6 +80,8 @@ class FakeClient:
         self, job_id: int, error: str | None = None, detail: list[dict[str, str]] | None = None
     ) -> None:
         self.failed.append(job_id)
+        self.fail_codes.append(error)
+        self.fail_details.append(detail)
 
 
 class RecordingJudge:
@@ -357,6 +363,42 @@ def test_handle_posts_counts_as_output(
     with db.connect() as conn:
         edges = _rows(conn, "SELECT from_concept_id, to_concept_id, kind FROM kg_edges")
     assert edges == [(mitosis, division, "related")]
+
+
+class ProviderDownRouter:
+    """Raises the provider error a router raises when no judge call can run."""
+
+    def __init__(self, error: ProviderError) -> None:
+        self._error = error
+
+    def route(self, task_class: str, system: str, user: str) -> Routed:
+        raise self._error
+
+
+def test_handle_fails_with_the_provider_reason_when_no_judge_call_ran(
+    db: ScratchDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with db.connect() as conn:
+        source_id, topic_id, user_id = _setup(conn)
+        mitosis = _concept(conn, "Mitosis", topic_id)
+        division = _concept(conn, "Cell division", topic_id)
+        _point(conn, user_id, mitosis, source_id)
+        _point(conn, user_id, division, source_id)
+        _refresh_all(conn, mitosis, division)
+        conn.commit()
+    monkeypatch.setattr(scan_match_handler, "connect", lambda cfg, **kw: db.connect(**kw))
+    monkeypatch.setattr(scan_match_handler, "load_embedder", lambda cfg: FakeEmbedder(DIMENSIONS))
+    error = ProviderError("no cloud key", code=NO_CLOUD_KEY_CODE)
+    router = ProviderDownRouter(error)
+    client = FakeClient()
+    job = Job(id=12, payload=json.dumps({"concept_id": mitosis}), kind=scan_match_handler.KIND)
+
+    scan_match_handler.handle(job, router, client)  # type: ignore[arg-type]  # FakeClient stands in for CoreClient
+
+    assert client.outputs == []
+    assert client.failed == [12]
+    assert client.fail_codes == [NO_CLOUD_KEY_CODE]
+    assert client.fail_details == [failure_detail(error)]
 
 
 def test_handle_fails_the_job_on_a_bad_payload() -> None:

@@ -1,5 +1,5 @@
 import { applyHighlights, clearHighlights } from "./highlight";
-import { scanBlocks } from "./scanner";
+import { OWN_ELEMENT_ATTR, scanBlocks } from "./scanner";
 import type { StorageArea } from "./tokenStore";
 import { mountCardHost, type CardHost, type CardRuntime, type PageInfo, type PageState } from "./cardHost";
 import { assistantApi, calibrationApi, dailyApi } from "./cardRequests";
@@ -8,6 +8,7 @@ import type { ScanStatus } from "./ui/card/cardScan";
 import { mountPin, type Pin, type ScanState } from "./ui/card/pin";
 import { PinPositionStore } from "./ui/card/pinPosition";
 import type { ContentMessage, ExamReadingMessage, RuntimeLike, ScanResponse } from "./messages";
+import { pageRefusal } from "./pageCheck";
 import { ExamModeFlag, type StorageChangeSource } from "./examMode";
 import { contentGate, failClosedFlag } from "./examModeGate";
 import { DEFAULT_RULES, readExamQuestions, type ExamQuestion } from "./examModeReader";
@@ -61,13 +62,27 @@ export function ownWrite(write: () => void): void {
   }
 }
 
+/** True when the node is kata's own element or lies inside one. */
+function inOwnElement(node: Node): boolean {
+  const el = node instanceof Element ? node : node.parentElement;
+  return el !== null && el.closest(`[${OWN_ELEMENT_ATTR}]`) !== null;
+}
+
+/** True when the record is kata's own markup: its target is, or every node it adds or removes is. */
+function isOwnRecord(record: MutationRecord): boolean {
+  if (inOwnElement(record.target)) return true;
+  const changed = [...record.addedNodes, ...record.removedNodes];
+  return changed.length > 0 && changed.every(inOwnElement);
+}
+
 /**
  * Starts a mutation observer on the page body; `onChange` runs on each batch of changes. Changes
- * inside `ignore` (the extension's own UI) do not count. Returns the stop function.
+ * inside `ignore` (the extension's own UI) and inside kata's own elements (OWN_ELEMENT_ATTR) do not
+ * count. Returns the stop function.
  */
 function watchPage(doc: Document, onChange: () => void, ignore?: Node): () => void {
   const deliver = (records: MutationRecord[]): void => {
-    if (records.every((record) => ignore?.contains(record.target) ?? false)) return;
+    if (records.every((record) => isOwnRecord(record) || (ignore?.contains(record.target) ?? false))) return;
     onChange();
   };
   const observer = new MutationObserver(deliver);
@@ -160,6 +175,16 @@ export function watchExamQuestion(
   };
 }
 
+/** Status of the page load from the navigation timing entry; undefined when the browser reports none. */
+function navigationTiming(): { readonly responseStatus?: number } | undefined {
+  for (const entry of performance.getEntriesByType("navigation")) {
+    if ("responseStatus" in entry && typeof entry.responseStatus === "number") {
+      return { responseStatus: entry.responseStatus };
+    }
+  }
+  return undefined;
+}
+
 /** Answers one content message against `doc`; unknown messages get no answer. */
 export function handleContentMessage(
   message: ContentMessage,
@@ -168,14 +193,26 @@ export function handleContentMessage(
   gate: ContentGate = OPEN_GATE,
 ): ScanResponse | undefined {
   switch (message.type) {
-    case "scan":
+    case "scan": {
+      const blocks = scanBlocks(doc).map((block) => ({
+        id: block.id,
+        text: block.text,
+        ...(block.heading === undefined ? {} : { heading: block.heading }),
+      }));
+      const refusal = pageRefusal(
+        { url: doc.URL, contentType: doc.contentType },
+        navigationTiming(),
+        blocks.map((block) => block.text),
+      );
+      // An explicit scan from the card lifts only the near_empty refusal: the user asked for this page.
+      const scanRefusal = message.explicit === true && refusal === "near_empty" ? undefined : refusal;
       return {
-        blocks: scanBlocks(doc).map((block) => ({
-          id: block.id,
-          text: block.text,
-          ...(block.heading === undefined ? {} : { heading: block.heading }),
-        })),
+        url: doc.URL,
+        title: doc.title,
+        blocks,
+        ...(scanRefusal === undefined ? {} : { refusal: scanRefusal }),
       };
+    }
     case "highlight":
       // Exam mode on: no highlight marks and no overlay on the page.
       if (!gate.highlightAllowed()) return undefined;
@@ -213,6 +250,11 @@ export function registerContentScript(
   lastAction: LastActionStore = createLastActionStore(),
 ): void {
   let stopWatching: (() => void) | undefined;
+  // Only the top frame announces its page: the background restores the page's marks from this message.
+  const view = doc.defaultView;
+  if (view !== null && view.top === view) {
+    runtime.sendMessage({ type: "page:ready", url: doc.URL }).catch(() => undefined);
+  }
   const overlay = createOverlayHost(runtime, pageState, () => gate.quizPinAllowed(), lastAction);
   attachImageMenus(doc, runtime, lastAction);
   runtime.onMessage.addListener((message, _sender, sendResponse) => {
@@ -250,6 +292,7 @@ export function pinScanState(status: ScanStatus): ScanState {
     case "empty":
       return { status: "done" };
     case "error":
+    case "refused":
     case "serverDown":
       return { status: "failed" };
     default: {

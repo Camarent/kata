@@ -79,7 +79,7 @@ describe("gateBackend with exam mode on", () => {
       return value;
     };
     expect(quiet(await backend.scan())).toEqual([]);
-    expect(quiet(await backend.scanConcepts())).toEqual({ error: "exam mode is on" });
+    expect(quiet(await backend.scanConcepts())).toEqual({ error: "exam mode is on", code: "exam_mode" });
     expect(quiet(await backend.topicOverview(3))).toEqual({
       topicId: 3,
       area: "",

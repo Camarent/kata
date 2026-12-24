@@ -17,7 +17,8 @@ import type { ChunkBlock, ChunkTarget, ScanChunkState } from "./conceptScan";
 
 /** Message the side panel sends to the page through the background script. */
 export type ContentMessage =
-  | { type: "scan" }
+  /** `explicit` marks a scan the user started (the card's Scan button); it lifts only the near_empty refusal. */
+  | { type: "scan"; explicit?: boolean }
   | { type: "highlight"; results: HighlightResult[] }
   | { type: "clear" }
   | { type: "watch" }
@@ -26,6 +27,12 @@ export type ContentMessage =
 /** Sent by the page to the background script after a DOM change while watched. */
 export interface PageMutatedMessage {
   type: "page:mutated";
+}
+
+/** Sent by the top frame of a page when its content script starts; `url` is the page address. */
+export interface PageReadyMessage {
+  type: "page:ready";
+  url: string;
 }
 
 /**
@@ -49,9 +56,18 @@ export interface ExamPageTextMessage {
   text: string;
 }
 
-/** Answer to `scan`: the page blocks, id and text only (no DOM references). */
+/** Why a page cannot be scanned: not a web page, a PDF, an HTTP error page, or almost no text. */
+export type PageRefusal = "browser_page" | "pdf" | "error_page" | "near_empty";
+
+/**
+ * Answer to `scan`: the page address and title, the page blocks (id and text only, no DOM references), and
+ * `refusal` only when the page cannot be scanned.
+ */
 export interface ScanResponse {
+  url: string;
+  title: string;
   blocks: { id: string; text: string; heading?: string }[];
+  refusal?: PageRefusal;
 }
 
 /** The active page's fields for a `scan.graph` job: its key (URL without fragment), full URL, title and capped text. */
@@ -60,6 +76,8 @@ export interface ScanPageInfo {
   url: string;
   title: string;
   text: string;
+  /** Blocks left out of `text` because they hold a secret. */
+  secretBlocks: number;
 }
 
 /** Minimal shape of the `chrome.runtime` messaging API used here. */
@@ -68,14 +86,14 @@ export interface RuntimeLike {
     addListener(listener: (message: unknown, sender: unknown, sendResponse: (response: unknown) => void) => boolean | void): void;
   };
   sendMessage(
-    message: PageMutatedMessage | ExamReadingMessage | ExamPageTextMessage | PanelMessage | ScanProgressMessage,
+    message: PageMutatedMessage | PageReadyMessage | ExamReadingMessage | ExamPageTextMessage | PanelMessage | ScanProgressMessage,
   ): Promise<unknown>;
   /** chrome.runtime.getURL: the URL of an extension page. Optional in tests that never open one. */
   getURL?(path: string): string;
 }
 
 /** Reply to a panel message: the result, or the error text; `status` and `code` are set when the core refused it (CoreHttpError). */
-export type PanelReply = { ok: true; data?: unknown } | { ok: false; error: string; status?: number; code?: string };
+export type PanelReply = { ok: true; data?: unknown; cancelled?: true } | { ok: false; error: string; status?: number; code?: string };
 
 /** A browser tab as the extension reads it: id, URL and title, each optional as in the browser's own type. */
 export interface PanelTab {
@@ -233,6 +251,7 @@ export type PanelMessage =
   | { type: "panel:reassignConcept"; topicId: number; word: string; fromConceptId: number; toConceptId: number }
   | { type: "panel:undoConceptMerge"; mergeId: number }
   | { type: "panel:topicOverview"; topicId: number }
+  | { type: "panel:storedScan"; url: string }
   | { type: "panel:known"; topicId: number }
   | { type: "panel:review"; choice?: ReviewSortChoice }
   | { type: "panel:setConcept"; conceptId: number; state: ConceptMarkState }
@@ -263,11 +282,13 @@ export type PanelMessage =
   | { type: "panel:studyDailyAnswer"; pointId: number; input: StudyDailyAnswerIn }
   | { type: "panel:studyAssistantStart"; input: StudyAssistantStartIn }
   | { type: "panel:studyAssistantTurn"; conversationId: number; input: StudyAssistantTurnIn }
+  | { type: "panel:studyAssistantRead"; conversationId: number }
   | { type: "panel:studyQuizAnswer"; quizId: number; pos: number; input: StudyQuizAnswerIn }
   | { type: "panel:studyExplainBack"; input: StudyExplainIn }
   | { type: "panel:studyExplainResult"; jobId: number }
   | { type: "panel:graphConcept"; conceptId: number }
   | { type: "panel:studyCalibrationStart"; input: StudyCalibrationStartIn }
+  | { type: "panel:studyConcept"; url: string; names: string[] }
   | { type: "panel:studyCalibrationAnswer"; runId: number; input: StudyCalibrationAnswerIn }
   | { type: "panel:importExamResult"; payload: string }
   | { type: "panel:confirmExamResult"; resultId: number; conceptIds: number[] }

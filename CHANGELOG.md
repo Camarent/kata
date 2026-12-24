@@ -5,6 +5,150 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.6.9] - 2026-12-24
+
+### Added
+
+- print slowest pytest tests and a time budget warning in the gate
+- apply durability-off settings to the throwaway test postgres
+
+### Changed
+
+- correct gate budget comment and db fixture docstring
+- fix setup-cost claims and before-row condition
+- describe template-copy test databases and gate budget
+
+## [0.6.8] - 2026-12-24
+
+### Added
+
+- say why a page was refused and what was left out
+- block memory keeps the word a concept was found under
+- page reports its url, title and refusal on scan
+- cancel route for queued and leased jobs
+- scan output carries visible candidates and unseen chunk ids
+- add nullable word column to scan_block_concepts
+
+### Fixed
+
+- move SCAN_CANCELLED to config to break the import cycle
+- hide stale left-out line after a chunk retry
+- list the scanPageOf test helper for knip
+- keep badLines on the chunk done event type
+- match study concept by also-known-as names
+- send graph part as part object and requeue cancelled match jobs on rescan
+- lift only the near_empty refusal for an explicit card Scan
+- reuse the scan.graph job of an unchanged page part
+- restore marks per tab and after the exam flag load
+- redraw on a new page pick and pin the refusal and left-out texts
+- style the unmatched assistant reason line
+- a scan stopped after a no-concepts chunk keeps that block empty
+- Stop on chunk-retry graph read, clear stale part failures, one part retry at a time
+- test marks 404 for invisible topic, state empty-block choice in docstring
+- match study concept end to end, drop match on page change, revert reflow
+- type the study concept ref from GraphPageOut and test gate and panel routing
+- clear the worker config cache in the scan browser test
+- fix the merge gate: drop duplicate badLines key, make scanHandlers handlers required
+- keep stored concept ids in block memory so a merge undo returns them
+- expect bad_lines in the scanConcepts reply test
+- Stop clears a pending rescan, retry reports cancelled, abort cancels pre-Stop open jobs
+
+### Changed
+
+- note scan.graph re-queue after a cancelled match job
+- use SCAN_CANCELLED for every scan cancel error
+- split conceptScan job and plan helpers into their own modules
+- extension.md matches the scan code
+- delete test-only block_concepts and parse_extraction
+- document job cancel route and scan marks in core
+- describe per-row storing and match jobs of the scan graph
+
+## [0.6.7] - 2026-12-23
+
+### Fixed
+
+- hide merge undo rows on the scan tab in exam mode
+- wrap Local model Start, Measure and Status in one row
+- keep re-seen remembered concepts within the cap
+- keep Stop when a late scan event beats the cancel reply
+
+### Changed
+
+- correct when the scan page is read on panel open
+- fix track deadline claim and phone-width wording per review
+
+## [0.6.6] - 2026-12-23
+
+### Added
+
+- cap new scan.match jobs per scan at max_match_jobs_per_scan
+
+### Fixed
+
+- clear stored graph on failed exam-mode read; pin flag gate on first open
+- read exam mode through a call so the build keeps the check after await
+- restore conftest opt-in gate; use shared sign_in_panel and SIGNIN_SUBMIT_SELECTOR
+- return a track quiz to detail on tab change; drop dead match answer path
+- skip stored answers when exam mode turns on during the page-key read
+- accept the scan.match name_hit flag; add one-scan browser e2e
+- keep the usage line across a graph reload, drop re-wrapped lines
+- show why matching is paused when the stored engine note is set
+- summary and main card read the stored scan of the page
+- stop the Ask kata poll when the assistant screen is removed
+- track quiz sends the mini quiz request; panel quizzes offer Retry on empty, error and timeout
+- match the parse_error output of a rejected reply and the retry button
+- say why Open course page and Start exam do nothing
+- quiz shows no-questions, error and timeout messages with Retry
+- no early or late pace claim while goal progress is 0
+- show plain copy when exam mode refuses a scan
+- remove match question rows from the scan results
+- rescan only on changed block text, skip kata's own elements
+- leave Known named concepts out of a new course
+
+### Changed
+
+- one Known rule in gaps.is_known; gap helpers move to trainer/course_gaps
+
+## [0.6.5] - 2026-12-22
+
+### Fixed
+
+- keep the edited server URL when the form redraws after a rejected submit
+
+## [0.6.4] - 2026-12-22
+
+### Added
+
+- read exam import replies as lines, drop unmarked-answer questions
+- exam analyse and page replies in lines
+- tag answers in one TAG line
+- scan.graph prompt ordering rule, tolerant level and edge words, version 2
+- course.generate payload carries each concept's definition
+
+### Fixed
+
+- source_read fails a reply whose only CONCEPT names are blank
+- reuse tagged_lines for block fields and pin blank line in Q
+- store an unmarked imported question as unsure, not wrong
+- mark an unanswered import question Unknown
+- accept a minimal correct scan_classify line reply
+- raise on unusable concept lines; split optional fields out of _concept
+- PIPE separator splits on bare pipes, default keeps the spaced-pipe rule
+- audit scores scan_classify lines in the JSON form's structure
+- scan.extract keeps the word rule and repeated blocks
+- explain_back prompt labels points 1: not Point 1:
+
+### Changed
+
+- a blank-name-only source read reply fails the job
+- course description and relaxed exam import rule
+- drop ask_json and its JSON retry path
+- list study_quick and tutor in tier table
+
+## [0.6.3] - 2026-12-21
+
+- Maintenance release.
+
 ## [0.6.2] - 2026-12-21
 
 ### Fixed

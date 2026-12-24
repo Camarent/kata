@@ -1,4 +1,4 @@
-import { isScanProgressMessage, type PanelMessage, type PanelReply, type SessionArea } from "./messages";
+import { isScanProgressMessage, type ChromeLike, type PanelMessage, type PanelReply, type SessionArea } from "./messages";
 import type { UserTabApi } from "./panelFallback";
 import { applyScanProgress } from "./sidepanelScan";
 import { renderPanel } from "./sidepanel";
@@ -10,7 +10,7 @@ import { originPattern } from "./sidepanelSignIn";
 import { buildPanelHandlers, clearPanelSession } from "./sidepanelHandlers";
 import { panelSend } from "./panelSend";
 import { loadPanelCourses, loadPanelLists } from "./sidepanelCourse";
-import { loadModelFallback } from "./engineStatus";
+import { ENGINE_MISSING_STORAGE_KEY, loadEngineMissing, loadModelFallback } from "./engineStatus";
 import { loadLocalModelSettings } from "./localModel";
 import { localModelHandlers } from "./sidepanelLocalModel";
 import { linkProbe } from "./sidepanelLink";
@@ -55,8 +55,8 @@ export interface PanelChromeLike {
   };
   /** Fetch for the server link probe; absent in tests that never probe, so the panel then shows no link state. */
   fetchFn?: typeof fetch;
-  /** Reads the page the user means for the add-site grant (userTab); absent in tests that never add a site. */
-  tabs: UserTabApi["tabs"];
+  /** Reads the page the user means for the add-site grant (userTab); sendMessage reads a page whose address is hidden, absent in tests that never add a site. */
+  tabs: UserTabApi["tabs"] & { sendMessage?: ChromeLike["tabs"]["sendMessage"] };
 }
 
 /**
@@ -82,6 +82,7 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
     review: null,
     tab: "scan",
     courses: [],
+    storedEngineMissing: await loadEngineMissing(api.storage.local),
     localModel: {
       settings: await loadLocalModelSettings(api.storage.local),
       probe: null,
@@ -146,6 +147,15 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
     void examMode.loadExamMode(examMode.endInFlight()).then(draw);
   });
 
+  // The engine note changed (a call finished or the note was cleared): re-read it so the Scan tab line follows.
+  api.storage.onChanged?.addListener((changes) => {
+    if (changes[ENGINE_MISSING_STORAGE_KEY] === undefined) return;
+    void loadEngineMissing(api.storage.local).then((missing) => {
+      state.storedEngineMissing = missing;
+      draw();
+    });
+  });
+
   // The theme was chosen here or in another context: apply it now, without a reload.
   api.storage.onChanged?.addListener((changes) => {
     if (changes[SETTINGS_KEYS.theme] === undefined) return;
@@ -182,6 +192,10 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
   });
 
   draw();
+  // The active page's stored concepts show on open; no scan job is queued for them.
+  void handlers.loadStoredGraph?.();
+  // The merge undo rows of the Scan tab load on open too, so a row survives a reopen.
+  void handlers.loadMatchQuestions?.();
   // The probe runs while the panel is open; closing the page ends its timer.
   if (link !== undefined) {
     link.start();
@@ -226,7 +240,11 @@ if (typeof chrome !== "undefined" && chrome.runtime) {
         remove: (request) => chrome.permissions.remove(request),
         onRemoved: chrome.permissions.onRemoved,
       },
-      tabs: { query: (query) => chrome.tabs.query(query), get: (tabId) => chrome.tabs.get(tabId) },
+      tabs: {
+        query: (query) => chrome.tabs.query(query),
+        get: (tabId) => chrome.tabs.get(tabId),
+        sendMessage: (tabId, message) => chrome.tabs.sendMessage(tabId, message),
+      },
       fetchFn: (input, init) => fetch(input, init),
     });
   }

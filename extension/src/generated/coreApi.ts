@@ -119,6 +119,10 @@ export interface Schemas {
   OffersOut: { job_id: number; offers: Schemas["OfferOut"][]; status: string; };
   OutputRequest: { output: { [key: string]: unknown; }; };
   PageAcceptedOut: { queued: boolean; status: string; };
+  PageAlsoKnownAsOut: { label: string; merge_id: number; };
+  PageBlockOut: { block_hash: string; concepts: Schemas["PageConceptOut"][]; };
+  PageConceptOut: { also_known_as: Schemas["PageAlsoKnownAsOut"][]; concept_id: number; definition: string; label: string; state: string; word: string; };
+  PageMarksOut: { area: string; area_id: number; blocks: Schemas["PageBlockOut"][]; topic: string; topic_id: number; };
   PointIn: { after_position: number; due_on: string; };
   PointOut: { after_position: number; choice: string | null; created_at: string; decided_at: string | null; due_on: string; id: number; status: string; target_track_id: number | null; track_id: number; };
   PresenceResponse: { polled_recently: boolean; };
@@ -234,6 +238,7 @@ export interface Routes {
   "GET /relay/next": { path: Record<string, never>; query: { kind?: ("relay.chat" | "relay.cloud")[] | null; target?: ("local" | "cloud")[] | null; format?: number | null; }; body: never; response: Schemas["NextResponse"]; status: 200 | 204; };
   "GET /relay/presence": { path: Record<string, never>; query: { user_id: number; kind?: "relay.chat" | "relay.cloud"; }; body: never; response: Schemas["PresenceResponse"]; status: 200; };
   "GET /scan/classification": { path: Record<string, never>; query: { page_key: string; }; body: never; response: Schemas["ClassificationOut"]; status: 200; };
+  "GET /scan/marks": { path: Record<string, never>; query: { page_key: string; }; body: never; response: Schemas["PageMarksOut"]; status: 200; };
   "GET /scan/overview": { path: Record<string, never>; query: { topic_id: number; }; body: never; response: Schemas["ScanOverviewOut"]; status: 200; };
   "GET /study/explain-back/{job_id}": { path: { job_id: number; }; query: Record<string, never>; body: never; response: Schemas["ExplainResultOut"]; status: 200; };
   "GET /summary": { path: Record<string, never>; query: { url: string; text_sha256: string; }; body: never; response: Schemas["SummaryOut"]; status: 200; };
@@ -299,6 +304,7 @@ export interface Routes {
   "POST /exams/{result_id}/dismiss": { path: { result_id: number; }; query: Record<string, never>; body: never; response: Schemas["ExamOut"]; status: 200; };
   "POST /import": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["ImportResponse"]; status: 200; };
   "POST /jobs": { path: Record<string, never>; query: Record<string, never>; body: Schemas["EnqueueRequest"]; response: Schemas["EnqueueResponse"]; status: 200; };
+  "POST /jobs/{job_id}/cancel": { path: { job_id: number; }; query: Record<string, never>; body: never; response: void; status: 204; };
   "POST /jobs/{job_id}/fail": { path: { job_id: number; }; query: { lease_expires_at?: string | null; }; body: Schemas["JobFailRequest"] | null; response: void; status: 204; };
   "POST /jobs/{job_id}/output": { path: { job_id: number; }; query: { lease_expires_at?: string | null; }; body: Schemas["OutputRequest"]; response: void; status: 204; };
   "POST /jobs/{job_id}/result": { path: { job_id: number; }; query: { lease_expires_at?: string | null; }; body: Schemas["ResultRequest"]; response: void; status: 204; };

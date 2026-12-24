@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import threading
-from collections.abc import Generator
+from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -25,6 +25,12 @@ NOT_FOUND = 404
 OK = 200
 JSON_TYPE = "application/json"
 SHUTDOWN_JOIN_SECONDS = 10
+# Distinctive substrings of the worker's four scan system prompts (kata_worker/handlers/scan_*.py,
+# kata_worker/match_prompt.py); the Messages body carries the neutral request's system verbatim.
+CLASSIFY_MARKER = "You classify one scanned page"
+EXTRACT_MARKER = "You read the blocks of a course page"
+GRAPH_MARKER = "write its knowledge graph"
+MATCH_MARKER = "You judge how two concepts"
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,23 +43,90 @@ class RecordedRequest:
     body: str
 
 
-def _answer_for(model: Any) -> dict[str, Any]:
+@dataclass(frozen=True, slots=True)
+class LinePlan:
+    """The line-format replies the fake answers the worker's scan prompts with.
+
+    classify_area/classify_topic go on the CLASS line; extract_concepts maps a word to its concept name:
+    each scan.extract block gets one CONCEPT line per word its text holds; graph_reply is the D10 line block of the page; match_reply is
+    the one ANSWER line of the match judge.
+    """
+
+    classify_area: str
+    classify_topic: str
+    extract_concepts: Mapping[str, str]
+    graph_reply: str
+    match_reply: str
+
+
+def _user_text(body: dict[str, Any]) -> str:
+    """The text of the first user message of a Messages body."""
+    messages = body.get("messages")
+    if not isinstance(messages, list) or not messages:
+        return ""
+    content = messages[0].get("content")
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "".join(
+            block.get("text", "")
+            for block in content
+            if isinstance(block, dict) and block.get("type") == "text"
+        )
+    return ""
+
+
+def line_reply(body: dict[str, Any], plan: LinePlan) -> str:
+    """The reply text for one Messages body, dispatched on the system prompt of the scan task classes.
+
+    classify answers CLASS plus one PICKS line naming every chunk id of the request; extract answers
+    one BLOCK line per request block with its CONCEPT line; graph and match answer the plan's lines.
+    """
+    system = str(body.get("system") or "")
+    user = _user_text(body)
+    if CLASSIFY_MARKER in system:
+        chunks = json.loads(user).get("chunks") or []
+        picks = ", ".join(str(chunk["id"]) for chunk in chunks)
+        return f"CLASS: {plan.classify_area} | {plan.classify_topic}\nPICKS: {picks}"
+    if EXTRACT_MARKER in system:
+        lines = []
+        for block in json.loads(user).get("blocks") or []:
+            lines.append(f"BLOCK: {block['id']}")
+            lines.extend(
+                f"CONCEPT: {word} | {name} | what {name.lower()} means in this block"
+                for word, name in plan.extract_concepts.items()
+                if word in block["text"]
+            )
+        return "\n".join(lines)
+    if GRAPH_MARKER in system:
+        return plan.graph_reply
+    if MATCH_MARKER in system:
+        return plan.match_reply
+    return ANSWER_TEXT
+
+
+def _answer_for(model: Any, text: str) -> dict[str, Any]:
     """A Messages answer: the request's model, one text block and the usage block."""
     return {
         "id": "msg_fake",
         "type": "message",
         "role": "assistant",
         "model": model,
-        "content": [{"type": "text", "text": ANSWER_TEXT}],
+        "content": [{"type": "text", "text": text}],
         "stop_reason": "end_turn",
         "usage": {"input_tokens": INPUT_TOKENS, "output_tokens": OUTPUT_TOKENS},
     }
 
 
-def _handler_for(requests: list[RecordedRequest], status: int = OK) -> type[BaseHTTPRequestHandler]:
+def _handler_for(
+    requests: list[RecordedRequest],
+    status: int = OK,
+    answer_for: Callable[[dict[str, Any]], str] | None = None,
+) -> type[BaseHTTPRequestHandler]:
     """A request handler class that records each request and answers the Messages path.
 
     With `status` other than 200 the Messages path answers that status with an Anthropic error body.
+    `answer_for` maps the parsed request body to the reply text; None answers ANSWER_TEXT.
     """
 
     class _FakeAnthropicHandler(BaseHTTPRequestHandler):
@@ -77,7 +150,9 @@ def _handler_for(requests: list[RecordedRequest], status: int = OK) -> type[Base
                 self.end_headers()
                 self.wfile.write(failed)
                 return
-            body = json.dumps(_answer_for(json.loads(raw).get("model"))).encode("utf-8")
+            parsed = json.loads(raw) if raw else {}
+            text = answer_for(parsed) if answer_for is not None else ANSWER_TEXT
+            body = json.dumps(_answer_for(parsed.get("model"), text)).encode("utf-8")
             self.send_response(OK)
             self.send_header("Content-Type", JSON_TYPE)
             self.send_header("Content-Length", str(len(body)))
@@ -91,13 +166,17 @@ def _handler_for(requests: list[RecordedRequest], status: int = OK) -> type[Base
 
 
 @contextmanager
-def fake_anthropic(requests: list[RecordedRequest], status: int = OK) -> Generator[str]:
+def fake_anthropic(
+    requests: list[RecordedRequest],
+    status: int = OK,
+    answer_for: Callable[[dict[str, Any]], str] | None = None,
+) -> Generator[str]:
     """Serve the fake Anthropic API for the with-block; yield its base URL (http://127.0.0.1:<port>).
 
     Each request is appended to `requests` in arrival order, so a test reads the headers and body the
-    add-on sent.
+    add-on sent. `answer_for` maps a parsed request body to the reply text (see line_reply).
     """
-    server = ThreadingHTTPServer((FAKE_HOST, 0), _handler_for(requests, status))
+    server = ThreadingHTTPServer((FAKE_HOST, 0), _handler_for(requests, status, answer_for))
     thread = threading.Thread(target=server.serve_forever, name="fake-anthropic", daemon=True)
     thread.start()
     try:

@@ -174,7 +174,8 @@ describe("content script", () => {
           },
         },
         sendMessage: async (message) => {
-          sent.push(message);
+          // page:ready is the content script's start report, not a page change: these tests check the other messages.
+          if ((message as { type: string }).type !== "page:ready") sent.push(message);
           return undefined;
         },
       };
@@ -207,7 +208,8 @@ describe("content script", () => {
           },
         },
         sendMessage: async (message) => {
-          sent.push(message);
+          // page:ready is the content script's start report, not a page change: these tests check the other messages.
+          if ((message as { type: string }).type !== "page:ready") sent.push(message);
           return undefined;
         },
       };
@@ -245,7 +247,8 @@ describe("content script", () => {
           },
         },
         sendMessage: async (message) => {
-          sent.push(message);
+          // page:ready is the content script's start report, not a page change: these tests check the other messages.
+          if ((message as { type: string }).type !== "page:ready") sent.push(message);
           return undefined;
         },
       };
@@ -333,7 +336,7 @@ describe("background wiring", () => {
       "POST /jobs": () => coreReply("POST /jobs", { id: 1 }),
       "GET /jobs/{job_id}": () => coreReply("GET /jobs/{job_id}", { status: "done", topic: { id: 5, category: "c", label: "l" }, known: false }),
     });
-    const chrome = fakeChrome({ sendMessage: vi.fn(async () => ({ blocks: [{ id: "b1", text: LONG }] })) });
+    const chrome = fakeChrome({ sendMessage: vi.fn(async () => ({ url: "https://ex.test/", blocks: [{ id: "b1", text: LONG }] })) });
     wireBackground(chrome.api, createBackend(chrome.api, area, fetchImpl));
     const reply = (await chrome.send({ type: "panel:scan" })) as PanelReply;
     expect(chrome.api.tabs.sendMessage).toHaveBeenCalledWith(7, { type: "scan" });
@@ -350,12 +353,12 @@ describe("background wiring", () => {
     expect(reply).toEqual({ ok: false, error: "not signed in" });
   });
 
-  it("scan fails clearly when the page gives no blocks", async () => {
+  it("scan refuses a page that gives no reply as browser_page", async () => {
     const area = memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080" } });
     const chrome = fakeChrome({ sendMessage: vi.fn(async () => undefined) });
     wireBackground(chrome.api, createBackend(chrome.api, area));
     const reply = (await chrome.send({ type: "panel:scan" })) as PanelReply;
-    expect(reply).toEqual({ ok: false, error: "page gave no blocks" });
+    expect(reply).toEqual({ ok: false, error: "page cannot be scanned: browser_page" });
   });
 
   it("review merges each concept mark with its lesson check, mark state wins", async () => {
@@ -1191,7 +1194,7 @@ const CONCEPT_OUTPUT = {
 
 /** Page scan answers with one block; any other content message gets no answer. */
 const pageBlocks = async (_tabId: number, message: ContentMessage) =>
-  message.type === "scan" ? { blocks: [{ id: "b1", text: LONG }] } : undefined;
+  message.type === "scan" ? { url: "https://ex.test/page?x=1#top", blocks: [{ id: "b1", text: LONG }] } : undefined;
 
 describe("auto-scan on a finished page load", () => {
   const AUTO = {
@@ -1262,6 +1265,8 @@ describe("background concept scan and rescan", () => {
         topicId: 5,
         area: "a",
         topic: "t",
+        badLines: 0,
+        secretBlocks: 0,
         blocks: [
           {
             blockId: "b1",
@@ -1305,7 +1310,7 @@ describe("background concept scan and rescan", () => {
     const chrome = fakeChrome({ query: vi.fn(async () => PAGE), sendMessage: vi.fn(async () => undefined) });
     wireBackground(chrome.api, createBackend(chrome.api, memoryArea(SESSION)));
     const reply = (await chrome.send({ type: "panel:scanConcepts" })) as PanelReply;
-    expect(reply).toEqual({ ok: true, data: { error: "page gave no blocks" } });
+    expect(reply).toEqual({ ok: true, data: { error: "page cannot be scanned: browser_page", code: "browser_page" } });
   });
 
   it("chooseConcept, reassignConcept and topicOverview call the core with the topic and word", async () => {
@@ -1485,10 +1490,13 @@ describe("content script floating UI mount", () => {
       await vi.waitFor(() => expect(deep(".card-scan .status.done")).not.toBeNull());
       // The scan also asks for a joke to show while it runs; the joke waits for its due check, so the order is not fixed.
       // Opening the main card also loads the daily line's session.
-      expect(sent).toHaveLength(3);
-      expect(sent).toEqual(
-        expect.arrayContaining([{ type: "panel:nextJoke" }, { type: "panel:scanConcepts" }, { type: "panel:studyDaily" }]),
-      );
+      // Opening the main card also asks whether the page has a stored scan; that lookup is not counted here.
+      // The scan also asks which study concept the page's names match.
+      const counted = sent
+        .map((message) => (message as { type: string }).type)
+        .filter((type) => type !== "panel:storedScan")
+        .sort();
+      expect(counted).toEqual(["panel:nextJoke", "panel:scanConcepts", "panel:studyConcept", "panel:studyDaily"]);
       expect(deep(".card-scan .status")?.textContent).toContain("2");
 
       // A page change after the scan shows the page-changed prompt.
@@ -1769,6 +1777,8 @@ describe("content script floating UI mount", () => {
           await jokeGate;
           return { ok: true, data: { text: "Late joke." } };
         }
+        // The page has no stored scan, so Summary shows the scan-first text without waiting on the scan.
+        if ((message as { type: string }).type === "panel:storedScan") return { ok: true, data: false };
         return new Promise(() => undefined);
       },
     };

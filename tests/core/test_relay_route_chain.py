@@ -96,7 +96,7 @@ def test_cloud_lease_with_local_disabled_routes_through_mid_only(
             {
                 "tier": "mid",
                 "engine": "cloud",
-                "model": "claude-sonnet-5-5",
+                "model": "claude-sonnet-5-6",
                 "deadline_ms": 90000,
             }
         ],

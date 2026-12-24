@@ -75,6 +75,7 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `scan.min_block_chars` | 40 | `KATA_SCAN_MIN_BLOCK_CHARS` |
 | `scan.max_blocks_per_job` | 40 | `KATA_SCAN_MAX_BLOCKS_PER_JOB` |
 | `scan.match_candidates` | 5 | `KATA_SCAN_MATCH_CANDIDATES` |
+| `scan.max_match_jobs_per_scan` | 8 | `KATA_SCAN_MAX_MATCH_JOBS_PER_SCAN` |
 | `retrieval.embedder` | "fake" | `KATA_RETRIEVAL_EMBEDDER` |
 | `retrieval.model_name` | "intfloat/multilingual-e5-small" | `KATA_RETRIEVAL_MODEL_NAME` |
 | `retrieval.revision` | "" | `KATA_RETRIEVAL_REVISION` |
@@ -105,16 +106,16 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `model_tiers.kata-l` | {"engine": "local", "model": "", "deadline_seconds": 45, "soft_limit_tokens": 0, "soft_limit_calls": 0} | `KATA_MODEL_TIERS_KATA-L` |
 | `model_tiers.kata-m` | {"engine": "local", "model": "", "deadline_seconds": 90, "soft_limit_tokens": 0, "soft_limit_calls": 0} | `KATA_MODEL_TIERS_KATA-M` |
 | `model_tiers.low` | {"engine": "cloud", "model": "claude-haiku-5-5", "deadline_seconds": 60, "soft_limit_tokens": 0, "soft_limit_calls": 0} | `KATA_MODEL_TIERS_LOW` |
-| `model_tiers.mid` | {"engine": "cloud", "model": "claude-sonnet-5-5", "deadline_seconds": 90, "soft_limit_tokens": 0, "soft_limit_calls": 0} | `KATA_MODEL_TIERS_MID` |
+| `model_tiers.mid` | {"engine": "cloud", "model": "claude-sonnet-5-6", "deadline_seconds": 90, "soft_limit_tokens": 0, "soft_limit_calls": 0} | `KATA_MODEL_TIERS_MID` |
 | `model_chains.tag` | ["kata-l", "low"] | `KATA_MODEL_CHAINS_TAG` |
 | `model_chains.summary` | ["kata-l", "low"] | `KATA_MODEL_CHAINS_SUMMARY` |
 | `model_chains.batch` | ["kata-l", "low"] | `KATA_MODEL_CHAINS_BATCH` |
 | `model_chains.scan_classify` | ["kata-l", "low"] | `KATA_MODEL_CHAINS_SCAN_CLASSIFY` |
-| `model_chains.explain` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_EXPLAIN` |
-| `model_chains.generate_course` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_GENERATE_COURSE` |
+| `model_chains.explain` | ["kata-l", "low"] | `KATA_MODEL_CHAINS_EXPLAIN` |
+| `model_chains.generate_course` | ["kata-l", "low"] | `KATA_MODEL_CHAINS_GENERATE_COURSE` |
 | `model_chains.scan_extract` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_SCAN_EXTRACT` |
-| `model_chains.scan_match` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_SCAN_MATCH` |
-| `model_chains.quiz_generate` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_QUIZ_GENERATE` |
+| `model_chains.scan_match` | ["kata-l", "low"] | `KATA_MODEL_CHAINS_SCAN_MATCH` |
+| `model_chains.quiz_generate` | ["kata-l", "low"] | `KATA_MODEL_CHAINS_QUIZ_GENERATE` |
 | `model_chains.exam_analyse` | ["kata-m", "mid"] | `KATA_MODEL_CHAINS_EXAM_ANALYSE` |
 | `model_chains.vision` | ["mid"] | `KATA_MODEL_CHAINS_VISION` |
 | `model_chains.study_quick` | ["kata-l", "low"] | `KATA_MODEL_CHAINS_STUDY_QUICK` |
@@ -269,7 +270,7 @@ The worker's target for a task class is the engine of the first tier of its chai
 
 ## Concurrency and attempts
 
-- `worker.model_attempts` (default 2) is the number of model calls one worker job makes when its JSON reply does not parse; the second call adds a retry hint. It must be at least 1 (`ask_json` in `worker/kata_worker/model_retry.py`).
+- `worker.model_attempts` (default 2) is the number of model calls one worker job makes when its line reply does not parse; the second call adds a retry hint. It must be at least 1 (`ask_lines` in `worker/kata_worker/model_retry.py`).
 - `worker.extract_concurrency` (default 3) is how many `scan.extract` jobs the worker runs at once when the `scan_extract` chain's first tier is `local`. `extract_concurrency` clamps the value to 1 to 4 (`EXTRACT_CONCURRENCY_CAP`). A `cloud` first tier runs one at a time.
 - `localConcurrency` is the add-on's setting `kata.localConcurrency` (extension, `SettingsStore`): the number of local-model calls the relay loop runs at once. Default 3, cap 4 (`LOCAL_CALL_CONCURRENCY_DEFAULT`, `LOCAL_CALL_CONCURRENCY_CAP`); a value that is not an integer gets the default.
 - The scan window is `SCAN_EXTRACT_WINDOW` = 4 (extension `conceptScan`): the number of `scan.extract` jobs the side panel keeps in flight at once. It is a constant, not a setting.

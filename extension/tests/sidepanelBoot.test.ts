@@ -2,10 +2,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { execSync } from "node:child_process";
-import { beforeAll, afterEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { PANEL_CSS } from "../src/ui/panelCss";
 import { bootPanel, mountPanelStyle, type OriginsRequest, type PanelChromeLike } from "../src/sidepanelBoot";
 import type { PanelMessage, PanelReply } from "../src/messages";
+import { CoreClient, type GraphPageOut } from "../src/coreClient";
 import { SETTINGS_KEYS } from "../src/settingsStore";
 import { KEEPALIVE_PORT_NAME } from "../src/config";
 import type { PanelHandlers, PanelState } from "../src/sidepanel";
@@ -156,8 +157,16 @@ describe("built side panel boot script", () => {
 describe("bootPanel", () => {
   let root: HTMLElement;
 
+  beforeEach(() => {
+    // No test of bootPanel opens a real connection: a background request (the settings tab's study profile) fails at once.
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      throw new TypeError("fetch failed");
+    }));
+  });
+
   afterEach(() => {
     root?.remove();
+    vi.unstubAllGlobals();
   });
 
   function mountPoint(): HTMLElement {
@@ -265,6 +274,34 @@ describe("bootPanel", () => {
     submitSignIn(root, "https://kata.example.org");
     await vi.waitFor(() => expect(root.querySelector("form.signin p.error")?.textContent).toBe(failureMessage("network").message));
     expect(root.querySelector<HTMLInputElement>('wa-input')!.value).toBe("https://kata.example.org");
+  });
+
+  it("a late background redraw keeps the sign-in error and the typed URL on the change form", async () => {
+    // The settings tab's study profile request stays pending until the test settles it, as a slow core would.
+    let rejectProfile: (reason: Error) => void = () => {};
+    let profileSettled = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        new Promise<Response>((_resolve, reject) => {
+          rejectProfile = reject;
+        }).finally(() => {
+          profileSettled = true;
+        }),
+      ),
+    );
+    const { api } = fakeChrome({ ok: false, error: "core is unreachable" }, signedIn);
+    await bootPanel(mountPoint(), api);
+    await openConnectionPage();
+    root.querySelector<HTMLElement>("wa-button.change-server")!.click();
+    await vi.waitFor(() => expect(root.querySelector("form.signin")).not.toBeNull());
+    submitSignIn(root, "https://kata.example.org");
+    await vi.waitFor(() => expect(root.querySelector("form.signin p.error")?.textContent).toBe(failureMessage("network").message));
+    rejectProfile(new TypeError("fetch failed"));
+    // The redraw follows the rejection in microtasks only: once the flag is set and waitFor polls again, it has run.
+    await vi.waitFor(() => expect(profileSettled).toBe(true));
+    expect(root.querySelector("form.signin p.error")?.textContent).toBe(failureMessage("network").message);
+    expect(root.querySelector<HTMLInputElement>("wa-input")!.value).toBe("https://kata.example.org");
   });
 
   it("a cancelled change drops the typed URL: the next Change server prefills the session's", async () => {
@@ -549,10 +586,11 @@ describe("bootPanel", () => {
   describe("exam mode switch", () => {
     /** Fake chrome whose background keeps exam mode in `background.on`; `fire` runs the storage.onChanged listeners. */
     function examChrome(initiallyOn: boolean) {
-      const background = { on: initiallyOn, failState: false };
+      const background = { on: initiallyOn, failState: false, stateReads: 0 };
       const listeners: Array<(changes: Record<string, { newValue?: unknown }>) => void> = [];
       const sendMessage = vi.fn(async (message: PanelMessage): Promise<PanelReply> => {
         if (message.type === "panel:examMode:state") {
+          background.stateReads += 1;
           if (background.failState) throw new Error("transport down");
           return { ok: true, data: background.on ? { sessionId: "7" } : null };
         }
@@ -651,14 +689,15 @@ describe("bootPanel", () => {
       await vi.waitFor(() => expect(switchButton()?.getAttribute("aria-checked")).toBe("false"));
     });
 
-    it("a failed re-read on a storage change counts as off without an unhandled rejection", async () => {
+    it("a failed re-read on a storage change keeps the last known exam mode without an unhandled rejection", async () => {
       const { api, background, fire } = examChrome(true);
       await bootPanel(mountPoint(), api);
       openTab("scan");
       await vi.waitFor(() => expect(switchButton()?.getAttribute("aria-checked")).toBe("true"));
       background.failState = true;
       fire({ "kata.examMode": {} });
-      await vi.waitFor(() => expect(switchButton()?.getAttribute("aria-checked")).toBe("false"));
+      await vi.waitFor(() => expect(background.stateReads).toBeGreaterThan(1));
+      expect(switchButton()?.getAttribute("aria-checked")).toBe("true");
     });
   });
 
@@ -701,6 +740,35 @@ describe("bootPanel", () => {
       const { api, sendMessage } = fakeChrome({ ok: true }, connected);
       await bootPanel(mountPoint(), api);
       expect(sendMessage.mock.calls.some(([message]) => message.type === "panel:scanConcepts")).toBe(false);
+    });
+
+    it("opening the panel reads the stored graph of the active page into the Scan tab, with no scan job", async () => {
+      const pageKey = "https://ex.test/p";
+      const concept = { id: 7, name: "Pregel", trust: "high" };
+      const storedGraph: GraphPageOut = { page_key: pageKey, concepts: [concept], contexts: [], mentions: [], points: [] };
+      const graphPage = vi.spyOn(CoreClient.prototype, "graphPage").mockResolvedValue(storedGraph);
+      const graphTopics = vi
+        .spyOn(CoreClient.prototype, "graphTopics")
+        .mockResolvedValue([{ id: 1, name: "Systems", concepts: [concept], children: [] }]);
+      const scanGraph = vi.spyOn(CoreClient.prototype, "scanGraph");
+      try {
+        const { api } = fakeChrome({ ok: true }, connected);
+        const sendMessage = vi.fn(async (message: PanelMessage) =>
+          message.type === "panel:scanPage"
+            ? { ok: true, data: { pageKey, url: pageKey, title: "Example", text: "Body" } }
+            : { ok: true },
+        );
+        api.runtime.sendMessage = sendMessage as typeof api.runtime.sendMessage;
+        await bootPanel(mountPoint(), api);
+        root.querySelector<HTMLElement>("nav.tabs wa-tab.tab-scan")!.click();
+        await vi.waitFor(() => expect(root.querySelector("section.scan-results")?.textContent).toContain("Pregel"));
+        expect(graphPage).toHaveBeenCalledWith(pageKey);
+        expect(scanGraph).not.toHaveBeenCalled();
+      } finally {
+        graphPage.mockRestore();
+        graphTopics.mockRestore();
+        scanGraph.mockRestore();
+      }
     });
 
     it("click sends panel:scanConcepts once and ends the strip on done", async () => {
@@ -1056,8 +1124,16 @@ describe("bootPanel Tracks tab and settings home", () => {
   const session = { baseUrl: "http://localhost:8000", token: "t" };
   let root: HTMLElement;
 
+  beforeEach(() => {
+    // The signed-in session opens the settings home, whose study profile request must not reach a real core.
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      throw new TypeError("fetch failed");
+    }));
+  });
+
   afterEach(() => {
     root?.remove();
+    vi.unstubAllGlobals();
   });
 
   /** Fake chrome that answers each panel message type from `replies`; other types get a bare ok reply. */

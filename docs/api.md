@@ -92,6 +92,7 @@ Notes:
 | POST | /jobs | user |  | authorization | EnqueueRequest | 200 EnqueueResponse | 422 a modelhost kind whose payload its allow-list refuses |
 | GET | /jobs/next | user-or-machine:jobs.pull |  | kind, authorization | none | 200 ClaimResponse; 204 none | 422 Validation Error |
 | GET | /jobs/{job_id} | user |  | job_id, authorization | none | 200 JobStatusResponse | 404 job not found; 422 Validation Error |
+| POST | /jobs/{job_id}/cancel | user |  | job_id, authorization | none | 204 none | 404 job not found or not the caller's; 422 Validation Error |
 | GET | /jobs/{job_id}/document/file | user-or-machine:jobs.output |  | job_id, lease_expires_at, authorization | none | 200 none | 404 job not found, not leased, lease mismatch, not the caller's, or the job has no document or it is gone; 422 Validation Error |
 | POST | /jobs/{job_id}/fail | user-or-machine:jobs.fail |  | job_id, lease_expires_at, authorization | none | 204 none | 404 job not found or not leased by the caller; 422 an unknown error code, more than 8 detail entries, a bad provider or an outcome outside FailureOutcome |
 | POST | /jobs/{job_id}/output | user-or-machine:jobs.output |  | job_id, lease_expires_at, authorization | OutputRequest | 204 none | 404 job not found or not leased by the caller; 413 output above [jobs] max_output_bytes; 422 the job kind has no output hook (nothing stored) |
@@ -123,6 +124,7 @@ Notes:
 | POST | /relay/{job_id}/result | user |  | job_id, lease_expires_at, authorization | AnswerRequest | 204 none | 400 a body with the removed answer string, with a message to update the add-on; 409 call not leased to the caller under that lease, or already answered; 413 answer over [relay] max_answer_bytes; 422 no result key |
 | POST | /scan/choice | user |  | authorization | ChoiceIn | 204 none | 404 topic or concept not visible to the caller; 422 concept belongs to another topic |
 | GET | /scan/classification | user |  | page_key, authorization | none | 200 ClassificationOut | 404 no cached classification for the page, or its topic not visible; 422 Validation Error |
+| GET | /scan/marks | user |  | page_key, authorization | none | 200 PageMarksOut | 404 no cached classification for the page, or its topic not visible; 422 Validation Error |
 | GET | /scan/overview | user |  | topic_id, authorization | none | 200 ScanOverviewOut | 404 topic not visible to the caller; 422 Validation Error |
 | POST | /scan/reassign | user |  | authorization | ReassignIn | 204 none | 404 topic or a concept not visible to the caller; 422 concept is not in the topic |
 | POST | /study/calibration | user |  | authorization | kata_core__api__routes__study_calibration__StartIn | 201 CalibrationOut | 404 no concept with this id; 422 Validation Error |

@@ -13,6 +13,10 @@ def test_prompt_version_is_a_non_empty_string() -> None:
     assert scan_graph.PROMPT_VERSION != ""
 
 
+def test_prompt_version_is_scan_graph_2() -> None:
+    assert scan_graph.PROMPT_VERSION == "scan-graph-2"
+
+
 @pytest.mark.parametrize(
     "rule",
     [
@@ -42,6 +46,15 @@ def test_prompt_version_is_a_non_empty_string() -> None:
         ),
         pytest.param("A quote is copied verbatim from the page.", id="quote_verbatim"),
         pytest.param("Write lines only, with no prose and no code fence.", id="lines_only"),
+        pytest.param(
+            "Write each CONCEPT line directly followed by its own POINT lines, and each TOPIC line before its concepts.",
+            id="concept_then_points",
+        ),
+        pytest.param("Separate fields with ' | ' only, never commas.", id="pipe_only"),
+        pytest.param(
+            "Write the quote as the bare copied text, with no label.", id="quote_no_label"
+        ),
+        pytest.param("Use the edge kind exactly as listed.", id="edge_kind_exact"),
     ],
 )
 def test_prompt_keeps_the_tagging_rule(rule: str) -> None:

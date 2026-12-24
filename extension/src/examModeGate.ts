@@ -4,29 +4,41 @@ import type { ScanResult } from "./scanSession";
 import type { CourseConcept } from "./coreClientCourses";
 import type { TopicOverview, Joke, JokeSource, MiniQuestion, SummaryReply } from "./coreClientTypes";
 import type { ModelhostResult } from "./messages";
+import type { StudyConceptMatch } from "./studyConcept";
 
 /** The one question the gate asks: is an exam session on? `ExamModeFlag` satisfies it. */
 interface ExamFlagLike {
   isOn(): boolean;
+  /** Settles when a fail-closed flag has read storage; a flag that needs no load has none. */
+  whenLoaded?(): Promise<void>;
 }
 
 /**
  * Fails closed: reports exam mode on until `load()` has read storage once, and for good when it fails.
  * The service worker registers its listeners at once, so messages can arrive before the load ends.
+ * `whenLoaded()` settles when that load has ended, also when it failed.
  */
 export function failClosedFlag(flag: ExamFlagLike & { load(): Promise<void> }): ExamFlagLike & { load(): Promise<void> } {
   let ready = false;
+  let settle: () => void = () => undefined;
+  const loaded = new Promise<void>((resolve) => (settle = resolve));
   return {
     isOn: () => !ready || flag.isOn(),
     async load() {
-      await flag.load();
-      ready = true;
+      try {
+        await flag.load();
+        ready = true;
+      } finally {
+        settle();
+      }
     },
+    whenLoaded: () => loaded,
   };
 }
 
-/** Error text the panel shows when a concept scan is refused during an exam. */
+/** Error text of a concept scan refused during an exam; its code `exam_mode` picks the panel copy. */
 const SCAN_REFUSED = "exam mode is on";
+const EXAM_MODE_CODE = "exam_mode";
 
 /**
  * Wraps the backend so every method that starts a scan, hint, quiz, summary or model job
@@ -40,17 +52,28 @@ export function gateBackend(backend: Backend, flag: ExamFlagLike): Backend {
       return flag.isOn() ? [] : backend.scan();
     },
     async scanConcepts(signal?: AbortSignal) {
-      if (flag.isOn()) return { error: SCAN_REFUSED } satisfies ConceptScanError;
+      if (flag.isOn()) return { error: SCAN_REFUSED, code: EXAM_MODE_CODE } satisfies ConceptScanError;
       return backend.scanConcepts(signal);
     },
     pageMutated(tabId: number): void {
       if (!flag.isOn()) backend.pageMutated(tabId);
     },
+    async pageReady(tabId: number, url: string): Promise<void> {
+      // Sent once per page load, and it may be what woke the worker: a closed gate here would lose it.
+      await flag.whenLoaded?.();
+      if (!flag.isOn()) await backend.pageReady(tabId, url);
+    },
     tabNavigated(tabId: number, url?: string): void {
       if (!flag.isOn()) backend.tabNavigated(tabId, url);
     },
-    async autoScanPage(tabId: number, url: string): Promise<void> {
-      if (!flag.isOn()) await backend.autoScanPage(tabId, url);
+    async autoScanPage(tabId: number, url: string) {
+      return flag.isOn() ? undefined : backend.autoScanPage(tabId, url);
+    },
+    async storedScan(url: string): Promise<boolean> {
+      return flag.isOn() ? false : backend.storedScan(url);
+    },
+    async studyConcept(url: string, names: readonly string[]): Promise<StudyConceptMatch> {
+      return flag.isOn() ? { status: "none" } : backend.studyConcept(url, names);
     },
     async topicOverview(topicId: number): Promise<TopicOverview> {
       if (flag.isOn()) return { topicId, area: "", topic: "", counts: { new: 0, learning: 0, known: 0 }, concepts: [] };
