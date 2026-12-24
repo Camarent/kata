@@ -8,6 +8,7 @@ import {
   type ConceptScanResult,
   type ScanChunkEvent,
 } from "./conceptScan";
+import { SCAN_CANCELLED } from "./backgroundPanel";
 import { jobFailureFields } from "./conceptScanJobs";
 import { readPage, type PageRead } from "./pageRead";
 import { userTab } from "./panelFallback";
@@ -308,7 +309,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     }
     // The final event reports after the merge: its highlights then hold the new blocks, not the old ones.
     reporterFor(snapshotOf(current))(event);
-    return cancelled ? { error: "scan cancelled", cancelled: true } : event;
+    return cancelled ? { error: SCAN_CANCELLED, cancelled: true } : event;
   };
 
   /** One scan of the watched page; keeps the states known before. A page with the same block texts queues no job. */

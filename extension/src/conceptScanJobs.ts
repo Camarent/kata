@@ -1,3 +1,4 @@
+import { SCAN_CANCELLED } from "./backgroundPanel";
 import type { JobStatus } from "./coreClient";
 import { readFailureDetail } from "./coreClientModelhost";
 import { JobPollFailed, JobPollTimedOut, pollJob } from "./jobPoll";
@@ -68,7 +69,7 @@ export async function runJob(
   let jobId: number | undefined;
   let ended = false;
   try {
-    if (opts.signal?.aborted) throw new Error("scan cancelled");
+    if (opts.signal?.aborted) throw new Error(SCAN_CANCELLED);
     jobId = await queue();
     openJobs?.add(jobId);
     const output = await waitForOutput(client, jobId, opts);

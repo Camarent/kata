@@ -8,6 +8,7 @@ import type {
   ScanExtractInput,
   ScanTopicCandidate,
 } from "./coreClient";
+import { SCAN_CANCELLED } from "./backgroundPanel";
 import { cancelOpenJobs, JobFailed, jobFailureFields, runJob } from "./conceptScanJobs";
 import {
   NO_MEMORY,
@@ -375,7 +376,7 @@ export async function runConceptScan(
     // An abort ends the scan only after every open extract has cancelled its own job.
     const abortWindow = async (): Promise<never> => {
       await Promise.allSettled(inFlight.values());
-      throw new Error("scan cancelled");
+      throw new Error(SCAN_CANCELLED);
     };
     const outcomes = new Map<number, ChunkOutcome>();
     const entries = plan.run.entries();

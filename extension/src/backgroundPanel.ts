@@ -24,7 +24,7 @@ async function refusable(call: () => Promise<unknown>): Promise<PanelReply> {
 }
 
 /** Reply error of a scan the user stopped. */
-const SCAN_CANCELLED = "scan cancelled";
+export const SCAN_CANCELLED = "scan cancelled";
 
 /** What a scan race ends with: the scan's data, or the cancel's error data (`cancelled` set). */
 type CancelledOutcome = { cancelled: true; data: ConceptScanError };
