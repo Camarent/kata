@@ -19,6 +19,12 @@ export type ConceptScanClient = Pick<
   "getClassification" | "scanClassify" | "scanExtract" | "jobStatus" | "cancelJob"
 >;
 
+/** Skip reason of a chunk the classifier never saw (cut from its request); the panel counts these apart from unpicked ones. */
+export const UNSEEN_SKIP_REASON = "not seen by the classifier";
+
+/** Skip reason of a chunk the classifier saw and did not pick. */
+export const NOT_PICKED_SKIP_REASON = "not picked";
+
 /** A page to scan: its key (URL without fragment) and its text blocks in page order. */
 export interface ConceptScanPage {
   pageKey: string;
@@ -282,11 +288,6 @@ function readBlocks(
   });
 }
 
-/** The skip reason of a block the classifier did not pick. */
-const REASON_NOT_PICKED = "not picked";
-/** The skip reason of a block the classifier never saw. */
-const REASON_NOT_SEEN = "not seen by the classifier";
-
 /**
  * Classify the page from its heads, or reuse the stored classification. `cached` tells which: a stored
  * classification carries no picks, so its plan memory comes from the store.
@@ -323,8 +324,8 @@ function planChunks(
   const run: PlannedChunk[] = [];
   const skipped: { index: number; block: ConceptScanPage["blocks"][number]; reason: string }[] = [];
   blocks.forEach((block, index) => {
-    if (memory.unseen.has(block.id)) skipped.push({ index, block, reason: REASON_NOT_SEEN });
-    else if (memory.rejected.has(block.id)) skipped.push({ index, block, reason: REASON_NOT_PICKED });
+    if (memory.unseen.has(block.id)) skipped.push({ index, block, reason: UNSEEN_SKIP_REASON });
+    else if (memory.rejected.has(block.id)) skipped.push({ index, block, reason: NOT_PICKED_SKIP_REASON });
     else if (run.length < SCAN_CHUNK_CAP) run.push({ index, block });
     else skipped.push({ index, block, reason: "over cap" });
   });
@@ -582,8 +583,8 @@ export async function runConceptScan(
     }
 
     await rememberScan(opts.pages, page.pageKey, {
-      rejected: blockIdsSkipped(plan.skipped, REASON_NOT_PICKED),
-      unseen: blockIdsSkipped(plan.skipped, REASON_NOT_SEEN),
+      rejected: blockIdsSkipped(plan.skipped, NOT_PICKED_SKIP_REASON),
+      unseen: blockIdsSkipped(plan.skipped, UNSEEN_SKIP_REASON),
       empty: [...empty],
     });
     return { ...target, blocks, chunks, badLines };

@@ -1,11 +1,18 @@
-import { extractedChunks, type ConceptScanError, type ConceptScanResult, type ScanChunkEvent } from "./conceptScan";
+import {
+  extractedChunks,
+  NOT_PICKED_SKIP_REASON,
+  UNSEEN_SKIP_REASON,
+  type ConceptScanError,
+  type ConceptScanResult,
+  type ScanChunkEvent,
+} from "./conceptScan";
 import type { CoreClient, GraphPageOut, GraphTopicOut } from "./coreClient";
 import type { ScanGraphInput } from "./coreClientGraph";
 import { scanEnded, startsScan, type PanelReply, type ScanPageInfo, type ScanProgressMessage } from "./messages";
 import type { PanelHandlers } from "./types";
 import { loadEngineMissing } from "./engineStatus";
 import { runGraphParts, splitGraphParts, startGraphRead, type GraphRead } from "./scanGraphParts";
-import type { JobEnd, PanelState, ScanFailure, ScanProgress } from "./sidepanelState";
+import type { JobEnd, PanelState, ScanFailure, ScanLeftOut, ScanProgress } from "./sidepanelState";
 import type { PanelChromeLike } from "./sidepanelBoot";
 import { POLL_MS, SCAN_JOB_MAX_WAIT_MS } from "./config";
 import type { StorageArea } from "./tokenStore";
@@ -183,6 +190,20 @@ function applyResultChunks(state: PanelState, result: ConceptScanResult): void {
   state.scan = { ...scan, chunks };
 }
 
+/**
+ * The parts a finished scan left out: the result's unreadable answer lines, its secret-filtered blocks
+ * (the page read adds them to the result) and its skipped chunks split by the reason the scan gave.
+ */
+export function leftOutOf(result: ConceptScanResult & { secretBlocks?: number }): ScanLeftOut {
+  const skipped = result.chunks.filter((chunk) => chunk.state === "skipped");
+  return {
+    secretBlocks: result.secretBlocks ?? 0,
+    badLines: result.badLines,
+    unseen: skipped.filter((chunk) => chunk.reason === UNSEEN_SKIP_REASON).length,
+    notPicked: skipped.filter((chunk) => chunk.reason === NOT_PICKED_SKIP_REASON).length,
+  };
+}
+
 /** Outcome of the scan that just ended: failed on an error status or any failed chunk, else done. */
 function scanOutcome(state: PanelState): JobEnd["outcome"] {
   const failedChunk = state.scan?.chunks.some((chunk) => chunk.state === "failed") ?? false;
@@ -250,6 +271,7 @@ export function scanHandlers(deps: {
 
   /** Stores a scan reply: idle on a result, the error status on a failure. */
   const applyScanReply = (reply: PanelReply): void => {
+    state.scanLeftOut = undefined;
     if (reply.ok && reply.cancelled === true) {
       // A stopped scan is not an error: Stop already set the Stopped state, and its jobs line stays empty.
       state.status = { kind: "idle" };
@@ -259,6 +281,7 @@ export function scanHandlers(deps: {
         state.status = { kind: "error", reason: resultErrorReason(data), ...failureOf(data) };
       } else if (isScanResult(data)) {
         applyResultChunks(state, data);
+        state.scanLeftOut = leftOutOf(data);
         state.status = { kind: "idle" };
       } else {
         state.status = { kind: "error", reason: "failed" };
@@ -484,6 +507,8 @@ export function scanHandlers(deps: {
       // The failed parts and bad lines belong to the earlier page's read.
       state.graphPartFailures = undefined;
       state.graphBadLines = undefined;
+      // The left-out lines of an earlier scan's reply go too: this scan's reply sets its own.
+      state.scanLeftOut = undefined;
       // The loading line of an earlier read or job goes too: this scan's graph run sets its own.
       state.graphLoading = false;
       // The usage line of an earlier scan goes too: this scan's line appears once it has ended.

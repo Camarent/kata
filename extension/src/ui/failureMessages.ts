@@ -2,6 +2,7 @@ import { EXAM_MODE_COPY, FAILURE_PENDING_COPY, SCAN_STATUS_COPY, TEXT_CLOUD_KEY 
 import { isFoundIn, isSecretKind, scanSecrets, type FoundIn, type SecretKind } from "../secretScan";
 import type { EngineMissing } from "../engineStatus";
 import { FAILURE_OUTCOMES, isFailureOutcome, type FailureOutcome } from "../failureOutcomes";
+import type { PageRefusal } from "../messages";
 
 /**
  * The outcome vocabulary this file renders, quoted one by one. A new core outcome fails the compile check
@@ -67,9 +68,46 @@ const COPY_BY_CODE: ReadonlyMap<string, FailureCopy> = new Map<string, FailureCo
   EXAM_MODE_ENTRY,
 ]);
 
+/** Why a page cannot be scanned, one copy per refusal. Wording pending owner approval. */
+const REFUSAL_COPY: Record<PageRefusal, string> = {
+  browser_page: "This is not a web page. Browser pages, PDFs and files cannot be scanned: open a web page or reload this one.",
+  pdf: "This page is a PDF, and PDFs cannot be scanned.",
+  error_page: "This page returned an error, so it cannot be scanned.",
+  near_empty: "This page has too little text to scan.",
+};
+
+/** The refusal codes, kept in step with REFUSAL_COPY by the Record type above. */
+const PAGE_REFUSALS = ["browser_page", "pdf", "error_page", "near_empty"] as const satisfies readonly PageRefusal[];
+
+/** True when the code is a page refusal: its copy is the refusal text. */
+function isPageRefusal(code: string): code is PageRefusal {
+  return PAGE_REFUSALS.some((refusal) => refusal === code);
+}
+
+/** The text that says why a page was refused: its own copy for each refusal. */
+export function refusalText(refusal: PageRefusal): string {
+  return REFUSAL_COPY[refusal];
+}
+
+/** Parts a scan left out, each with its own line: secret-filtered blocks, unreadable answer lines, parts the classifier never saw and parts it did not pick. */
+export type LeftOutKind = "secretBlocks" | "badLines" | "unseen" | "notPicked";
+
+/** Line of each left-out kind; `{count}` takes the count. Wording pending owner approval. */
+const LEFT_OUT_COPY: Record<LeftOutKind, string> = {
+  secretBlocks: "Left out, may hold a password or key: {count}",
+  badLines: "Answer lines that could not be read: {count}",
+  unseen: "Not seen by the classifier, not scanned: {count}",
+  notPicked: "Not picked by the classifier: {count}",
+};
+
+/** The line that says how many parts of one kind a scan left out. */
+export function leftOutText(kind: LeftOutKind, count: number): string {
+  return LEFT_OUT_COPY[kind].replace("{count}", String(count));
+}
+
 /** True when the failure code has its own copy; a code without one falls to the unknown copy. */
 export function hasFailureCopy(code: string): boolean {
-  return COPY_BY_CODE.has(code);
+  return COPY_BY_CODE.has(code) || isPageRefusal(code);
 }
 
 /** A placeholder line is the whole message: it has no cause or next part. */
@@ -177,6 +215,8 @@ export function failureMessage(
       action: "settings",
     };
   }
+  // A refused page: its own copy names the refusal; no provider line applies to it.
+  if (isPageRefusal(code)) return { message: refusalText(code), details: detailText(code, detail) };
   let key = code;
   if (code === "relay_timeout" && noCloudKeySet(detail)) key = "relay_timeout_no_cloud_key";
   let copy = COPY_BY_CODE.get(key);

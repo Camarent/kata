@@ -87,6 +87,18 @@ export interface ScanFailure {
   time?: string;
 }
 
+/** Counts of the parts a finished scan left out, shown as lines under the strip. */
+export interface ScanLeftOut {
+  /** Blocks the secret filter kept out of the page read. */
+  secretBlocks: number;
+  /** Lines of the extract answers that could not be read. */
+  badLines: number;
+  /** Chunks the classifier never saw. */
+  unseen: number;
+  /** Chunks the classifier saw and did not pick. */
+  notPicked: number;
+}
+
 /** Status line shown above the results. `failure` is set when the failed job stored a code. */
 export type PanelStatus =
   | { kind: "idle" }
@@ -153,6 +165,8 @@ export interface PanelState {
   graphLoading?: boolean;
   /** Graph parts whose scan.graph job failed, in part order; the scan reads failed while any is left. Unset when none. */
   graphPartFailures?: ScanGraphInput[] | undefined;
+  /** Parts the last finished scan left out (secret-filtered, unreadable lines, unseen and unpicked chunks); unset before one ends. */
+  scanLeftOut?: ScanLeftOut | undefined;
   /** Sum of the parts' bad_lines of the page's graph read, retries included. Unset before a graph read. */
   graphBadLines?: number | undefined;
   /** Open match questions and merge details the scan tab shows; unset until a load fills them. */
