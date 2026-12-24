@@ -119,8 +119,10 @@ def test_drop_template_removes_it_is_idempotent_and_next_open_rebuilds(
 def test_template_name_is_registered_for_the_leak_check(fresh_template: Config) -> None:
     database = open_scratch_database(fresh_template)
     try:
-        template = CREATED_DB_NAMES[-2]
+        template = scratch_db._template_name
+        assert template is not None
         assert template in CREATED_DB_NAMES
         assert template.startswith(f"{fresh_template.get('database', 'name')}_t")
+        assert template != database.name
     finally:
         close_scratch_database(database)
