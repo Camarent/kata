@@ -142,6 +142,7 @@ def _limits(cfg: Config) -> AssistantLimits:
         selection_max_chars=int(cfg.get("study", "selection_max_chars")),
         calibration_max_questions=int(cfg.get("study", "calibration_max_questions")),
         calibration_minutes=int(cfg.get("study", "calibration_minutes")),
+        history_turns=int(cfg.get("study", "assistant_history_turns")),
     )
 
 

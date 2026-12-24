@@ -224,6 +224,7 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `study.cold_test_interval_days` | 30 | `KATA_STUDY_COLD_TEST_INTERVAL_DAYS` |
 | `study.transcript_max_chars` | 6000 | `KATA_STUDY_TRANSCRIPT_MAX_CHARS` |
 | `study.selection_max_chars` | 2000 | `KATA_STUDY_SELECTION_MAX_CHARS` |
+| `study.assistant_history_turns` | 6 | `KATA_STUDY_ASSISTANT_HISTORY_TURNS` |
 
 `relay.timeout_seconds` defaults to 210 in [config/kata.example.toml](../config/kata.example.toml). The local attempt and the cloud fallback both run inside one relay call and must answer within `RELAY_ANSWER_BUDGET_MS`, which is below `relay.timeout_seconds`, which is below `relay.lease_seconds` (240).
 

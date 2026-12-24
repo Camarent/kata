@@ -30,12 +30,16 @@ def queue_reply(
     user_id: int,
     conversation_id: int,
     page_title: str,
+    question: str,
     selection: str,
     concept_id: int | None,
+    history_turns: int,
 ) -> int:
     """Queue the tutor ask for one free-text turn and return the job id.
 
-    The anchors come from `concept_id`; with no concept the prompt names no related concepts.
+    The prompt quotes the last `history_turns` turns of the conversation that have text, oldest
+    first. The turn being asked is not stored yet, so it is never among them. The anchors come
+    from `concept_id`; with no concept the prompt names no related concepts.
     Raises LookupError when `concept_id` is not visible to `user_id`.
     """
     anchors: list[str] = []
@@ -44,8 +48,21 @@ def queue_reply(
         if detail is None:
             raise LookupError(f"concept {concept_id} is not visible to user {user_id}")
         anchors = anchor_names(conn, user_id, detail)
-    prompt = build_assistant_prompt(page_title, selection, anchors)
+    earlier = _earlier_turns(conn, conversation_id, history_turns)
+    prompt = build_assistant_prompt(page_title, question, selection, anchors, earlier)
     return queue_ask(conn, user_id, TUTOR, ASSISTANT, prompt, {CONVERSATION_KEY: conversation_id})
+
+
+def _earlier_turns(
+    conn: psycopg.Connection[Any], conversation_id: int, limit: int
+) -> list[tuple[str, str]]:
+    """The last `limit` (role, text) turns of the conversation with text, oldest first."""
+    rows = conn.execute(
+        "SELECT role, text FROM study_turns WHERE conversation_id = %s AND btrim(text) <> '' "
+        "ORDER BY id DESC LIMIT %s",
+        (conversation_id, max(0, limit)),
+    ).fetchall()
+    return [(str(role), str(text)) for role, text in reversed(rows)]
 
 
 def apply_reply(

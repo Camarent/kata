@@ -384,3 +384,4 @@ misconception_retest_days = 7
 cold_test_interval_days = 30
 transcript_max_chars = 6000
 selection_max_chars = 2000
+assistant_history_turns = 6
