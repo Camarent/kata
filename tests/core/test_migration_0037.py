@@ -11,6 +11,7 @@ from support.scratch_db import ScratchDatabase
 
 VERSION = "0037_concept_matching"
 PLANNING_BUDGET_VERSION = "0038_drop_planning_budget"
+SCAN_BLOCK_WORD_VERSION = "0039_scan_block_word"
 QUESTIONS = "kg_match_questions"
 NEW_COLUMNS = {
     "kg_aliases": {"source_id", "kind"},
@@ -171,7 +172,8 @@ def test_migration_0037_rollback_keeps_old_rows_and_reapply_restores_columns(
         )
 
     with db.connect() as conn:
-        # 0038 is applied on top of 0037: revert it first.
+        # 0038 and 0039 are applied on top of 0037: revert them first.
+        assert rollback(conn) == SCAN_BLOCK_WORD_VERSION
         assert rollback(conn) == PLANNING_BUDGET_VERSION
         assert rollback(conn) == VERSION
 
@@ -183,7 +185,7 @@ def test_migration_0037_rollback_keeps_old_rows_and_reapply_restores_columns(
         assert conn.execute("SELECT kind FROM kg_edges").fetchall() == [("part_of",)]
 
     with db.connect() as conn:
-        assert migrate(conn) == [VERSION, PLANNING_BUDGET_VERSION]
+        assert migrate(conn) == [VERSION, PLANNING_BUDGET_VERSION, SCAN_BLOCK_WORD_VERSION]
 
     for table, names in NEW_COLUMNS.items():
         assert names <= _columns(db, table), table

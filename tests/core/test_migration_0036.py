@@ -12,6 +12,7 @@ TABLE = "kg_concept_vectors"
 VERSION = "0036_concept_vectors"
 MATCHING_VERSION = "0037_concept_matching"
 PLANNING_BUDGET_VERSION = "0038_drop_planning_budget"
+SCAN_BLOCK_WORD_VERSION = "0039_scan_block_word"
 
 
 def _tables(db: ScratchDatabase) -> set[str]:
@@ -93,7 +94,8 @@ def test_migration_0036_rollback_drops_table_and_reapply_restores_it(
     db: ScratchDatabase,
 ) -> None:
     with db.connect() as conn:
-        # 0037 and 0038 are applied on top of 0036: revert them first.
+        # 0037, 0038 and 0039 are applied on top of 0036: revert them first.
+        assert rollback(conn) == SCAN_BLOCK_WORD_VERSION
         assert rollback(conn) == PLANNING_BUDGET_VERSION
         assert rollback(conn) == MATCHING_VERSION
         assert rollback(conn) == VERSION
@@ -101,7 +103,12 @@ def test_migration_0036_rollback_drops_table_and_reapply_restores_it(
     assert TABLE not in _tables(db)
 
     with db.connect() as conn:
-        assert migrate(conn) == [VERSION, MATCHING_VERSION, PLANNING_BUDGET_VERSION]
+        assert migrate(conn) == [
+            VERSION,
+            MATCHING_VERSION,
+            PLANNING_BUDGET_VERSION,
+            SCAN_BLOCK_WORD_VERSION,
+        ]
 
     assert TABLE in _tables(db)
     assert "kg_concept_vectors_hnsw_idx" in _index_names(db)
