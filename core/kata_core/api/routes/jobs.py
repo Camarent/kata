@@ -25,6 +25,7 @@ from kata_core.auth.service import AuthContext, UserContext
 from kata_core.config import Config
 from kata_core.jobs.queue import (
     DEFAULT_KIND,
+    cancel,
     claim_next,
     complete,
     enqueue,
@@ -339,6 +340,22 @@ def report_failure(
     if not fail(conn, job_id, ctx.user_id, lease):
         conn.rollback()
         raise HTTPException(status_code=404, detail="job not found or not leased")
+    return Response(status_code=204)
+
+
+@router.post(
+    "/{job_id}/cancel",
+    status_code=204,
+    responses={404: {"description": "job not found or not the caller's"}},
+)
+def cancel_job(job_id: int, ctx: Caller, conn: Conn) -> Response:
+    """Cancel the caller's queued or leased job: it fails with the cancelled code and is never claimed.
+
+    204 also when the job is already done or failed (nothing changes). 404 for other users' or missing jobs.
+    """
+    if get_job(conn, job_id, ctx.user_id) is None:
+        raise HTTPException(status_code=404, detail="job not found")
+    cancel(conn, job_id, ctx.user_id)
     return Response(status_code=204)
 
 

@@ -299,6 +299,7 @@ export interface Routes {
   "POST /exams/{result_id}/dismiss": { path: { result_id: number; }; query: Record<string, never>; body: never; response: Schemas["ExamOut"]; status: 200; };
   "POST /import": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["ImportResponse"]; status: 200; };
   "POST /jobs": { path: Record<string, never>; query: Record<string, never>; body: Schemas["EnqueueRequest"]; response: Schemas["EnqueueResponse"]; status: 200; };
+  "POST /jobs/{job_id}/cancel": { path: { job_id: number; }; query: Record<string, never>; body: never; response: void; status: 204; };
   "POST /jobs/{job_id}/fail": { path: { job_id: number; }; query: { lease_expires_at?: string | null; }; body: Schemas["JobFailRequest"] | null; response: void; status: 204; };
   "POST /jobs/{job_id}/output": { path: { job_id: number; }; query: { lease_expires_at?: string | null; }; body: Schemas["OutputRequest"]; response: void; status: 204; };
   "POST /jobs/{job_id}/result": { path: { job_id: number; }; query: { lease_expires_at?: string | null; }; body: Schemas["ResultRequest"]; response: void; status: 204; };

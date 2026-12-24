@@ -88,6 +88,76 @@ def test_status_shows_known_after_mark(
     assert body["known"] is True
 
 
+def test_cancel_queued_job_answers_204_and_status_shows_cancelled(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    headers = _user_token(client, db, cfg, "ana")
+    job_id = _enqueue(client, headers, "tag this")
+
+    assert client.post(f"/jobs/{job_id}/cancel", headers=headers).status_code == 204
+
+    body = client.get(f"/jobs/{job_id}", headers=headers).json()
+    assert body["status"] == "failed"
+    assert body["output"] == {"error": "cancelled"}
+
+
+def test_cancel_leased_job_answers_204_and_worker_result_is_refused(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    headers = _user_token(client, db, cfg, "ana")
+    job_id = _enqueue(client, headers, "tag this")
+    assert client.get("/jobs/next", headers=headers).status_code == 200
+
+    assert client.post(f"/jobs/{job_id}/cancel", headers=headers).status_code == 204
+    assert _result(client, headers, job_id) == 404
+
+
+def test_cancel_done_job_answers_204_and_changes_nothing(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    headers = _user_token(client, db, cfg, "ana")
+    job_id = _enqueue(client, headers, "tag this")
+    client.get("/jobs/next", headers=headers)
+    assert _result(client, headers, job_id) == 204
+
+    assert client.post(f"/jobs/{job_id}/cancel", headers=headers).status_code == 204
+
+    body = client.get(f"/jobs/{job_id}", headers=headers).json()
+    assert body["status"] == "done"
+    assert body["topic"] is not None
+
+
+def test_cancel_other_users_or_missing_job_answers_404_and_leaves_it(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    ana = _user_token(client, db, cfg, "ana")
+    bob = _user_token(client, db, cfg, "bob")
+    job_id = _enqueue(client, ana, "tag this")
+
+    assert client.post(f"/jobs/{job_id}/cancel", headers=bob).status_code == 404
+    assert client.post("/jobs/999999999/cancel", headers=ana).status_code == 404
+
+    body = client.get(f"/jobs/{job_id}", headers=ana).json()
+    assert body["status"] == "queued"
+    assert body["output"] is None
+
+
+def test_cancelled_job_is_not_claimed_and_late_output_answers_404(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    headers = _user_token(client, db, cfg, "ana")
+    job_id = _enqueue(client, headers, "tag this")
+    assert client.post(f"/jobs/{job_id}/cancel", headers=headers).status_code == 204
+
+    assert client.get("/jobs/next", headers=headers).status_code == 204
+    late = client.post(f"/jobs/{job_id}/output", json={"output": {"x": 1}}, headers=headers)
+    assert late.status_code == 404
+
+    body = client.get(f"/jobs/{job_id}", headers=headers).json()
+    assert body["status"] == "failed"
+    assert body["output"] == {"error": "cancelled"}
+
+
 def test_queued_job_has_no_topic(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
     headers = _user_token(client, db, cfg, "ana")
     job_id = _enqueue(client, headers, "tag this")

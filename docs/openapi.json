@@ -8765,6 +8765,64 @@
         "x-kata-auth": "user"
       }
     },
+    "/jobs/{job_id}/cancel": {
+      "post": {
+        "description": "Cancel the caller's queued or leased job: it fails with the cancelled code and is never claimed.\n\n204 also when the job is already done or failed (nothing changes). 404 for other users' or missing jobs.",
+        "operationId": "cancel_job_jobs__job_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "job not found or not the caller's"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel Job",
+        "x-kata-auth": "user"
+      }
+    },
     "/jobs/{job_id}/document/file": {
       "get": {
         "description": "The raw bytes of the document of a job the caller leased, with its stored media type.\n\n404 under the same rules as the usage route, and when the job's document is gone.",

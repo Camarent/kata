@@ -20,6 +20,8 @@ JOB_COLUMNS = (
     "id, user_id, payload, status, lease_expires_at, attempts, result_topic_id, kind, output"
 )
 DEFAULT_KIND = "tag"
+# The stored output `error` of a job its owner cancelled.
+CANCELLED_ERROR = "cancelled"
 # Kinds that yield to every other claimable kind: a bulk backlog must not hold up interactive work.
 BACKGROUND_KINDS: tuple[str, ...] = ("scan.match",)
 
@@ -209,6 +211,20 @@ def fail(
         "WHERE id = %s AND (%s::int IS NULL OR user_id = %s) AND status = 'leased' "
         "AND (%s::timestamptz IS NULL OR lease_expires_at = %s) RETURNING id",
         (job_id, user_id, user_id, lease_expires_at, lease_expires_at),
+    ).fetchone()
+    return row is not None
+
+
+def cancel(conn: psycopg.Connection[Any], job_id: int, user_id: int) -> bool:
+    """Mark a queued or leased job of `user_id` failed with the cancelled code, in one statement.
+
+    Clears the lease and stores `{"error": CANCELLED_ERROR}` as the output. Returns False when no
+    queued or leased job of `user_id` has that id (missing, another user's, or already done or failed).
+    """
+    row = conn.execute(
+        "UPDATE jobs SET status = 'failed', lease_expires_at = NULL, output = %s "
+        "WHERE id = %s AND user_id = %s AND status IN ('queued', 'leased') RETURNING id",
+        (Jsonb({"error": CANCELLED_ERROR}), job_id, user_id),
     ).fetchone()
     return row is not None
 
