@@ -127,7 +127,7 @@ HTTP routes are listed in [docs/api.md](../api.md) (Routes table). Code entry po
 - `users.oidc_sub` (migration [core/migrations/0026_oidc_publish.sql](../../core/migrations/0026_oidc_publish.sql)) holds the `sub` claim, unique per user. The learn topic-stats call sends it as the learner id; kata never invents a learner id.
 - User id always comes from the bearer token, never from body or path.
 - Job leases: `claim_next` sets `lease_expires_at = now + lease_seconds` (`[jobs] lease_seconds = 900`); expired leases are reclaimable. `complete`/`fail` return False for a job not leased by that user.
-- `POST /jobs` of a `scan.graph` payload identical to the caller's queued, leased or done job returns that job's id and queues nothing: the graph hook only adds rows, so a second read of an unchanged page part would pile up names.
+- `POST /jobs` of a `scan.graph` payload identical to the caller's queued, leased or done job returns that job's id and queues nothing: the graph hook only adds rows, so a second read of an unchanged page part would pile up names. Exception: when a match job listed in that job's `match_job_ids` output was cancelled, the payload is queued again.
 - `POST /jobs/{job_id}/cancel` marks a queued or leased job failed with the cancelled code (`CANCELLED_ERROR` in [core/kata_core/jobs/queue.py](../../core/kata_core/jobs/queue.py)) and clears its lease, so no worker claims it; an already done or failed job changes nothing (still 204).
 - Import is atomic: a bad line returns 422 with line number and changes nothing ([docs/api.md](../api.md)).
 - Cross-user access returns "not found", not "forbidden" (`get_job`, `complete`).
