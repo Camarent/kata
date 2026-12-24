@@ -28,6 +28,7 @@ from support.scratch_db import (  # noqa: E402 - sys.path set above
     CREATED_DB_NAMES,
     ScratchDatabase,
     close_scratch_database,
+    drop_template_database,
     open_scratch_database,
     truncate_rows,
 )
@@ -78,6 +79,7 @@ def no_leaked_test_databases() -> Iterator[None]:
     yield
     if not CREATED_DB_NAMES:
         return
+    drop_template_database(load_config())
     existing = set(list_test_databases(load_config()))
     leaked = sorted(name for name in CREATED_DB_NAMES if name in existing)
     assert not leaked, f"test databases left behind: {leaked}"
