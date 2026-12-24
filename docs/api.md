@@ -124,6 +124,7 @@ Notes:
 | POST | /relay/{job_id}/result | user |  | job_id, lease_expires_at, authorization | AnswerRequest | 204 none | 400 a body with the removed answer string, with a message to update the add-on; 409 call not leased to the caller under that lease, or already answered; 413 answer over [relay] max_answer_bytes; 422 no result key |
 | POST | /scan/choice | user |  | authorization | ChoiceIn | 204 none | 404 topic or concept not visible to the caller; 422 concept belongs to another topic |
 | GET | /scan/classification | user |  | page_key, authorization | none | 200 ClassificationOut | 404 no cached classification for the page, or its topic not visible; 422 Validation Error |
+| GET | /scan/marks | user |  | page_key, authorization | none | 200 PageMarksOut | 404 no cached classification for the page, or its topic not visible; 422 Validation Error |
 | GET | /scan/overview | user |  | topic_id, authorization | none | 200 ScanOverviewOut | 404 topic not visible to the caller; 422 Validation Error |
 | POST | /scan/reassign | user |  | authorization | ReassignIn | 204 none | 404 topic or a concept not visible to the caller; 422 concept is not in the topic |
 | POST | /study/calibration | user |  | authorization | kata_core__api__routes__study_calibration__StartIn | 201 CalibrationOut | 404 no concept with this id; 422 Validation Error |

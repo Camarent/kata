@@ -116,11 +116,7 @@ def _block_concepts(
             for item in _resolved_concepts(conn, user_id, topic_id, pending, threshold)
             if item["conceptId"] not in remembered
         ]
-        concepts = [
-            _remembered_entry(conn, user_id, concept_id, word)
-            for concept_id, word in remembered.items()
-            if not is_ignored(conn, user_id, concept_id)
-        ]
+        concepts = remembered_outputs(conn, user_id, remembered)
         concepts.extend(added)
     if page_key is not None and block.block_hash is not None:
         _add_to_memory(conn, user_id, page_key, block.block_hash, added)
@@ -157,12 +153,37 @@ def _remembered_words(
     under (None when unset). The first word of a concept is kept. Empty without a page key or hash."""
     if page_key is None or block_hash is None:
         return {}
+    return _canonical_words(
+        conn, user_id, page_block_words(conn, user_id, page_key).get(block_hash, {})
+    )
+
+
+def _canonical_words(
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    stored: dict[int, str | None],
+) -> dict[int, str | None]:
+    """Map the stored concept ids of a block to their canonical ids, keeping the first word of each."""
     words: dict[int, str | None] = {}
-    for remembered_id, word in (
-        page_block_words(conn, user_id, page_key).get(block_hash, {}).items()
-    ):
+    for remembered_id, word in stored.items():
         words.setdefault(canonical_of(conn, user_id, remembered_id), word)
     return words
+
+
+def remembered_concepts_by_block(
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    page_key: str,
+) -> dict[str, list[dict[str, Any]]]:
+    """Return the output concepts of every remembered block of a page, keyed by block hash, built the
+    way a rescan builds them (`remembered_outputs`). Reads the page's memory once.
+
+    A block whose concepts are all ignored keeps its key with an empty list: the block stays
+    listed, so the caller sees every remembered block of the page."""
+    return {
+        block_hash: remembered_outputs(conn, user_id, _canonical_words(conn, user_id, stored))
+        for block_hash, stored in page_block_words(conn, user_id, page_key).items()
+    }
 
 
 def _resolved_concepts(
@@ -193,6 +214,19 @@ def _remembered_entry(
         state=effective_state(conn, user_id, concept_id),
     )
     return _item_json(conn, user_id, item)
+
+
+def remembered_outputs(
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    remembered: dict[int, str | None],
+) -> list[dict[str, Any]]:
+    """Output concepts of the remembered concept ids, in order. Concepts the owner ignores are left out."""
+    return [
+        _remembered_entry(conn, user_id, concept_id, word)
+        for concept_id, word in remembered.items()
+        if not is_ignored(conn, user_id, concept_id)
+    ]
 
 
 def _extract_payload(job: Job) -> tuple[int, int, str | None, list[_Block]]:
