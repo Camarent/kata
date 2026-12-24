@@ -80,7 +80,7 @@ const REFUSAL_COPY: Record<PageRefusal, string> = {
 const PAGE_REFUSALS = ["browser_page", "pdf", "error_page", "near_empty"] as const satisfies readonly PageRefusal[];
 
 /** True when the code is a page refusal: its copy is the refusal text. */
-function isPageRefusal(code: string): code is PageRefusal {
+export function isPageRefusal(code: string): code is PageRefusal {
   return PAGE_REFUSALS.some((refusal) => refusal === code);
 }
 

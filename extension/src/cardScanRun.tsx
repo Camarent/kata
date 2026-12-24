@@ -172,6 +172,13 @@ export function createScanRun(deps: ScanRunDeps): ScanRun {
     const status = await requestScan(deps.runtime);
     // Stopped or replaced while waiting: the late reply changes nothing.
     if (run !== scanRun) return;
+    // Stopped in the panel: the card goes back to its start state.
+    if (status.kind === "cancelled") {
+      pinNewCount = null;
+      deps.reportPage();
+      deps.showMain();
+      return;
+    }
     serverDown = status.kind === "serverDown";
     pinNewCount = status.kind === "done" ? status.counts.new : null;
     if (status.kind === "done") {

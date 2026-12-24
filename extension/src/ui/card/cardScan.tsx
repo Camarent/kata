@@ -6,6 +6,8 @@ import { PIN_TEXT, TEXT_CARD_SCAN } from "../strings";
 import type { JSX } from "preact";
 import { Btn } from "../jsx/Btn";
 import { emptyScanStrip, errorBanner } from "../panel/scanStrip";
+import { refusalText } from "../failureMessages";
+import type { PageRefusal } from "../../messages";
 import type { PageCounts } from "./cardMain";
 
 const [
@@ -36,6 +38,7 @@ export type ScanStatus =
   | { kind: "done"; counts: PageCounts }
   | { kind: "empty" }
   | { kind: "error" }
+  | { kind: "refused"; refusal: PageRefusal }
   | { kind: "serverDown" };
 
 /** What the scan card shows. */
@@ -88,6 +91,8 @@ function statusText(status: LineStatus): string {
       return scanningText(status.progress);
     case "done":
       return foundLine(status.counts);
+    case "refused":
+      return refusalText(status.refusal);
     case "serverDown":
       return SERVER_DOWN;
   }

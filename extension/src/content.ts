@@ -285,6 +285,7 @@ export function pinScanState(status: ScanStatus): ScanState {
     case "empty":
       return { status: "done" };
     case "error":
+    case "refused":
     case "serverDown":
       return { status: "failed" };
     default: {

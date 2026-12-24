@@ -12,6 +12,7 @@ import type { CalibrationApi } from "./ui/card/cardCalibrate";
 import type { StudyCalibrationOut } from "./coreClientStudy";
 import type { GraphConceptOut } from "./coreClientGraph";
 import type { StudyConceptMatch } from "./studyConcept";
+import { isPageRefusal } from "./ui/failureMessages";
 
 /** The part of the card runtime the requests need: send one message to the background script. */
 export interface RequestRuntime {
@@ -40,10 +41,15 @@ export function newConceptLabels(result: ConceptScanResult): string[] {
   return labels;
 }
 
+/** A scan that the user stopped: the card goes back to its start state, with no error. */
+export interface ScanStopped {
+  kind: "cancelled";
+}
+
 /** Runs the concept scan through the background script and maps its reply to a card status. */
 export async function requestScan(
   runtime: RequestRuntime,
-): Promise<ScanStatus & { counts?: PageCounts; topGaps?: string[]; conceptNames?: string[] }> {
+): Promise<(ScanStatus & { counts?: PageCounts; topGaps?: string[]; conceptNames?: string[] }) | ScanStopped> {
   let reply: PanelReply;
   try {
     reply = (await runtime.sendMessage({ type: "panel:scanConcepts" })) as PanelReply;
@@ -52,7 +58,12 @@ export async function requestScan(
   }
   if (!reply || !reply.ok || reply.data == null) return { kind: "error" };
   const data = reply.data as ConceptScanResult | ConceptScanError;
-  if ("error" in data) return { kind: "error" };
+  if ("error" in data) {
+    if (data.cancelled === true) return { kind: "cancelled" };
+    // A refused page carries its refusal code: the card names the reason, as the panel does.
+    if (data.code !== undefined && isPageRefusal(data.code)) return { kind: "refused", refusal: data.code };
+    return { kind: "error" };
+  }
   // No chunk extracted and at least one failed (job failed or timed out): the scan failed, not an empty page.
   const states = (data.chunks ?? []).map((chunk) => chunk.state);
   if (states.includes("failed") && !states.includes("done")) return { kind: "error" };
