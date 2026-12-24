@@ -45,6 +45,7 @@ from browser.waits import wait_until
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "worker"))
 
+from kata_worker.config import worker_config
 from kata_worker.loop import run_forever
 
 # Re-exported so pytest registers the harness fixtures for this module.
@@ -125,7 +126,9 @@ def worker(
         "KATA_DATABASE_NAME": db.name,
     }.items():
         monkeypatch.setenv(name, value)
+    # The handlers cache their config: without this scan.match opens an earlier test's dropped database.
     process_config.cache_clear()
+    worker_config.cache_clear()
     stop_event = threading.Event()
     thread = threading.Thread(
         target=run_forever, args=(load_config(), stop_event), name="browser-worker", daemon=True
@@ -137,6 +140,7 @@ def worker(
         stop_event.set()
         thread.join(THREAD_JOIN_TIMEOUT_SECONDS)
         process_config.cache_clear()
+        worker_config.cache_clear()
         assert not thread.is_alive(), "worker thread did not stop"
 
 
