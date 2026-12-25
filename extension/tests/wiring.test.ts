@@ -1708,7 +1708,10 @@ describe("content script floating UI mount", () => {
       // Quiz me opens the on-page quiz in the card shadow root and asks for the mini quiz; it sends no open-panel message.
       deep<HTMLButtonElement>(".card-main .quiz")?.click();
       await vi.waitFor(() => expect(deep(".card-quiz")?.textContent).toContain("What is a kata?"));
-      expect(sent).toContainEqual({ type: "panel:miniQuiz" });
+      expect(sent).toContainEqual({
+        type: "panel:miniQuiz",
+        scope: { kind: "page", pageUrl: document.location.href },
+      });
       expect(sent.filter((m) => (m as { type: string }).type === "card:openPanel")).toHaveLength(1);
       deep<HTMLButtonElement>(".card-quiz .stop")?.click();
       expect(deep(".card-main")).not.toBeNull();
