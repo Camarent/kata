@@ -99,6 +99,8 @@ def set_viewport(driver: Any, width: int, height: int) -> None:
     sizes when it still differs after VIEWPORT_RESIZE_ROUNDS corrections.
     """
     target = (width, height)
+    if _inner_size(driver) == target:
+        return
     inner_width, inner_height = _resize_window(driver, target, target)
     for _ in range(VIEWPORT_RESIZE_ROUNDS):
         if (inner_width, inner_height) == target:
