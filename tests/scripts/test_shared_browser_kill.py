@@ -5,6 +5,7 @@ The browsers are fakes: an ExitStack whose callback writes a marker, so no real 
 
 from __future__ import annotations
 
+import inspect
 import os
 import select
 import signal
@@ -17,6 +18,7 @@ from types import SimpleNamespace
 from typing import cast
 
 import pytest
+from browser import conftest as browser_conftest
 from browser import shared_browser
 from browser.shared_browser import _SharedBrowser, _SharedBrowsers, _shared_browsers
 
@@ -92,6 +94,29 @@ def test_atexit_hook_closes_the_shared_browsers_once(
     exit_hook()
     # Assert
     assert counter.closes == 1
+
+
+def test_run_root_teardown_quits_the_shared_browsers_before_removing_the_root(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    restore_signal_handlers: None,
+) -> None:
+    # Arrange: a shared browser whose quit records whether its run root is still there
+    monkeypatch.setattr(browser_conftest, "RUN_ROOT_BASE", tmp_path)
+    monkeypatch.setattr(shared_browser.atexit, "register", lambda _hook: None)
+    request = _fake_request({})
+    fixture = inspect.unwrap(browser_conftest.browser_run_root)(request)
+    root = next(fixture)
+    root_present_at_quit: list[bool] = []
+    stack = ExitStack()
+    stack.callback(lambda: root_present_at_quit.append((root / "owner.pid").is_file()))
+    shared = _shared_browsers(request)
+    shared.by_key[("firefox", "dark")] = _SharedBrowser(stack, None, (800, 600))
+    # Act: the session fixture's teardown
+    next(fixture, None)
+    # Assert
+    assert root_present_at_quit == [True]
+    assert not root.exists()
 
 
 def _fake_stack_for(counter: _Counter) -> ExitStack:
