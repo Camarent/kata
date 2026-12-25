@@ -5,6 +5,9 @@ import type { StorageArea } from "../src/tokenStore";
 import { LINK_PROBE_INTERVAL_MS } from "../src/config";
 import { TEXT_COURSES_TAB } from "../src/ui/strings";
 import { coreReply } from "./helpers/coreMocks";
+import { linkProbe } from "../src/sidepanelLink";
+import { clearPanelSession } from "../src/sidepanelHandlers";
+import type { PanelState } from "../src/sidepanelState";
 
 const OIDC_TOKENS = {
   accessToken: "acc",
@@ -67,7 +70,7 @@ describe("panel server link probe", () => {
     vi.useRealTimers();
   });
 
-  async function boot(queue: unknown[] = []): Promise<void> {
+  async function boot(queue: unknown[] = [], extra: Record<string, unknown> = {}): Promise<void> {
     const reply: PanelReply = {
       ok: true,
       data: [{ conceptId: 5, label: "ser", state: null, evidence: "" }],
@@ -79,6 +82,7 @@ describe("panel server link probe", () => {
           "kata.session": { baseUrl: "http://localhost:8000" },
           "kata.oidc": OIDC_TOKENS,
           "kata.markQueue": queue,
+          ...extra,
         }),
       },
       permissions: {
@@ -155,11 +159,65 @@ describe("panel server link probe", () => {
     expect(scan()?.disabled).toBe(false);
   });
 
+  it("the first probe after boot draws the connection detail", async () => {
+    await boot();
+    expect(root.querySelector(".conn-detail")).not.toBeNull();
+  });
+
+  it("an unchanged probe answer does not redraw: the tab bar node stays", async () => {
+    await boot();
+    const tabs = root.querySelector("nav.tabs");
+    const calls = fetchFn.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(LINK_PROBE_INTERVAL_MS);
+    expect(fetchFn.mock.calls.length).toBeGreaterThan(calls);
+    expect(root.querySelector("nav.tabs")).toBe(tabs);
+  });
+
+  it("unchanged answers over several ticks never redraw", async () => {
+    await boot();
+    const tabs = root.querySelector("nav.tabs");
+    await vi.advanceTimersByTimeAsync(LINK_PROBE_INTERVAL_MS);
+    await vi.advanceTimersByTimeAsync(LINK_PROBE_INTERVAL_MS);
+    await vi.advanceTimersByTimeAsync(LINK_PROBE_INTERVAL_MS);
+    expect(root.querySelector("nav.tabs")).toBe(tabs);
+  });
+
+  it("focus mode that expires with no storage event flips the focus button on the next probe", async () => {
+    await boot([], { "kata.focusEndsAt": Date.now() + LINK_PROBE_INTERVAL_MS / 2 });
+    const focusPressed = (): string | null | undefined =>
+      root.querySelector(".focus-toggle")?.getAttribute("aria-pressed");
+    expect(focusPressed()).toBe("true");
+    await vi.advanceTimersByTimeAsync(LINK_PROBE_INTERVAL_MS);
+    expect(focusPressed()).toBe("false");
+  });
+
   it("the timer stops when the page closes", async () => {
     await boot();
     window.dispatchEvent(new Event("pagehide"));
     const calls = fetchFn.mock.calls.length;
     await vi.advanceTimersByTimeAsync(LINK_PROBE_INTERVAL_MS * 3);
     expect(fetchFn.mock.calls.length).toBe(calls);
+  });
+});
+
+describe("linkProbe after the session was cleared", () => {
+  it("a sign-in between ticks with an unchanged answer still redraws the cleared header", async () => {
+    const state: PanelState = {
+      session: { baseUrl: "http://localhost:8000" },
+      status: { kind: "idle" },
+    };
+    const draw = vi.fn<() => void>();
+    const fetchFn = vi.fn<typeof fetch>(async () => health(true));
+    const probe = linkProbe({ state, area: memoryArea({}), draw, fetchFn });
+    await probe.run();
+    expect(draw).toHaveBeenCalledTimes(1);
+
+    clearPanelSession(state);
+    draw();
+    state.session = { baseUrl: "http://localhost:8000" };
+    await probe.run();
+
+    expect(draw).toHaveBeenCalledTimes(3);
+    expect(state.link).toEqual({ serverUp: true, unsynced: 0 });
   });
 });
