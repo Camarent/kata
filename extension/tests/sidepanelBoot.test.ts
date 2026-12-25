@@ -1,8 +1,9 @@
 // @ts-nocheck
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execSync } from "node:child_process";
-import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { PANEL_CSS } from "../src/ui/panelCss";
 import { bootPanel, mountPanelStyle, type OriginsRequest, type PanelChromeLike } from "../src/sidepanelBoot";
 import type { PanelMessage, PanelReply } from "../src/messages";
@@ -32,6 +33,14 @@ const EXTENSION_DIR = process.cwd();
 /** The build runs tsc and esbuild; allow it a generous window on a cold cache. */
 const BUILD_TIMEOUT_MS = 120_000;
 const PAGE = "sidepanel.html";
+/** Output root of the build this file runs; removed when the file ends, so extension/dist is never written. */
+const DIST_ROOT = mkdtempSync(join(tmpdir(), "kata-panel-dist-"));
+/** Environment for `npm run build`: the build writes into DIST_ROOT. */
+// Literal name of DIST_DIR_ENV in build/build.mjs: importing that module here would load esbuild under jsdom.
+const BUILD_ENV = { ...process.env, KATA_EXTENSION_DIST_DIR: DIST_ROOT };
+afterAll(() => {
+  rmSync(DIST_ROOT, { recursive: true, force: true });
+});
 
 /** Reads sidepanel.html and parses it; scripts are read from the parsed document. */
 function parsedPage(): Document {
@@ -143,13 +152,13 @@ describe("sidepanel.html", () => {
 
 describe("built side panel boot script", () => {
   beforeAll(() => {
-    execSync("npm run build", { cwd: EXTENSION_DIR, stdio: "pipe" });
+    execSync("npm run build", { cwd: EXTENSION_DIR, stdio: "pipe", env: BUILD_ENV });
   }, BUILD_TIMEOUT_MS);
 
   it("the file referenced by sidepanel.html exists after build", () => {
     const src = parsedPage().querySelector("script[src]")?.getAttribute("src") ?? "";
     for (const browser of ["firefox", "chrome"]) {
-      expect(existsSync(join(EXTENSION_DIR, "dist", browser, src))).toBe(true);
+      expect(existsSync(join(DIST_ROOT, browser, src))).toBe(true);
     }
   });
 });

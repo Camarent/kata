@@ -13,8 +13,12 @@ export default defineConfig({
     include: ["extension/tests/**/*.test.{ts,tsx}"],
     // Live tests reach real services; they run only with vitest.live.config.mts.
     exclude: [...configDefaults.exclude, "extension/tests/live/**"],
-    // Test files run the shared build (it rm's dist/<browser> first); run them one at a time so builds do not race.
-    fileParallelism: false,
+    // Test files run in parallel on a fixed worker count, so the run time does not depend on how many cores
+    // the machine has. Build tests write into their own mkdtemp folder (KATA_EXTENSION_DIST_DIR), so parallel
+    // builds do not race on dist/<browser>.
+    fileParallelism: true,
+    maxWorkers: 4,
+    testTimeout: 15000,
     coverage: {
       provider: "v8",
       reporter: ["text-summary", "json-summary"],

@@ -6,12 +6,13 @@
  * `composeManifest`), the bundled scripts, and a copy of sidepanel.html.
  *
  * The manifest version is `KATA_EXTENSION_VERSION` when set (it must be `x.y.z`, else the build
- * fails), otherwise the `version` of extension/package.json.
+ * fails), otherwise the `version` of extension/package.json. The output root is `KATA_EXTENSION_DIST_DIR`
+ * when set (an absolute path), otherwise extension/dist.
  */
 
 import { build } from "esbuild";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readChromeKey, writeManifest } from "./chromeKey.mjs";
 import { licenseText } from "./licenses.mjs";
@@ -42,6 +43,8 @@ const WEB_AWESOME_STYLES = [
 ];
 const VERSION_ENV = "KATA_EXTENSION_VERSION";
 const VERSION_PATTERN = /^\d+\.\d+\.\d+$/;
+/** Env var naming the output root; tests set it so their builds never touch extension/dist. */
+export const DIST_DIR_ENV = "KATA_EXTENSION_DIST_DIR";
 /** JSX in every bundled script uses Preact's automatic runtime (no `h` import needed). */
 const JSX_OPTIONS = { jsx: "automatic", jsxImportSource: "preact" };
 
@@ -82,6 +85,20 @@ export function resolveVersion(env, packageVersion) {
 }
 
 /**
+ * Returns the output root: `env[DIST_DIR_ENV]` when set, else `defaultDistDir`. Throws unless the
+ * chosen value is an absolute path, because the build removes `<root>/<browser>` before writing.
+ * @param {Record<string, string | undefined>} env Environment (`process.env`).
+ * @param {string} defaultDistDir Default output root, extension/dist.
+ * @returns {string}
+ */
+export function resolveDistDir(env, defaultDistDir) {
+  const fromEnv = env[DIST_DIR_ENV];
+  if (fromEnv === undefined) return defaultDistDir;
+  if (!isAbsolute(fromEnv)) throw new Error(`${DIST_DIR_ENV} must be an absolute path, got: ${fromEnv}`);
+  return fromEnv;
+}
+
+/**
  * Returns the esbuild options that bundle one script into `outDir`.
  * @param {{ entry: string, out: string, format: "esm" | "iife" }} script One entry of SCRIPTS.
  * @param {string} outDir Output folder for the browser.
@@ -115,14 +132,15 @@ async function copyWebAwesomeStyles(outDir) {
 
 /**
  * Writes the full output for one browser.
+ * @param {string} distDir Output root; the browser folder is `<distDir>/<browser>`.
  * @param {string} browser Target browser.
  * @param {object} base Parsed `manifest.base.json`.
  * @param {string} version Extension version for `manifest.version`.
  * @param {string} licenses Text written to THIRD_PARTY_LICENSES.
  * @param {string} chromeKey Base64 public key passed to `composeManifest`.
  */
-async function buildBrowser(browser, base, version, licenses, chromeKey) {
-  const outDir = join(DIST_DIR, browser);
+async function buildBrowser(distDir, browser, base, version, licenses, chromeKey) {
+  const outDir = join(distDir, browser);
   await rm(outDir, { recursive: true, force: true });
   await mkdir(outDir, { recursive: true });
   await writeManifest(outDir, browser, base, version, chromeKey);
@@ -140,10 +158,11 @@ async function main() {
   const base = JSON.parse(await readFile(join(EXTENSION_DIR, "manifest.base.json"), "utf8"));
   const packageJson = JSON.parse(await readFile(join(EXTENSION_DIR, "package.json"), "utf8"));
   const version = resolveVersion(process.env, packageJson.version);
+  const distDir = resolveDistDir(process.env, DIST_DIR);
   const licenses = await licenseText(join(EXTENSION_DIR, "node_modules"));
   const chromeKey = await readChromeKey(EXTENSION_DIR);
   for (const browser of selectedBrowsers(process.argv[2])) {
-    await buildBrowser(browser, base, version, licenses, chromeKey);
+    await buildBrowser(distDir, browser, base, version, licenses, chromeKey);
   }
 }
 

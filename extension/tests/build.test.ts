@@ -6,12 +6,19 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Script } from "node:vm";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BUNDLED_PACKAGES, licenseText } from "../build/licenses.mjs";
-import { SCRIPTS, scriptBuildOptions } from "../build/build.mjs";
+import { DIST_DIR_ENV, resolveDistDir, SCRIPTS, scriptBuildOptions } from "../build/build.mjs";
 
 /** `npm --prefix extension test` runs with the extension folder as cwd. */
 const EXTENSION_DIR = process.cwd();
+/** Output root of every build this file runs; removed when the file ends, so extension/dist is never written. */
+const DIST_ROOT = mkdtempSync(join(tmpdir(), "kata-build-dist-"));
+/** Environment for `npm run build` calls: the build writes into DIST_ROOT. */
+const BUILD_ENV = { ...process.env, [DIST_DIR_ENV]: DIST_ROOT };
+afterAll(() => {
+  rmSync(DIST_ROOT, { recursive: true, force: true });
+});
 /** The build runs tsc and esbuild; allow it a generous window on a cold cache. */
 const BUILD_TIMEOUT_MS = 120_000;
 const BROWSERS = ["firefox", "chrome"] as const;
@@ -33,7 +40,7 @@ const OUTPUT_FILES = [
 ];
 
 function distPath(browser: string, file: string): string {
-  return join(EXTENSION_DIR, "dist", browser, file);
+  return join(DIST_ROOT, browser, file);
 }
 
 function readManifest(browser: string): Record<string, unknown> {
@@ -42,7 +49,7 @@ function readManifest(browser: string): Record<string, unknown> {
 
 describe("built extension", () => {
   beforeAll(() => {
-    execSync("npm run build", { cwd: EXTENSION_DIR, stdio: "pipe" });
+    execSync("npm run build", { cwd: EXTENSION_DIR, stdio: "pipe", env: BUILD_ENV });
   }, BUILD_TIMEOUT_MS);
 
   it.each(BROWSERS)("dist/%s has every output file", (browser) => {
@@ -82,7 +89,7 @@ describe("built extension", () => {
     execSync("npm run build", {
       cwd: EXTENSION_DIR,
       stdio: "pipe",
-      env: { ...process.env, KATA_EXTENSION_VERSION: "9.8.7" },
+      env: { ...BUILD_ENV, KATA_EXTENSION_VERSION: "9.8.7" },
     });
     expect(readManifest(browser).version).toBe("9.8.7");
   }, BUILD_TIMEOUT_MS);
@@ -92,7 +99,7 @@ describe("built extension", () => {
       execSync("npm run build", {
         cwd: EXTENSION_DIR,
         stdio: "pipe",
-        env: { ...process.env, KATA_EXTENSION_VERSION: bad },
+        env: { ...BUILD_ENV, KATA_EXTENSION_VERSION: bad },
       }),
     ).toThrow();
   }, BUILD_TIMEOUT_MS);
@@ -133,6 +140,20 @@ describe("built extension", () => {
     const text = readFileSync(distPath(browser, "THIRD_PARTY_LICENSES"), "utf8");
     expect(text).toContain("=== preact ");
     expect(text).toContain("=== @awesome.me/webawesome ");
+  });
+});
+
+describe("output root", () => {
+  it("resolveDistDir returns the default when the env var is unset", () => {
+    expect(resolveDistDir({}, "/repo/extension/dist")).toBe("/repo/extension/dist");
+  });
+
+  it("resolveDistDir returns the env value when it is an absolute path", () => {
+    expect(resolveDistDir({ [DIST_DIR_ENV]: "/tmp/out" }, "/repo/extension/dist")).toBe("/tmp/out");
+  });
+
+  it.each(["relative/out", ""])("resolveDistDir throws when the env var is %j", (bad) => {
+    expect(() => resolveDistDir({ [DIST_DIR_ENV]: bad }, "/repo/extension/dist")).toThrow(DIST_DIR_ENV);
   });
 });
 
