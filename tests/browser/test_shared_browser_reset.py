@@ -112,6 +112,47 @@ def test_reset_clears_origin_left_before_a_repeated_url(
     _assert_page_state_empty(driver, PROBE)
 
 
+@pytest.mark.parametrize("browser_name", ["chrome", "firefox"])
+def test_reset_hands_case_one_tab_with_no_history(
+    request: pytest.FixtureRequest, browser_name: str, driver: Any, page_server: str
+) -> None:
+    driver.get(f"{page_server}/sample.html")
+
+    _reset_case_shared(request, browser_name)
+
+    assert len(driver.window_handles) == 1
+    assert driver.execute_script("return history.length") == 1
+
+
+@pytest.mark.parametrize("browser_name", ["firefox"])
+def test_firefox_reset_loads_only_origins_the_case_visited(
+    request: pytest.FixtureRequest,
+    browser_name: str,
+    driver: Any,
+    page_server: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    first_origin = page_server
+    port = urllib.parse.urlsplit(page_server).port
+    second_origin = f"http://{LOCALHOST_HOST}:{port}"
+    driver.get(f"{first_origin}/sample.html")
+    _reset_case_shared(request, browser_name)
+    driver.get(f"{second_origin}/sample.html")
+    loaded: list[str] = []
+    real_get = driver.get
+
+    def recording_get(url: str) -> None:
+        loaded.append(url)
+        real_get(url)
+
+    monkeypatch.setattr(driver, "get", recording_get)
+
+    _reset_case_shared(request, browser_name)
+
+    assert any(url.startswith(second_origin) for url in loaded)
+    assert not any(url.startswith(first_origin) for url in loaded)
+
+
 class _UncachedHandler(SimpleHTTPRequestHandler):
     """Forbids caching, so going back to a served page asks the server again."""
 

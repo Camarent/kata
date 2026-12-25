@@ -307,20 +307,29 @@ def _reset_shared(shared: _SharedBrowser, browser_name: str) -> None:
     old_handles = drv.window_handles
     with timed("new_tab"):
         drv.switch_to.new_window("tab")
-        fresh_handle = drv.current_window_handle
+        scratch_handle = drv.current_window_handle
     for handle in old_handles:
         drv.switch_to.window(handle)
         with timed("tab_origins"):
             shared.origins.update(_tab_origins(drv, browser_name))
         with timed("close_tabs"):
             drv.close()
-    drv.switch_to.window(fresh_handle)
+    drv.switch_to.window(scratch_handle)
     with timed("close_side_panel"):
         _close_side_panel(drv, browser_name)
-    with timed("set_window_size"):
-        drv.set_window_size(*shared.window_size)
     with timed("clear_page_origins"):
         _clear_page_origins(drv, browser_name, shared.origins)
     shared.origins.clear()
     with timed("clear_extension_storage"):
         _clear_extension_storage(drv, browser_name)
+    # The clearing navigations stay in the scratch tab, which closes here: a tab's session history would
+    # otherwise reach the next reset's _tab_origins and load every origin again.
+    with timed("new_tab"):
+        drv.switch_to.new_window("tab")
+        fresh_handle = drv.current_window_handle
+    drv.switch_to.window(scratch_handle)
+    with timed("close_tabs"):
+        drv.close()
+    drv.switch_to.window(fresh_handle)
+    with timed("set_window_size"):
+        drv.set_window_size(*shared.window_size)

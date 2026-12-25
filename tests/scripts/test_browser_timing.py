@@ -129,10 +129,12 @@ class FakeSwitchTo:
 
     def __init__(self, driver: FakeFirefoxDriver) -> None:
         self._driver = driver
+        self._opened = 1
 
     def new_window(self, window_type: str) -> None:
         assert window_type == "tab"
-        handle = f"tab-{len(self._driver.window_handles) + 1}"
+        self._opened += 1
+        handle = f"tab-{self._opened}"
         self._driver.window_handles.append(handle)
         self._driver.current_window_handle = handle
 
@@ -182,16 +184,18 @@ def test_reset_records_each_step_under_its_own_name(
 
     _reset_shared(shared, "firefox")
 
-    assert driver.window_handles == ["tab-2"]
-    assert driver.current_window_handle == "tab-2"
+    assert driver.window_handles == ["tab-3"]
+    assert driver.current_window_handle == "tab-3"
     assert [record["step"] for record in _read_records(timing_dir)] == [
         "new_tab",
         "tab_origins",
         "close_tabs",
         "close_side_panel",
-        "set_window_size",
         "clear_page_origins",
         "clear_extension_storage",
+        "new_tab",
+        "close_tabs",
+        "set_window_size",
     ]
     assert {record["case"] for record in _read_records(timing_dir)} == {RESET_CASE}
 
