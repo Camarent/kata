@@ -92,8 +92,12 @@ export const CARD_RULES_CSS = `
 .no-scan, .server-down, .needs-scan, .queued, .offline, .no-meaning, .panel-note, .focus-note, .page-text, .ends-after, .duration, .ends-at, .joke, .menu-status, .menu-note { margin: 0; font-size: var(--font-size-small); color: var(--color-text-muted); }
 .candidates, .topics, .menu-list { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 .card-main, .card-scan, .card-summary, .card-quiz, .focus-confirm, .concept-actions, .hl-which-one, .hl-hover-menu, .list-picker, .joke-cloud { display: flex; flex-direction: column; gap: var(--space-2); }
-.quiz-questions { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: var(--space-2); }
-.quiz-question { margin: 0; }
+.quiz-run, .quiz-verdict, .quiz-result-screen { display: flex; flex-direction: column; gap: var(--space-2); }
+.quiz-concepts { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-1); }
+.quiz-concept { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.quiz-quote { margin: 0; padding-left: var(--space-2); border-left: 2px solid var(--color-border); }
+.quiz-source { margin: 0; font-size: var(--font-size-small); color: var(--color-text-muted); overflow-wrap: anywhere; }
+.quiz-mark, .quiz-score { margin: 0; font-size: var(--font-size-small); font-weight: 600; }
 .question { margin: 0 0 var(--space-1); font-weight: 600; }
 .quiz-choices { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-1); }
 .quiz-choice { margin: 0; font-size: var(--font-size-small); color: var(--color-text-muted); }

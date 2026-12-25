@@ -2,6 +2,7 @@ import type { PageCounts } from "./ui/card/cardMain";
 import type { ScanStatus } from "./ui/card/cardScan";
 import type { SummaryStatus } from "./ui/card/cardSummary";
 import type { ConceptScanError, ConceptScanResult } from "./conceptScan";
+import type { MiniQuizAnswerOut } from "./coreClientTracks";
 import type { MiniQuestion, SummaryReply } from "./coreClientTypes";
 import type { PanelMessage, PanelReply } from "./messages";
 import type { StudyConversationOut, StudyDailyAnswerOut, StudyDailyOut } from "./coreClientStudyFront";
@@ -205,16 +206,51 @@ export async function requestStudyConcept(
 }
 
 /**
- * Asks the background script for the mini quiz (`panel:miniQuiz`, core `GET /quiz/mini`) and returns
- * its questions, or null when the background refused or did not answer with a list.
+ * Asks the background script for the mini quiz of one page address (`panel:miniQuiz` with a page
+ * scope, core `GET /quiz/mini`) and returns its questions, or null when the background refused or did
+ * not answer with a list.
  */
-export async function requestMiniQuiz(runtime: RequestRuntime): Promise<MiniQuestion[] | null> {
+export async function requestMiniQuiz(runtime: RequestRuntime, pageUrl: string): Promise<MiniQuestion[] | null> {
   let reply: PanelReply;
   try {
-    reply = (await runtime.sendMessage({ type: "panel:miniQuiz" })) as PanelReply;
+    reply = (await runtime.sendMessage({
+      type: "panel:miniQuiz",
+      scope: { kind: "page", pageUrl },
+    })) as PanelReply;
   } catch {
     return null;
   }
   if (!reply || !reply.ok || !Array.isArray(reply.data)) return null;
   return reply.data as MiniQuestion[];
+}
+
+/**
+ * Sends one mini quiz choice (`panel:miniQuizAnswer`) and returns the checked answer. Throws when the
+ * send failed or the background refused, so the caller shows the failure and lets the choice be made again.
+ */
+export async function requestMiniQuizAnswer(
+  runtime: RequestRuntime,
+  questionId: number,
+  choice: number,
+): Promise<MiniQuizAnswerOut> {
+  const reply = (await runtime.sendMessage({
+    type: "panel:miniQuizAnswer",
+    questionId,
+    choice,
+  })) as PanelReply;
+  if (!reply || !reply.ok) throw new Error("panel:miniQuizAnswer refused");
+  return reply.data as MiniQuizAnswerOut;
+}
+
+/**
+ * Marks one concept known (`panel:setConcept`, state known). Throws when the background refused, so the
+ * caller says the mark did not happen.
+ */
+export async function requestMarkKnown(runtime: RequestRuntime, conceptId: number): Promise<void> {
+  const reply = (await runtime.sendMessage({
+    type: "panel:setConcept",
+    conceptId,
+    state: "known",
+  })) as PanelReply;
+  if (!reply || !reply.ok) throw new Error("panel:setConcept refused");
 }

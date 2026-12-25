@@ -1,7 +1,20 @@
 import { render, type ComponentChild } from "preact";
 import { CardMain, type PageCounts } from "./ui/card/cardMain";
 import type { ScanStatus } from "./ui/card/cardScan";
-import { CardQuiz, type QuizStatus } from "./ui/card/cardQuiz";
+import { CARD_QUIZ_MAX_QUESTIONS, CardQuiz, type QuizStatus } from "./ui/card/cardQuiz";
+import {
+  answerFailed,
+  answered,
+  choose,
+  currentQuestion,
+  markedKnown,
+  markRefused,
+  next,
+  startMark,
+  startRun,
+  type ChoiceRun,
+} from "./ui/choiceQuizRun";
+import { studyMessage } from "./ui/userMessage";
 import {
   CardAssistant,
   type AssistantApi,
@@ -19,7 +32,7 @@ import { placeCards, type AnchorRect } from "./cardPlacement";
 import { createFocus } from "./cardFocus";
 import { createProgress } from "./cardProgress";
 import { createScanRun } from "./cardScanRun";
-import { requestMiniQuiz } from "./cardRequests";
+import { requestMarkKnown, requestMiniQuiz, requestMiniQuizAnswer } from "./cardRequests";
 import { MINI_QUIZ_TIMEOUT_MS } from "./ui/quizStrings";
 
 export { newConceptLabels } from "./cardRequests";
@@ -349,10 +362,75 @@ export function mountCardHost(
     onOpenPanel: options.onOpenPanel ?? ((): void => undefined),
     onCollapse: options.onCollapse,
   });
+  /** The quiz run the card shows. Kept here, not in the component, so a redraw keeps the progress. */
+  let quizRun: ChoiceRun | null = null;
+  /** Bumped when the quiz is stopped or restarted: replies from an older session are dropped. */
+  let quizSession = 0;
   const quizActions = {
-    onStop: () => screen.showMain(),
+    onStop: () => {
+      // Dropping the run and bumping the session makes replies still in flight miss their guard.
+      quizSession += 1;
+      quizRun = null;
+      screen.showMain();
+    },
     onRetry: () => showQuiz(),
+    onChoose: (choice: number) => chooseQuizAnswer(choice),
+    onNext: () => nextQuizQuestion(),
+    onMarkKnown: (conceptId: number) => markQuizConceptKnown(conceptId),
   };
+  /** Draws the quiz run as it stands now. */
+  function drawQuizRun(): void {
+    if (quizRun !== null) screen.draw(<CardQuiz status={{ kind: "ready", run: quizRun }} actions={quizActions} />);
+  }
+  /** Picks a choice: draws the pick, sends the answer, and counts it when the reply comes back. */
+  function chooseQuizAnswer(choice: number): void {
+    const current = quizRun;
+    const question = current === null ? undefined : currentQuestion(current);
+    if (current === null || question === undefined) return;
+    quizRun = choose(current, choice);
+    const sent = quizRun;
+    drawQuizRun();
+    requestMiniQuizAnswer(runtime, question.id, choice).then(
+      (answer) => {
+        if (quizRun !== sent) return;
+        quizRun = answered(sent, answer);
+        drawQuizRun();
+      },
+      (err: unknown) => {
+        if (quizRun !== sent) return;
+        quizRun = answerFailed(sent, studyMessage(err));
+        drawQuizRun();
+      },
+    );
+  }
+  function nextQuizQuestion(): void {
+    if (quizRun === null) return;
+    quizRun = next(quizRun);
+    drawQuizRun();
+  }
+  /** Marks a concept known once: the send is made only from an idle or refused mark. */
+  function markQuizConceptKnown(conceptId: number): void {
+    const current = quizRun;
+    if (current === null) return;
+    const starting = startMark(current, conceptId);
+    if (starting === current) return;
+    quizRun = starting;
+    const session = quizSession;
+    drawQuizRun();
+    // Each concept's reply settles its own mark on the run as it stands then; another press does not drop it.
+    requestMarkKnown(runtime, conceptId).then(
+      () => {
+        if (session !== quizSession || quizRun === null) return;
+        quizRun = markedKnown(quizRun, conceptId);
+        drawQuizRun();
+      },
+      () => {
+        if (session !== quizSession || quizRun === null) return;
+        quizRun = markRefused(quizRun, conceptId);
+        drawQuizRun();
+      },
+    );
+  }
   /** Reads today's item count for the main card's daily line; a failed read leaves the line out. */
   function loadDailyCount(): void {
     const daily = options.daily;
@@ -411,6 +489,8 @@ export function mountCardHost(
    * A refused reply or one that misses MINI_QUIZ_TIMEOUT_MS shows the error line with Retry.
    */
   function showQuiz(): void {
+    quizSession += 1;
+    quizRun = null;
     const loading = (
       <CardQuiz status={{ kind: "loading" }} actions={quizActions} />
     );
@@ -419,16 +499,21 @@ export function mountCardHost(
     const settle = (status: QuizStatus): void => {
       clearTimeout(timer);
       if (!screen.isCurrent(loading)) return;
+      if (status.kind === "ready") quizRun = status.run;
       screen.draw(<CardQuiz status={status} actions={quizActions} />);
     };
     const timer = setTimeout(
       () => settle({ kind: "error" }),
       MINI_QUIZ_TIMEOUT_MS,
     );
-    void requestMiniQuiz(runtime).then((questions) => {
+    void requestMiniQuiz(runtime, doc.location.href).then((questions) => {
       if (questions === null) settle({ kind: "error" });
       else if (questions.length === 0) settle({ kind: "empty" });
-      else settle({ kind: "ready", questions });
+      else
+        settle({
+          kind: "ready",
+          run: startRun(questions.slice(0, CARD_QUIZ_MAX_QUESTIONS)),
+        });
     });
   }
   const focus = createFocus(
