@@ -781,6 +781,7 @@ export const TEXT_QUIZ_RUN = [
 export const QUIZ_RUN_TEXT = {
   stop: TEXT_QUIZ_RUN[3],
   error: TEXT_QUIZ_RUN[7],
+  answerFailed: TEXT_QUIZ_RUN[7],
   offline: TEXT_QUIZ_RUN[8],
   loading: TEXT_QUIZ_RUN[9],
 } as const;
@@ -1300,6 +1301,9 @@ export const PROPOSAL_ALSO_KNOWN_AS = "Also known as:";
 
 /** Review tab line when the mini quiz has no questions. Not a screen-inventory string (the inventory is approved, so it is not pinned there). */
 export const REVIEW_QUIZ_EMPTY = "No quiz questions exist yet.";
+/** Track quiz with no matching question: says where the questions come from and where to add a page. */
+export const TRACK_QUIZ_EMPTY =
+  "No quiz question comes from the pages of this track yet. Add a page to this track as a source.";
 
 /** Match question and merge detail copy. The question quotes the word (`quote`) and the existing concept (`answer`). */
 export const TEXT_MATCH = {

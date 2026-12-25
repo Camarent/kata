@@ -1,16 +1,46 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderQuizEnd, type QuizEndActions } from "../src/ui/panel/quizEnd";
-import { renderQuizRun, type QuizQuestion } from "../src/ui/panel/quizRun";
+import { renderQuizRun } from "../src/ui/panel/quizRun";
 import { renderQuizPin } from "../src/ui/overlay/quizPin";
-import { TEXT_INLINE_QUIZ_PIN, TEXT_QUIZ_END, TEXT_QUIZ_RUN } from "../src/ui/strings";
+import { renderReviewQuiz } from "../src/sidepanelReviewView";
+import { answered, choose, next, startRun } from "../src/ui/choiceQuizRun";
+import type { MiniQuizAnswerOut } from "../src/coreClientTracks";
+import type { MiniQuestion } from "../src/coreClientTypes";
+import { QUIZ_MARK_KNOWN_LABEL, QUIZ_NEXT_LABEL, quizResultText } from "../src/ui/quizStrings";
+import { REVIEW_QUIZ_EMPTY, TEXT_INLINE_QUIZ_PIN, TEXT_QUIZ_END, TEXT_QUIZ_RUN, TRACK_QUIZ_EMPTY } from "../src/ui/strings";
 
-const QUESTION: QuizQuestion = {
-  text: "What does SYN do?",
+const QUESTION: MiniQuestion = {
+  id: 1,
+  question: "What does SYN do?",
   choices: ["Opens a connection", "Closes a socket", "Sends a reset", "Pings a host"],
-  quote: "SYN starts the handshake.",
+  source_url: "https://example.test/ref",
+  tier: 1,
+  licence: "CC-BY",
 };
 
-const ACTIONS = { onNext: vi.fn(), onFinish: vi.fn(), onStop: vi.fn(), onRetry: vi.fn() };
+const ANSWER: MiniQuizAnswerOut = {
+  correct: true,
+  right_index: 0,
+  quote: "SYN starts the handshake.",
+  concept: { id: 5, label: "SYN", state: "known" },
+  state: "known",
+};
+
+const ACTIONS = {
+  onChoose: vi.fn(),
+  onNext: vi.fn(),
+  onFinish: vi.fn(),
+  onStop: vi.fn(),
+  onRetry: vi.fn(),
+  onMarkKnown: vi.fn(),
+};
+
+/** Plain button with the given visible text inside root; fails the test when there is none. */
+function plainButtonNamed(root: HTMLElement, text: string): HTMLElement {
+  const found = [...root.querySelectorAll<HTMLElement>("button")].find((b) => b.textContent === text);
+  if (found === undefined) throw new Error(`no button "${text}"`);
+  return found;
+}
 
 /** Button with the given visible text inside root; fails the test when there is none. */
 function buttonNamed(root: HTMLElement, text: string): HTMLElement {
@@ -27,52 +57,72 @@ function stateIcon(root: HTMLElement, state: "new" | "learning" | "known"): HTML
 }
 
 describe("quiz run", () => {
-  it("shows the question, its counter, choices and source line when ready", () => {
-    const screen = renderQuizRun({ state: "ready", question: QUESTION, index: 2, total: 5 }, ACTIONS);
-    // The counter text comes from the inventory entry; only its example numbers change.
-    expect(screen.querySelector(".counter")?.textContent).toBe(TEXT_QUIZ_RUN[0].replace("1 of 5", "2 of 5"));
-    expect(screen.querySelector(".question")?.textContent).toBe("What does SYN do?");
-    expect(screen.querySelectorAll(".choice")).toHaveLength(4);
-    expect(screen.querySelector(".source")?.textContent).toBe(`${TEXT_QUIZ_RUN[4]} ${TEXT_QUIZ_RUN[6]} · ${TEXT_QUIZ_RUN[5]}`);
-    expect(screen.querySelector(".quote")?.textContent).toBe("SYN starts the handshake.");
-  });
-
-  it("ready with a question draws no status line, so the loading text is not the first thing shown", () => {
-    const screen = renderQuizRun({ state: "ready", question: QUESTION, index: 1, total: 5 }, ACTIONS);
+  it("ready draws the choice quiz view: the question and one button per choice, no status line", () => {
+    const actions = { ...ACTIONS, onChoose: vi.fn() };
+    const screen = renderQuizRun({ state: "ready", run: startRun([QUESTION]) }, actions);
     expect(screen.querySelector(".status")).toBeNull();
     expect(screen.querySelector(".question")?.textContent).toBe("What does SYN do?");
+    const choices = screen.querySelectorAll(".quiz-choice");
+    expect(choices).toHaveLength(4);
+    (choices[1]?.querySelector("button") as HTMLElement).click();
+    expect(actions.onChoose).toHaveBeenCalledWith(1);
   });
 
-  it("offers Next before the last question and Finish on it", () => {
-    const actions = { onNext: vi.fn(), onFinish: vi.fn(), onStop: vi.fn(), onRetry: vi.fn() };
-    const screen = renderQuizRun({ state: "ready", question: QUESTION, index: 1, total: 5 }, actions);
-    buttonNamed(screen, TEXT_QUIZ_RUN[1]).click();
+  it("an answered run draws the verdict with the quote, the source and Next", () => {
+    const actions = { ...ACTIONS, onNext: vi.fn() };
+    const run = answered(choose(startRun([QUESTION]), 0), ANSWER);
+    const screen = renderQuizRun({ state: "ready", run }, actions);
+    expect(screen.querySelector(".quiz-quote")?.textContent).toBe("SYN starts the handshake.");
+    expect(screen.querySelector(".quiz-source")?.textContent).toContain("https://example.test/ref");
+    plainButtonNamed(screen, QUIZ_NEXT_LABEL).click();
     expect(actions.onNext).toHaveBeenCalledOnce();
-    const last = renderQuizRun({ state: "ready", question: QUESTION, index: 5, total: 5 }, actions);
-    buttonNamed(last, TEXT_QUIZ_RUN[2]).click();
+  });
+
+  it("a finished run draws the result screen with the score, Mark as Known and Finish", () => {
+    const actions = { ...ACTIONS, onMarkKnown: vi.fn(), onFinish: vi.fn() };
+    const run = next(answered(choose(startRun([QUESTION]), 0), ANSWER));
+    const screen = renderQuizRun({ state: "ready", run }, actions);
+    expect(screen.querySelector(".quiz-score")?.textContent).toBe(quizResultText(1, 1));
+    plainButtonNamed(screen, QUIZ_MARK_KNOWN_LABEL).click();
+    expect(actions.onMarkKnown).toHaveBeenCalledWith(5);
+    buttonNamed(screen, TEXT_QUIZ_RUN[2]).click();
     expect(actions.onFinish).toHaveBeenCalledOnce();
   });
 
   it("always shows Stop quiz and calls onStop", () => {
-    const actions = { onNext: vi.fn(), onFinish: vi.fn(), onStop: vi.fn(), onRetry: vi.fn() };
-    const screen = renderQuizRun({ state: "ready", question: QUESTION, index: 2, total: 5 }, actions);
+    const actions = { ...ACTIONS, onStop: vi.fn() };
+    const screen = renderQuizRun({ state: "ready", run: startRun([QUESTION]) }, actions);
     buttonNamed(screen, TEXT_QUIZ_RUN[3]).click();
     expect(actions.onStop).toHaveBeenCalledOnce();
   });
 
   it("shows the writing line while loading and no question", () => {
-    const screen = renderQuizRun({ state: "loading", index: 1, total: 5 }, ACTIONS);
+    const screen = renderQuizRun({ state: "loading" }, ACTIONS);
     expect(screen.querySelector(".status")?.textContent).toBe(TEXT_QUIZ_RUN[9]);
     expect(screen.querySelector(".question")).toBeNull();
   });
 
+  it("a track quiz with no question says it comes from the pages of this track, and where to add one", () => {
+    const run = { status: "empty" as const, scope: { kind: "track" as const, trackId: 7 } };
+    const screen = renderReviewQuiz(run, ACTIONS);
+    expect(screen.querySelector(".status")?.textContent).toBe(TRACK_QUIZ_EMPTY);
+    expect(TRACK_QUIZ_EMPTY).toContain("pages of this track");
+    expect(TRACK_QUIZ_EMPTY).toContain("Add a page to this track");
+  });
+
+  it("the Review tab keeps its own empty line when no question exists", () => {
+    const run = { status: "empty" as const };
+    const screen = renderReviewQuiz(run, ACTIONS);
+    expect(screen.querySelector(".status")?.textContent).toBe(REVIEW_QUIZ_EMPTY);
+  });
+
   it("shows the could-not-write line on error", () => {
-    const screen = renderQuizRun({ state: "error", index: 1, total: 5 }, ACTIONS);
+    const screen = renderQuizRun({ state: "error" }, ACTIONS);
     expect(screen.querySelector(".status")?.textContent).toBe(TEXT_QUIZ_RUN[7]);
   });
 
   it("shows the server-down line offline and still offers Stop quiz", () => {
-    const screen = renderQuizRun({ state: "offline", index: 1, total: 5 }, ACTIONS);
+    const screen = renderQuizRun({ state: "offline" }, ACTIONS);
     expect(screen.querySelector(".status")?.textContent).toBe(TEXT_QUIZ_RUN[8]);
     expect(buttonNamed(screen, TEXT_QUIZ_RUN[3])).toBeDefined();
   });

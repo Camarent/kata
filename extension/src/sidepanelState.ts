@@ -2,9 +2,10 @@ import type { EngineMissing } from "./engineStatus";
 import type { ScanUsage } from "./scanUsage";
 import type { CourseLink, ReviewRow } from "./messages";
 import type { CourseConcept } from "./coreClientCourses";
+import type { MiniQuizScope } from "./coreClientTracks";
 import type { GraphPageOut, GraphTopicOut } from "./coreClient";
 import type { ScanGraphInput } from "./coreClientGraph";
-import type { AllowedSource, ExamResult, ListItem, MatchQuestion, MergeReason, MiniQuestion, NamedList, ReviewSortChoice } from "./coreClientTypes";
+import type { AllowedSource, ExamResult, ListItem, MatchQuestion, MergeReason, NamedList, ReviewSortChoice } from "./coreClientTypes";
 import type { PanelTab, Session } from "./types";
 import type { ConnectionDetailProps } from "./ui/panel/connection";
 import type { CloudKeyView } from "./ui/panel/CloudKeyForm";
@@ -19,6 +20,7 @@ import type { ScanStripChunk } from "./ui/panel/scanStrip";
 import type { SettingsPage } from "./ui/panel/settingsHome";
 import type { StudyProfileOut } from "./coreClientStudy";
 import type { ThemeChoice } from "./ui/panel/settingsPages";
+import type { ChoiceRun } from "./ui/choiceQuizRun";
 import type { ListEditError } from "./ui/panel/listEdit";
 import type { TrackDetailView } from "./ui/panel/trackDetail";
 import type { TracksTabProps } from "./ui/panel/tracksTab";
@@ -147,11 +149,13 @@ export type TrackScreen =
     }
   | { kind: "quiz"; trackId: number };
 
-/** Review tab Quiz me run: its status, the mini quiz questions loaded and the index of the shown one. */
+/** Review tab Quiz me run: its status and the choice run with its picks, answers and marks. */
 export interface ReviewQuizRun {
   status: "loading" | "ready" | "empty" | "error";
-  questions: MiniQuestion[];
-  index: number;
+  /** The run as it stands: the question on screen, the pick in flight, the answers and the marks. Set once the questions load. */
+  run?: ChoiceRun | undefined;
+  /** Scope the questions were asked for: the open track, or undefined for the Review tab. Retry asks for the same scope. */
+  scope?: MiniQuizScope | undefined;
 }
 
 /**

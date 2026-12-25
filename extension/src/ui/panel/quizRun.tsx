@@ -3,52 +3,41 @@ import { mountPreact } from "../jsx/mount";
 import "../jsx/webAwesomeTags";
 import { REVIEW_QUIZ_EMPTY, TEXT_QUIZ_RUN } from "../strings";
 import { QUIZ_RETRY_LABEL } from "../quizStrings";
+import { ChoiceQuiz } from "../choiceQuiz";
+import { isFinished, type ChoiceRun } from "../choiceQuizRun";
 
-const [COUNTER, NEXT, FINISH, STOP, SOURCE, TIER, GENERAL, ERROR, OFFLINE, LOADING] = TEXT_QUIZ_RUN;
-
-/** The counter line: the approved inventory text with its example numbers swapped for index and total. */
-function counterLine(index: number, total: number): string {
-  const values = [index, total];
-  let next = 0;
-  return COUNTER.replace(/\d+/g, () => String(values[next++]));
-}
-
-/** One question: its text, the 3-4 choices and the grounded source quote. */
-export interface QuizQuestion {
-  text: string;
-  choices: string[];
-  quote: string;
-}
+const [, , FINISH, STOP, , , , ERROR, OFFLINE, LOADING] = TEXT_QUIZ_RUN;
 
 /** Quiz run state: loading, empty and error show one status line; offline shows the off notice. */
 type QuizRunState = "ready" | "loading" | "empty" | "error" | "offline";
 
-/** Props of the quiz-run screen: the state, and the question shown when the state is ready. */
+/** Props of the quiz-run screen: the state, and the run shown when the state is ready. */
 export interface QuizRunProps {
   state: QuizRunState;
-  question?: QuizQuestion;
-  index: number;
-  total: number;
-  /** Source label; "General reference" when the quiz has no fetched source. */
-  sourceLabel?: string;
+  /** The run as it stands: the question on screen, the pick in flight, the answers and the marks. */
+  run?: ChoiceRun;
+  /** The line of the empty state; the Review tab text when unset. */
+  emptyLine?: string;
 }
 
-/** User actions of the quiz run; choosing a choice is the caller's concern. */
+/** User actions of the quiz run: the choice quiz steps plus Stop, Retry and Finish. */
 export interface QuizRunActions {
+  onChoose(choice: number): void;
   onNext(): void;
   onFinish(): void;
   onStop(): void;
   /** Asks the mini quiz again; offered on the empty and error lines. */
   onRetry(): void;
+  onMarkKnown(conceptId: number): void;
 }
 
 /** The status line of a non-ready state, or null when the state shows a question. */
-function statusLine(state: QuizRunState): string | null {
-  switch (state) {
+function statusLine(props: QuizRunProps): string | null {
+  switch (props.state) {
     case "loading":
       return LOADING;
     case "empty":
-      return REVIEW_QUIZ_EMPTY;
+      return props.emptyLine ?? REVIEW_QUIZ_EMPTY;
     case "error":
       return ERROR;
     case "offline":
@@ -58,48 +47,26 @@ function statusLine(state: QuizRunState): string | null {
   }
 }
 
-/** The question part of the run: counter, question text, choices, source line, quote and Next or Finish. */
-function QuizQuestionView({
-  question,
-  props,
-  actions,
-}: {
-  question: QuizQuestion;
-  props: QuizRunProps;
-  actions: QuizRunActions;
-}): JSX.Element {
-  const last = props.index >= props.total;
-  return (
-    <>
-      <h2 class="counter">{counterLine(props.index, props.total)}</h2>
-      <p class="question">{question.text}</p>
-      <ul class="choices">
-        {question.choices.map((choice, i) => (
-          <li key={i} class="choice">
-            {choice}
-          </li>
-        ))}
-      </ul>
-      <p class="source">{`${SOURCE} ${props.sourceLabel ?? GENERAL} · ${TIER}`}</p>
-      <blockquote class="quote">{question.quote}</blockquote>
-      <wa-button class="btn advance" type="button" onClick={() => (last ? actions.onFinish() : actions.onNext())}>
-        {last ? FINISH : NEXT}
-      </wa-button>
-    </>
-  );
-}
-
-/** Quiz run screen: the question or one status line, then Stop quiz. */
+/** Quiz run screen: the choice quiz of the run, or one status line, then Stop quiz. */
 function QuizRunScreen({ props, actions }: { props: QuizRunProps; actions: QuizRunActions }): JSX.Element {
-  const status = statusLine(props.state);
-  const question = status === null ? props.question : undefined;
+  if (props.state === "ready" && props.run !== undefined) {
+    return (
+      <section class="quiz-run">
+        <ChoiceQuiz run={props.run} actions={actions} />
+        {isFinished(props.run) ? (
+          <wa-button class="btn finish" type="button" onClick={() => actions.onFinish()}>
+            {FINISH}
+          </wa-button>
+        ) : null}
+        <wa-button class="btn stop" type="button" onClick={() => actions.onStop()}>
+          {STOP}
+        </wa-button>
+      </section>
+    );
+  }
   return (
     <section class="quiz-run">
-      {question === undefined ? (
-        <p class="status">{status ?? LOADING}</p>
-      ) : (
-        <QuizQuestionView question={question} props={props} actions={actions} />
-      )}
+      <p class="status">{statusLine(props) ?? LOADING}</p>
       {props.state === "empty" || props.state === "error" ? (
         <wa-button class="btn retry" type="button" onClick={() => actions.onRetry()}>
           {QUIZ_RETRY_LABEL}
@@ -113,9 +80,9 @@ function QuizRunScreen({ props, actions }: { props: QuizRunProps; actions: QuizR
 }
 
 /**
- * Quiz run: "Question i of n" with the question, its choices and the source line. Next moves on;
- * on the last question Next becomes Finish. Stop quiz always shows. Loading, error and offline
- * show one status line and no question.
+ * Quiz run: the ready state draws the choice quiz view of the run (question, choices, verdict, result);
+ * loading, error and offline show one status line and no question. Stop quiz always shows, and Finish
+ * shows on the result screen.
  */
 export function renderQuizRun(props: QuizRunProps, actions: QuizRunActions): HTMLElement {
   return mountPreact(QuizRunScreen, { props, actions });

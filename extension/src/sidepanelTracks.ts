@@ -1,7 +1,7 @@
 import type { PanelMessage } from "./messages";
 import type { PanelHandlers } from "./types";
 import type { PanelState } from "./sidepanelState";
-import { loadMiniQuiz } from "./sidepanelMiniQuiz";
+import { chooseQuizAnswer, loadMiniQuiz, markQuizConceptKnown, nextQuizQuestion, openTrackScope } from "./sidepanelMiniQuiz";
 import type {
   DecisionPoint,
   Goal,
@@ -258,7 +258,7 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
       },
       onQuiz: () => {
         openFromDetail("quiz");
-        void loadMiniQuiz(state, send, draw);
+        void loadMiniQuiz(state, send, draw, openTrackScope(state));
       },
       onGenerateCourse: () => {
         state.trackScreen = null;
@@ -290,15 +290,12 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
       send<DecisionPoint>({ type: "panel:addDecisionPoint", trackId, input }),
     onOpenExamEntry: openExamEntry,
     quizRun: {
-      onNext: () => {
-        const run = state.reviewQuiz;
-        if (run == null || run.index + 1 >= run.questions.length) return;
-        state.reviewQuiz = { ...run, index: run.index + 1 };
-        draw();
-      },
+      onChoose: (choice) => chooseQuizAnswer(state, send, draw, choice),
+      onNext: () => nextQuizQuestion(state, draw),
+      onMarkKnown: (conceptId) => markQuizConceptKnown(state, send, draw, conceptId),
       onFinish: closeQuizRun,
       onStop: closeQuizRun,
-      onRetry: () => void loadMiniQuiz(state, send, draw),
+      onRetry: () => void loadMiniQuiz(state, send, draw, state.reviewQuiz?.scope),
     },
     reloadTracks,
   };
