@@ -19,7 +19,13 @@ from kata_core.study.asks import (
     read_ask,
 )
 from kata_core.config import Config
-from kata_core.study.grading import apply_reply, grade_recall, grading_model, read_grade
+from kata_core.study.grading import (
+    apply_reply,
+    grade_recall,
+    grading_model,
+    read_grade,
+    recorded_answer,
+)
 from kata_core.study.known import get_known, set_known
 from kata_core.study.lines import parse_reply
 from kata_core.study.prompts import GRADE_PROMPT_VERSION, LINE_FIELDS
@@ -297,6 +303,43 @@ def test_read_grade_is_none_for_another_users_ask(db: ScratchDatabase) -> None:
         bob = conn.execute("INSERT INTO users (name) VALUES ('bob') RETURNING id").fetchone()
         assert bob is not None
         assert read_grade(conn, job_id, int(bob[0])) is None
+
+
+def test_read_grade_is_none_for_a_foreign_private_point(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        ids = _seed(conn, STORED_FIVE_WORDS)
+        job_id = _queued_grade_ask(conn, ids, "the job becomes claimable again soon enough")
+        bob = conn.execute("INSERT INTO users (name) VALUES ('bob') RETURNING id").fetchone()
+        assert bob is not None
+        conn.execute(
+            "UPDATE kg_points SET owner_user_id = %s WHERE id = %s", (bob[0], ids["point"])
+        )
+        assert read_grade(conn, job_id, ids["user"]) is None
+
+
+def test_read_grade_still_grades_an_own_private_point(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        ids = _seed(conn, STORED_FIVE_WORDS)
+        job_id = _queued_grade_ask(conn, ids, "the job becomes claimable again soon enough")
+        conn.execute(
+            "UPDATE kg_points SET owner_user_id = %s WHERE id = %s", (ids["user"], ids["point"])
+        )
+        reading = read_grade(conn, job_id, ids["user"])
+        assert reading is not None
+        assert reading.status == "pending"
+        assert reading.quote == QUOTE
+
+
+def test_recorded_answer_is_none_for_a_foreign_private_point(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        ids = _seed(conn, STORED_FIVE_WORDS)
+        _queued_grade_ask(conn, ids, "the job becomes claimable again soon enough")
+        bob = conn.execute("INSERT INTO users (name) VALUES ('bob') RETURNING id").fetchone()
+        assert bob is not None
+        conn.execute(
+            "UPDATE kg_points SET owner_user_id = %s WHERE id = %s", (bob[0], ids["point"])
+        )
+        assert recorded_answer(conn, ids["user"], ids["point"], ("daily",), T0) is None
 
 
 def test_read_grade_is_none_for_a_missing_ask(db: ScratchDatabase) -> None:

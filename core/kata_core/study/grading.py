@@ -203,7 +203,9 @@ def read_grade(conn: psycopg.Connection[Any], ask_id: int, user_id: int) -> Grad
     if point_id is None:
         raise TypeError(f"study ask job {ask_id}: ref_ids must carry the point id")
     point_id = int(point_id)
-    quote = _point_quote(conn, point_id)
+    quote = _point_quote(conn, user_id, point_id)
+    if quote is None:
+        return None
     if state.status == "pending":
         return GradeReading("pending", None, quote, ask_id)
     verdict = _grade_verdict(state.output.get("raw") if state.output else None)
@@ -243,7 +245,9 @@ def recorded_answer(
         "AND payload::jsonb -> 'ref_ids' ->> 'point' = %s ORDER BY id DESC",
         (user_id, STUDY_ASK_KIND, since, GRADE, list(modes), str(point_id)),
     ).fetchall()
-    quote = _point_quote(conn, point_id)
+    quote = _point_quote(conn, user_id, point_id)
+    if quote is None:
+        return None
     for job_id, status, payload in rows:
         if status in ("queued", "leased"):
             answer = str(json.loads(payload).get("answer", ""))
@@ -298,9 +302,19 @@ def _grade_verdict(raw: object) -> Verdict | None:
     return None if graded is None else graded[0]
 
 
-def _point_quote(conn: psycopg.Connection[Any], point_id: int) -> str:
-    row = conn.execute("SELECT quote FROM kg_points WHERE id = %s", (point_id,)).fetchone()
-    return "" if row is None or row[0] is None else str(row[0])
+def _point_quote(conn: psycopg.Connection[Any], user_id: int, point_id: int) -> str | None:
+    """The quote of `point_id` when `user_id` may see the point, else None.
+
+    A point is visible when it is shared (no owner) or owned by `user_id`. Another user's private
+    point reads as missing, so its quote never reaches the caller.
+    """
+    row = conn.execute(
+        "SELECT quote FROM kg_points WHERE id = %s AND (owner_user_id IS NULL OR owner_user_id = %s)",
+        (point_id, user_id),
+    ).fetchone()
+    if row is None:
+        return None
+    return "" if row[0] is None else str(row[0])
 
 
 def apply_reply(

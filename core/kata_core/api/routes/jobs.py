@@ -46,6 +46,7 @@ from kata_core.relay.service import RELAY_CLOUD_KIND, RELAY_KIND
 from kata_core.jobs.failure import FailureCode, ProviderOutcome
 from kata_core.storage.marks import is_known
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
+from kata_core.study.asks import STUDY_ASK_KIND
 from kata_core.trainer.job_kinds import (
     COURSE_GENERATE_KIND,
     COURSE_PUBLISH_KIND,
@@ -68,6 +69,7 @@ WORKER_ONLY_KINDS = frozenset(
         RELAY_KIND,
         RELAY_CLOUD_KIND,
         SOURCE_READ_KIND,
+        STUDY_ASK_KIND,
     }
 )
 
