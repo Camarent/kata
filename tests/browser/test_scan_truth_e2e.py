@@ -29,7 +29,6 @@ from browser.fake_anthropic import (
     fake_anthropic,
     line_reply,
 )
-from browser.oidc_harness import ACTIVATE_PAGE_AND_CLICK
 from browser.panel_page import PANEL_WAIT_SECONDS, deep_click, deep_exists
 from browser.scan_e2e_support import (
     CONCEPT_NAMES,
@@ -44,6 +43,7 @@ from browser.scan_e2e_support import (
     jobs_rows,
     open_page_and_signed_in_panel,
     quiet_condition,
+    start_panel_scan,
 )
 from browser import scan_e2e_support
 from browser.waits import wait_until
@@ -157,18 +157,6 @@ PLAN_B = LinePlan(
     ),
     match_reply="ANSWER: same | confidence: high | reason: Both names mean one concept.",
 )
-
-
-def start_panel_scan(driver: Any, panel: str, page_path: str) -> None:
-    """Make the page tab active and click the panel's Scan page button."""
-    driver.switch_to.window(panel)
-    wait_until(
-        driver,
-        PANEL_WAIT_SECONDS,
-        lambda d: d.find_elements("css selector", SCAN_BUTTON_SELECTOR),
-    )
-    reply = driver.execute_async_script(ACTIVATE_PAGE_AND_CLICK, page_path, SCAN_BUTTON_SELECTOR)
-    assert reply == {"ok": True}, reply
 
 
 def strip_done(panel: str) -> Any:

@@ -13,8 +13,17 @@ from __future__ import annotations
 
 from typing import Any
 
-from browser.panel_page import deep_click, deep_exists, deep_find, deep_find_all, open_panel
+from browser.panel_page import deep_click, deep_exists, open_panel
 from browser.signed_in import grant_host_permission, seed_session
+from browser.study_e2e_support import (
+    ANSWER_SELECTOR,
+    VERDICT_SELECTOR,
+    click_assistant_button,
+    open_assistant,
+    open_main_card,
+    text_of,
+    type_into,
+)
 from browser.stub_core import (
     EXPLAIN_COVERED_CONCEPT,
     EXPLAIN_MISSED_CONCEPT,
@@ -25,20 +34,6 @@ from browser.stub_core import (
 )
 
 FLOAT_PATH = "/float.html"
-PIN_EXPANDED_SELECTOR = ".kata-float[data-screen='pin']"
-PIN_COLLAPSED_SELECTOR = ".kata-float[data-screen='pin-collapsed']"
-COLLAPSED_ICON_SELECTOR = ".kata-float[data-screen='pin-collapsed'] .pinhandle .pinbtn"
-COLLAPSE_SELECTOR = ".kata-float .pinwrap .x"
-CARD_MAIN_SELECTOR = ".card-main"
-SCAN_BUTTON_SELECTOR = ".card-main .scan"
-SCAN_DONE_SELECTOR = ".card-scan .scan-again"
-SCAN_BACK_SELECTOR = ".card-scan .back"
-ASK_BUTTON_SELECTOR = ".card-main .assistant"
-ASSISTANT_SELECTOR = ".card-assistant"
-ASSISTANT_BUTTON_SELECTOR = ".card-assistant button"
-ANSWER_SELECTOR = ".card-assistant .study-turn-answer"
-SUBMIT_SELECTOR = ".card-assistant .study-turn-submit"
-VERDICT_SELECTOR = ".card-assistant .study-turn-verdict"
 QUOTE_SELECTOR = ".card-assistant .study-turn-quote"
 COVERED_SELECTOR = ".card-assistant .study-turn-covered"
 MISSED_SELECTOR = ".card-assistant .study-turn-missed"
@@ -126,26 +121,9 @@ GRAPH_PAGE = {
 }
 
 
-def _click_assistant_button(driver: Any, label: str) -> None:
-    """Clicks the assistant button whose text is label; fails when none has it."""
-    for button in deep_find_all(driver, ASSISTANT_BUTTON_SELECTOR):
-        if button.text.strip() == label:
-            button.click()
-            return
-    raise AssertionError(f"no assistant button labelled {label!r}")
-
-
-def _text_of(driver: Any, css: str) -> str:
-    """The text of the first element matching css in the card shadow root, or empty when none."""
-    element = deep_find(driver, css)
-    if element is None:
-        return ""
-    return element.get_attribute("textContent") or ""
-
-
 def _answer_yes_until_finished(driver: Any) -> bool:
     """One poll step: true once the finish text shows; otherwise answers the probe on screen, if any."""
-    if CALIBRATE_FINISHED_TEXT in _text_of(driver, CALIBRATE_FINISH_SELECTOR):
+    if CALIBRATE_FINISHED_TEXT in text_of(driver, CALIBRATE_FINISH_SELECTOR):
         return True
     deep_click(driver, CALIBRATE_YES_SELECTOR)
     return False
@@ -153,10 +131,8 @@ def _answer_yes_until_finished(driver: Any) -> bool:
 
 def _fill_and_submit(driver: Any, answer: str, submit_label: str) -> None:
     """Types the answer into the assistant's answer box and clicks the submit button of the same turn."""
-    box = deep_find(driver, ANSWER_SELECTOR)
-    assert box is not None, f"no answer box: {ANSWER_SELECTOR}"
-    box.send_keys(answer)
-    _click_assistant_button(driver, submit_label)
+    type_into(driver, ANSWER_SELECTOR, answer)
+    click_assistant_button(driver, submit_label)
 
 
 def test_assistant_study_modes_run_from_the_floating_card(
@@ -179,54 +155,32 @@ def test_assistant_study_modes_run_from_the_floating_card(
         grant_host_permission(driver, base_url)
         driver.get(f"{page_server}{FLOAT_PATH}")
         wait = WebDriverWait(driver, WAIT_SECONDS)
-        # The float starts expanded: collapse it so the icon opens the main card.
-        wait.until(lambda d: deep_exists(d, PIN_EXPANDED_SELECTOR))
-        assert deep_click(driver, COLLAPSE_SELECTOR), (
-            f"collapse control not found: {COLLAPSE_SELECTOR}"
-        )
-        wait.until(lambda d: deep_exists(d, PIN_COLLAPSED_SELECTOR))
-        collapsed_icon = deep_find(driver, COLLAPSED_ICON_SELECTOR)
-        assert collapsed_icon is not None, f"collapsed icon not found: {COLLAPSED_ICON_SELECTOR}"
-        collapsed_icon.click()
-        wait.until(lambda d: deep_exists(d, CARD_MAIN_SELECTOR))
-
-        # Scan the page from the card: calibration runs on the concept of the last done scan.
-        assert deep_click(driver, SCAN_BUTTON_SELECTOR), (
-            f"Scan button not clickable: {SCAN_BUTTON_SELECTOR}"
-        )
-        wait.until(lambda d: deep_exists(d, SCAN_DONE_SELECTOR))
-        assert deep_click(driver, SCAN_BACK_SELECTOR), (
-            f"scan Back not clickable: {SCAN_BACK_SELECTOR}"
-        )
-        wait.until(lambda d: deep_exists(d, CARD_MAIN_SELECTOR))
-
+        # Scan the page from the card (calibration runs on the concept of the last done scan), then
         # Ask kata opens the assistant screen from the floating card menu.
-        assert deep_click(driver, ASK_BUTTON_SELECTOR), (
-            f"Ask kata not clickable: {ASK_BUTTON_SELECTOR}"
-        )
-        wait.until(lambda d: deep_exists(d, ASSISTANT_SELECTOR))
+        open_main_card(driver)
+        open_assistant(driver)
 
         # Explain it back: the check's covered and missed points show (the stub answers the explain job).
-        _click_assistant_button(driver, EXPLAIN_LABEL)
+        click_assistant_button(driver, EXPLAIN_LABEL)
         wait.until(lambda d: deep_exists(d, ANSWER_SELECTOR))
         _fill_and_submit(driver, EXPLAIN_ANSWER, "Check my explanation")
-        wait.until(lambda d: CONDUCTION_QUESTION in _text_of(d, COVERED_SELECTOR))
-        assert CONVECTION_QUESTION in _text_of(driver, MISSED_SELECTOR)
+        wait.until(lambda d: CONDUCTION_QUESTION in text_of(d, COVERED_SELECTOR))
+        assert CONVECTION_QUESTION in text_of(driver, MISSED_SELECTOR)
 
         # Quiz me: a graded answer shows the verdict and the quote.
-        _click_assistant_button(driver, QUIZ_LABEL)
+        click_assistant_button(driver, QUIZ_LABEL)
         wait.until(lambda d: deep_exists(d, ANSWER_SELECTOR))
         _fill_and_submit(driver, QUIZ_ANSWER, "Check answer")
-        wait.until(lambda d: VERDICT_TEXT in _text_of(d, VERDICT_SELECTOR))
-        assert STUDY_QUIZ_QUOTE in _text_of(driver, QUOTE_SELECTOR)
+        wait.until(lambda d: VERDICT_TEXT in text_of(d, VERDICT_SELECTOR))
+        assert STUDY_QUIZ_QUOTE in text_of(driver, QUOTE_SELECTOR)
 
         # Calibrate: start, answer every probe "yes", and the run reaches its finish text.
-        _click_assistant_button(driver, CALIBRATE_LABEL)
+        click_assistant_button(driver, CALIBRATE_LABEL)
         wait.until(lambda d: deep_exists(d, CALIBRATE_START_SELECTOR))
         assert deep_click(driver, CALIBRATE_START_SELECTOR), "Start calibration not clickable"
         wait.until(lambda d: deep_exists(d, CALIBRATE_YES_SELECTOR))
         wait.until(lambda d: _answer_yes_until_finished(d))
 
         # Today's five minutes runs the daily items: the first item's question shows.
-        _click_assistant_button(driver, DAILY_LABEL)
-        wait.until(lambda d: DAILY_FIRST_QUESTION in _text_of(d, DAILY_SELECTOR))
+        click_assistant_button(driver, DAILY_LABEL)
+        wait.until(lambda d: DAILY_FIRST_QUESTION in text_of(d, DAILY_SELECTOR))

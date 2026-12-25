@@ -35,6 +35,7 @@ TESTS_DIR = Path(__file__).resolve().parents[1]
 if str(TESTS_DIR) not in sys.path:
     sys.path.insert(0, str(TESTS_DIR))
 
+from support import scratch_db  # noqa: E402 - sys.path set above
 from support.fake_idp import FakeIdp  # noqa: E402 - sys.path set above
 
 from browser.panel_page import PANEL_INPUT_SELECTOR  # noqa: E402 - tests/ on sys.path above
@@ -78,6 +79,10 @@ def dev_db_env() -> Iterator[None]:
             if not os.environ.get(name):
                 mp.setenv(name, value)
         yield
+        # Dropped here, while the env still names the database: the session hook runs after it is restored.
+        template = scratch_db.template_config()
+        if template is not None:
+            scratch_db.drop_template_database(template)
 
 
 # Replaces the identity calls in the worker. The authorize URLs it was asked to open are kept in

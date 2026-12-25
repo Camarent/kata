@@ -12,7 +12,6 @@ import sys
 from pathlib import Path
 
 import pytest
-from kata_core.config import load_config
 
 TESTS_DIR = Path(__file__).resolve().parent
 TIER_MARKS = {
@@ -40,9 +39,9 @@ def pytest_sessionfinish(session: pytest.Session) -> None:
     # Runs that never request the leak fixture (browser runs) still drop the scratch template.
     # Only a run that imported the helper and created a database can hold a template.
     scratch = sys.modules.get("support.scratch_db")
-    if scratch is None or not scratch.CREATED_DB_NAMES:
-        return
-    scratch.drop_template_database(load_config())
+    cfg = None if scratch is None else scratch.template_config()
+    if cfg is not None:
+        scratch.drop_template_database(cfg)
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:

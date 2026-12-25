@@ -8,6 +8,7 @@ so the test can check what the add-on sent. Nothing here reaches beyond 127.0.0.
 from __future__ import annotations
 
 import json
+import re
 import threading
 from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
@@ -31,6 +32,15 @@ CLASSIFY_MARKER = "You classify one scanned page"
 EXTRACT_MARKER = "You read the blocks of a course page"
 GRAPH_MARKER = "write its knowledge graph"
 MATCH_MARKER = "You judge how two concepts"
+# Distinctive substrings of the core's study prompts (kata_core/study/prompts.py). A study ask carries its
+# whole prompt as the user text, with an empty system prompt.
+REWRITE_MARKER = "Rewrite the study question below"
+GRADE_MARKER = "Grade the learner answer against the reference answer"
+EXPLAIN_BACK_MARKER = "Compare the learner explanation with each numbered point"
+TRANSCRIPT_MARKER = "Read the transcript below as a tutor"
+ASSISTANT_MARKER = "You are the tutor for the page below"
+EARLIER_REPLY_PREFIX = "Earlier kata turn: "
+POINT_LINE = re.compile(r"^(\d+): ", re.MULTILINE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,6 +69,39 @@ class LinePlan:
     match_reply: str
 
 
+@dataclass(frozen=True, slots=True)
+class StudyPlan:
+    """The replies the fake gives to the study prompts, in the line formats of LINE_FIELDS.
+
+    `answer` is the tutor reply to a first question, `follow_up` the reply once the prompt quotes an
+    earlier kata turn. `grade_verdict` goes on the GRADE line. An explain back covers the first numbered
+    point and misses the others.
+    """
+
+    answer: str = "FAKE TUTOR ANSWER"
+    follow_up: str = "FAKE FOLLOW UP ANSWER"
+    grade_verdict: str = "partial"
+
+
+def study_reply(prompt: str, plan: StudyPlan) -> str | None:
+    """The reply lines for one study prompt by its purpose; None when `prompt` is no study prompt."""
+    if ASSISTANT_MARKER in prompt:
+        return f"REPLY|{plan.follow_up if EARLIER_REPLY_PREFIX in prompt else plan.answer}"
+    if GRADE_MARKER in prompt:
+        return f"GRADE|{plan.grade_verdict}|fake reason"
+    if EXPLAIN_BACK_MARKER in prompt:
+        covered, *missed = POINT_LINE.findall(prompt)
+        lines = [f"COVERED|{covered}"]
+        for label in missed:
+            lines.extend((f"MISSED|{label}", f"ASK|{label}|What about point {label}?"))
+        return "\n".join(lines)
+    if REWRITE_MARKER in prompt:
+        return "QUESTION|What is the rewritten question?|fake short answer"
+    if TRANSCRIPT_MARKER in prompt:
+        return "OFFER|Fake concept|It matters for the test"
+    return None
+
+
 def _user_text(body: dict[str, Any]) -> str:
     """The text of the first user message of a Messages body."""
     messages = body.get("messages")
@@ -76,14 +119,24 @@ def _user_text(body: dict[str, Any]) -> str:
     return ""
 
 
-def line_reply(body: dict[str, Any], plan: LinePlan) -> str:
+def study_prompts(requests: list[RecordedRequest], marker: str) -> list[str]:
+    """The user texts of the recorded requests that are the study prompt of `marker`, in order."""
+    texts = (_user_text(json.loads(request.body)) for request in requests if request.body)
+    return [text for text in texts if marker in text]
+
+
+def line_reply(body: dict[str, Any], plan: LinePlan, study: StudyPlan = StudyPlan()) -> str:
     """The reply text for one Messages body, dispatched on the system prompt of the scan task classes.
 
     classify answers CLASS plus one PICKS line naming every chunk id of the request; extract answers
     one BLOCK line per request block with its CONCEPT line; graph and match answer the plan's lines.
+    A study prompt (in the user text) answers by its purpose from `study`.
     """
     system = str(body.get("system") or "")
     user = _user_text(body)
+    reply = study_reply(user, study)
+    if reply is not None:
+        return reply
     if CLASSIFY_MARKER in system:
         chunks = json.loads(user).get("chunks") or []
         picks = ", ".join(str(chunk["id"]) for chunk in chunks)

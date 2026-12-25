@@ -178,11 +178,14 @@ STUDY_QUIZ_ANSWER_REPLY = {
     "status": "graded",
     "verdict": "correct",
 }
+STUDY_GRADE_ASK_ID = 1
 EXPLAIN_JOB_ID = 1
 EXPLAIN_COVERED_CONCEPT = 1
 EXPLAIN_MISSED_CONCEPT = 2
 CALIBRATION_RUN_ID = 1
 CALIBRATION_FIRST_PROBE = 30
+# The concept the stub's calibration run probes, as the real reply's probe_name carries it.
+CALIBRATION_PROBE_NAME = "pan"
 # Probes a calibration run serves before it is done: the next call after the cap answers done with no probe.
 CALIBRATION_PROBE_CAP = 4
 DAILY_POINT_IDS = (11, 12, 13, 14)
@@ -219,6 +222,8 @@ def study_routes() -> dict[str, Any]:
             "done": done,
             "probe": None if done else CALIBRATION_FIRST_PROBE + probes_served,
             "written": [],
+            "written_names": [],
+            "probe_name": None if done else CALIBRATION_PROBE_NAME,
             "detail": None,
         }
 
@@ -286,7 +291,26 @@ def study_routes() -> dict[str, Any]:
                 }
             ],
         },
+        f"/v1/study/quizzes/{STUDY_QUIZ_ID}": {
+            "id": STUDY_QUIZ_ID,
+            "items": [
+                {
+                    "attempt_id": None,
+                    "point_id": STUDY_QUIZ_POINT_ID,
+                    "pos": 0,
+                    "qtype": "recall",
+                    "question_text": "How does heat move?",
+                }
+            ],
+        },
         f"/v1/study/quizzes/{STUDY_QUIZ_ID}/items/0/answer": dict(STUDY_QUIZ_ANSWER_REPLY),
+        f"/v1/study/asks/{STUDY_GRADE_ASK_ID}/grade": {
+            "ask_id": STUDY_GRADE_ASK_ID,
+            "attempt_id": 1,
+            "quote": STUDY_QUIZ_QUOTE,
+            "status": "graded",
+            "verdict": "correct",
+        },
         "/study/explain-back": {"job_id": EXPLAIN_JOB_ID, "status": "pending"},
         f"/study/explain-back/{EXPLAIN_JOB_ID}": {
             "job_id": EXPLAIN_JOB_ID,
