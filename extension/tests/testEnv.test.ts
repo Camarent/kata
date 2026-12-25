@@ -1,3 +1,4 @@
+// @ts-nocheck node types are not in the test tsconfig; same as the other node-importing tests
 import { existsSync } from "node:fs";
 import { matchesGlob, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
