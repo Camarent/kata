@@ -11,6 +11,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+import pytest
+
 from browser.profile_root import (
     PID_FILE_NAME,
     RUN_ROOT_PREFIX,
@@ -62,6 +64,33 @@ def test_sweep_removes_dead_root_and_keeps_live_root(tmp_path: Path) -> None:
     finally:
         shutil.rmtree(live, ignore_errors=True)
         shutil.rmtree(dead, ignore_errors=True)
+
+
+@pytest.mark.parametrize("pid_text", [None, "", "not-a-pid"], ids=["no-file", "empty", "garbage"])
+def test_sweep_without_readable_pid_file_takes_owner_from_name(
+    tmp_path: Path, pid_text: str | None
+) -> None:
+    # Arrange: two roots with no usable pid file, one named for a dead pid and one for a live pid
+    dead = tmp_path / f"{RUN_ROOT_PREFIX}{_dead_pid()}-abc"
+    live = tmp_path / f"{RUN_ROOT_PREFIX}{os.getpid()}-abc"
+    for root in (dead, live):
+        root.mkdir()
+        if pid_text is not None:
+            (root / PID_FILE_NAME).write_text(pid_text, encoding="utf-8")
+    # Act
+    removed = sweep_dead_roots(tmp_path)
+    # Assert
+    assert removed == [dead]
+    assert live.is_dir()
+
+
+def test_sweep_keeps_dir_that_names_no_owner(tmp_path: Path) -> None:
+    # Arrange
+    unowned = tmp_path / f"{RUN_ROOT_PREFIX}notes"
+    unowned.mkdir()
+    # Act, assert
+    assert sweep_dead_roots(tmp_path) == []
+    assert unowned.is_dir()
 
 
 def test_run_root_lifecycle_leaves_no_temp_entry_behind() -> None:
