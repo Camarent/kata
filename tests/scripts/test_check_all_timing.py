@@ -60,18 +60,31 @@ def _sandbox(root: Path) -> None:
         (root / rel).mkdir(parents=True)
 
 
-def _run_browser(
-    root: Path, timing_dir: Path | None
+def _run_mode(
+    root: Path,
+    mode: str,
+    *,
+    timing_dir: Path | None = None,
+    cores: int | None = None,
 ) -> tuple[subprocess.CompletedProcess[str], list[list[str]]]:
-    """Run check-all.sh --browser in ROOT with HOME in ROOT; return the result and the recorded steps."""
+    """Run check-all.sh MODE in ROOT with HOME in ROOT; return the result and the recorded steps.
+
+    CORES, when given, puts a stub nproc that prints it first on PATH.
+    """
     env = dict(
         os.environ, KATA_QRUN=str(root / "qrun.py"), TMPDIR=str(root), HOME=str(root / "home")
     )
     env.pop(TIMING_ENV, None)
     if timing_dir is not None:
         env[TIMING_ENV] = str(timing_dir)
+    if cores is not None:
+        bin_dir = root / "bin"
+        bin_dir.mkdir()
+        (bin_dir / "nproc").write_text(f"#!/usr/bin/env bash\necho {cores}\n", encoding="utf-8")
+        (bin_dir / "nproc").chmod(0o755)
+        env["PATH"] = f"{bin_dir}{os.pathsep}{env['PATH']}"
     result = subprocess.run(
-        ["bash", str(root / "scripts" / "dev" / "check-all.sh"), "--browser"],
+        ["bash", str(root / "scripts" / "dev" / "check-all.sh"), mode],
         capture_output=True,
         text=True,
         timeout=120,
@@ -83,8 +96,34 @@ def _run_browser(
     return result, calls
 
 
+def _run_browser(
+    root: Path, timing_dir: Path | None
+) -> tuple[subprocess.CompletedProcess[str], list[list[str]]]:
+    """Run check-all.sh --browser in ROOT with HOME in ROOT; return the result and the recorded steps."""
+    return _run_mode(root, "--browser", timing_dir=timing_dir)
+
+
 def _pytest_steps(calls: list[list[str]]) -> list[list[str]]:
     return [call for call in calls if "pytest" in call]
+
+
+def _py_pytest_call(cores: int) -> list[str]:
+    """Run check-all.sh --py on a stub nproc of CORES; return the one recorded pytest step."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        _sandbox(root)
+        result, calls = _run_mode(root, "--py", cores=cores)
+    assert result.returncode == 0, result.stdout + result.stderr
+    steps = _pytest_steps(calls)
+    assert len(steps) == 1, steps
+    return steps[0]
+
+
+def _maxprocesses(call: list[str]) -> str:
+    """Return the value after --maxprocesses; the flag must follow -n auto."""
+    index = call.index("--maxprocesses")
+    assert call[index - 2 : index] == ["-n", "auto"], call
+    return call[index + 1]
 
 
 def test_timing_dir_gives_each_browser_job_its_own_subdirectory_with_junit_and_durations() -> None:
@@ -123,3 +162,11 @@ def test_without_timing_dir_the_pytest_step_keeps_its_plain_arguments() -> None:
         assert not any(arg.startswith(f"{TIMING_ENV}=") for arg in call)
     firefox = [call for call in steps if "browser and firefox" in call]
     assert firefox[0][-4:] == ["-n", "auto", "--maxprocesses", "2"], firefox[0]
+
+
+def test_pytest_worker_cap_leaves_the_browser_jobs_room_on_eight_cores() -> None:
+    assert _maxprocesses(_py_pytest_call(8)) == "6"
+
+
+def test_pytest_worker_cap_never_drops_below_one_worker_on_two_cores() -> None:
+    assert _maxprocesses(_py_pytest_call(2)) == "1"

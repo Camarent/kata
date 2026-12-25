@@ -223,14 +223,17 @@ run_lint() {
   step mypy env MYPYPATH=worker:scripts/dev .venv/bin/mypy core worker/kata_worker scripts/smoke/local_model.py scripts/smoke/smoke_core.py
 }
 
-# pytest with coverage, one xdist worker per core (-n auto). Each test owns its TMPDIR and scratch
+# pytest with coverage, one xdist worker per core (-n auto), capped at the cores minus the browser
+# workers (never below 1) so the live core starts under a full run. Each test owns its TMPDIR and scratch
 # database, so workers do not share state. Extra arguments select tests, for example -m 'not flaky'.
 run_tests() {
-  local start="$SECONDS" junit="$RUN_TMP/pytest-junit.xml"
+  local start="$SECONDS" junit="$RUN_TMP/pytest-junit.xml" cap
+  cap=$(( $(nproc) - BROWSER_MAX_WORKERS ))
+  if [ "$cap" -lt 1 ]; then cap=1; fi
   if [ "${#PYTEST_TARGETS[@]}" -gt 0 ]; then
-    step pytest .venv/bin/python -m pytest "${PYTEST_TARGETS[@]}" -n auto --cov=core --cov=worker --cov-report=term "$@" --junitxml="$junit"
+    step pytest .venv/bin/python -m pytest "${PYTEST_TARGETS[@]}" -n auto --maxprocesses "$cap" --cov=core --cov=worker --cov-report=term "$@" --junitxml="$junit"
   else
-    step pytest .venv/bin/python -m pytest tests -n auto --cov=core --cov=worker --cov-report=term "$@" --junitxml="$junit"
+    step pytest .venv/bin/python -m pytest tests -n auto --maxprocesses "$cap" --cov=core --cov=worker --cov-report=term "$@" --junitxml="$junit"
   fi
   # Called directly, not through run_cmd: qrun would trim the report lines. A failing script
   # only costs the report, never the gate.
