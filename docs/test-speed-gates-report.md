@@ -1,0 +1,111 @@
+# Test speed gates: before and after
+
+This report compares the full gate run before the test-speed changes with the full runs made after them. The BEFORE numbers come from `docs/test-speed-gates-measure.md` (base commit `0dfefadf`). The AFTER numbers come from four full runs (runs 3 to 6) on this stage's branch.
+
+Result: the stage does not meet its goal of two green full runs in a row. Only run 4 was green. The full-run wall time is longer than BEFORE, and the Firefox job is not faster. The causes and the open items are below.
+
+## Conditions
+
+- No artificial load was added. Load and MemAvailable were sampled at the start and end of each full run. The 1-minute load average is given.
+- Run 3 started at load 0.44; run 4 at 1.45; run 5 at 0.90. Run 6 started at 9.73, the tail of run 5, so it did not start on an idle machine.
+- MemAvailable stayed between about 12.5 GB and 14.2 GB in all four runs. The lowest value sampled at a run boundary was 12535600 kB (run 5 start). The floor for the gate is 4 GiB.
+- BEFORE: the full run has one load reading taken before it (see `docs/test-speed-gates-measure.md`). The extension suite ran at load 11.81.
+- Runs 3 to 6 ran before the last commits on the branch (the teardown fix and its test, and the sweep fix). The browser runs 3 and 4 also ran before the viewport fix in `d6388a87`. Run 5 and run 6 include `d6388a87`.
+
+## Full run: wall time and each step
+
+Times in seconds. BEFORE values are from the task 1 record. "Full run wall time" is the time between the start and end samples of each run.
+
+| Step | BEFORE | Run 3 | Run 4 | Run 5 | Run 6 |
+|---|---|---|---|---|---|
+| setup_python, setup_extension, setup_editor, start_postgres | 0 | 0 | 0 | 0 | 0 |
+| ruff | 0 | 0 | 0 | 0 | 0 |
+| mypy | 3 | 3 | 3 | 3 | 3 |
+| smoke | 9 | 8 | 9 | 8 | 8 |
+| extension-build | 1 | 1 | 1 | 1 | 1 |
+| browser-deps | 0 | 0 | 0 | 0 | 0 |
+| pytest (non-browser job) | 364 | 241 | 255 | 323 | 346 (red) |
+| extension-test | 276 | 70 | 76 | 103 | 95 |
+| madge-circular | 3 | 3 | 3 | 3 | 3 |
+| knip-files | 2 | 2 | 2 | 2 | 2 |
+| browser_firefox (job) | 667.80 | 2239 (green) | 2458 (green) | 1155.22 (red) | 1237.81 (red) |
+| browser_chrome (job) | 387.39 | 1257.66 (red) | 1295 | 409 | 468 |
+| editor-build | 1 | 1 | 0 | 2 | 2 |
+| editor-test | 1 | 3 | 3 | 4 | 4 |
+| Full run wall time | about 680 | 2251 | 2472 | 1168 | 1252 |
+| Result | red (firefox 5 failed, chrome 1 failed) | red (chrome 1 failed) | green | red (firefox 1 failed) | red (pytest 1 error, firefox 1 failed) |
+
+Notes on the table:
+
+- For runs 3, 5 and 6 the failed step line prints no time. The job times for those runs come from the pytest summary line of each job.
+- Run 3 and run 4 browser times are slow because `set_viewport` sat out its 5 s wait. The viewport fix `d6388a87` ends the wait once a resize has taken effect. After the fix, Chrome took 409 s (run 5) and 468 s (run 6), against 1295 s in run 4.
+- Firefox did not get faster. It took about 1155 s and 1238 s in the full runs (runs 5 and 6), and 859 s when run alone (376 passed). The cause of the extra time is not identified.
+
+## Vitest (extension suite)
+
+| Measure | BEFORE | Run 3 | Run 4 | Run 5 | Run 6 |
+|---|---|---|---|---|---|
+| Test files passed | 215 | not captured | 216 | not captured | 216 |
+| Tests passed | 3280 | 3287 | 3287 | 3287 | 3287 |
+| Vitest duration (s) | 122.01 | 69.27 | 75.09 | 101.36 | 93.30 |
+| Failed | 0 | 0 | 0 | 0 | 0 |
+
+Coverage totals are the same in every run after the change and equal the BEFORE totals:
+
+- Statements: 90.8% (8876/9775)
+- Branches: 86.71% (4790/5524)
+- Functions: 87.36% (2565/2936)
+- Lines: 93.65% (7881/8415)
+
+## Pytest counts per job
+
+| Job | BEFORE | Run 3 | Run 4 | Run 5 | Run 6 |
+|---|---|---|---|---|---|
+| Non-browser pytest | 4784 passed, 0 failed, 0 skipped | 4784 passed, 0 skipped | 4784 passed, 0 skipped | 4784 passed, 0 skipped | 4783 passed, 1 error, 0 skipped |
+| browser_chrome | 378 passed, 1 failed, 0 skipped (379 cases) | 381 passed, 1 failed, 0 skipped (382 cases) | 382 passed, 0 skipped | 382 passed, 0 skipped | 382 passed, 0 skipped |
+| browser_firefox | 368 passed, 5 failed, 0 skipped (373 cases) | not captured (step green) | not captured (step green) | 375 passed, 1 failed, 0 skipped (376 cases) | 375 passed, 1 failed, 0 skipped (376 cases) |
+
+The junit files of runs 3 to 6 report `skipped="0"` for the non-browser job. No browser summary line shows a skipped count. Firefox run alone: 376 passed, 0 failed, 0 skipped, 859.31 s.
+
+## Red runs: failing tests
+
+- Run 3, browser_chrome: `tests/browser/test_panel_settings_390_buttons.py::test_local_model_buttons_inside_viewport_at_390[chrome]`. Cause: `StaleElementReferenceException`.
+- Run 5, browser_firefox: `tests/browser/test_track_tree_e2e.py::test_pasted_source_failed_read_shows_reason_and_blocks_add[firefox-dark]`. Cause: selenium `TimeoutException` with an empty message.
+- Run 6, non-browser pytest: `tests/e2e/test_fixtures.py::test_enrolled_users_bearer_reaches_auth_me`, one error at setup. Cause: `Failed: live core did not start`. The machine was under load at the start of this run.
+- Run 6, browser_firefox: `tests/browser/test_panel_screens_layout.py::test_sign_out_confirm_danger_button_has_contrast_at_390[firefox-dark]`. Cause: `StaleElementReferenceException`.
+
+## Count differences, test by test
+
+No test was lost, and no test is newly skipped. The diff of tests since the base shows no removed test. Each count difference is named below.
+
+- Vitest: +1 file and +7 tests.
+  - New file `extension/tests/testEnv.test.ts`, with 3 tests: "lists each file once", "lists only files that exist", "lists only files the jsdom and node projects include".
+  - `extension/tests/build.test.ts`, 4 tests: "resolveDistDir returns the default when the env var is unset", "resolveDistDir returns the env value when it is an absolute path", and "resolveDistDir throws when the env var is %j", which has 2 cases ("relative/out" and "").
+- browser_chrome: +3 cases, 379 to 382.
+  - `test_reset_walks_past_history_of_a_stopped_server[chrome]`.
+  - `test_proto_exam_mode_shot[chrome-em-import-light]` and `test_proto_exam_mode_shot[chrome-em-import-dark]`. These come from the new `em-import` screen.
+- browser_firefox: +3 cases, 373 to 376.
+  - `test_reset_walks_past_history_of_a_stopped_server[firefox]`.
+  - `test_proto_exam_mode_shot[firefox-em-import-light]` and `test_proto_exam_mode_shot[firefox-em-import-dark]`.
+- Non-browser pytest: 4784 in runs 3 to 6, so no net change in the measured runs. One test was added after those runs: `test_run_root_teardown_quits_the_shared_browsers_before_removing_the_root` in `tests/scripts/test_shared_browser_kill.py`. It is not in any measured run. On the final code the count should be 4785. This is not measured.
+- Browser tests in no gate job: 5 test functions, 7 cases, run only with `-m browser`. No full-mode job selects them (browser_chrome and browser_firefox select by engine, and the non-browser job excludes the browser tier).
+  - `test_sweep_without_readable_pid_file_takes_owner_from_name` (3 cases: no-file, empty, garbage).
+  - `test_sweep_keeps_dir_that_names_no_owner`.
+  - `test_set_viewport_waits_for_a_slow_viewport_instead_of_correcting_it`.
+  - `test_set_viewport_corrects_a_framed_window_without_sitting_out_the_wait`.
+  - `test_set_viewport_raises_within_the_wait_bound_when_the_size_never_matches`.
+  - This is an open gap. The stage does not change the job list.
+
+## Cleanup check (C4)
+
+- Runs 3 to 6 left empty kata-browser folders in `/tmp`. The session fixture removed the run root before the shared browsers quit. The fix is in `355a59eb` (quit shared browsers before removing the run root), with a later sweep fix in `afe62d43` for dead roots that have no owner pid file.
+- A test proves the teardown order: `test_run_root_teardown_quits_the_shared_browsers_before_removing_the_root` in `tests/scripts/test_shared_browser_kill.py`. C4 counts as met by that test.
+- The leftover reports of runs 3 to 6 list no TMPDIR entries and no process naming the worktree. Check at the time of writing: no `kata-browser` folders in `/tmp`, and no Firefox, Chrome or driver processes from the tests.
+
+## Open items
+
+- C2 is not met. Runs 3, 5 and 6 were red, and run 4 was green. The lead accepts this.
+- The full-run wall time is longer than BEFORE: 1168 to 2472 s against about 680 s. Firefox is the critical path in every run.
+- The Firefox job did not get faster. Its cause is not identified.
+- Seven new browser-tier tests run in no gate job (see the count section).
+- The run 4 Firefox summary line was not captured. Its step was green.
