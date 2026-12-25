@@ -25,6 +25,8 @@ SHARED_HOSTS = [LOOPBACK_HOST_PATTERN]
 SHARED_BROWSERS_KEY = pytest.StashKey["_SharedBrowsers"]()
 # Signals that end a run early (a CI cancel, a closed terminal): the shared browsers must not outlive them.
 CLOSE_SIGNALS = (signal.SIGTERM, signal.SIGHUP)
+# Part of the WebDriverException message Firefox raises when a navigation lands on its error page.
+FIREFOX_ERROR_PAGE = "about:neterror"
 
 # Starts one driver for (browser_name, color_scheme, loopback_grant, granted_hosts); the driver quits when the context exits.
 OpenDriver = Callable[[str, str, bool, list[str]], AbstractContextManager[Any]]
@@ -110,6 +112,12 @@ def _close_on_exit_and_signals(shared: _SharedBrowsers) -> None:
         if previous == signal.SIG_IGN:
             continue
         signal.signal(signum, _signal_closer(shared, signum, previous))
+
+
+def close_shared_browsers(config: pytest.Config) -> None:
+    """Quit the worker's shared browsers now, if any were started."""
+    if SHARED_BROWSERS_KEY in config.stash:
+        config.stash[SHARED_BROWSERS_KEY].close()
 
 
 def _shared_browsers(request: pytest.FixtureRequest) -> _SharedBrowsers:
@@ -237,15 +245,22 @@ def _tab_origins(drv: Any, browser_name: str) -> set[str]:
     Chrome: the tab's CDP navigation history. Firefox has no history API over WebDriver, so it reads
     history.length and calls back() once per entry after the first: a url may repeat within the history,
     so the walk never stops on a repeat. The tab sits on its newest entry and the caller closes it right
-    after, so the walk needs no forward().
+    after, so the walk needs no forward(). An entry whose server has stopped loads Firefox's error page:
+    the walk goes on past it (nothing left to clear there); any other error raises.
     """
     if browser_name == "chrome":
         entries = drv.execute_cdp_cmd("Page.getNavigationHistory", {})["entries"]
         urls = [str(entry.get("url", "")) for entry in entries]
     else:
+        from selenium.common.exceptions import WebDriverException
+
         urls = [drv.current_url]
         for _ in range(int(drv.execute_script("return history.length")) - 1):
-            drv.back()
+            try:
+                drv.back()
+            except WebDriverException as error:
+                if FIREFOX_ERROR_PAGE not in str(error.msg):
+                    raise
             urls.append(drv.current_url)
     return {origin for origin in map(_origin_of, urls) if origin is not None}
 

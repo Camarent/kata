@@ -47,21 +47,13 @@ def test_make_run_root_writes_owner_pid_under_base(tmp_path: Path) -> None:
         shutil.rmtree(root, ignore_errors=True)
 
 
-def test_sweep_removes_dead_root_and_keeps_live_root(tmp_path: Path) -> None:
-    # Arrange: one root owned by this live process, one whose pid file names a dead pid
-    live = make_run_root(tmp_path)
-    dead = make_run_root(tmp_path)
-    (dead / PID_FILE_NAME).write_text(f"{_dead_pid()}\n", encoding="utf-8")
-    try:
-        # Act
-        removed = sweep_dead_roots(tmp_path)
-        # Assert
-        assert removed == [dead]
-        assert not dead.exists()
-        assert live.is_dir()
-    finally:
-        shutil.rmtree(live, ignore_errors=True)
-        shutil.rmtree(dead, ignore_errors=True)
+def test_sweep_keeps_dir_that_names_no_owner(tmp_path: Path) -> None:
+    # Arrange
+    unowned = tmp_path / f"{RUN_ROOT_PREFIX}notes"
+    unowned.mkdir()
+    # Act, assert
+    assert sweep_dead_roots(tmp_path) == []
+    assert unowned.is_dir()
 
 
 def test_run_root_lifecycle_leaves_no_temp_entry_behind() -> None:

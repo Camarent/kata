@@ -2,7 +2,8 @@
 
 Each pytest run creates one root named kata-browser-<pid>-<rand> under a base dir, and writes its
 owner pid into the root. A run that ends by SIGTERM removes its root from the signal handler; a run
-that is killed harder leaves its root behind, and the next run sweeps roots whose pid is dead.
+that is killed harder leaves its root behind, and the next run sweeps roots whose pid is dead. The
+pid comes from the pid file, or from the root's name when the file is missing or unreadable.
 """
 
 from __future__ import annotations
@@ -30,7 +31,8 @@ def make_run_root(base: Path) -> Path:
 def sweep_dead_roots(base: Path) -> list[Path]:
     """Remove the run roots under base whose owner pid is dead; return the removed paths.
 
-    A root with no readable pid file is kept: it may belong to a run that is starting right now.
+    The owner is the pid in the root's pid file, else the pid in its name, so a run that is starting
+    and has not written the file yet still counts as live. A dir that names no pid either way is kept.
     """
     removed: list[Path] = []
     if not base.is_dir():
@@ -38,7 +40,7 @@ def sweep_dead_roots(base: Path) -> list[Path]:
     for root in base.iterdir():
         if not root.is_dir() or not root.name.startswith(RUN_ROOT_PREFIX):
             continue
-        pid = _owner_pid(root)
+        pid = _owner_pid(root) or _name_pid(root)
         if pid is None or _pid_alive(pid):
             continue
         # Best effort: a root another user owns stays, and the next sweep tries again.
@@ -72,11 +74,20 @@ def _owner_pid(root: Path) -> int | None:
         text = (root / PID_FILE_NAME).read_text(encoding="utf-8")
     except FileNotFoundError:
         return None
+    return _positive_int(text.strip())
+
+
+def _name_pid(root: Path) -> int | None:
+    """The pid in a kata-browser-<pid>-<rand> name, or None when the name holds none."""
+    return _positive_int(root.name.removeprefix(RUN_ROOT_PREFIX).partition("-")[0])
+
+
+def _positive_int(text: str) -> int | None:
     try:
-        pid = int(text.strip())
+        number = int(text)
     except ValueError:
         return None
-    return pid if pid > 0 else None
+    return number if number > 0 else None
 
 
 def _pid_alive(pid: int) -> bool:

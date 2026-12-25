@@ -1,4 +1,11 @@
 import { configDefaults, defineConfig } from "vitest/config";
+import nodeEnvFiles from "./tests/nodeEnvFiles.json" with { type: "json" };
+// An object, not a bare string: knip fails to read this config on a JSON string import, and then reports
+// the setup file as unused.
+import testFiles from "./tests/testFilePattern.json" with { type: "json" };
+
+// Test files that name no DOM global run in the node environment (listed in tests/nodeEnvFiles.json);
+// every other test file runs in jsdom, so a new file gets jsdom unless it is listed.
 
 export default defineConfig({
   // Test files compile JSX with Preact's automatic runtime, as the build does (build/build.mjs).
@@ -7,18 +14,39 @@ export default defineConfig({
   // vitest with cwd=extension, and filters match paths relative to root).
   root: "..",
   test: {
-    environment: "jsdom",
     // Stubs the jsdom gaps Web Awesome calls on connect (dialog modal API, ElementInternals.setValidity).
     setupFiles: ["extension/tests/setupWebAwesome.ts"],
-    include: ["extension/tests/**/*.test.{ts,tsx}"],
     // Live tests reach real services; they run only with vitest.live.config.mts.
     exclude: [...configDefaults.exclude, "extension/tests/live/**"],
-    // Test files run the shared build (it rm's dist/<browser> first); run them one at a time so builds do not race.
-    fileParallelism: false,
+    // Test files run in parallel on a fixed worker count, so the run time does not depend on how many cores
+    // the machine has. Build tests write into their own mkdtemp folder (KATA_EXTENSION_DIST_DIR), so parallel
+    // builds do not race on dist/<browser>.
+    fileParallelism: true,
+    maxWorkers: 4,
+    testTimeout: 15000,
     coverage: {
       provider: "v8",
       reporter: ["text-summary", "json-summary"],
       include: ["extension/src/**"],
     },
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "node",
+          environment: "node",
+          include: nodeEnvFiles,
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "jsdom",
+          environment: "jsdom",
+          include: [testFiles.pattern],
+          exclude: nodeEnvFiles,
+        },
+      },
+    ],
   },
 });

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,9 @@ from typing import Any
 SHOTS_DIR_ENV = "KATA_BROWSER_SHOTS_DIR"
 SHOT_PLAN_PATH = Path(__file__).resolve().parent / "shot_screens.json"
 VIEWPORT_RESIZE_ROUNDS = 3
+# Upper bound for a set_window_size to take effect on the page viewport, and how often it is read.
+VIEWPORT_WAIT_SECONDS = 5.0
+VIEWPORT_POLL_SECONDS = 0.05
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,24 +68,47 @@ def _inner_size(driver: Any) -> tuple[int, int]:
     return int(width), int(height)
 
 
+def _resize_window(driver: Any, outer: tuple[int, int], target: tuple[int, int]) -> tuple[int, int]:
+    """Set the outer window size and return the viewport size once the resize has taken effect.
+
+    It has taken effect when the viewport reaches target or differs from its size before the call. The wait
+    is bounded by VIEWPORT_WAIT_SECONDS; a window that already has the outer size is not waited for.
+    """
+    window = driver.get_window_size()
+    before = _inner_size(driver)
+    driver.set_window_size(*outer)
+    if outer != (window["width"], window["height"]):
+        deadline = time.monotonic() + VIEWPORT_WAIT_SECONDS
+        while time.monotonic() < deadline:
+            current = _inner_size(driver)
+            if current == target or current != before:
+                break
+            time.sleep(VIEWPORT_POLL_SECONDS)
+    return _inner_size(driver)
+
+
 def set_viewport(driver: Any, width: int, height: int) -> None:
     """Make the page viewport (innerWidth x innerHeight) exactly width x height.
 
-    set_window_size sets the outer window, and Firefox headless leaves the viewport at a different width,
-    so the outer size is corrected by the difference until the viewport matches. Raises AssertionError
-    naming both sizes when it still differs after VIEWPORT_RESIZE_ROUNDS corrections.
+    set_window_size sets the outer window, and the viewport is smaller or a different width than that,
+    so the outer size is corrected by the difference until the viewport matches. Each resize is followed by
+    a bounded wait for it to take effect before the next correction. Raises AssertionError naming both
+    sizes when it still differs after VIEWPORT_RESIZE_ROUNDS corrections.
     """
-    driver.set_window_size(width, height)
+    target = (width, height)
+    if _inner_size(driver) == target:
+        return
+    inner_width, inner_height = _resize_window(driver, target, target)
     for _ in range(VIEWPORT_RESIZE_ROUNDS):
-        inner_width, inner_height = _inner_size(driver)
-        if (inner_width, inner_height) == (width, height):
+        if (inner_width, inner_height) == target:
             return
         outer = driver.get_window_size()
-        driver.set_window_size(
-            outer["width"] + width - inner_width, outer["height"] + height - inner_height
+        corrected = (
+            outer["width"] + width - inner_width,
+            outer["height"] + height - inner_height,
         )
-    inner_width, inner_height = _inner_size(driver)
-    if (inner_width, inner_height) != (width, height):
+        inner_width, inner_height = _resize_window(driver, corrected, target)
+    if (inner_width, inner_height) != target:
         raise AssertionError(
             f"viewport is {inner_width}x{inner_height}, requested {width}x{height} "
             f"after {VIEWPORT_RESIZE_ROUNDS} resize rounds"

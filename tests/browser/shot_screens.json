@@ -61,7 +61,8 @@
     "em-result",
     "em-proposals",
     "em-error",
-    "em-unreadable"
+    "em-unreadable",
+    "em-import"
   ],
   "browsers": ["firefox", "chrome"],
   "sizes": [[390, 844], [1280, 800]],

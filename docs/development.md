@@ -94,6 +94,17 @@ Which [scripts/dev/check-all.sh](../scripts/dev/check-all.sh) flag runs which ti
 
 In the merge and full modes each job logs to its own file under the run's temp dir: a red job's log is printed and the run ends with `CHECK-ALL FAILED at <job>`; a green job prints only its `check-all:` notice lines, such as the browser skip line.
 
+## Faster gates: what changed
+
+The extension test step got faster by measurement. The before and after wall times, step times and test counts are in [docs/test-speed-gates-report.md](test-speed-gates-report.md); this section says only what the code does now. The browser jobs and the full gate run are not claimed shorter.
+
+- Extension tests run in parallel. [extension/vitest.config.mts](../extension/vitest.config.mts) sets `fileParallelism: true` and `maxWorkers: 4`, a fixed count, so the run time does not depend on how many cores the machine has.
+- The build tests write their output into their own folder. `extension/build/build.mjs` reads the output root from the `KATA_EXTENSION_DIST_DIR` override, and the tests that run the build set it to a folder they create, so parallel builds do not race on `dist/<browser>`.
+- Node environment for DOM-free files. The vitest config has two projects. The `node` project runs the files listed in [extension/tests/nodeEnvFiles.json](../extension/tests/nodeEnvFiles.json); the `jsdom` project runs every other test file, so a new file gets jsdom by default. A file goes on the list only when it names no DOM global (`document`, `window`, `localStorage`, `HTMLElement`, `customElements`) and passes in the node environment with the same test count. To add one, put its path in that list once. [extension/tests/testEnv.test.ts](../extension/tests/testEnv.test.ts) fails when a listed file does not exist, does not match the include pattern, or is listed twice.
+- Browser job: unchanged. The `browser_firefox` job keeps `BROWSER_MAX_WORKERS` at 2. A 3-worker candidate was measured and not kept (one red run and less free memory than the floor); the reasoning is in [docs/test-speed-gates-measure.md](test-speed-gates-measure.md), Recommendation.
+- Bounded waits. The browser helpers that wait for the machine to settle use a bounded wait: `set_viewport` in [tests/browser/shots.py](../tests/browser/shots.py) polls the viewport for at most `VIEWPORT_WAIT_SECONDS` and stops early once a resize has taken effect.
+- Dead browser run roots. Leftover browser run roots whose owner process is gone are removed by `sweep_dead_roots` in [tests/browser/profile_root.py](../tests/browser/profile_root.py).
+
 ## JS audit rows
 
 `run_js_audit` in [scripts/dev/check-all.sh](../scripts/dev/check-all.sh) runs two checks on the extension, both from
@@ -160,8 +171,8 @@ Firefox loads the add-on under the id `kata@kata.invalid` and needs version 128.
 - `npm --prefix extension run build` writes `THIRD_PARTY_LICENSES` into each `dist/<browser>/` folder. The release zip packs the whole dist folder, so the licence text ships in the zip too.
 - To bump a library: check the new version with `npm view <pkg> version license dist-tags` and use the `latest` tag only. Change the exact version in `extension/package.json`, run `npm --prefix extension install`, then check that every component import still resolves and that the list of Web Awesome style files the build copies still matches the package. Run the build, then the browser tests.
 - Bundle size, bytes of the build output files, measured with `npm --prefix extension run build` and `find extension/dist/<browser> -type f -printf '%s %p\n'`:
-  - Before this stage (baseline from the ui-foundation research): Chrome 362516 in total, Firefox 362700 in total. Files: `content.js` 102527, `sidepanelBoot.js` 144050, `background.js` 104623, `bridge.js` 10442, `sidepanel.html` 220, `manifest.json` 654 (Chrome) or 838 (Firefox).
-  - After this stage: Chrome 919133 in total, Firefox 919317 in total. Files: `content.js` 127558, `sidepanelBoot.js` 590393, `background.js` 104623, `bridge.js` 10442, `sidepanel.html` 220, `manifest.json` 654 (Chrome) or 838 (Firefox), `THIRD_PARTY_LICENSES` 20867, and the Web Awesome style files under `webawesome/styles/` 64376 in total.
+  - Before this change (baseline from the ui-foundation research): Chrome 362516 in total, Firefox 362700 in total. Files: `content.js` 102527, `sidepanelBoot.js` 144050, `background.js` 104623, `bridge.js` 10442, `sidepanel.html` 220, `manifest.json` 654 (Chrome) or 838 (Firefox).
+  - After this change: Chrome 919133 in total, Firefox 919317 in total. Files: `content.js` 127558, `sidepanelBoot.js` 590393, `background.js` 104623, `bridge.js` 10442, `sidepanel.html` 220, `manifest.json` 654 (Chrome) or 838 (Firefox), `THIRD_PARTY_LICENSES` 20867, and the Web Awesome style files under `webawesome/styles/` 64376 in total.
   - The two browsers differ only in `manifest.json`.
 
 ## Browser tests
@@ -179,7 +190,7 @@ The browser pytest step caps its workers at 2 (`BROWSER_MAX_WORKERS` in [scripts
 
 Rule: every mounted screen or overlay has a `tests/browser` test that does the real user action (a click, a hover, a key press), not only a render check. The full run starts the browser tier as concurrent jobs beside the other jobs, and `--merge` starts its `browser and smoke` subset the same way, so a screen with no browser test is a gap in both.
 
-### Screenshots for a stage audit
+### Screenshots for an audit
 
 The browser tests save a PNG per screen, per browser, per colour scheme and per width when the
 env var named by `SHOTS_DIR_ENV` (in `tests/browser/shots.py`, currently `KATA_BROWSER_SHOTS_DIR`) is
@@ -187,15 +198,15 @@ set to a folder. Unset or empty, they save nothing. The screen list, sizes and s
 `tests/browser/shot_screens.json`.
 
 ```
-KATA_BROWSER_SHOTS_DIR=<stage audit folder> scripts/dev/check-all.sh --browser
-.venv/bin/python scripts/dev/shots-report.py <stage audit folder>
+KATA_BROWSER_SHOTS_DIR=<audit folder> scripts/dev/check-all.sh --browser
+.venv/bin/python scripts/dev/shots-report.py <audit folder>
 ```
 
 `shots-report.py` prints each PNG it finds and exits 1 when an expected shot is missing (each missing
 name goes to stderr). Shot names are `<screen>-<scheme>-<browser>-<width>.png`.
 
-Task flow `Type: webtest` (for a UI stage task, `UI: yes`): the task names the screen ids it changes
-from `tests/browser/shot_screens.json`, runs the two commands above into the stage audit folder, and
+Task flow `Type: webtest` (for a UI task, `UI: yes`): the task names the screen ids it changes
+from `tests/browser/shot_screens.json`, runs the two commands above into the audit folder, and
 checks all listed screens. The screen ids are `signin`, `home`, `scan-running`, `scan-done`,
 `scan-failed`, `results`, `settings`, `local-model-ok`, `local-model-failed`, `local-model-off`,
 `courses`, `course-detail`, `tracks`, `track-detail`, `exam`, `float-closed`, `float-open`.
