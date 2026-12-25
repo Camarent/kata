@@ -323,10 +323,14 @@ def _reset_shared(shared: _SharedBrowser, browser_name: str) -> None:
     with timed("clear_extension_storage"):
         _clear_extension_storage(drv, browser_name)
     # The clearing navigations stay in the scratch tab, which closes here: a tab's session history would
-    # otherwise reach the next reset's _tab_origins and load every origin again.
+    # otherwise reach the next reset's _tab_origins and load every origin again. The fresh tab opens on the
+    # extension panel page (no http(s) origin in its history), as the case's seed_session expects.
+    from browser.panel_page import panel_url
+
     with timed("new_tab"):
         drv.switch_to.new_window("tab")
         fresh_handle = drv.current_window_handle
+        drv.get(panel_url(browser_name))
     drv.switch_to.window(scratch_handle)
     with timed("close_tabs"):
         drv.close()
