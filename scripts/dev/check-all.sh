@@ -304,9 +304,18 @@ run_browser_engine() {
     echo "check-all: browser tests skipped: firefox or geckodriver missing from $dir; run scripts/dev/install-browsers.sh"
     return 0
   fi
+  # With KATA_BROWSER_TIMING_DIR set, this job's timing files, junit.xml and durations go to
+  # <KATA_BROWSER_TIMING_DIR>/browser_<name>, outside RUN_TMP, so they survive the run. Unset: no extra args.
+  local -a timing_env=() timing_args=()
+  if [ -n "${KATA_BROWSER_TIMING_DIR:-}" ]; then
+    dir="$KATA_BROWSER_TIMING_DIR/browser_$name"
+    mkdir -p "$dir"
+    timing_env=(env "KATA_BROWSER_TIMING_DIR=$dir")
+    timing_args=(--junitxml="$dir/junit.xml" --durations=0)
+  fi
   # One xdist worker per core, at most BROWSER_MAX_WORKERS. Each driver fixture owns its profile dir,
   # driver port and temp dir (tests/browser/conftest.py), so workers do not share browser state.
-  step "browser_$name" .venv/bin/python -m pytest tests/browser -m "$expr" -n auto --maxprocesses "$BROWSER_MAX_WORKERS"
+  step "browser_$name" "${timing_env[@]}" .venv/bin/python -m pytest tests/browser -m "$expr" -n auto --maxprocesses "$BROWSER_MAX_WORKERS" "${timing_args[@]}"
 }
 
 run_browser_firefox() { run_browser_engine firefox 'browser and firefox'; }
