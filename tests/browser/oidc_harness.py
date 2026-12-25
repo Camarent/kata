@@ -13,6 +13,7 @@ authorize URL, follows the redirect and returns the final URL (with the code). N
 
 from __future__ import annotations
 
+import base64
 import importlib.util
 import json
 import os
@@ -189,17 +190,27 @@ class _Cdp:
         self._conn = websocket.create_connection(ws_url, timeout=CDP_TIMEOUT_SECONDS)
         self._next_id = 0
 
-    def call(
-        self, method: str, params: dict[str, Any], session: str | None = None
-    ) -> dict[str, Any]:
+    def send(self, method: str, params: dict[str, Any], session: str | None = None) -> int:
+        """Send one request without waiting for its reply; return its id."""
         self._next_id += 1
         message: dict[str, Any] = {"id": self._next_id, "method": method, "params": params}
         if session is not None:
             message["sessionId"] = session
         self._conn.send(json.dumps(message))
+        return self._next_id
+
+    def receive(self) -> dict[str, Any]:
+        """The next reply or event of the socket."""
+        message: dict[str, Any] = json.loads(self._conn.recv())
+        return message
+
+    def call(
+        self, method: str, params: dict[str, Any], session: str | None = None
+    ) -> dict[str, Any]:
+        sent = self.send(method, params, session)
         while True:
-            reply: dict[str, Any] = json.loads(self._conn.recv())
-            if reply.get("id") == self._next_id:
+            reply = self.receive()
+            if reply.get("id") == sent:
                 if "error" in reply:
                     raise RuntimeError(f"{method} failed: {reply['error']}")
                 result: dict[str, Any] = reply["result"]
@@ -207,6 +218,42 @@ class _Cdp:
 
     def close(self) -> None:
         self._conn.close()
+
+
+def open_served_page(driver: Any, url: str, html: str) -> None:
+    """Navigate the current Chrome tab to `url` and answer its requests with `html`, never the network.
+
+    For pages that must have an https address. Every request to the origin of `url` is answered here
+    while the page loads; `html` must name its own icon (a data: link) so none follows later.
+    """
+    cdp = _Cdp(driver)
+    try:
+        session = cdp.call(
+            "Target.attachToTarget", {"targetId": driver.current_window_handle, "flatten": True}
+        )["sessionId"]
+        origin = "/".join(url.split("/")[:3])
+        cdp.call("Fetch.enable", {"patterns": [{"urlPattern": f"{origin}/*"}]}, session)
+        navigate = cdp.send("Page.navigate", {"url": url}, session)
+        body = base64.b64encode(html.encode("utf-8")).decode("ascii")
+        while True:
+            event = cdp.receive()
+            if event.get("id") == navigate:
+                break
+            if event.get("method") != "Fetch.requestPaused":
+                continue
+            cdp.send(
+                "Fetch.fulfillRequest",
+                {
+                    "requestId": event["params"]["requestId"],
+                    "responseCode": 200,
+                    "responseHeaders": [{"name": "Content-Type", "value": "text/html"}],
+                    "body": body,
+                },
+                session,
+            )
+        cdp.call("Fetch.disable", {}, session)
+    finally:
+        cdp.close()
 
 
 def _worker_target(cdp: _Cdp) -> str:

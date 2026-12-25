@@ -91,11 +91,19 @@ class Stack:
 
 
 def text_of(driver: Any, css: str) -> str:
-    """The text of the first element matching css in the card shadow root, or empty when none."""
+    """The text of the first element matching css in the card shadow root, or empty when none.
+
+    Also empty when a redraw replaced the element between the find and the read, so a wait asks again.
+    """
+    from selenium.common.exceptions import StaleElementReferenceException
+
     element = deep_find(driver, css)
     if element is None:
         return ""
-    return element.get_attribute("textContent") or ""
+    try:
+        return element.get_attribute("textContent") or ""
+    except StaleElementReferenceException:
+        return ""
 
 
 def wait_text(driver: Any, css: str, text: str, seconds: float = WAIT_SECONDS) -> None:

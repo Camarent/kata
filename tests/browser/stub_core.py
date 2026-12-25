@@ -333,6 +333,28 @@ def study_routes() -> dict[str, Any]:
     return routes
 
 
+MINI_QUIZ_PATH = "/quiz/mini"
+QUIZ_ANSWER_PATH = "/quiz/answer"
+MINI_QUIZ_QUOTE = "A kata is a practised form"
+
+
+def mini_quiz_routes(questions: list[dict[str, Any]]) -> dict[str, Any]:
+    """Routes for the on-page quiz: GET /quiz/mini answers `questions`, POST /quiz/answer grades right.
+
+    The answer reply has the core's AnswerOut shape: the first choice is the right one.
+    """
+    return {
+        MINI_QUIZ_PATH: questions,
+        QUIZ_ANSWER_PATH: {
+            "correct": True,
+            "state": "learning",
+            "right_index": 0,
+            "quote": MINI_QUIZ_QUOTE,
+            "concept": {"id": 1, "label": "Kata", "state": "learning"},
+        },
+    }
+
+
 GRAPH_CLAIM_SOURCE = "Kitchen guide"
 GRAPH_CLAIM_ANSWER = "Heat spreads through the base"
 CLAIM_POINT_ID = 3
