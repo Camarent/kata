@@ -114,6 +114,12 @@ def _close_on_exit_and_signals(shared: _SharedBrowsers) -> None:
         signal.signal(signum, _signal_closer(shared, signum, previous))
 
 
+def close_shared_browsers(config: pytest.Config) -> None:
+    """Quit the worker's shared browsers now, if any were started."""
+    if SHARED_BROWSERS_KEY in config.stash:
+        config.stash[SHARED_BROWSERS_KEY].close()
+
+
 def _shared_browsers(request: pytest.FixtureRequest) -> _SharedBrowsers:
     """The worker's shared browsers; created on first use, quit by a config cleanup, an exit hook or a signal."""
     stash = request.config.stash

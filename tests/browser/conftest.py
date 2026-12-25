@@ -28,6 +28,7 @@ import pytest
 from browser.chrome_extension import _extension_with_loopback_grant, _load_chrome_extension
 from browser.failure_artifacts import record_if_failed
 from browser.profile_root import install_sigterm_cleanup, make_run_root, sweep_dead_roots
+from browser.shared_browser import close_shared_browsers
 from browser.shared_browser import (
     LOOPBACK_HOST_PATTERN,
     _discard_shared,
@@ -72,11 +73,11 @@ def pytest_configure(config: pytest.Config) -> None:
 
 
 @pytest.fixture(scope="session", autouse=True)
-def browser_run_root() -> Iterator[Path]:
+def browser_run_root(request: pytest.FixtureRequest) -> Iterator[Path]:
     """This run's root for browser profiles and temp dirs. Dead runs' roots are swept at start.
 
-    A SIGTERM to this process removes the root too (install_sigterm_cleanup); teardown removes it
-    and restores the previous SIGTERM handler.
+    A SIGTERM to this process removes the root too (install_sigterm_cleanup); teardown quits the
+    shared browsers, whose profiles live in the root, then removes it and restores the previous SIGTERM handler.
     """
     sweep_dead_roots(RUN_ROOT_BASE)
     root = make_run_root(RUN_ROOT_BASE)
@@ -84,6 +85,7 @@ def browser_run_root() -> Iterator[Path]:
     try:
         yield root
     finally:
+        close_shared_browsers(request.config)
         signal.signal(signal.SIGTERM, previous if previous is not None else signal.SIG_DFL)
         shutil.rmtree(root, ignore_errors=True)
 
