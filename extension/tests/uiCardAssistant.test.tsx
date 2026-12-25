@@ -902,6 +902,65 @@ describe("CardAssistant", () => {
     expect(getQuiz).toHaveBeenCalledTimes(1);
   });
 
+  it("a free-text turn sent mid-quiz keeps the quiz mounted with its results", async () => {
+    const quizConversation: StudyConversationOut = {
+      ...CONVERSATION,
+      turns: [
+        CONVERSATION.turns[0]!,
+        { ...CONVERSATION.turns[1]!, ref_kind: "quiz", ref_id: 3 },
+      ],
+    };
+    const getQuiz = vi.fn(async () => QUIZ);
+    const post = vi
+      .fn()
+      .mockResolvedValueOnce(quizConversation)
+      .mockResolvedValueOnce(CONVERSATION);
+    const api: AssistantApi = {
+      startStudyAssistant: vi.fn(async () => CONVERSATION),
+      postStudyAssistantTurn: post,
+      getStudyQuiz: getQuiz,
+      answerStudyQuizItem: vi.fn(async () => ({
+        ask_id: null,
+        attempt_id: 1,
+        quote: "the point quote",
+        status: "graded" as const,
+        verdict: "correct",
+      })),
+      getStudyGrade: vi.fn(),
+    };
+    const root = mountPreactRoot(CardAssistant, {
+      api,
+      context: () => PAGE,
+      onBack: NOOP,
+    });
+    clickButton(root, "Quiz me");
+    await vi.waitFor(() => {
+      if (root.querySelector(".study-turn-answer") === null) throw new Error("quiz not mounted");
+    });
+    const box = root.querySelector<HTMLInputElement>(".study-turn-answer");
+    if (!box) throw new Error("no quiz answer box");
+    box.value = "conduction";
+    box.dispatchEvent(new Event("input"));
+    await flush();
+    root.querySelector<HTMLButtonElement>(".study-turn-submit")?.click();
+    await vi.waitFor(() => {
+      if (root.querySelector(".study-turn-next") === null) throw new Error("not graded yet");
+    });
+    root.querySelector<HTMLButtonElement>(".study-turn-next")?.click();
+    await vi.waitFor(() => {
+      if (root.querySelector(".quiz-finished") === null) throw new Error("no result list yet");
+    });
+    typeFreeText(root, "still here");
+    await flush();
+    clickButton(root, "Send");
+    await vi.waitFor(() => {
+      if (post.mock.calls.length < 2) throw new Error("free-text turn not sent");
+    });
+    await flush();
+    expect(root.querySelector(".quiz-finished")).not.toBeNull();
+    expect(getQuiz).toHaveBeenCalledTimes(1);
+  });
+
   it("explain it back queues the check for the concept and shows the covered and missed points", async () => {
     const { api, post } = fakeApi();
     const queue = vi.fn(async () => ({

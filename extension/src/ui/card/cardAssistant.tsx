@@ -248,6 +248,14 @@ export function CardAssistant({
   );
   // The Ask kata answer that did not show: its Retry button reads it again.
   const [askRetry, setAskRetry] = useState<AskRetry | null>(null);
+  // The quiz the Quiz me turn created: kept until a newer quiz turn replaces it, so free text sent mid-quiz keeps it mounted.
+  const [quizId, setQuizId] = useState<number | null>(null);
+
+  /** A reply that carries a quiz turn replaces the quiz id; a reply without one keeps the current quiz. */
+  function replaceQuizId(replied: StudyConversationOut["turns"]): void {
+    const quiz = [...replied].reverse().find((turn) => turn.role === ROLE_KATA && turn.ref_kind === "quiz");
+    if (quiz?.ref_id != null) setQuizId(quiz.ref_id);
+  }
 
   /**
    * Reads the conversation until the kata turn of the ask appears, then shows the turns. Reads are spaced by
@@ -275,6 +283,7 @@ export function CardAssistant({
       if (poll !== askPoll.current) return;
       if (out.turns.some((turn) => turn.role === ROLE_KATA && turn.ask_id === askId)) {
         setTurns(out.turns);
+        replaceQuizId(out.turns);
         return;
       }
     }
@@ -320,6 +329,7 @@ export function CardAssistant({
       if (seq > shown.current) {
         shown.current = seq;
         setTurns(out.turns);
+        replaceQuizId(out.turns);
         // The user turn of an ask: its kata answer comes later, so the screen reads the conversation for it.
         const asked = [...out.turns].reverse().find((turn) => turn.role !== ROLE_KATA);
         const askId = asked?.ask_id ?? null;
@@ -363,9 +373,6 @@ export function CardAssistant({
   const dailyView = view === "daily" && daily !== undefined && (
     <CardDaily api={daily} onBack={() => setView(null)} />
   );
-  // The Quiz me turn's kata turn references the quiz the core created: its ref carries the quiz id.
-  const lastKata = [...turns].reverse().find((turn) => turn.role === ROLE_KATA);
-  const quizId = lastKata?.ref_kind === "quiz" ? lastKata.ref_id : null;
   // Memoized on api: a new object each render would make CardStudyQuiz read its quiz again on every keystroke.
   const quizApi = useMemo(() => studyQuizApi(api), [api]);
   const quizView = view === "quiz" && quizId !== null && quizApi !== null && (
