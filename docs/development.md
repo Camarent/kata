@@ -94,6 +94,16 @@ Which [scripts/dev/check-all.sh](../scripts/dev/check-all.sh) flag runs which ti
 
 In the merge and full modes each job logs to its own file under the run's temp dir: a red job's log is printed and the run ends with `CHECK-ALL FAILED at <job>`; a green job prints only its `check-all:` notice lines, such as the browser skip line.
 
+## Faster gates: what changed
+
+The extension and browser steps were shortened by measurement. The before and after wall times, step times and test counts are in [docs/test-speed-gates-report.md](test-speed-gates-report.md); this section says only what the code does now.
+
+- Extension tests run in parallel. [extension/vitest.config.mts](../extension/vitest.config.mts) sets `fileParallelism: true` and `maxWorkers: 4`, a fixed count, so the run time does not depend on how many cores the machine has.
+- The build tests write their output into their own folder. `extension/build/build.mjs` reads the output root from the `KATA_EXTENSION_DIST_DIR` override, and the tests that run the build set it to a folder they create, so parallel builds do not race on `dist/<browser>`.
+- Node environment for DOM-free files. The vitest config has two projects. The `node` project runs the files listed in [extension/tests/nodeEnvFiles.json](../extension/tests/nodeEnvFiles.json); the `jsdom` project runs every other test file, so a new file gets jsdom by default. A file goes on the list only when it names no DOM global (`document`, `window`, `localStorage`, `HTMLElement`, `customElements`) and passes in the node environment with the same test count. To add one, put its path in that list once. [extension/tests/testEnv.test.ts](../extension/tests/testEnv.test.ts) fails when a listed file does not exist, does not match the include pattern, or is listed twice.
+- Browser job: unchanged. The `browser_firefox` job keeps `BROWSER_MAX_WORKERS` at 2. A 3-worker candidate was measured and not kept (one red run and less free memory than the floor); the reasoning is in [docs/test-speed-gates-measure.md](test-speed-gates-measure.md), Recommendation.
+- Bounded waits. The browser helpers that wait for the machine to settle use a bounded wait instead of an open loop: `set_viewport` in [tests/browser/shots.py](../tests/browser/shots.py) polls the viewport for at most `VIEWPORT_WAIT_SECONDS` and stops early once a resize has taken effect. Leftover browser run roots whose owner process is gone are removed by `sweep_dead_roots` in [tests/browser/profile_root.py](../tests/browser/profile_root.py).
+
 ## JS audit rows
 
 `run_js_audit` in [scripts/dev/check-all.sh](../scripts/dev/check-all.sh) runs two checks on the extension, both from
