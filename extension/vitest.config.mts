@@ -1,4 +1,9 @@
 import { configDefaults, defineConfig } from "vitest/config";
+import nodeEnvFiles from "./tests/nodeEnvFiles.json" with { type: "json" };
+
+// Test files that name no DOM global run in the node environment (listed in tests/nodeEnvFiles.json);
+// every other test file runs in jsdom, so a new file gets jsdom unless it is listed.
+export const testFilePattern = "extension/tests/**/*.test.{ts,tsx}";
 
 export default defineConfig({
   // Test files compile JSX with Preact's automatic runtime, as the build does (build/build.mjs).
@@ -7,10 +12,8 @@ export default defineConfig({
   // vitest with cwd=extension, and filters match paths relative to root).
   root: "..",
   test: {
-    environment: "jsdom",
     // Stubs the jsdom gaps Web Awesome calls on connect (dialog modal API, ElementInternals.setValidity).
     setupFiles: ["extension/tests/setupWebAwesome.ts"],
-    include: ["extension/tests/**/*.test.{ts,tsx}"],
     // Live tests reach real services; they run only with vitest.live.config.mts.
     exclude: [...configDefaults.exclude, "extension/tests/live/**"],
     // Test files run in parallel on a fixed worker count, so the run time does not depend on how many cores
@@ -24,5 +27,24 @@ export default defineConfig({
       reporter: ["text-summary", "json-summary"],
       include: ["extension/src/**"],
     },
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "node",
+          environment: "node",
+          include: nodeEnvFiles,
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "jsdom",
+          environment: "jsdom",
+          include: [testFilePattern],
+          exclude: nodeEnvFiles,
+        },
+      },
+    ],
   },
 });
