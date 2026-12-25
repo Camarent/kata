@@ -112,7 +112,7 @@ Screens: review tree, quiz card, end-of-quiz list.
 - Review is self-rating. The three state buttons set the state directly. "Quiz me" gives up to 5 prefilled questions for one topic (decisions 39, 45).
 - There is no "due" concept and no nagging. Progress and velocity are the signals (decision 39).
 - Review tree: collapsed by default, with counts. The area and topic of the open page are open. Clicking a concept never expands the tree (decision 55 i).
-- A correct quiz answer moves New up to Learning. A wrong answer never moves a concept down (decision 19).
+- A correct quiz answer moves New up to Learning. A wrong answer moves a Known concept down to Learning and changes nothing else (decision 19, with the study rule of L19).
 - At the end of a quiz each concept has a "Mark as Known" button (decision 40) and the four state icons (decision 56).
 - Quiz questions never contain or imply the answer (decision 55 e). Quiz questions come from fetched reference text, and their source is labelled "general reference" for practice only (decisions 45, 46).
 - Wrong items: "Delete" removes the concept from data; a later scan may bring it back as New. "Ignore from now on" hides it and it is never detected again. The block menu has no Undo button; the pin's Undo is the one undo (Journey 2). The ignore list is managed in Settings with restore (decision 55 j).
