@@ -1,9 +1,9 @@
 import { configDefaults, defineConfig } from "vitest/config";
 import nodeEnvFiles from "./tests/nodeEnvFiles.json" with { type: "json" };
+import testFilePattern from "./tests/testFilePattern.json" with { type: "json" };
 
 // Test files that name no DOM global run in the node environment (listed in tests/nodeEnvFiles.json);
 // every other test file runs in jsdom, so a new file gets jsdom unless it is listed.
-export const testFilePattern = "extension/tests/**/*.test.{ts,tsx}";
 
 export default defineConfig({
   // Test files compile JSX with Preact's automatic runtime, as the build does (build/build.mjs).

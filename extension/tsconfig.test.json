@@ -1,10 +1,7 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "resolveJsonModule": true,
-    "module": "ESNext",
-    "allowImportingTsExtensions": true,
-    "skipLibCheck": true
+    "resolveJsonModule": true
   },
   "include": ["src", "tests/**/*.ts", "tests/**/*.tsx"]
 }

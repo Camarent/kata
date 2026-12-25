@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { matchesGlob, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import nodeEnvFiles from "./nodeEnvFiles.json" with { type: "json" };
-import { testFilePattern } from "../vitest.config.mts";
+import testFilePattern from "./testFilePattern.json" with { type: "json" };
 
 const repoRoot = resolve(import.meta.dirname, "../..");
 const listed: string[] = nodeEnvFiles;
