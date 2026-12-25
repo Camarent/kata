@@ -1,8 +1,8 @@
 # Test speed gates: before and after
 
-This report compares the full gate run before the test-speed changes with the full runs made after them. The BEFORE numbers come from `docs/test-speed-gates-measure.md` (base commit `0dfefadf`). The AFTER numbers come from four full runs (runs 3 to 6) on this stage's branch.
+This report compares the full gate run before the test-speed changes with the full runs made after them. The BEFORE numbers come from `docs/test-speed-gates-measure.md` (base commit `0dfefadf`). The AFTER numbers come from four full runs (runs 3 to 6) on this change's branch.
 
-Result: the stage does not meet its goal of two green full runs in a row. Only run 4 was green. The full-run wall time is longer than BEFORE, and the Firefox job is not faster. The causes and the open items are below.
+Result: this change does not meet its goal of two green full runs in a row. Only run 4 was green. The full-run wall time is longer than BEFORE, and the Firefox job is not faster. The causes and the open items are below.
 
 ## Conditions
 
@@ -14,7 +14,7 @@ Result: the stage does not meet its goal of two green full runs in a row. Only r
 
 ## Full run: wall time and each step
 
-Times in seconds. BEFORE values are from the task 1 record. "Full run wall time" is the time between the start and end samples of each run.
+Times in seconds. BEFORE values are from the BEFORE record. "Full run wall time" is the time between the start and end samples of each run.
 
 | Step | BEFORE | Run 3 | Run 4 | Run 5 | Run 6 |
 |---|---|---|---|---|---|
@@ -94,17 +94,17 @@ No test was lost, and no test is newly skipped. The diff of tests since the base
   - `test_set_viewport_waits_for_a_slow_viewport_instead_of_correcting_it`.
   - `test_set_viewport_corrects_a_framed_window_without_sitting_out_the_wait`.
   - `test_set_viewport_raises_within_the_wait_bound_when_the_size_never_matches`.
-  - This is an open gap. The stage does not change the job list.
+  - This is an open gap. This change does not change the job list.
 
-## Cleanup check (C4)
+## Cleanup check
 
 - Runs 3 to 6 left empty kata-browser folders in `/tmp`. The session fixture removed the run root before the shared browsers quit. The fix is in `355a59eb` (quit shared browsers before removing the run root), with a later sweep fix in `afe62d43` for dead roots that have no owner pid file.
-- A test proves the teardown order: `test_run_root_teardown_quits_the_shared_browsers_before_removing_the_root` in `tests/scripts/test_shared_browser_kill.py`. C4 counts as met by that test.
+- A test proves the teardown order: `test_run_root_teardown_quits_the_shared_browsers_before_removing_the_root` in `tests/scripts/test_shared_browser_kill.py`.
 - The leftover reports of runs 3 to 6 list no TMPDIR entries and no process naming the worktree. Check at the time of writing: no `kata-browser` folders in `/tmp`, and no Firefox, Chrome or driver processes from the tests.
 
 ## Open items
 
-- C2 is not met. Runs 3, 5 and 6 were red, and run 4 was green. The lead accepts this.
+- The goal of two green full runs in a row is not met. Runs 3, 5 and 6 were red, and run 4 was green.
 - The full-run wall time is longer than BEFORE: 1168 to 2472 s against about 680 s. Firefox is the critical path in every run.
 - The Firefox job did not get faster. Its cause is not identified.
 - Seven new browser-tier tests run in no gate job (see the count section).

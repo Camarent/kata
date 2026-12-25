@@ -1,10 +1,10 @@
 # Gate timing: measurements before the test-speed changes
 
-Status: partial. Extension, non-browser pytest and Chrome browser counts are measured. Firefox job timings come from earlier background runs (logs kept in the scratch folder of the stage, not in the repository). The lever comparison (C3) is measured from those logs; the 3-worker confirm runs (C4) are recorded in section C4.
+Status: partial. Extension, non-browser pytest and Chrome browser counts are measured. Firefox job timings come from earlier background runs (logs kept outside the repository). The lever comparison is measured from those logs; the 3-worker confirm runs are recorded in the candidate lever section.
 
 ## Setup
 
-- Commit: `0dfefadf337a69e4a40a130d64270d569f6bbc61` (base of the job branch) for the BEFORE numbers. The reset fix (C7) is on the job branch as `49c67dff` and is not in the BEFORE numbers.
+- Commit: `0dfefadf337a69e4a40a130d64270d569f6bbc61` (base of this change) for the BEFORE numbers. The reset fix (see the reset fix section) is in commit `49c67dff` and is not in the BEFORE numbers.
 - Machine: 8 cores. Not idle for these rounds. Load average 11.81 and MemAvailable 12795948 kB at 07:05 UTC, before the extension run. Earlier round, before the BEFORE run: load average 1.26, MemAvailable 12990680 kB. Other work ran on the host. Numbers are recorded as they were, not corrected.
 - Postgres: a scratch server from the repository's database script, with the `KATA_*` variables it prints passed to each pytest run.
 - No artificial load was added. Each run below gives load and MemAvailable where they were sampled, and says so where they were not. The BEFORE full run has one reading taken before it; the Chrome run and the non-browser pytest run have none.
@@ -61,19 +61,19 @@ Chrome browser job, `tests/browser -m 'browser and chrome' -n auto --maxprocesse
 - Slowest five cases: 7.51 s `test_cloud_key_round_trip[chrome]`, 7.48 s and 7.39 s `test_enabled_controls_trigger_a_message_or_navigation[chrome-1280-settings]` and `[chrome-390-settings]`, 6.57 s `test_stop_ends_the_scan_and_keeps_highlights[chrome]`, 5.70 s `test_proto_exam_mode_shot[chrome-em-proposals-dark]`.
 - The case that failed in the BEFORE run (`test_proto_exam_mode_shot[chrome-em-result-dark]`) passed in this round. The Chrome job is load-sensitive too.
 
-## C2: why browser_firefox is the longest job
+## Why browser_firefox is the longest job
 
 - Case count: Firefox 373, Chrome 379. The counts are close, so the count alone does not explain the gap.
 - Durations output per engine: Firefox has a `slowest 15 durations` block in each log, Chrome a `slowest 5` block. Not a full per-test list, so per-test totals are not available.
 - Firefox slowest cases (ff-base run): 11.81 s and 11.73 s `test_enabled_controls_trigger_a_message_or_navigation[firefox-1280-settings]` and `[firefox-390-settings]`, 7.51 s `test_cloud_key_round_trip[firefox]`, 6.48 s `test_stop_ends_the_scan_and_keeps_highlights[firefox]`. On Chrome the `enabled_controls` settings cases take 7.48 s and 7.39 s, `test_cloud_key_round_trip` 7.51 s and `test_stop_ends_the_scan_and_keeps_highlights` 6.57 s. So of these cases only `enabled_controls` is clearly slower on Firefox.
 - Measured wall time gap, both at `--maxprocesses 2`: Firefox 533 s to 699 s in the three 2-worker default-dist runs (533.01, 612.70, 698.79 s), Chrome 355 s in one run; about 180 s to 345 s more for Firefox. The Chrome run was not under the same load as the Firefox runs; load was not recorded for it.
 - Job overlap in the full run (BEFORE table): all jobs start together after the shared steps. browser_firefox 667.80 s, pytest 364 s, extension 276 s, browser_chrome 387.39 s. browser_firefox sets the end of the run, so it is the critical path. Job start order was not measured.
-- Peak memory: not sampled in the BEFORE run or the C3 runs. The 3-worker peak is in C4 (about 11.1 GiB used, lowest MemAvailable 1042 MB).
-- Cause: not identified from the numbers. The Firefox failures in the BEFORE run were `about:neterror?e=connectionFailure` errors to the local test server (C7); this is a cause for the failures, not for the extra time. The extra Firefox time is not split by cause.
+- Peak memory: not sampled in the BEFORE run or the lever comparison runs. The 3-worker peak is in the candidate lever section (about 11.1 GiB used, lowest MemAvailable 1042 MB).
+- Cause: not identified from the numbers. The Firefox failures in the BEFORE run were `about:neterror?e=connectionFailure` errors to the local test server (see the reset fix section); this is a cause for the failures, not for the extra time. The extra Firefox time is not split by cause.
 
-## C3: lever comparison (browser jobs, earlier logs)
+## Lever comparison (browser jobs, earlier logs)
 
-Runs: `pytest tests/browser -m 'browser and firefox'` with the listed flags, 373 cases, run in the background, before the reset fix (C7). Every run had the same 5 shared-browser connection failures; two runs had one more failure, named in the table. Load was not recorded.
+Runs: `pytest tests/browser -m 'browser and firefox'` with the listed flags, 373 cases, run in the background, before the reset fix. Every run had the same 5 shared-browser connection failures; two runs had one more failure, named in the table. Load was not recorded.
 
 | Log | Workers | dist | pytest time | Result |
 |---|---|---|---|---|
@@ -92,36 +92,36 @@ Notes on the table:
 - worksteal at 2 workers (534.98 s) was not faster than default at 2 workers (533.01 s and 612.70 s).
 - Job start order: not measured. Changing it needs a trial copy of the gate script; no such run was made in this round.
 
-## C5: the failing browser and vitest cases
+## The failing browser and vitest cases
 
-The 8 browser failures named in the task come from an earlier loaded-machine run. No log of that run is in the stage's scratch folder, so their test names are not recoverable, and neither is the cause of each one. The task request gives only two kinds: viewport size not reached, and Firefox connection errors.
+The 8 browser failures named in the original report come from an earlier loaded-machine run. No log of that run is kept, so their test names are not recoverable, and neither is the cause of each one. The original report gives only two kinds: viewport size not reached, and Firefox connection errors.
 
-The saved logs of this stage show failures of both kinds and a third one (stale element). They are listed below; they are not claimed to be the same 8 cases.
+The saved logs of this change show failures of both kinds and a third one (stale element). They are listed below; they are not claimed to be the same 8 cases.
 
-- Shared-browser connection errors, 5 cases, in the BEFORE run and every C3 run:
+- Shared-browser connection errors, 5 cases, in the BEFORE run and every lever comparison run:
   - `tests/browser/test_shared_browser.py::test_failed_storage_clear_raises[firefox]`
   - `tests/browser/test_shared_browser.py::test_reset_clears_extension_storage[firefox]`
   - `tests/browser/test_shared_browser_reset.py::test_reset_clears_page_origin_cookie_and_web_storage[firefox]`
   - `tests/browser/test_shared_browser_reset.py::test_reset_clears_every_origin_a_tab_navigated_through[firefox]`
   - `tests/browser/test_shared_browser_reset.py::test_reset_clears_origin_left_before_a_repeated_url[firefox]`
-  - Cause: the logs show `Reached error page: about:neterror?e=connectionFailure ... Firefox can't establish a connection to the server at 127.0.0.1` (the first case reports it as a regex mismatch). The shared browser reset walked back into a stopped test server (C7).
+  - Cause: the logs show `Reached error page: about:neterror?e=connectionFailure ... Firefox can't establish a connection to the server at 127.0.0.1` (the first case reports it as a regex mismatch). The shared browser reset walked back into a stopped test server (see the reset fix section).
 - Viewport size not reached, `tests/browser/test_shots_proto_exam_mode.py::test_proto_exam_mode_shot[chrome-em-result-dark]` (BEFORE run, `full-before-1.log`): `AssertionError: viewport is 1280x657, requested 1280x800 after 3 resize rounds`, raised by the viewport helper in `tests/browser/shots.py`. The window stayed off the requested size; why it did is not recoverable from the log. It passed in the later Chrome round.
 - Stale element, `tests/browser/test_panel_screens_layout.py::test_sign_out_confirm_danger_button_has_contrast_at_390[firefox-light]` (fx4 run): `StaleElementReferenceException` on the click of `.open-connection` in `deep_click`. The element was replaced between the find and the click.
 - Stale element, `tests/browser/test_ui_pass_2_controls.py::test_enabled_controls_trigger_a_message_or_navigation[firefox-1280-settings]` (ff-mp3 run): `StaleElementReferenceException` on the settings button click inside `go_to_view`. The page changed under the click.
 - Both stale element cases are timing failures. A slow render under load is the likely cause; the logs do not confirm it.
 - Vitest default-timeout failure: not recoverable. No saved artifact of it is in the tree or the scratch folder. The extension suite was green in this round (3280 passed, 0 failed).
 
-One more case failed in C4 run 2: `tests/browser/test_ui_impl_scan.py::test_scan_highlights_mark_known_and_undo_on_the_sample_page[chrome]`. The log (`c4-run2.log`) shows `selenium.common.exceptions.TimeoutException` with an empty message, at the wait for the panel's Review tab to list the concept as Known. Why the row did not appear in time is not recoverable from the log.
+One more case failed in the three-worker run 2: `tests/browser/test_ui_impl_scan.py::test_scan_highlights_mark_known_and_undo_on_the_sample_page[chrome]`. The log (`browser-run2.log`) shows `selenium.common.exceptions.TimeoutException` with an empty message, at the wait for the panel's Review tab to list the concept as Known. Why the row did not appear in time is not recoverable from the log.
 
-## C7: reset fix for a stopped test server
+## Reset fix for a stopped test server
 
-- Cause: `_tab_origins` in `tests/browser/shared_browser.py` raised when the reset walked back into the history of a tab that still pointed at a stopped test server. An earlier case left such a tab open; the reset raised, the tab stayed open, and later cases in the same Firefox shared browser failed with the connection errors (C5).
+- Cause: `_tab_origins` in `tests/browser/shared_browser.py` raised when the reset walked back into the history of a tab that still pointed at a stopped test server. An earlier case left such a tab open; the reset raised, the tab stayed open, and later cases in the same Firefox shared browser failed with the connection errors (see the failing cases section).
 - Fix: going back into a stopped server no longer raises. Regression test: `test_reset_walks_past_history_of_a_stopped_server` in `tests/browser/test_shared_browser_reset.py`.
-- Status: the fix and its test are committed on the job branch (`49c67dff`). The C4 runs below include the fix. The BEFORE and C3 numbers do not.
+- Status: the fix and its test are committed (`49c67dff`). The three-worker runs below include the fix. The BEFORE and lever comparison numbers do not.
 
-## C4: candidate lever, full gate runs (3 workers)
+## Candidate lever, full gate runs (3 workers)
 
-Candidate: `BROWSER_MAX_WORKERS=3` in an untracked trial copy of the gate script (the copy was deleted afterwards; nothing tracked was edited). Both runs were the full gate script, no flag, started with `bash` in the background, with the fix from C7 on the branch. Load average at the start of run 1: 2.36 (1 min), 11.99 (5 min). Load average at the start of run 2 was not recorded. MemAvailable was sampled every 15 s (`free`, available column) by two samplers: the first covered run 1 and the first part of run 2, the second covered run 2. Their output is saved in the scratch folder as `c4-mem-sampler1.log` and `c4-mem-sampler2.log`. The samples carry no timestamps.
+Candidate: `BROWSER_MAX_WORKERS=3` in an untracked trial copy of the gate script (the copy was deleted afterwards; nothing tracked was edited). Both runs were the full gate script, no flag, started with `bash` in the background, with the reset fix in place. Load average at the start of run 1: 2.36 (1 min), 11.99 (5 min). Load average at the start of run 2 was not recorded. MemAvailable was sampled every 15 s (`free`, available column) by two samplers: the first covered run 1 and the first part of run 2, the second covered run 2. Their output is kept as `memory-sampler-run1.log` and `memory-sampler-run2.log`. The samples carry no timestamps.
 
 | Step | Run 1 | Run 2 |
 |---|---|---|
@@ -138,10 +138,10 @@ Candidate: `BROWSER_MAX_WORKERS=3` in an untracked trial copy of the gate script
 
 ## Not done
 
-- Job start order (C3): not measured; no trial run.
-- Peak memory for the BEFORE and C3 runs: not sampled.
-- Vitest default-timeout failure (C5): no artifact.
-- Load average at the start of C4 run 2: not recorded.
+- Job start order (lever comparison): not measured; no trial run.
+- Peak memory for the BEFORE and lever comparison runs: not sampled.
+- Vitest default-timeout failure (failing cases section): no artifact.
+- Load average at the start of the three-worker run 2: not recorded.
 
 ## Recommendation
 
