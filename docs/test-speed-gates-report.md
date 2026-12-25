@@ -38,8 +38,9 @@ Times in seconds. BEFORE values are from the BEFORE record. "Full run wall time"
 Notes on the table:
 
 - For runs 3, 5 and 6 the failed step line prints no time. The job times for those runs come from the pytest summary line of each job.
-- Run 3 and run 4 browser times are slow because `set_viewport` sat out its 5 s wait. The viewport fix `d6388a87` ends the wait once a resize has taken effect. After the fix, Chrome took 409 s (run 5) and 468 s (run 6), against 1295 s in run 4.
+- Run 3 and run 4 browser times may be slow because `set_viewport` sat out its 5 s wait. This is a suspected cause: no expired-wait count was taken for those runs. The viewport fix `d6388a87` ends the wait once a resize has taken effect. After the fix, Chrome took 409 s (run 5) and 468 s (run 6), against 1295 s in run 4.
 - Firefox did not get faster. It took about 1155 s and 1238 s in the full runs (runs 5 and 6), and 859 s when run alone (376 passed). The cause of the extra time is not identified.
+- One Firefox run of one browser file after the viewport fix (`tests/browser/test_panel_header.py`, 3 tests, `-m "browser and firefox"`): 11 waits, 0 expired, 3.15 s in waits. The count is zero, so `tests/browser/shots.py` is unchanged and the slower Firefox job is kept. This is one file and one run, so it does not explain the full-run Firefox time.
 
 ## Vitest (extension suite)
 
@@ -88,13 +89,9 @@ No test was lost, and no test is newly skipped. The diff of tests since the base
   - `test_reset_walks_past_history_of_a_stopped_server[firefox]`.
   - `test_proto_exam_mode_shot[firefox-em-import-light]` and `test_proto_exam_mode_shot[firefox-em-import-dark]`.
 - Non-browser pytest: 4784 in runs 3 to 6, so no net change in the measured runs. One test was added after those runs: `test_run_root_teardown_quits_the_shared_browsers_before_removing_the_root` in `tests/scripts/test_shared_browser_kill.py`. It is not in any measured run. On the final code the count should be 4785. This is not measured.
-- Browser tests in no gate job: 5 test functions, 7 cases, run only with `-m browser`. No full-mode job selects them (browser_chrome and browser_firefox select by engine, and the non-browser job excludes the browser tier).
-  - `test_sweep_without_readable_pid_file_takes_owner_from_name` (3 cases: no-file, empty, garbage).
-  - `test_sweep_keeps_dir_that_names_no_owner`.
-  - `test_set_viewport_waits_for_a_slow_viewport_instead_of_correcting_it`.
-  - `test_set_viewport_corrects_a_framed_window_without_sitting_out_the_wait`.
-  - `test_set_viewport_raises_within_the_wait_bound_when_the_size_never_matches`.
-  - This is an open gap. This change does not change the job list.
+- Browser tests in no gate job: 1 new test function, 1 case, run only with `-m browser`. No full-mode job selects them (browser_chrome and browser_firefox select by engine, and the non-browser job excludes the browser tier).
+  - `test_sweep_keeps_dir_that_names_no_owner` in `tests/browser/test_profile_root.py`.
+- Moved to the non-browser pytest job, which runs them: the 3 `set_viewport` tests moved to `tests/scripts/test_shots_helper.py`, where the 4th was already there, and `test_sweep_without_readable_pid_file_takes_owner_from_name` (3 cases: no-file, empty, garbage) in `tests/scripts/test_profile_root.py`.
 
 ## Cleanup check
 
@@ -106,6 +103,6 @@ No test was lost, and no test is newly skipped. The diff of tests since the base
 
 - The goal of two green full runs in a row is not met. Runs 3, 5 and 6 were red, and run 4 was green.
 - The full-run wall time is longer than BEFORE: 1168 to 2472 s against about 680 s. Firefox is the critical path in every run.
-- The Firefox job did not get faster. Its cause is not identified.
-- Seven new browser-tier tests run in no gate job (see the count section).
+- The Firefox job did not get faster. One Firefox run of one browser file after the viewport fix recorded 0 expired viewport waits (11 waits, 3.15 s in waits). The slower job is kept. The cause of the extra Firefox time is still not identified.
+- One new browser-tier test runs in no gate job: `test_sweep_keeps_dir_that_names_no_owner` (see the count section).
 - The run 4 Firefox summary line was not captured. Its step was green.
