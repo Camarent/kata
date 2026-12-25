@@ -123,10 +123,12 @@ class StubCall:
 
 
 class StubReport:
-    """The pytest TestReport field the hook reads: failed."""
+    """The pytest TestReport fields the hook reads: failed, when and duration."""
 
     def __init__(self, failed: bool) -> None:
         self.failed = failed
+        self.when = "call"
+        self.duration = 0.0
 
 
 def _load_browser_conftest() -> ModuleType:

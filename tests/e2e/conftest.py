@@ -57,6 +57,7 @@ for _path in (str(WORKER_DIR), str(TESTS_DIR)):
 from fakes import fake_model as fake_model_module  # noqa: E402 - sys.path set above
 from fakes.fake_model import FakeModel  # noqa: E402 - sys.path set above
 from browser import live_server  # noqa: E402 - sys.path set above
+from browser.timing import record_phase_seconds  # noqa: E402 - sys.path set above
 from kata_core.learn import credentials  # noqa: E402 - sys.path set above
 from kata_worker.loop import run_forever  # noqa: E402 - sys.path set above
 from support.oidc import FakeOidcValidator, bearer_and_user, worker_headers  # noqa: E402 - sys.path set above
@@ -91,6 +92,8 @@ loopback_grant = _browser_conftest.loopback_grant
 page_server = _browser_conftest.page_server
 granted_hosts = _browser_conftest.granted_hosts
 browser_run_root = _browser_conftest.browser_run_root
+# Phase durations of the e2e cases (browser.timing), without the browser failure artifacts.
+pytest_runtest_makereport = record_phase_seconds
 
 
 @pytest.fixture
