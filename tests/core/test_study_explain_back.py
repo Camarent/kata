@@ -189,13 +189,25 @@ def test_reply_with_only_unknown_labels_writes_nothing(db: ScratchDatabase) -> N
     assert state is None
 
 
-def test_wrong_explanation_keeps_a_known_concept_known(db: ScratchDatabase) -> None:
+def test_wrong_explanation_lowers_a_known_concept_to_learning(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         alice = _user(conn, "alice")
         ids = _seed(conn)
         set_known(conn, alice, ids["cell"], "known", "confirmed", None, "seed")
         ask = _queue(conn, alice, ids["cell"])
         _reply(conn, ask, "MISSED|1\nMISSED|2\nWRONG|3|off\n")
+        state = get_known(conn, alice, ids["cell"])
+    assert state is not None
+    assert (state.state, state.confidence) == ("learning", "confirmed")
+
+
+def test_partial_explanation_keeps_a_known_concept_known(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        ids = _seed(conn)
+        set_known(conn, alice, ids["cell"], "known", "confirmed", None, "seed")
+        ask = _queue(conn, alice, ids["cell"])
+        _reply(conn, ask, "COVERED|1\nMISSED|2\n")
         state = get_known(conn, alice, ids["cell"])
     assert state is not None
     assert (state.state, state.confidence) == ("known", "confirmed")

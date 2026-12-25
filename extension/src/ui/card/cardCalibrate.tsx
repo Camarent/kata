@@ -7,7 +7,7 @@
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 import { Btn } from "../jsx/Btn";
-import { userMessage } from "../userMessage";
+import { studyMessage } from "../userMessage";
 import type {
   StudyCalibrationAnswerIn,
   StudyCalibrationOut,
@@ -29,6 +29,7 @@ const DONT_KNOW = "No";
 const TEXT_PENDING = "Checking...";
 const TEXT_PROBE = "Do you already know this concept?";
 const TEXT_FINISHED = "Calibration finished.";
+const TEXT_FINISHED_NONE = "No concept was set known.";
 
 /** The client calls the view makes, named after the client functions; the caller binds the client. */
 export interface CalibrationApi {
@@ -41,16 +42,17 @@ export interface CalibrationApi {
   ): Promise<StudyCalibrationOut>;
 }
 
-/** Where the run stands: `idle` before the start, `probing` on one probe, `finished` with the concepts set known. */
+/** Where the run stands: `idle` before the start, `probing` on one probe, `finished` with the names of the concepts set known. */
 type CalibrationView =
   | { readonly kind: "idle" }
   | {
       readonly kind: "probing";
       readonly runId: number;
-      readonly probe: number | null;
+      /** The probe's concept name; null when the core sent none, and the question then asks about this concept. */
+      readonly probeName: string | null;
       readonly asked: number;
     }
-  | { readonly kind: "finished"; readonly written: readonly number[] };
+  | { readonly kind: "finished"; readonly writtenNames: readonly string[] };
 
 interface CardCalibrateProps {
   readonly api: CalibrationApi;
@@ -60,11 +62,12 @@ interface CardCalibrateProps {
 
 /** Maps one core reply to the view: a reply with `done` finishes the run, any other shows its probe. */
 function viewOf(out: StudyCalibrationOut): CalibrationView {
-  if (out.done) return { kind: "finished", written: out.written ?? [] };
+  if (out.done) return { kind: "finished", writtenNames: out.written_names ?? [] };
+  const name = out.probe_name ?? "";
   return {
     kind: "probing",
     runId: out.run_id,
-    probe: out.probe,
+    probeName: name === "" ? null : name,
     asked: out.asked,
   };
 }
@@ -85,7 +88,7 @@ export function CardCalibrate({
     try {
       setView(viewOf(await request));
     } catch (err: unknown) {
-      setError(userMessage(err));
+      setError(studyMessage(err));
     } finally {
       setPending(false);
     }
@@ -114,10 +117,11 @@ export function CardCalibrate({
     body = (
       <div class="calibrate-probe">
         <p class="calibrate-asked">{`Question ${view.asked + 1}`}</p>
-        <p class="calibrate-question">{TEXT_PROBE}</p>
-        {view.probe !== null && (
-          <p class="calibrate-concept">{`Concept ${view.probe}`}</p>
-        )}
+        <p class="calibrate-question">
+          {view.probeName === null
+            ? TEXT_PROBE
+            : `Do you already know "${view.probeName}"?`}
+        </p>
         <Btn
           label={KNOW}
           onClick={() => answer(true)}
@@ -133,11 +137,11 @@ export function CardCalibrate({
       </div>
     );
   } else {
-    body = (
-      <p class="calibrate-finish">
-        {`${TEXT_FINISHED} Concepts set known: ${view.written.length}.`}
-      </p>
-    );
+    const listed =
+      view.writtenNames.length === 0
+        ? TEXT_FINISHED_NONE
+        : `Concepts set known: ${view.writtenNames.join(", ")}.`;
+    body = <p class="calibrate-finish">{`${TEXT_FINISHED} ${listed}`}</p>;
   }
 
   return (

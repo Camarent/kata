@@ -2,9 +2,10 @@ import type { EngineMissing } from "./engineStatus";
 import type { ScanUsage } from "./scanUsage";
 import type { CourseLink, ReviewRow } from "./messages";
 import type { CourseConcept } from "./coreClientCourses";
+import type { MiniQuizScope } from "./coreClientTracks";
 import type { GraphPageOut, GraphTopicOut } from "./coreClient";
 import type { ScanGraphInput } from "./coreClientGraph";
-import type { AllowedSource, ExamResult, ListItem, MatchQuestion, MergeReason, MiniQuestion, NamedList, ReviewSortChoice } from "./coreClientTypes";
+import type { AllowedSource, ExamResult, ListItem, MatchQuestion, MergeReason, NamedList, ReviewSortChoice } from "./coreClientTypes";
 import type { PanelTab, Session } from "./types";
 import type { ConnectionDetailProps } from "./ui/panel/connection";
 import type { CloudKeyView } from "./ui/panel/CloudKeyForm";
@@ -19,11 +20,26 @@ import type { ScanStripChunk } from "./ui/panel/scanStrip";
 import type { SettingsPage } from "./ui/panel/settingsHome";
 import type { StudyProfileOut } from "./coreClientStudy";
 import type { ThemeChoice } from "./ui/panel/settingsPages";
+import type { ChoiceRun } from "./ui/choiceQuizRun";
 import type { ListEditError } from "./ui/panel/listEdit";
 import type { TrackDetailView } from "./ui/panel/trackDetail";
 import type { TracksTabProps } from "./ui/panel/tracksTab";
 import type { SortKey, SortOrder } from "./ui/sortControl";
 import type { TrackTree } from "./trackTree";
+
+/** Outcome of the last "Add" on the Allowed sources page; null until the first try. */
+export type QuizSourceNotice =
+  | { kind: "refused" }
+  | { kind: "accepted" }
+  | { kind: "pending" }
+  | { kind: "failed"; text: string };
+
+/** The add-a-source form: the typed address, whether a request runs, and the last outcome. */
+export type QuizSourceAddState = {
+  address: string;
+  busy: boolean;
+  notice: QuizSourceNotice | null;
+};
 
 /** The course page the Courses tab opened: its title and version, and its concepts once loaded. */
 export interface CoursePageState {
@@ -147,11 +163,13 @@ export type TrackScreen =
     }
   | { kind: "quiz"; trackId: number };
 
-/** Review tab Quiz me run: its status, the mini quiz questions loaded and the index of the shown one. */
+/** Review tab Quiz me run: its status and the choice run with its picks, answers and marks. */
 export interface ReviewQuizRun {
   status: "loading" | "ready" | "empty" | "error";
-  questions: MiniQuestion[];
-  index: number;
+  /** The run as it stands: the question on screen, the pick in flight, the answers and the marks. Set once the questions load. */
+  run?: ChoiceRun | undefined;
+  /** Scope the questions were asked for: the open track, or undefined for the Review tab. Retry asks for the same scope. */
+  scope?: MiniQuizScope | undefined;
 }
 
 /**
@@ -243,6 +261,8 @@ export interface PanelState {
   settingsPage?: SettingsPage | null;
   /** Allowed sources (trusted and pending) the Allowed sources page lists; unset means still loading. */
   allowlist?: AllowedSource[] | null;
+  /** Add-a-source form on the Allowed sources page: the typed address survives redraws. */
+  quizSourceAdd?: QuizSourceAddState;
   /** Reason the last "Add this site" was refused; shown on the sites page until the next try. */
   sitesError?: string | null;
   /** Exam screen the Settings tab opened: the entry form (failed after a refused save) or a stored result. */

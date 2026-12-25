@@ -7,11 +7,12 @@
  */
 
 import type { ModelhostRequest, ModelhostResult, PanelMessage, ReviewState } from "./messages";
-import type { PanelState } from "./sidepanelState";
+import type { PanelState, QuizSourceAddState, QuizSourceNotice } from "./sidepanelState";
+import { CoreHttpError } from "./coreClientErrors";
 import { loadMiniQuiz } from "./sidepanelMiniQuiz";
 import type { LocalModelHandlers } from "./sidepanelLocalModel";
 import type { CloudKeyHandlers } from "./ui/panel/CloudKeyForm";
-import type { PanelHandlers, PanelTab, SettingsPageHandlers } from "./types";
+import type { PanelHandlers, PanelTab, QuizSourceAddHandlers, SettingsPageHandlers } from "./types";
 import type { ConceptAlias, ExamResult, IgnoredConcept, Joke, JokeSource, SummaryReply } from "./coreClientTypes";
 import { OfflineQueue, type MarkOutcome, type QueuedMark } from "./offlineQueue";
 import type { QueuedMarkView } from "./ui/panel/offlineQueue";
@@ -24,7 +25,7 @@ import { CoreClient, createStudyReport, getStudyProfile, type BearerSource } fro
 export { panelSend } from "./panelSend";
 import { REQUEST_TIMEOUT_MS } from "./config";
 import { ignoredClientHandlers } from "./ui/panel/ignoredList";
-import { userMessage } from "./ui/userMessage";
+import { studyMessage, userMessage } from "./ui/userMessage";
 import { ignoredClient, openIgnoredPage, refreshIgnored } from "./sidepanelIgnored";
 import { signInHandlers } from "./sidepanelSignIn";
 import { trackHandlers } from "./sidepanelTracks";
@@ -37,6 +38,12 @@ import { SettingsStore } from "./settingsStore";
 import { focusEndsAt, isFocusOn } from "./ui/card/focus";
 import { applyThenReload } from "./panelApply";
 import { buildMatchHandlers } from "./sidepanelMatch";
+
+/** HTTP 400 from the core on add: the host is pending trust. */
+const HTTP_BAD_REQUEST = 400;
+
+/** The core's `detail.code` on the one 400 that means the host is pending (core quiz.py request_source); other 400s are failures. */
+const SOURCE_PENDING_CODE = "source_pending";
 
 /** Everything the handlers read or change; bootPanel owns each of them. */
 export interface PanelHandlerDeps {
@@ -162,6 +169,44 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       return;
     }
     await loadAllowlist();
+  };
+
+  /** The add form's state, created on first use. */
+  const quizSourceAdd = (): QuizSourceAddState => {
+    state.quizSourceAdd ??= { address: "", busy: false, notice: null };
+    return state.quizSourceAdd;
+  };
+
+  /** Add-a-source form handlers. A 400 with the pending detail code means the host is pending: the list reloads and the address stays in the field. */
+  const quizSourceAddHandlers: QuizSourceAddHandlers = {
+    setAddress(address: string) {
+      quizSourceAdd().address = address;
+    },
+    refuse() {
+      quizSourceAdd().notice = { kind: "refused" };
+      draw();
+    },
+    async add(url: string): Promise<void> {
+      const form = quizSourceAdd();
+      if (form.busy) return;
+      form.busy = true;
+      form.notice = null;
+      draw();
+      let pending = false;
+      let notice: QuizSourceNotice;
+      try {
+        await send<number>({ type: "panel:addQuizSource", url });
+        form.address = "";
+        notice = { kind: "accepted" };
+      } catch (err) {
+        pending = err instanceof CoreHttpError && err.status === HTTP_BAD_REQUEST && err.code === SOURCE_PENDING_CODE;
+        notice = pending ? { kind: "pending" } : { kind: "failed", text: studyMessage(err) };
+      }
+      form.notice = notice;
+      form.busy = false;
+      if (pending) await loadAllowlist();
+      else draw();
+    },
   };
 
   /** Loads the study profile for the settings home's notifications switch, then redraws; a failed load leaves the switch off the home. */
@@ -298,6 +343,8 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       state.queue = null;
       draw();
     },
+
+    quizSourceAdd: quizSourceAddHandlers,
 
     onTrustSource(sourceId: number) {
       return changeAllowedSource(trustAllowedSource, sourceId);

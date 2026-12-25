@@ -8,6 +8,7 @@ export interface Schemas {
   AliasIn: { alias: string; };
   AliasOut: { alias: string; id: number; private: boolean; topic_id: number; };
   AllowedSourceOut: { host: string; id: number; status: string; tier: number; };
+  AnswerConceptOut: { id: number; label: string; state: string; };
   AnswerRequest: { attempts?: Schemas["Attempt"][] | null; result: Schemas["NeutralResult"]; };
   AreaOut: { area: string; counts: Schemas["CountsOut"]; topics: Schemas["kata_core__api__routes__review__TopicOut"][]; };
   AskOut: { job_id: number; output: { [key: string]: unknown; } | null; status: string; };
@@ -17,7 +18,7 @@ export interface Schemas {
   AttemptOut: { concept_id: number | null; created_at: string; grader: string; id: number; mode: string; point_id: number | null; qtype: string; verdict: string; };
   BlockStateIn: { concept_ids: number[]; };
   BlockStateOut: { state: string; };
-  CalibrationOut: { asked: number; detail?: string | null; done: boolean; probe: number | null; run_id: number; written?: number[]; };
+  CalibrationOut: { asked: number; detail?: string | null; done: boolean; probe: number | null; probe_name?: string | null; run_id: number; written?: number[]; written_names?: string[]; };
   CallRequest: { kind?: "relay.chat" | "relay.cloud" | null; request: string | Schemas["NeutralRequest"]; target?: "local" | "cloud" | null; user_id: number; };
   CallResponse: { id: number; };
   CallStatusResponse: { output?: { [key: string]: unknown; } | null; status: string; };
@@ -70,6 +71,7 @@ export interface Schemas {
   FollowUpOut: { point_id: number; question: string; };
   GoalListOut: { id: number; item_count: number; name: string; };
   GoalsBatchOut: { goals: { [key: string]: Schemas["kata_core__api__routes__track_goals__GoalOut"][]; }; };
+  GradeOut: { ask_id: number; attempt_id?: number | null; quote: string; status: "pending" | "graded" | "failed"; verdict?: "correct" | "partial" | "wrong" | "skipped" | null; };
   GraphConceptOut: { contexts: Schemas["GraphContextOut"][]; edges: Schemas["GraphEdgeOut"][]; id: number; name: string; points: Schemas["GraphPointOut"][]; trust: string; };
   GraphConceptRefOut: { id: number; name: string; trust: string; };
   GraphContextOut: { id: number; text: string; };
@@ -180,8 +182,8 @@ export interface Schemas {
   kata_core__api__routes__exam_mode_proposals__ConfirmIn: { key: string; topic_id?: number | null; };
   kata_core__api__routes__exams__ConfirmIn: { concept_ids: number[]; };
   kata_core__api__routes__jokes__SourceOut: { attribution: string; id: string; licence_name: string; licence_url: string; };
-  kata_core__api__routes__quiz__AnswerIn: { choice: number; concept_id: number; question_id: number; };
-  kata_core__api__routes__quiz__AnswerOut: { correct: boolean; state: string; };
+  kata_core__api__routes__quiz__AnswerIn: { choice: number; concept_id?: number | null; question_id: number; };
+  kata_core__api__routes__quiz__AnswerOut: { concept?: Schemas["AnswerConceptOut"] | null; correct: boolean; quote?: string; right_index?: number; state: string; };
   kata_core__api__routes__quiz__SourceIn: { page_text?: string | null; url: string; };
   kata_core__api__routes__review__TopicOut: { counts: Schemas["CountsOut"]; topic: string; topicId: number; };
   kata_core__api__routes__study_assistant__StartIn: { mode: "assistant" | "explain_back" | "quiz" | "daily" | "offer"; page_title?: string; page_url?: string; };
@@ -230,7 +232,7 @@ export interface Routes {
   "GET /jokes/next": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["JokeOut"]; status: 200; };
   "GET /jokes/sources": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["kata_core__api__routes__jokes__SourceOut"][]; status: 200; };
   "GET /marks": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["MarkOut"][]; status: 200; };
-  "GET /quiz/mini": { path: Record<string, never>; query: { limit?: number | null; }; body: never; response: Schemas["QuestionOut"][]; status: 200; };
+  "GET /quiz/mini": { path: Record<string, never>; query: { limit?: number | null; page_url?: string | null; track_id?: number | null; }; body: never; response: Schemas["QuestionOut"][]; status: 200; };
   "GET /quiz/sources": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["AllowedSourceOut"][]; status: 200; };
   "GET /reader/documents/{document_id}": { path: { document_id: number; }; query: Record<string, never>; body: never; response: Schemas["DocumentOut"]; status: 200; };
   "GET /reader/documents/{document_id}/file": { path: { document_id: number; }; query: Record<string, never>; body: never; response: unknown; status: 200; };
@@ -265,6 +267,7 @@ export interface Routes {
   "GET /v1/review/concepts": { path: Record<string, never>; query: { q?: string | null; state?: ("new" | "learning" | "known")[] | null; ids?: string | null; sort?: "name" | "added" | "viewed" | "relevance"; order?: "asc" | "desc"; }; body: never; response: Schemas["ReviewConceptOut"][]; status: 200; };
   "GET /v1/review/tree": { path: Record<string, never>; query: { q?: string | null; state?: ("new" | "learning" | "known")[] | null; ids?: string | null; }; body: never; response: Schemas["AreaOut"][]; status: 200; };
   "GET /v1/study/asks/{job_id}": { path: { job_id: number; }; query: Record<string, never>; body: never; response: Schemas["AskOut"]; status: 200; };
+  "GET /v1/study/asks/{job_id}/grade": { path: { job_id: number; }; query: Record<string, never>; body: never; response: Schemas["GradeOut"]; status: 200; };
   "GET /v1/study/assistant/conversations/{conversation_id}": { path: { conversation_id: number; }; query: Record<string, never>; body: never; response: Schemas["ConversationOut"]; status: 200; };
   "GET /v1/study/attempts": { path: Record<string, never>; query: { limit?: number; }; body: never; response: Schemas["AttemptOut"][]; status: 200; };
   "GET /v1/study/daily": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["DailyOut"]; status: 200; };

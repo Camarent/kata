@@ -692,7 +692,10 @@ describe("card host quiz", () => {
       expect(quiz?.textContent).toContain("What is a kata?");
       expect(quiz?.textContent).toContain("a practised form");
       expect(queryDeep(document, ".card-main")).toBeNull();
-      expect(sendMessage).toHaveBeenCalledWith({ type: "panel:miniQuiz" });
+      expect(sendMessage).toHaveBeenCalledWith({
+        type: "panel:miniQuiz",
+        scope: { kind: "page", pageUrl: document.location.href },
+      });
       expect(sendMessage).not.toHaveBeenCalledWith({ type: "card:openPanel" });
     } finally {
       cards.dispose();

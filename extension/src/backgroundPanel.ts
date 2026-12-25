@@ -19,7 +19,7 @@ async function refusable(call: () => Promise<unknown>): Promise<PanelReply> {
     const data = await call();
     return data === undefined ? { ok: true } : { ok: true, data };
   } catch (err) {
-    if (err instanceof CoreHttpError) return { ok: false, error: err.message, status: err.status, code: err.code };
+    if (err instanceof CoreHttpError) return { ok: false, error: err.message, status: err.status, code: err.code, detail: err.detail };
     throw err;
   }
 }
@@ -157,7 +157,9 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
   "panel:addDecisionPoint": (backend, message) =>
     refusable(() => backend.addDecisionPoint(message.trackId, message.input)),
   "panel:addQuizSource": (backend, message) => refusable(() => backend.addQuizSource(message.url)),
-  "panel:miniQuiz": (backend) => refusable(() => backend.miniQuiz()),
+  "panel:miniQuiz": (backend, message) => refusable(() => backend.miniQuiz(message.scope)),
+  "panel:miniQuizAnswer": (backend, message) =>
+    refusable(() => backend.miniQuizAnswer(message.questionId, message.choice)),
   "panel:studyDaily": (backend) => refusable(() => backend.studyDaily()),
   "panel:studyDailyAnswer": (backend, message) =>
     refusable(() => backend.studyDailyAnswer(message.pointId, message.input)),
@@ -171,6 +173,8 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
   "panel:studyAssistantRead": (backend, message) => refusable(() => backend.studyAssistantRead(message.conversationId)),
   "panel:studyQuizAnswer": (backend, message) =>
     refusable(() => backend.studyQuizAnswer(message.quizId, message.pos, message.input)),
+  "panel:studyQuiz": (backend, message) => refusable(() => backend.studyQuiz(message.quizId)),
+  "panel:studyGrade": (backend, message) => refusable(() => backend.studyGrade(message.jobId)),
   "panel:studyExplainBack": (backend, message) => refusable(() => backend.studyExplainBack(message.input)),
   "panel:studyExplainResult": (backend, message) => refusable(() => backend.studyExplainResult(message.jobId)),
   "panel:graphConcept": (backend, message) => refusable(() => backend.graphConcept(message.conceptId)),

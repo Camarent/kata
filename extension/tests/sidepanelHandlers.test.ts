@@ -29,6 +29,7 @@ import {
   type PanelHandlerDeps,
 } from "../src/sidepanelHandlers";
 import { renderScanTab } from "../src/sidepanelViews";
+import { startRun } from "../src/ui/choiceQuizRun";
 import { TEXT_MATCH } from "../src/ui/strings";
 import { userMessage } from "../src/ui/userMessage";
 import { coreReply } from "./helpers/coreMocks";
@@ -718,7 +719,7 @@ describe("onReviewQuiz", () => {
     expect(api.runtime.sendMessage).toHaveBeenCalledWith({
       type: "panel:miniQuiz",
     });
-    expect(state.reviewQuiz).toEqual({ status: "ready", questions, index: 0 });
+    expect(state.reviewQuiz).toEqual({ status: "ready", run: startRun(questions) });
     expect(state.trackScreen).toBeNull();
     expect(draw).toHaveBeenCalled();
   });
@@ -728,11 +729,7 @@ describe("onReviewQuiz", () => {
 
     await handlers.onReviewQuiz?.();
 
-    expect(state.reviewQuiz).toEqual({
-      status: "empty",
-      questions: [],
-      index: 0,
-    });
+    expect(state.reviewQuiz).toEqual({ status: "empty" });
   });
 
   it("shows the error state when the mini quiz request is refused", async () => {
@@ -740,11 +737,7 @@ describe("onReviewQuiz", () => {
 
     await handlers.onReviewQuiz?.();
 
-    expect(state.reviewQuiz).toEqual({
-      status: "error",
-      questions: [],
-      index: 0,
-    });
+    expect(state.reviewQuiz).toEqual({ status: "error" });
   });
 
   it("closes the Review quiz run on Stop and keeps the track screen unset", async () => {
@@ -789,20 +782,12 @@ describe("onReviewQuiz", () => {
     vi.mocked(api.runtime.sendMessage).mockReturnValueOnce(first);
     const earlier = handlers.onReviewQuiz?.();
     await handlers.onReviewQuiz?.();
-    expect(state.reviewQuiz).toEqual({
-      status: "empty",
-      questions: [],
-      index: 0,
-    });
+    expect(state.reviewQuiz).toEqual({ status: "empty" });
 
     resolveFirst({ ok: true, data: [miniQuestion(1), miniQuestion(2)] });
     await earlier;
 
-    expect(state.reviewQuiz).toEqual({
-      status: "empty",
-      questions: [],
-      index: 0,
-    });
+    expect(state.reviewQuiz).toEqual({ status: "empty" });
   });
 });
 

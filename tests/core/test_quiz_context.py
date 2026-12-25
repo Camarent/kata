@@ -35,7 +35,9 @@ def conn(db: ScratchDatabase) -> Iterator[psycopg.Connection[Any]]:
 
 @pytest.fixture(autouse=True)
 def _quiz_config(monkeypatch: pytest.MonkeyPatch) -> None:
-    cfg = Config({"quiz": {"max_fetch_bytes": 4096, "max_questions_per_source": 50}})
+    cfg = Config(
+        {"quiz": {"max_fetch_bytes": 4096, "max_questions_per_source": 50, "fetch_contact": ""}}
+    )
     monkeypatch.setattr(job_kinds, "process_config", lambda: cfg)
 
 

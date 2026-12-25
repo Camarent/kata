@@ -168,6 +168,7 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `exams.max_import_bytes` | 262144 | `KATA_EXAMS_MAX_IMPORT_BYTES` |
 | `importing.max_bytes` | 262144 | `KATA_IMPORTING_MAX_BYTES` |
 | `quiz.max_fetch_bytes` | 262144 | `KATA_QUIZ_MAX_FETCH_BYTES` |
+| `quiz.fetch_contact` | "" | `KATA_QUIZ_FETCH_CONTACT` |
 | `quiz.max_questions_per_source` | 50 | `KATA_QUIZ_MAX_QUESTIONS_PER_SOURCE` |
 | `quiz.mini_quiz_size` | 5 | `KATA_QUIZ_MINI_QUIZ_SIZE` |
 | `summary.max_text_chars` | 20000 | `KATA_SUMMARY_MAX_TEXT_CHARS` |
@@ -224,6 +225,7 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `study.cold_test_interval_days` | 30 | `KATA_STUDY_COLD_TEST_INTERVAL_DAYS` |
 | `study.transcript_max_chars` | 6000 | `KATA_STUDY_TRANSCRIPT_MAX_CHARS` |
 | `study.selection_max_chars` | 2000 | `KATA_STUDY_SELECTION_MAX_CHARS` |
+| `study.assistant_history_turns` | 6 | `KATA_STUDY_ASSISTANT_HISTORY_TURNS` |
 
 `relay.timeout_seconds` defaults to 210 in [config/kata.example.toml](../config/kata.example.toml). The local attempt and the cloud fallback both run inside one relay call and must answer within `RELAY_ANSWER_BUDGET_MS`, which is below `relay.timeout_seconds`, which is below `relay.lease_seconds` (240).
 

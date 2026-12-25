@@ -8,7 +8,7 @@ import { CardAssistant, type AssistantApi } from "../src/ui/card/cardAssistant";
 import type { StudyCalibrationOut } from "../src/coreClientStudy";
 import type { GraphPageOut } from "../src/coreClientGraph";
 import { matchStudyConcept, type StudyConceptId } from "../src/studyConcept";
-import { userMessage } from "../src/ui/userMessage";
+import { studyMessage } from "../src/ui/userMessage";
 
 /** A matched study concept id: the one graph concept named "A" has this id, so the page matches it. */
 function studyId(id: number): StudyConceptId {
@@ -28,10 +28,16 @@ function studyId(id: number): StudyConceptId {
 const PROBING_5: StudyCalibrationOut = {
   run_id: 11,
   probe: 5,
+  probe_name: "Photosynthesis",
   done: false,
   asked: 0,
   written: [],
 };
+
+/** The question text of the probe on screen. */
+function questionOf(root: ParentNode): string | null | undefined {
+  return root.querySelector(".calibrate-question")?.textContent;
+}
 
 const NOOP = (): void => undefined;
 
@@ -74,15 +80,28 @@ describe("CardCalibrate", () => {
     clickButton(root, "Start calibration");
     await flush();
     expect(startSpy).toHaveBeenCalledWith({ concept_id: 3 });
-    expect(root.querySelector(".calibrate-concept")?.textContent).toBe(
-      "Concept 5",
+    expect(questionOf(root)).toBe('Do you already know "Photosynthesis"?');
+    expect(root.querySelector(".calibrate-concept")).toBeNull();
+  });
+
+  it("a probe without a name asks about this concept and shows no number", async () => {
+    const unnamed: StudyCalibrationOut = { ...PROBING_5, probe: 5, probe_name: null };
+    const { api } = fakeApi(
+      async () => unnamed,
+      async () => unnamed,
     );
+    const root = mountPreactRoot(CardCalibrate, { api, conceptId: studyId(3) });
+    clickButton(root, "Start calibration");
+    await flush();
+    expect(questionOf(root)).toBe("Do you already know this concept?");
+    expect(root.textContent).not.toContain("5");
   });
 
   it("an answer sends the yes or no and moves to the next probe", async () => {
     const next: StudyCalibrationOut = {
       run_id: 11,
       probe: 6,
+      probe_name: "Osmosis",
       done: false,
       asked: 1,
       written: [],
@@ -97,21 +116,20 @@ describe("CardCalibrate", () => {
     clickButton(root, "Yes, I know it");
     await flush();
     expect(answerSpy).toHaveBeenCalledWith(11, { correct: true });
-    expect(root.querySelector(".calibrate-concept")?.textContent).toBe(
-      "Concept 6",
-    );
+    expect(questionOf(root)).toBe('Do you already know "Osmosis"?');
     expect(root.querySelector(".calibrate-asked")?.textContent).toBe(
       "Question 2",
     );
   });
 
-  it("a done reply shows the finish text with the concepts set known", async () => {
+  it("a done reply lists the names of the concepts set known", async () => {
     const capped: StudyCalibrationOut = {
       run_id: 11,
       probe: null,
       done: true,
       asked: 3,
       written: [4, 5],
+      written_names: ["Photosynthesis", "Osmosis"],
     };
     const { api } = fakeApi(
       async () => PROBING_5,
@@ -123,9 +141,32 @@ describe("CardCalibrate", () => {
     clickButton(root, "No");
     await flush();
     expect(root.querySelector(".calibrate-finish")?.textContent).toBe(
-      "Calibration finished. Concepts set known: 2.",
+      "Calibration finished. Concepts set known: Photosynthesis, Osmosis.",
     );
     expect(root.querySelector(".calibrate-yes")).toBeNull();
+  });
+
+  it("a done reply with nothing written says no concept was set known", async () => {
+    const empty: StudyCalibrationOut = {
+      run_id: 11,
+      probe: null,
+      done: true,
+      asked: 3,
+      written: [],
+      written_names: [],
+    };
+    const { api } = fakeApi(
+      async () => PROBING_5,
+      async () => empty,
+    );
+    const root = mountPreactRoot(CardCalibrate, { api, conceptId: studyId(3) });
+    clickButton(root, "Start calibration");
+    await flush();
+    clickButton(root, "No");
+    await flush();
+    expect(root.querySelector(".calibrate-finish")?.textContent).toBe(
+      "Calibration finished. No concept was set known.",
+    );
   });
 
   it("shows the pending state while the answer is graded", async () => {
@@ -145,12 +186,10 @@ describe("CardCalibrate", () => {
     expect(root.querySelector(".calibrate-status")?.textContent).toBe(
       "Checking...",
     );
-    resolveAnswer({ run_id: 11, probe: 7, done: false, asked: 1, written: [] });
+    resolveAnswer({ run_id: 11, probe: 7, probe_name: "Mitosis", done: false, asked: 1, written: [] });
     await flush();
     expect(root.querySelector(".calibrate-status")).toBeNull();
-    expect(root.querySelector(".calibrate-concept")?.textContent).toBe(
-      "Concept 7",
-    );
+    expect(questionOf(root)).toBe('Do you already know "Mitosis"?');
   });
 
   it("shows the shared error text when the answer fails", async () => {
@@ -167,7 +206,7 @@ describe("CardCalibrate", () => {
     clickButton(root, "Yes, I know it");
     await flush();
     expect(root.querySelector(".calibrate-error")?.textContent).toBe(
-      userMessage(failure),
+      studyMessage(failure),
     );
   });
 });

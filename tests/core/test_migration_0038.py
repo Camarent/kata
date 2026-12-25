@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from kata_core.storage.provision import migrate, rollback
+from support.migration_versions import versions_from
 from support.scratch_db import ScratchDatabase
 
 TABLE = "planning_budget"
 VERSION = "0038_drop_planning_budget"
-SCAN_BLOCK_WORD_VERSION = "0039_scan_block_word"
+# This migration and every later one, oldest first.
+CHAIN = versions_from(VERSION)
 
 
 def _tables(db: ScratchDatabase) -> set[str]:
@@ -27,12 +29,12 @@ def test_migration_0038_down_recreates_planning_budget_then_up_drops_it_again(
     db: ScratchDatabase,
 ) -> None:
     with db.connect() as conn:
-        assert rollback(conn) == SCAN_BLOCK_WORD_VERSION
-        assert rollback(conn) == VERSION
+        for version in reversed(CHAIN):
+            assert rollback(conn) == version
 
     assert TABLE in _tables(db)
 
     with db.connect() as conn:
-        assert migrate(conn) == [VERSION, SCAN_BLOCK_WORD_VERSION]
+        assert migrate(conn) == CHAIN
 
     assert TABLE not in _tables(db)

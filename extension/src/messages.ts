@@ -14,6 +14,7 @@ import type {
 import type { StudyCalibrationAnswerIn, StudyCalibrationStartIn, StudyExplainIn, StudyQuizAnswerIn } from "./coreClientStudy";
 import type { StorageChangeSource } from "./examMode";
 import type { ChunkBlock, ChunkTarget, ScanChunkState } from "./conceptScan";
+import type { MiniQuizScope } from "./coreClientTracks";
 
 /** Message the side panel sends to the page through the background script. */
 export type ContentMessage =
@@ -93,7 +94,7 @@ export interface RuntimeLike {
 }
 
 /** Reply to a panel message: the result, or the error text; `status` and `code` are set when the core refused it (CoreHttpError). */
-export type PanelReply = { ok: true; data?: unknown; cancelled?: true } | { ok: false; error: string; status?: number; code?: string };
+export type PanelReply = { ok: true; data?: unknown; cancelled?: true } | { ok: false; error: string; status?: number; code?: string; detail?: string };
 
 /** A browser tab as the extension reads it: id, URL and title, each optional as in the browser's own type. */
 export interface PanelTab {
@@ -277,13 +278,16 @@ export type PanelMessage =
   | { type: "panel:createGoalList"; trackId: number; goalId: number; input: GoalListIn }
   | { type: "panel:addDecisionPoint"; trackId: number; input: PointIn }
   | { type: "panel:addQuizSource"; url: string }
-  | { type: "panel:miniQuiz" }
+  | { type: "panel:miniQuiz"; scope?: MiniQuizScope }
+  | { type: "panel:miniQuizAnswer"; questionId: number; choice: number }
   | { type: "panel:studyDaily" }
   | { type: "panel:studyDailyAnswer"; pointId: number; input: StudyDailyAnswerIn }
   | { type: "panel:studyAssistantStart"; input: StudyAssistantStartIn }
   | { type: "panel:studyAssistantTurn"; conversationId: number; input: StudyAssistantTurnIn }
   | { type: "panel:studyAssistantRead"; conversationId: number }
   | { type: "panel:studyQuizAnswer"; quizId: number; pos: number; input: StudyQuizAnswerIn }
+  | { type: "panel:studyQuiz"; quizId: number }
+  | { type: "panel:studyGrade"; jobId: number }
   | { type: "panel:studyExplainBack"; input: StudyExplainIn }
   | { type: "panel:studyExplainResult"; jobId: number }
   | { type: "panel:graphConcept"; conceptId: number }

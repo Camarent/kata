@@ -21,7 +21,7 @@ from support.scratch_db import ScratchDatabase
 
 from browser.conftest import LOOPBACK_HOST_PATTERN
 from browser.fake_anthropic import LinePlan
-from browser.oidc_harness import sign_in_panel
+from browser.oidc_harness import ACTIVATE_PAGE_AND_CLICK, sign_in_panel
 from browser.panel_page import PANEL_WAIT_SECONDS, open_panel
 from browser.signed_in import SEED_SCRIPT
 from browser.waits import wait_until
@@ -129,12 +129,15 @@ def jobs_rows(db: ScratchDatabase) -> list[tuple[int, str, str]]:
     return [(int(row[0]), str(row[1]), str(row[2])) for row in rows]
 
 
-def quiet_condition(db: ScratchDatabase) -> Any:
-    """Wait condition: the job rows are all finished and unchanged for QUIET_SECONDS."""
+def quiet_condition(db: ScratchDatabase, ignore: tuple[str, ...] = ()) -> Any:
+    """Wait condition: the job rows are all finished and unchanged for QUIET_SECONDS.
+
+    Jobs of a kind in `ignore` are left out.
+    """
     state: dict[str, Any] = {"rows": None, "since": 0.0}
 
     def condition(_driver: Any) -> bool:
-        rows = jobs_rows(db)
+        rows = [row for row in jobs_rows(db) if row[1] not in ignore]
         now = time.monotonic()
         if rows != state["rows"]:
             state.update(rows=rows, since=now)
@@ -147,6 +150,18 @@ def quiet_condition(db: ScratchDatabase) -> Any:
 def in_window(driver: Any, handle: str, script: str) -> Any:
     driver.switch_to.window(handle)
     return driver.execute_script(script)
+
+
+def start_panel_scan(driver: Any, panel: str, page_path: str) -> None:
+    """Make the page tab active and click the panel's Scan page button."""
+    driver.switch_to.window(panel)
+    wait_until(
+        driver,
+        PANEL_WAIT_SECONDS,
+        lambda d: d.find_elements("css selector", SCAN_BUTTON_SELECTOR),
+    )
+    reply = driver.execute_async_script(ACTIVATE_PAGE_AND_CLICK, page_path, SCAN_BUTTON_SELECTOR)
+    assert reply == {"ok": True}, reply
 
 
 def open_page_and_signed_in_panel(

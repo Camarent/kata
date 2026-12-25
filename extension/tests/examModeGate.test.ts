@@ -91,7 +91,7 @@ describe("gateBackend with exam mode on", () => {
     expect(quiet(backend.tabNavigated(1))).toBeUndefined();
     expect(quiet(backend.tabNavigated(1, "https://ex.test/lesson"))).toBeUndefined();
     expect(quiet(await backend.miniQuiz())).toEqual([]);
-    expect(quiet(await backend.addQuizSource("https://quiz.test/a"))).toBe(0);
+    await expect(backend.addQuizSource("https://quiz.test/a")).rejects.toMatchObject({ status: 403, code: "exam_mode" });
     expect(quiet(await backend.requestSummary("https://page.test", "text"))).toEqual({ status: "done", summary: "" });
     expect(quiet(await backend.cachedSummary("https://page.test", "sha"))).toBeNull();
     expect(quiet(await backend.nextJoke())).toBeNull();

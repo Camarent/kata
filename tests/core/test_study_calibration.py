@@ -25,7 +25,7 @@ from kata_core.study.calibration import (
     start_probe,
 )
 from kata_core.study.known import get_known, set_known
-from support.oidc import FakeOidcValidator, bearer_for
+from support.oidc import FakeOidcValidator, bearer_and_user, bearer_for
 from support.scratch_db import ScratchDatabase
 
 START = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
@@ -226,6 +226,46 @@ def test_route_runs_to_the_end_and_writes_the_chain(
     assert _answer(client, headers, started["run_id"], True).status_code == 409
 
 
+def test_route_reply_names_the_probe_and_the_written_concepts(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    with db.connect() as conn:
+        ids = _seed_concepts(conn, 3)
+        _seed_requires(conn, ids)
+    headers = bearer_for(db, "alice")
+    started = _start(client, headers, ids[2])
+    assert started["probe_name"] == "Concept 1"
+    second = _answer(client, headers, started["run_id"], True).json()
+    assert second["probe_name"] == "Concept 2"
+    last = _answer(client, headers, started["run_id"], True).json()
+    assert last["done"] is True
+    assert last["written_names"] == ["Concept 0", "Concept 1", "Concept 2"]
+
+
+def test_route_leaves_out_the_name_of_a_concept_the_caller_cannot_see(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    user_bob, _ = bearer_and_user(db, "bob")
+    with db.connect() as conn:
+        ids = _seed_concepts(conn, 3)
+        _seed_requires(conn, ids)
+        conn.execute(
+            "INSERT INTO kg_points (concept_id, question, answer, priority, qtype, identity_key, "
+            "owner_user_id) VALUES (%s, 'bob private', 'a', 'core', 'recall', 'bob-k', %s)",
+            (ids[1], user_bob),
+        )
+    headers = bearer_for(db, "alice")
+    started = _start(client, headers, ids[2])
+    assert started["probe"] == ids[1]
+    assert started["probe_name"] is None
+    second = _answer(client, headers, started["run_id"], True).json()
+    assert second["probe_name"] == "Concept 2"
+    last = _answer(client, headers, started["run_id"], True).json()
+    assert last["done"] is True
+    assert sorted(last["written"]) == sorted(ids)
+    assert last["written_names"] == ["Concept 0", "Concept 2"]
+
+
 def test_route_question_cap_from_config_refuses_the_answer_past_it(
     capped_client: TestClient, db: ScratchDatabase
 ) -> None:
@@ -261,6 +301,8 @@ def test_route_minute_cap_answer_is_409_and_still_writes_the_result(
     assert refused.status_code == 409
     assert refused.json()["done"] is True
     assert "minute cap" in refused.json()["detail"]
+    assert refused.json()["probe_name"] is None
+    assert sorted(refused.json()["written_names"]) == ["Concept 0", "Concept 1"]
     with db.connect() as conn:
         ended = conn.execute(
             "SELECT ended_at IS NOT NULL FROM study_conversations WHERE id = %s", (run_id,)

@@ -1,8 +1,9 @@
 """Known-concept store (L8, L9): study_known state and confidence per user and concept.
 
 `set_known` writes the row and one study_known_history row per change, in one transaction.
-State and confidence never go down unless the reason is `COLD_TEST_REASON`; a lower request on
-another reason is ignored. Concept ids follow `merged_into` on write and on read.
+State and confidence go down only for the reasons in `LOWERING_REASONS`; a lower request on
+another reason is ignored. `lower_after_failed_answer` is the one caller that lowers a known
+concept after a failed answer. Concept ids follow `merged_into` on write and on read.
 """
 
 from __future__ import annotations
@@ -15,10 +16,15 @@ import psycopg
 from kata_core.graph.concepts import canonical_concept_id
 
 COLD_TEST_REASON = "cold_test"
+FAILED_ANSWER_REASON = "failed_answer"
+# Reasons that may lower a stored state or confidence. Any other reason keeps the stored value.
+LOWERING_REASONS = frozenset({COLD_TEST_REASON, FAILED_ANSWER_REASON})
 LOCK_KEY_PREFIX = "study_known:"
 LOCK_KEY_SEED = 0
 DEFAULT_STATE = "new"
 DEFAULT_CONFIDENCE = "provisional"
+LEARNING_STATE = "learning"
+KNOWN_STATE = "known"
 
 STATE_RANK: dict[str, int] = {"new": 0, "learning": 1, "known": 2}
 CONFIDENCE_RANK: dict[str, int] = {"provisional": 0, "confirmed": 1, "built": 2}
@@ -46,7 +52,7 @@ def set_known(
 ) -> bool:
     """Set the known state of `concept_id` for `user_id`. Returns True when the row changed.
 
-    Unless `reason` is `COLD_TEST_REASON`, a state or confidence lower than the stored one is
+    Unless `reason` is in `LOWERING_REASONS`, a state or confidence lower than the stored one is
     kept at the stored value. A request that changes nothing writes no history row. A per-user
     advisory lock serialises writers, so the first insert cannot race a lower request.
     Raises ValueError on an unknown state or confidence name.
@@ -69,14 +75,14 @@ def set_known(
         else:
             cur_state, cur_confidence = row
             from_state, from_confidence = cur_state, cur_confidence
-        if reason == COLD_TEST_REASON:
+        if reason in LOWERING_REASONS:
             new_state, new_confidence = state, confidence
         else:
             new_state = _no_lower(cur_state, state, STATE_RANK)
             new_confidence = _no_lower(cur_confidence, confidence, CONFIDENCE_RANK)
         if row is not None and (new_state, new_confidence) == (cur_state, cur_confidence):
             return False
-        if reason == COLD_TEST_REASON and stale:
+        if reason in LOWERING_REASONS and stale:
             # Rows under merged-away ids would out-rank the lowered canonical row on read.
             # Each one gets a history row before it goes.
             for stale_id, stale_state, stale_confidence in stale:
@@ -177,6 +183,35 @@ def _write_history(
 
 def _no_lower(current: str, requested: str, rank: dict[str, int]) -> str:
     return requested if rank[requested] >= rank[current] else current
+
+
+def lower_after_failed_answer(
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    concept_id: int,
+    reason: str,
+    attempt_id: int | None,
+) -> bool:
+    """Lower a known concept to learning after a failed answer. Returns True when the row changed.
+
+    Only a known concept moves: a new, learning or unset concept is left alone. Confidence and
+    basis are kept. `reason` must be in `LOWERING_REASONS`; raises ValueError otherwise.
+    """
+    if reason not in LOWERING_REASONS:
+        raise ValueError(f"reason {reason!r} does not lower a known concept")
+    current = get_known(conn, user_id, concept_id)
+    if current is None or current.state != KNOWN_STATE:
+        return False
+    return set_known(
+        conn,
+        user_id,
+        concept_id,
+        LEARNING_STATE,
+        current.confidence,
+        current.basis,
+        reason,
+        attempt_id,
+    )
 
 
 def get_known(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> Known | None:

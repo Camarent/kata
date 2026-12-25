@@ -10,7 +10,14 @@ import psycopg
 import pytest
 from kata_core.study import attempts as attempts_module
 from kata_core.study.attempts import NewAttempt, attempts_for_point, write_attempt
-from kata_core.study.known import COLD_TEST_REASON, get_known, known_for_user, set_known
+from kata_core.study.known import (
+    COLD_TEST_REASON,
+    FAILED_ANSWER_REASON,
+    get_known,
+    known_for_user,
+    lower_after_failed_answer,
+    set_known,
+)
 from kata_core.study.scheduler import Verdict, replay
 from support.scratch_db import ScratchDatabase
 
@@ -157,6 +164,73 @@ def test_cold_test_reason_lowers_with_history_row(db: ScratchDatabase) -> None:
         assert last == ("known", "learning", COLD_TEST_REASON)
 
 
+def test_failed_answer_reason_lowers_with_history_row(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        ids = _seed(conn)
+        set_known(conn, USER_A, ids["concept"], "known", "confirmed", "quiz", "quiz")
+        changed = set_known(
+            conn, USER_A, ids["concept"], "learning", "provisional", None, FAILED_ANSWER_REASON
+        )
+        assert changed
+        known = get_known(conn, USER_A, ids["concept"])
+        assert known is not None
+        assert (known.state, known.confidence) == ("learning", "provisional")
+        last = conn.execute(
+            "SELECT from_state, to_state, reason FROM study_known_history ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        assert last == ("known", "learning", FAILED_ANSWER_REASON)
+
+
+def test_lower_after_failed_answer_keeps_confidence_and_basis(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        ids = _seed(conn)
+        set_known(conn, USER_A, ids["concept"], "known", "built", "build", "quiz")
+        changed = lower_after_failed_answer(
+            conn, USER_A, ids["concept"], FAILED_ANSWER_REASON, None
+        )
+        assert changed
+        known = get_known(conn, USER_A, ids["concept"])
+        assert known is not None
+        assert (known.state, known.confidence, known.basis) == ("learning", "built", "build")
+        assert _count(conn, "study_known_history") == 2
+
+
+@pytest.mark.parametrize("state", ["new", "learning"], ids=["new", "learning"])
+def test_lower_after_failed_answer_leaves_a_non_known_concept_alone(
+    db: ScratchDatabase, state: str
+) -> None:
+    with db.connect() as conn:
+        ids = _seed(conn)
+        if state == "learning":
+            set_known(conn, USER_A, ids["concept"], "learning", "provisional", None, "quiz")
+        changed = lower_after_failed_answer(
+            conn, USER_A, ids["concept"], FAILED_ANSWER_REASON, None
+        )
+        assert not changed
+        known = get_known(conn, USER_A, ids["concept"])
+    if state == "new":
+        assert known is None
+    else:
+        assert known is not None and known.state == "learning"
+
+
+def test_lower_after_failed_answer_leaves_an_unset_concept_alone(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        ids = _seed(conn)
+        changed = lower_after_failed_answer(conn, USER_A, ids["concept"], COLD_TEST_REASON, None)
+        assert not changed
+        assert _count(conn, "study_known_history") == 0
+
+
+def test_lower_after_failed_answer_refuses_a_reason_that_does_not_lower(
+    db: ScratchDatabase,
+) -> None:
+    with db.connect() as conn:
+        ids = _seed(conn)
+        with pytest.raises(ValueError, match="does not lower"):
+            lower_after_failed_answer(conn, USER_A, ids["concept"], "quiz", None)
+
+
 def test_cold_test_after_merge_lowers_row_written_under_merged_id(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         ids = _seed(conn)
@@ -198,6 +272,34 @@ def test_cold_test_after_merge_records_history_for_deleted_merged_row(
             (ids["other"],),
         ).fetchall()
         assert rows[-1] == ("known", "learning", COLD_TEST_REASON)
+
+
+def test_failed_answer_after_merge_lowers_stale_row_under_merged_id(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        ids = _seed(conn)
+        set_known(conn, USER_A, ids["other"], "known", "confirmed", "quiz", "quiz")
+        conn.execute(
+            "UPDATE kg_concepts SET merged_into = %s WHERE id = %s",
+            (ids["concept"], ids["other"]),
+        )
+        changed = lower_after_failed_answer(
+            conn, USER_A, ids["concept"], FAILED_ANSWER_REASON, None
+        )
+        assert changed
+        known = get_known(conn, USER_A, ids["concept"])
+        assert known is not None
+        assert (known.state, known.confidence) == ("learning", "confirmed")
+        stale_states = conn.execute(
+            "SELECT state FROM study_known WHERE user_id = %s AND concept_id = %s",
+            (USER_A, ids["other"]),
+        ).fetchall()
+        assert stale_states == []
+        last = conn.execute(
+            "SELECT from_state, to_state, reason FROM study_known_history "
+            "WHERE concept_id = %s ORDER BY id DESC LIMIT 1",
+            (ids["other"],),
+        ).fetchone()
+        assert last == ("known", "learning", FAILED_ANSWER_REASON)
 
 
 class _StatementRecorder:

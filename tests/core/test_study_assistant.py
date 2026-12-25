@@ -6,6 +6,8 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 from kata_core.config import Config
+from kata_core.jobs.queue import get_job
+from kata_core.study.asks import STUDY_ASK_KIND, ask_from_job
 from support.oidc import bearer_and_user
 from support.scratch_db import ScratchDatabase
 
@@ -53,6 +55,63 @@ def _turn(
     client: TestClient, headers: dict[str, str], conversation_id: int, body: dict[str, Any]
 ) -> Any:
     return client.post(f"{CONVERSATIONS}/{conversation_id}/turns", json=body, headers=headers)
+
+
+def _ask_prompt(db: ScratchDatabase, user_name: str, job_id: int) -> str:
+    with db.connect() as conn:
+        row = conn.execute("SELECT id FROM users WHERE name = %s", (user_name,)).fetchone()
+        assert row is not None
+        job = get_job(conn, job_id, int(row[0]))
+    assert job is not None
+    return ask_from_job(job).prompt
+
+
+def test_free_text_prompt_quotes_the_configured_last_turns_oldest_first(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    _, headers = bearer_and_user(db, "alice")
+    limit = int(cfg.get("study", "assistant_history_turns"))
+    conversation = _start(client, headers, "assistant")
+    for number in range(limit + 2):
+        _turn(client, headers, conversation["id"], {"text": f"turn-{number}"})
+    posted = _turn(client, headers, conversation["id"], {"text": "asked now"})
+    prompt = _ask_prompt(db, "alice", posted.json()["turns"][-1]["ask_id"])
+    quoted = [f"Earlier user turn: turn-{number}\n" for number in range(2, limit + 2)]
+    positions = [prompt.index(line) for line in quoted]
+    assert positions == sorted(positions)
+    assert "Earlier user turn: turn-1\n" not in prompt
+    assert "Earlier user turn: asked now" not in prompt
+    assert "Learner question: asked now\n" in prompt
+
+
+def test_free_text_turn_queues_exactly_one_ask(client: TestClient, db: ScratchDatabase) -> None:
+    _, headers = bearer_and_user(db, "alice")
+    conversation = _start(client, headers, "assistant")
+    posted = _turn(client, headers, conversation["id"], {"text": "one ask only"})
+    ask_ids = [turn["ask_id"] for turn in posted.json()["turns"] if turn["ask_id"] is not None]
+    assert len(ask_ids) == 1
+
+
+def test_button_turn_queues_no_tutor_ask(client: TestClient, db: ScratchDatabase) -> None:
+    _, headers = bearer_and_user(db, "alice")
+    conversation = _start(client, headers, "assistant")
+    response = _turn(client, headers, conversation["id"], {"button": "quiz"})
+    assert response.status_code == 200
+    assert all(turn["ask_id"] is None for turn in response.json()["turns"])
+    assert _count(db, "SELECT count(*) FROM jobs WHERE kind = %s", (STUDY_ASK_KIND,)) == 0
+
+
+def test_other_users_turns_never_enter_the_prompt(client: TestClient, db: ScratchDatabase) -> None:
+    _, alice_headers = bearer_and_user(db, "alice")
+    _, bob_headers = bearer_and_user(db, "bob")
+    alice_conversation = _start(client, alice_headers, "assistant")
+    _turn(client, alice_headers, alice_conversation["id"], {"text": "alice private note"})
+    bob_conversation = _start(client, bob_headers, "assistant")
+    _turn(client, bob_headers, bob_conversation["id"], {"text": "bob earlier"})
+    posted = _turn(client, bob_headers, bob_conversation["id"], {"text": "bob asks"})
+    prompt = _ask_prompt(db, "bob", posted.json()["turns"][-1]["ask_id"])
+    assert "Earlier user turn: bob earlier\n" in prompt
+    assert "alice private note" not in prompt
 
 
 def test_each_mode_starts_its_own_conversation(client: TestClient, db: ScratchDatabase) -> None:

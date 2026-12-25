@@ -7,7 +7,7 @@ import {
   type QuizGrade,
   type TurnSubmit,
 } from "../src/ui/studyTurns";
-import { userMessage } from "../src/ui/userMessage";
+import { studyMessage } from "../src/ui/userMessage";
 
 const GRADED_EXPLAIN: ExplainBackGrade = {
   covered: ["Pins the cache key"],
@@ -142,7 +142,7 @@ describe("ExplainBackTurn", () => {
     const submit = vi.fn<TurnSubmit>(() => Promise.reject(failure));
     const root = mountPreact(ExplainBackTurn, { grade: null, submit });
     button(root, ".study-turn-submit").click();
-    const expected = userMessage(failure);
+    const expected = studyMessage(failure);
     await vi.waitFor(() => expect(statusText(root)).toBe(expected));
   });
 });
@@ -233,7 +233,7 @@ describe("QuizTurn", () => {
       onNext: () => undefined,
     });
     button(root, ".study-turn-submit").click();
-    const expected = userMessage(failure);
+    const expected = studyMessage(failure);
     await vi.waitFor(() => expect(statusText(root)).toBe(expected));
   });
 });

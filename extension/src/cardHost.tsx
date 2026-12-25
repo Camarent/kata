@@ -1,7 +1,15 @@
 import { render, type ComponentChild } from "preact";
 import { CardMain, type PageCounts } from "./ui/card/cardMain";
 import type { ScanStatus } from "./ui/card/cardScan";
-import { CardQuiz, type QuizStatus } from "./ui/card/cardQuiz";
+import { CARD_QUIZ_MAX_QUESTIONS, CardQuiz, type QuizStatus } from "./ui/card/cardQuiz";
+import { startRun, type ChoiceRun } from "./ui/choiceQuizRun";
+import {
+  chooseAnswer,
+  markKnown,
+  nextQuestion,
+  type ChoiceQuizSend,
+  type ChoiceQuizStore,
+} from "./ui/choiceQuizController";
 import {
   CardAssistant,
   type AssistantApi,
@@ -19,7 +27,7 @@ import { placeCards, type AnchorRect } from "./cardPlacement";
 import { createFocus } from "./cardFocus";
 import { createProgress } from "./cardProgress";
 import { createScanRun } from "./cardScanRun";
-import { requestMiniQuiz } from "./cardRequests";
+import { requestMarkKnown, requestMiniQuiz, requestMiniQuizAnswer } from "./cardRequests";
 import { MINI_QUIZ_TIMEOUT_MS } from "./ui/quizStrings";
 
 export { newConceptLabels } from "./cardRequests";
@@ -349,10 +357,47 @@ export function mountCardHost(
     onOpenPanel: options.onOpenPanel ?? ((): void => undefined),
     onCollapse: options.onCollapse,
   });
+  /** The quiz run the card shows. Kept here, not in the component, so a redraw keeps the progress. */
+  let quizRun: ChoiceRun | null = null;
   const quizActions = {
-    onStop: () => screen.showMain(),
+    onStop: () => {
+      // Dropping the run makes replies still in flight miss their guard.
+      quizRun = null;
+      screen.showMain();
+    },
     onRetry: () => showQuiz(),
+    onChoose: (choice: number) => chooseQuizAnswer(choice),
+    onNext: () => nextQuizQuestion(),
+    onMarkKnown: (conceptId: number) => markQuizConceptKnown(conceptId),
   };
+  /** Draws the quiz run as it stands now. */
+  function drawQuizRun(): void {
+    if (quizRun !== null) screen.draw(<CardQuiz status={{ kind: "ready", run: quizRun }} actions={quizActions} />);
+  }
+  /** The card's run store: the run the card holds, redrawn on each write; null means no run is open. */
+  const quizStore: ChoiceQuizStore = {
+    read: () => quizRun ?? undefined,
+    write: (run) => {
+      quizRun = run;
+      drawQuizRun();
+    },
+  };
+  /** The card's sends for the quiz run: one answer request and one Mark as Known request over the runtime. */
+  const quizSends: ChoiceQuizSend = {
+    answer: (questionId, choice) => requestMiniQuizAnswer(runtime, questionId, choice),
+    markKnown: (conceptId) => requestMarkKnown(runtime, conceptId),
+  };
+  /** Picks a choice: draws the pick, sends the answer, and counts it when the reply comes back. */
+  function chooseQuizAnswer(choice: number): void {
+    chooseAnswer(quizStore, quizSends, choice);
+  }
+  function nextQuizQuestion(): void {
+    nextQuestion(quizStore);
+  }
+  /** Marks a concept known once: the send is made only from an idle or refused mark. */
+  function markQuizConceptKnown(conceptId: number): void {
+    markKnown(quizStore, quizSends, conceptId);
+  }
   /** Reads today's item count for the main card's daily line; a failed read leaves the line out. */
   function loadDailyCount(): void {
     const daily = options.daily;
@@ -411,6 +456,7 @@ export function mountCardHost(
    * A refused reply or one that misses MINI_QUIZ_TIMEOUT_MS shows the error line with Retry.
    */
   function showQuiz(): void {
+    quizRun = null;
     const loading = (
       <CardQuiz status={{ kind: "loading" }} actions={quizActions} />
     );
@@ -419,16 +465,21 @@ export function mountCardHost(
     const settle = (status: QuizStatus): void => {
       clearTimeout(timer);
       if (!screen.isCurrent(loading)) return;
+      if (status.kind === "ready") quizRun = status.run;
       screen.draw(<CardQuiz status={status} actions={quizActions} />);
     };
     const timer = setTimeout(
       () => settle({ kind: "error" }),
       MINI_QUIZ_TIMEOUT_MS,
     );
-    void requestMiniQuiz(runtime).then((questions) => {
+    void requestMiniQuiz(runtime, doc.location.href).then((questions) => {
       if (questions === null) settle({ kind: "error" });
       else if (questions.length === 0) settle({ kind: "empty" });
-      else settle({ kind: "ready", questions });
+      else
+        settle({
+          kind: "ready",
+          run: startRun(questions.slice(0, CARD_QUIZ_MAX_QUESTIONS)),
+        });
     });
   }
   const focus = createFocus(

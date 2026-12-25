@@ -2,6 +2,8 @@ import type { ConceptMarkState, TopicOverview } from "./coreClient";
 import type { ReviewSortChoice } from "./coreClientTypes";
 import type { GraphConceptOut } from "./coreClientGraph";
 import type { StudyConceptMatch } from "./studyConcept";
+import type { MiniQuizAnswerOut, MiniQuizScope } from "./coreClientTracks";
+import type { StudyGradeOut, StudyQuizOut } from "./coreClientStudy";
 import type {
   ExamImportPreviewBody,
   ExamImportTicket,
@@ -115,8 +117,10 @@ export interface Backend {
   addDecisionPoint(trackId: number, input: PointIn): Promise<DecisionPoint>;
   /** Queues a quiz source from a URL; returns the job id. */
   addQuizSource(url: string): Promise<number>;
-  /** Up to five cached mini quiz questions for the section quiz pin. */
-  miniQuiz(): Promise<MiniQuestion[]>;
+  /** Up to five cached mini quiz questions, scoped to one page or track when a scope is given. */
+  miniQuiz(scope?: MiniQuizScope): Promise<MiniQuestion[]>;
+  /** Checks one mini quiz choice; returns whether it is right and the concept's new state. */
+  miniQuizAnswer(questionId: number, choice: number): Promise<MiniQuizAnswerOut>;
   /** Today's daily session items. */
   studyDaily(): Promise<StudyDailyOut>;
   /** Answers one daily item by its point; returns the grade and the point quote. */
@@ -129,6 +133,10 @@ export interface Backend {
   studyAssistantRead(conversationId: number): Promise<StudyConversationOut>;
   /** Grades one quiz item answer; returns the verdict and the point quote. */
   studyQuizAnswer(quizId: number, pos: number, input: StudyQuizAnswerIn): Promise<StudyQuizAnswerOut>;
+  /** One study quiz with its items. */
+  studyQuiz(quizId: number): Promise<StudyQuizOut>;
+  /** Reads the grade of one grade ask: pending, graded with its verdict, or failed. */
+  studyGrade(jobId: number): Promise<StudyGradeOut>;
   /** Queues an explain-back check of the explanation; returns the job to poll. */
   studyExplainBack(input: StudyExplainIn): Promise<StudyExplainQueuedOut>;
   /** Reads one explain-back job: pending until the core has checked the explanation. */

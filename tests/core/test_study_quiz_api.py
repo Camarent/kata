@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -45,6 +46,21 @@ def _state(db: ScratchDatabase, user_id: int, point_id: int, next_review: str) -
         )
 
 
+def _source(db: ScratchDatabase, user_id: int, point_id: int) -> None:
+    """Give the point a source page of the user: the user met it."""
+    with db.connect() as conn:
+        row = conn.execute(
+            "INSERT INTO kg_sources (user_id, page_key, url) VALUES (%s, %s, 'https://example.org') "
+            "RETURNING id",
+            (user_id, f"page-{point_id}"),
+        ).fetchone()
+        assert row is not None
+        conn.execute(
+            "INSERT INTO kg_point_sources (point_id, source_id) VALUES (%s, %s)",
+            (point_id, row[0]),
+        )
+
+
 def _report(db: ScratchDatabase, user_id: int, point_id: int) -> None:
     with db.connect() as conn:
         conn.execute(
@@ -71,6 +87,8 @@ def _seed_points(db: ScratchDatabase, user_id: int, other_id: int) -> dict[str, 
         "reported": _point(db, concept, "k-reported"),
         "private": _point(db, concept, "k-private", owner=other_id),
     }
+    for key in ("new", "due", "future", "reported"):
+        _source(db, user_id, points[key])
     _state(db, user_id, points["due"], DUE_PAST)
     _state(db, user_id, points["future"], NOT_DUE_FUTURE)
     _report(db, user_id, points["reported"])
@@ -101,6 +119,52 @@ def test_quiz_holds_only_due_or_new_points(client: TestClient, db: ScratchDataba
     assert points["future"] not in held
     assert points["reported"] not in held
     assert points["private"] not in held
+
+
+def test_own_private_point_is_held(client: TestClient, db: ScratchDatabase) -> None:
+    user_a, headers_a = bearer_and_user(db, "alice")
+    concept = _concept(db, "Cell")
+    own = _point(db, concept, "k-own", owner=user_a)
+    quiz = _create(client, headers_a)
+    assert own in {item["point_id"] for item in quiz["items"]}
+
+
+def test_public_point_from_own_source_is_held(client: TestClient, db: ScratchDatabase) -> None:
+    user_a, headers_a = bearer_and_user(db, "alice")
+    concept = _concept(db, "Cell")
+    point = _point(db, concept, "k-sourced")
+    _source(db, user_a, point)
+    quiz = _create(client, headers_a)
+    assert point in {item["point_id"] for item in quiz["items"]}
+
+
+def test_public_point_with_own_state_is_held(client: TestClient, db: ScratchDatabase) -> None:
+    user_a, headers_a = bearer_and_user(db, "alice")
+    concept = _concept(db, "Cell")
+    point = _point(db, concept, "k-stated")
+    _state(db, user_a, point, DUE_PAST)
+    quiz = _create(client, headers_a)
+    assert point in {item["point_id"] for item in quiz["items"]}
+
+
+def test_public_point_from_other_users_page_is_not_held(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    _, headers_a = bearer_and_user(db, "alice")
+    user_b, _ = bearer_and_user(db, "bob")
+    concept = _concept(db, "Cell")
+    point = _point(db, concept, "k-theirs")
+    _source(db, user_b, point)
+    quiz = _create(client, headers_a)
+    assert point not in {item["point_id"] for item in quiz["items"]}
+
+
+def test_person_who_met_nothing_gets_an_empty_quiz(client: TestClient, db: ScratchDatabase) -> None:
+    _, headers_a = bearer_and_user(db, "alice")
+    concept = _concept(db, "Cell")
+    _point(db, concept, "k-unmet")
+    quiz = _create(client, headers_a)
+    assert quiz["items"] == []
 
 
 def test_answer_writes_one_attempt_and_links_it(client: TestClient, db: ScratchDatabase) -> None:
@@ -134,9 +198,12 @@ def test_item_cannot_be_answered_twice(client: TestClient, db: ScratchDatabase) 
     quiz = _create(client, headers_a)
     pos = _item_for(quiz, points["new"])
     url = f"{QUIZZES}/{quiz['id']}/items/{pos}/answer"
-    assert client.post(url, json={"answer": "a"}, headers=headers_a).status_code == 200
+    first = client.post(url, json={"answer": "a"}, headers=headers_a)
+    assert first.status_code == 200
     second = client.post(url, json={"answer": "a"}, headers=headers_a)
-    assert second.status_code == 409
+    assert second.status_code == 200
+    assert second.json()["attempt_id"] == first.json()["attempt_id"]
+    assert client.post(url, json={"answer": "b"}, headers=headers_a).status_code == 409
     attempts = _count(db, "SELECT count(*) FROM study_attempts WHERE user_id = %s", (user_a,))
     assert attempts == 1
 
@@ -168,13 +235,63 @@ def test_model_answer_cannot_be_answered_again(client: TestClient, db: ScratchDa
     assert first.status_code == 200
     assert first.json()["status"] == "pending"
     second = client.post(url, json={"answer": "wrong"}, headers=headers_a)
-    assert second.status_code == 409
+    assert second.status_code == 200
+    assert second.json()["status"] == "pending"
+    assert second.json()["ask_id"] == first.json()["ask_id"]
+    assert client.post(url, json={"answer": "other"}, headers=headers_a).status_code == 409
     asks = _count(
         db,
         "SELECT count(*) FROM jobs WHERE user_id = %s AND kind = 'study.ask'",
         (user_a,),
     )
     assert asks == 1
+
+
+def test_failed_grade_ask_lets_the_item_be_answered_again(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    user_a, headers_a = bearer_and_user(db, "alice")
+    user_b, _ = bearer_and_user(db, "bob")
+    points = _seed_points(db, user_a, user_b)
+    quiz = _create(client, headers_a)
+    pos = _item_for(quiz, points["new"])
+    url = f"{QUIZZES}/{quiz['id']}/items/{pos}/answer"
+    first = client.post(url, json={"answer": "wrong"}, headers=headers_a)
+    assert first.status_code == 200
+    with db.connect() as conn:
+        conn.execute("UPDATE jobs SET status = 'failed' WHERE user_id = %s", (user_a,))
+    again = client.post(url, json={"answer": "wrong"}, headers=headers_a)
+    assert again.status_code == 200
+    assert again.json()["status"] == "pending"
+    assert again.json()["ask_id"] != first.json()["ask_id"]
+
+
+def test_done_grade_ask_without_a_grade_line_lets_the_item_be_answered_again(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    user_a, headers_a = bearer_and_user(db, "alice")
+    user_b, _ = bearer_and_user(db, "bob")
+    points = _seed_points(db, user_a, user_b)
+    quiz = _create(client, headers_a)
+    pos = _item_for(quiz, points["new"])
+    url = f"{QUIZZES}/{quiz['id']}/items/{pos}/answer"
+    first = client.post(url, json={"answer": "wrong"}, headers=headers_a)
+    assert first.status_code == 200
+    with db.connect() as conn:
+        conn.execute(
+            "UPDATE jobs SET status = 'done', output = %s WHERE user_id = %s",
+            (json.dumps({"raw": "no grade line here\n"}), user_a),
+        )
+    again = client.post(url, json={"answer": "wrong"}, headers=headers_a)
+    assert again.status_code == 200
+    assert again.json()["status"] == "pending"
+    assert again.json()["ask_id"] != first.json()["ask_id"]
+    asks = _count(
+        db,
+        "SELECT count(*) FROM jobs WHERE user_id = %s AND kind = 'study.ask'",
+        (user_a,),
+    )
+    assert asks == 2
 
 
 def test_other_users_report_does_not_hide_point(client: TestClient, db: ScratchDatabase) -> None:

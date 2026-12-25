@@ -130,7 +130,7 @@ export function renderTracksView(
   if (state.trackScreen?.kind === "quiz" && handlers.quizRun !== undefined) {
     // Until the mini quiz is requested the run has no state; it shows the loading line.
     return renderReviewQuiz(
-      state.reviewQuiz ?? { status: "loading", questions: [], index: 0 },
+      state.reviewQuiz ?? { status: "loading" },
       handlers.quizRun,
     );
   }

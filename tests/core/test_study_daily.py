@@ -1,11 +1,16 @@
-"""Pure daily planner: fixed datetimes, no database, no clock."""
+"""Daily planner: fixed datetimes, no clock. The answer-guard tests at the end use the database."""
 
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
+from support.oidc import bearer_and_user
+from support.scratch_db import ScratchDatabase
+
 from kata_core.study.connections import Edge, KnownState
 from kata_core.study.daily import plan_daily
+from kata_core.study.daily_session import DailyItemNotFound, answer_daily_item
 from kata_core.study.session import CandidatePoint
 
 NOW = datetime(2026, 3, 2, 8, 0, tzinfo=UTC)
@@ -178,3 +183,48 @@ def test_reported_merged_and_private_points_are_excluded() -> None:
     ]
 
     assert plan(candidates) == ["due"]
+
+
+def _store_point(db: ScratchDatabase, key: str, owner_id: int | None) -> int:
+    with db.connect() as conn:
+        concept = conn.execute(
+            "INSERT INTO kg_concepts (name, norm_name) VALUES (%s, %s) RETURNING id",
+            (f"Concept {key}", f"concept {key}"),
+        ).fetchone()
+        assert concept is not None
+        row = conn.execute(
+            "INSERT INTO kg_points (concept_id, question, answer, priority, qtype, identity_key, "
+            "owner_user_id) VALUES (%s, %s, 'a', 'core', 'recall', %s, %s) RETURNING id",
+            (concept[0], f"question {key}", key, owner_id),
+        ).fetchone()
+        assert row is not None
+        return int(row[0])
+
+
+def test_answer_on_another_users_private_point_is_not_found(db: ScratchDatabase) -> None:
+    alice, _ = bearer_and_user(db, "alice")
+    bob, _ = bearer_and_user(db, "bob")
+    private = _store_point(db, "bob-private-answer", bob)
+    with db.connect() as conn:
+        with pytest.raises(DailyItemNotFound):
+            answer_daily_item(conn, alice, private, "a guess", now=datetime.now(UTC))
+
+
+def test_answer_recorded_today_is_not_replayed_once_point_becomes_private(
+    db: ScratchDatabase,
+) -> None:
+    alice, _ = bearer_and_user(db, "alice")
+    bob, _ = bearer_and_user(db, "bob")
+    point = _store_point(db, "turned-private", None)
+    now = datetime.now(UTC)
+    with db.connect() as conn:
+        conn.execute(
+            "INSERT INTO study_attempts (user_id, point_id, mode, qtype, verdict, grader, answer) "
+            "VALUES (%s, %s, 'daily', 'recall', 'correct', 'exact', 'a guess')",
+            (alice, point),
+        )
+    with db.connect() as conn:
+        conn.execute("UPDATE kg_points SET owner_user_id = %s WHERE id = %s", (bob, point))
+    with db.connect() as conn:
+        with pytest.raises(DailyItemNotFound):
+            answer_daily_item(conn, alice, point, "a guess", now=now)

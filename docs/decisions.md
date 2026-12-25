@@ -59,7 +59,7 @@ There is no update or delete route. Every read filters by the user from the toke
 `study_known` holds the state (new, learning or known) and the confidence (provisional, confirmed or built) of each
 concept, per user. Each change also writes a `study_known_history` row in the same transaction, with the reason and
 the attempt id. Old concept marks are neither read nor written. Merged concepts resolve through `merged_into` on
-read. A state or confidence never goes down, except a failed cold test, which is the only reason that lowers Known.
+read. A state or confidence never goes down, except a wrong verdict on a study answer, choice question or cold test, which lowers Known to Learning (see "Cold tests: a wrong study answer lowers known (L19)" below; exams keep the never-lowered rule).
 
 ## Study table: point state and profile
 
@@ -101,8 +101,10 @@ only. Study text never enters a graph row.
 
 The owner decisions "no due, kata does no scheduling" (the UI redesign notes, decisions 39 and 48) are superseded
 for point review by roadmap step 5, recorded on 2026-12-17. Course rungs still follow the dojo ladder. Decisions 19
-and 36, "never lowered", stay in force for quizzes and exams. Only a failed cold test lowers Known, and it writes a
-history row.
+and 36, "never lowered", stay in force for exams. For study answers the owner decided that a wrong verdict on any
+study answer or choice question lowers Known to Learning, also on a detail point; this replaces the never lowered
+rule of decisions 19 and 36 for these answers. A partial verdict and a calibration No lower nothing. Each lowering
+writes a history row.
 
 ## Study goals and daily plan: a goal is a list of concepts (L18)
 
@@ -113,14 +115,16 @@ import. The daily plan is pure: `plan_daily` takes the candidate points and `now
 lowest R among those due or near due, plus 1 new core point toward an active goal whose prerequisites are met.
 The floating card shows the plan. The optional notifications permission is requested only on the user's click in Settings. Reason: an import counts and returns unmatched labels instead of creating them, so a track import never adds kg rows the owner did not choose.
 
-## Cold tests: only a failed cold test lowers known (L19)
+## Cold tests: a wrong study answer lowers known (L19)
 
 A cold test checks a concept that is known but has not been tested for 30 days. It is picked lazily, when
 `daily_items` builds the day, and never by a timer. The pick is deterministic by user and year-month, and it
 creates at most one row per 30 days in `study_cold_tests`. The item is shown as a normal item, with no label.
-A pass keeps the state. A fail on a core point moves known to learning and writes a history row with reason
-`cold_test` and the attempt id. Every other path keeps the rule that known is never lowered, so only cold tests
-lower known. Reason: decisions 19 and 36 ("never lowered") still hold for quizzes and exams, so the cold test is the only path that lowers known.
+A pass keeps the state. A wrong verdict on a cold test, on a detail point too, moves known to learning and writes
+a history row with reason `cold_test` and the attempt id. The same lowering applies to a wrong verdict on any
+study answer or choice question. A partial verdict and a calibration No lower nothing. Reason: the owner decided
+that a wrong answer must show, so the never lowered rule of decisions 19 and 36 no longer holds for study answers;
+it stays in force for exams.
 
 ## Build it: project file and project.check event (L20)
 
@@ -735,7 +739,11 @@ No "due" concept and no "you missed this" nagging: progress and velocity are the
 
 ## Mark known after a quiz
 
-At the end of a quiz each concept has a manual "Mark as Known" button, so the owner can confirm and the system holds that state with source `user`. A quiz alone moves only New to Learning.
+The result screen of a choice quiz (page, track and Review) offers a "Mark as Known" button for each concept the answers named, so the owner can confirm and the system holds that state with source `user`. Quiz me on the card has no such button. A right answer alone moves only New to Learning.
+
+## Quiz questions belong to the user who asked for them
+
+A quiz question belongs to the user whose request made it (`owner_user_id`). The mini quiz serves only the caller's questions from the caller's trusted sources. An old question without a known owner is kept but never served. A page or track quiz with no matching material says so and never falls back to other questions. Reason: a question made for one user must not show for another, and a quiz that finds no page material must not pass off other material as the page's.
 
 ## Knowledge sources for quizzes 
 
@@ -1104,7 +1112,7 @@ The floating card uses `position: fixed`, so it does not scroll with the page. A
 
 ## Quiz me on the card opens a quiz on the page
 
-Quiz me opens a floating quiz on the page, not the extension panel. The quiz shows up to five questions and does not grade answers yet. Reason: the owner asked for the quiz to stay on the page; grading is a later task.
+Quiz me opens a floating quiz on the page, not the extension panel. The quiz shows up to five questions. An answer that matches the stored answer exactly is graded without a model (`grade_recall`); any other free answer goes to the model. The card waits a bounded time for a pending grade (up to 30 reads, one second apart) and then shows the verdict, says that the grade failed, or keeps the wait state. The quiz ends with a result list. Reason: the owner asked for the quiz to stay on the page; a free answer that is not an exact match needs the model.
 
 ## Stop scan holds the stopped strip
 

@@ -51,6 +51,7 @@ class AssistantLimits:
     selection_max_chars: int
     calibration_max_questions: int
     calibration_minutes: int
+    history_turns: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -218,7 +219,7 @@ def post_turn(
         )
     ask_id = None
     if turn.button is None and turn.text:
-        ask_id = _queue_free_text(conn, user_id, conversation_id, owned, selection, turn)
+        ask_id = _queue_free_text(conn, user_id, conversation_id, owned, selection, turn, limits)
     _insert_turn(conn, conversation_id, ROLE_USER, turn.text, selection, None, None, ask_id)
     if turn.button is None:
         return
@@ -234,6 +235,7 @@ def _queue_free_text(
     owned: tuple[Any, ...],
     selection: str,
     turn: TurnInput,
+    limits: AssistantLimits,
 ) -> int:
     try:
         return queue_reply(
@@ -241,8 +243,10 @@ def _queue_free_text(
             user_id,
             conversation_id,
             _page_title(owned[3]),
+            turn.text,
             selection,
             turn.concept_id,
+            limits.history_turns,
         )
     except LookupError as err:
         raise ButtonTargetMissing(f"no visible concept with id {turn.concept_id}") from err

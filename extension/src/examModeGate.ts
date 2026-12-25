@@ -5,6 +5,8 @@ import type { CourseConcept } from "./coreClientCourses";
 import type { TopicOverview, Joke, JokeSource, MiniQuestion, SummaryReply } from "./coreClientTypes";
 import type { ModelhostResult } from "./messages";
 import type { StudyConceptMatch } from "./studyConcept";
+import type { MiniQuizAnswerOut, MiniQuizScope } from "./coreClientTracks";
+import { CoreHttpError } from "./coreClientErrors";
 
 /** The one question the gate asks: is an exam session on? `ExamModeFlag` satisfies it. */
 interface ExamFlagLike {
@@ -39,6 +41,8 @@ export function failClosedFlag(flag: ExamFlagLike & { load(): Promise<void> }): 
 /** Error text of a concept scan refused during an exam; its code `exam_mode` picks the panel copy. */
 const SCAN_REFUSED = "exam mode is on";
 const EXAM_MODE_CODE = "exam_mode";
+/** Status a refused mini quiz answer carries: the core is not called, so the refusal is local. */
+const EXAM_MODE_STATUS = 403;
 
 /**
  * Wraps the backend so every method that starts a scan, hint, quiz, summary or model job
@@ -79,11 +83,16 @@ export function gateBackend(backend: Backend, flag: ExamFlagLike): Backend {
       if (flag.isOn()) return { topicId, area: "", topic: "", counts: { new: 0, learning: 0, known: 0 }, concepts: [] };
       return backend.topicOverview(topicId);
     },
-    async miniQuiz(): Promise<MiniQuestion[]> {
-      return flag.isOn() ? [] : backend.miniQuiz();
+    async miniQuiz(scope?: MiniQuizScope): Promise<MiniQuestion[]> {
+      return flag.isOn() ? [] : backend.miniQuiz(scope);
+    },
+    async miniQuizAnswer(questionId: number, choice: number): Promise<MiniQuizAnswerOut> {
+      if (flag.isOn()) throw new CoreHttpError(EXAM_MODE_STATUS, EXAM_MODE_CODE);
+      return backend.miniQuizAnswer(questionId, choice);
     },
     async addQuizSource(url: string): Promise<number> {
-      return flag.isOn() ? 0 : backend.addQuizSource(url);
+      if (flag.isOn()) throw new CoreHttpError(EXAM_MODE_STATUS, EXAM_MODE_CODE);
+      return backend.addQuizSource(url);
     },
     async requestSummary(url: string, text: string): Promise<SummaryReply> {
       return flag.isOn() ? { status: "done", summary: "" } : backend.requestSummary(url, text);

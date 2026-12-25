@@ -14,9 +14,8 @@ from typing import Any
 
 import psycopg
 
-from kata_core.study.asks import GRADE, STUDY_ASK_KIND
 from kata_core.study.connections import Edge, KnownState
-from kata_core.study.grading import GradeResult, grade_recall
+from kata_core.study.grading import GradeResult, grade_recall, recorded_answer
 from kata_core.study.known import CONFIDENCE_RANK, known_for_user
 from kata_core.study.profile import read_profile
 from kata_core.study.questions import CachedRewrite, StoredQuestion, choose_type, question_for
@@ -138,7 +137,8 @@ def answer_item(
 
     The item row is locked while it is graded, so two answers cannot both write an attempt.
     Raises QuizNotFound for a missing quiz, item or another user's quiz, and ItemAlreadyAnswered
-    when the item already has an attempt. Model-path answers stay unlinked until the ask is read.
+    when the item has a different answer on record. The same text sent again returns the recorded
+    result. Model-path answers stay unlinked until the ask is read.
     """
     with conn.transaction():
         row = conn.execute(
@@ -150,7 +150,12 @@ def answer_item(
         if row is None:
             raise QuizNotFound(f"quiz {quiz_id} item {pos} not found")
         point_id, attempt_id, quiz_created = int(row[0]), row[1], row[2]
-        if attempt_id is not None or _model_answer_on_record(conn, user_id, point_id, quiz_created):
+        recorded = recorded_answer(conn, user_id, point_id, (QUIZ_MODE,), quiz_created)
+        if recorded is not None:
+            if recorded.answer != answer:
+                raise ItemAlreadyAnswered(f"quiz {quiz_id} item {pos} is already answered")
+            return recorded.result
+        if attempt_id is not None:
             raise ItemAlreadyAnswered(f"quiz {quiz_id} item {pos} is already answered")
         result = grade_recall(conn, user_id, point_id, answer, at=now, mode=QUIZ_MODE, model=model)
         if result.attempt_id is not None:
@@ -159,38 +164,6 @@ def answer_item(
                 (result.attempt_id, quiz_id, pos),
             )
     return result
-
-
-def _model_answer_on_record(
-    conn: psycopg.Connection[Any], user_id: int, point_id: int, quiz_created: datetime
-) -> bool:
-    """True when a quiz answer on this point went to the model path and is still open or written.
-
-    A model answer links no attempt to its item until the ask is read, so the item is also
-    checked against the grade asks in quiz mode still queued or leased for the point (a failed
-    ask does not count) and against quiz-mode attempts written since the quiz was created.
-    """
-    row = conn.execute(
-        "SELECT EXISTS (SELECT 1 FROM jobs WHERE user_id = %s AND kind = %s "
-        "AND status IN ('queued', 'leased') "
-        "AND payload::jsonb ->> 'purpose' = %s "
-        "AND payload::jsonb ->> 'mode' = %s "
-        "AND payload::jsonb -> 'ref_ids' ->> 'point' = %s) "
-        "OR EXISTS (SELECT 1 FROM study_attempts WHERE user_id = %s AND point_id = %s "
-        "AND mode = %s AND created_at >= %s)",
-        (
-            user_id,
-            STUDY_ASK_KIND,
-            GRADE,
-            QUIZ_MODE,
-            str(point_id),
-            user_id,
-            point_id,
-            QUIZ_MODE,
-            quiz_created,
-        ),
-    ).fetchone()
-    return row is not None and bool(row[0])
 
 
 def _quiz_owner(conn: psycopg.Connection[Any], quiz_id: int) -> int | None:
@@ -254,8 +227,12 @@ def load_candidates(
         "s.next_review, s.stability, s.last_seen "
         "FROM kg_points p LEFT JOIN study_point_state s "
         "ON s.point_id = p.id AND s.user_id = %s "
-        "WHERE p.owner_user_id IS NULL OR p.owner_user_id = %s",
-        (user_id, user_id, user_id),
+        "WHERE p.owner_user_id = %s "
+        "OR EXISTS (SELECT 1 FROM kg_point_sources ps "
+        "JOIN kg_sources src ON src.id = ps.source_id "
+        "WHERE ps.point_id = p.id AND src.user_id = %s) "
+        "OR s.point_id IS NOT NULL",
+        (user_id, user_id, user_id, user_id),
     ).fetchall()
     candidates: list[CandidatePoint] = []
     texts: dict[int, PointText] = {}

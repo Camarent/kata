@@ -792,6 +792,16 @@ describe("background tracks, exam results and ignored list wiring", () => {
     expect(sentTo(fetchImpl).body).toEqual({ url: "https://example.org/q" });
   });
 
+  it("addQuizSource passes the core's source_pending code on a refusal", async () => {
+    const chrome = fakeChrome();
+    const message = "source is pending: the owner must trust it before a quiz uses it";
+    const fetchImpl = fakeCoreFetch({
+      "POST /quiz/sources": () => new Response(JSON.stringify({ detail: { code: "source_pending", message } }), { status: 400 }),
+    });
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
+    expect(await chrome.send({ type: "panel:addQuizSource", url: "https://example.org/q" })).toMatchObject({ ok: false, status: 400, code: "source_pending" });
+  });
+
   it("panel:miniQuiz fetches the mini quiz and replies with its questions", async () => {
     const chrome = fakeChrome();
     const questions = [{ id: 4, question: "What is SYN?", choices: ["SYN", "ACK"], licence: "CC0", source_url: "https://example.org/q", tier: 1 }];
@@ -1708,7 +1718,10 @@ describe("content script floating UI mount", () => {
       // Quiz me opens the on-page quiz in the card shadow root and asks for the mini quiz; it sends no open-panel message.
       deep<HTMLButtonElement>(".card-main .quiz")?.click();
       await vi.waitFor(() => expect(deep(".card-quiz")?.textContent).toContain("What is a kata?"));
-      expect(sent).toContainEqual({ type: "panel:miniQuiz" });
+      expect(sent).toContainEqual({
+        type: "panel:miniQuiz",
+        scope: { kind: "page", pageUrl: document.location.href },
+      });
       expect(sent.filter((m) => (m as { type: string }).type === "card:openPanel")).toHaveLength(1);
       deep<HTMLButtonElement>(".card-quiz .stop")?.click();
       expect(deep(".card-main")).not.toBeNull();

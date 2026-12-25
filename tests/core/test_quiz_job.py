@@ -9,6 +9,7 @@ from typing import Any
 
 import psycopg
 import pytest
+from kata_core import __version__
 from kata_core.config import Config
 from kata_core.jobs.queue import Job, claim_next, enqueue, get_job
 from kata_core.jobs.runner import load_registry
@@ -25,6 +26,7 @@ from kata_core.storage.quiz_sources import (
     request_pending,
     set_source_status,
 )
+from kata_core.storage.users import create_user
 from support.scratch_db import ScratchDatabase
 
 T0 = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
@@ -32,6 +34,7 @@ TIER_ONE_URL = "https://docs.python.org/3/library/json.html"
 TIER_TWO_URL = "https://en.wikipedia.org/wiki/JSON"
 USER_URL = "https://notes.example.test/json"
 SOURCE_TEXT = "JSON is a text format. It stores data as objects and arrays."
+CONTACT = "ops-team@example.invalid"
 QUESTION = "What is JSON?"
 GOOD_REPLY = json.dumps(
     {
@@ -55,14 +58,14 @@ def conn(db: ScratchDatabase) -> Iterator[psycopg.Connection[Any]]:
 
 @pytest.fixture(autouse=True)
 def _quiz_config(monkeypatch: pytest.MonkeyPatch) -> None:
-    cfg = Config({"quiz": {"max_fetch_bytes": 4096, "max_questions_per_source": 50}})
+    cfg = Config(
+        {"quiz": {"max_fetch_bytes": 4096, "max_questions_per_source": 50, "fetch_contact": ""}}
+    )
     monkeypatch.setattr(job_kinds, "process_config", lambda: cfg)
 
 
 def _user(conn: psycopg.Connection[Any], name: str) -> int:
-    row = conn.execute("INSERT INTO users (name) VALUES (%s) RETURNING id", (name,)).fetchone()
-    assert row is not None
-    user_id = int(row[0])
+    user_id = create_user(conn, name)
     ensure_seeded(conn, user_id)
     return user_id
 
@@ -247,6 +250,24 @@ def test_fetch_passes_https_only_to_fetch_text(
     assert schemes == [frozenset({"https"})]
 
 
+def test_fetch_contact_from_config_reaches_the_user_agent(
+    conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg = Config({"quiz": {"max_fetch_bytes": 4096, "fetch_contact": CONTACT}})
+    monkeypatch.setattr(job_kinds, "process_config", lambda: cfg)
+    user_agents: list[str] = []
+
+    def fake(_url: str, **kwargs: Any) -> str:
+        user_agents.append(kwargs["headers"]["User-Agent"])
+        return SOURCE_TEXT
+
+    monkeypatch.setattr(service, "fetch_text", fake)
+    user_id = _user(conn, "quiz-contact")
+    job = _claimed(conn, user_id, QUIZ_FETCH_KIND, json.dumps({"url": TIER_ONE_URL}))
+    job_kinds.fetch_handler(conn, job)
+    assert user_agents == [f"kata/{__version__} ({CONTACT})"]
+
+
 def test_fetch_error_stores_nothing(
     conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -264,10 +285,10 @@ def test_fetch_error_stores_nothing(
     assert row is not None and row[0] == 0
 
 
-def _generate_job(payload: str) -> Job:
+def _generate_job(payload: str, user_id: int) -> Job:
     return Job(
         id=1,
-        user_id=3,
+        user_id=user_id,
         payload=payload,
         status="leased",
         lease_expires_at=T0,
@@ -296,7 +317,7 @@ def test_generate_payload_reply_round_trip_caches_questions(
     job_kinds.fetch_handler(conn, fetch)
     source = conn.execute("SELECT id FROM quiz_source WHERE url = %s", (TIER_ONE_URL,)).fetchone()
     assert source is not None
-    job = _generate_job(service.generate_payload(source[0], SOURCE_TEXT))
+    job = _generate_job(service.generate_payload(source[0], SOURCE_TEXT), user_id)
     job_kinds.generate_output_hook(conn, job, {"raw": GOOD_REPLY})
     row = conn.execute("SELECT count(*) FROM quiz_question").fetchone()
     assert row is not None and row[0] == 1
@@ -311,7 +332,7 @@ def test_payload_text_not_matching_stored_source_is_refused(
     job_kinds.fetch_handler(conn, fetch)
     source = conn.execute("SELECT id FROM quiz_source WHERE url = %s", (TIER_ONE_URL,)).fetchone()
     assert source is not None
-    job = _generate_job(service.generate_payload(source[0], SOURCE_TEXT + " forged"))
+    job = _generate_job(service.generate_payload(source[0], SOURCE_TEXT + " forged"), user_id)
     with pytest.raises(ValueError, match="does not match"):
         job_kinds.generate_output_hook(conn, job, {"raw": GOOD_REPLY})
     row = conn.execute("SELECT count(*) FROM quiz_question").fetchone()
@@ -329,6 +350,22 @@ def test_good_reply_caches_questions(
     job_kinds.generate_output_hook(conn, job, {"raw": GOOD_REPLY})
     row = conn.execute("SELECT count(*) FROM quiz_question").fetchone()
     assert row is not None and row[0] == 1
+
+
+def test_two_users_asking_for_one_source_each_get_their_own_questions(
+    conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fake_fetch(monkeypatch)
+    alice = _user(conn, "quiz-owner-alice")
+    bob = _user(conn, "quiz-owner-bob")
+    for user_id in (alice, bob):
+        fetch = _claimed(conn, user_id, QUIZ_FETCH_KIND, json.dumps({"url": TIER_ONE_URL}))
+        job_kinds.fetch_handler(conn, fetch)
+        job_kinds.generate_output_hook(conn, _queued_generate(conn, user_id), {"raw": GOOD_REPLY})
+    owners = conn.execute(
+        "SELECT owner_user_id FROM quiz_question ORDER BY owner_user_id"
+    ).fetchall()
+    assert [row[0] for row in owners] == sorted([alice, bob])
 
 
 @pytest.mark.parametrize(

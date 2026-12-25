@@ -1,7 +1,7 @@
 """Study session planner (L7) and profile adaptation (L8).
 
-Pure functions only: no database, no clock, no I/O. The caller loads the candidate points, the
-requires edges and the known states, and passes `now` (timezone-aware UTC) in.
+Pure functions only: no database, no clock, no I/O. The caller loads the candidate points, the requires edges and the known states, and
+passes `now` (timezone-aware UTC) in.
 """
 
 from __future__ import annotations

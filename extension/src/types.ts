@@ -34,6 +34,13 @@ import type { SourceAddHandlers } from "./ui/panel/sourceAdd";
 import type { SourceConfirmHandlers } from "./ui/panel/sourceConfirm";
 import type { QuizRunActions } from "./ui/panel/quizRun";
 
+/** Handlers of the Allowed sources add form; `add` sends the trimmed address and reports the outcome in state. */
+export type QuizSourceAddHandlers = {
+  setAddress(address: string): void;
+  refuse(): void;
+  add(url: string): Promise<void>;
+};
+
 /** A readable block of page text, optionally bound to its DOM element. */
 export interface Block {
   id: string;
@@ -88,6 +95,8 @@ export interface PanelHandlers {
   onKnown: (topicId: number) => Promise<MarkOutcome>;
   /** Trust a pending allowed source (Allowed sources page), then reload the list; a failed call keeps the last list. */
   onTrustSource?: (sourceId: number) => Promise<void>;
+  /** Add-a-source form on the Allowed sources page: typing, the https refusal and the Add request. */
+  quizSourceAdd?: QuizSourceAddHandlers;
   /** Remove an allowed source (Allowed sources page), then reload the list; a failed call keeps the last list. */
   onRemoveSource?: (sourceId: number) => Promise<void>;
   onScan: () => Promise<void>;

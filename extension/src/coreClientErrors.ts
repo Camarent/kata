@@ -25,11 +25,12 @@ export class CoreAuthError extends Error {
   }
 }
 
-/** Any other non-2xx answer from the core. `code` is the stable `detail.code` of the body, when it has one. */
+/** Any other non-2xx answer from the core. `code` is the stable `detail.code` of the body, when it has one; `detail` is the plain `detail` string, when it has one. */
 export class CoreHttpError extends Error {
   constructor(
     readonly status: number,
     readonly code?: string,
+    readonly detail?: string,
   ) {
     super(`core answered HTTP ${status}`);
     this.name = "CoreHttpError";

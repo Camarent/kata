@@ -21,6 +21,8 @@ from psycopg import sql
 CREATED_DB_NAMES: list[str] = []
 # The migrated template that open_scratch_database copies. Built on first use, one per process.
 _template_name: str | None = None
+# The config the template was built with: the session teardown drops it after the env that named it is gone.
+_template_config: Config | None = None
 
 
 class ScratchDatabase:
@@ -49,7 +51,7 @@ def _new_database_name(cfg: Config) -> str:
 
 def _template_database(cfg: Config) -> str:
     """Name of the migrated template, created and migrated on first use in this process."""
-    global _template_name
+    global _template_name, _template_config
     if _template_name is None:
         name = _new_database_name(cfg)
         CREATED_DB_NAMES.append(name)
@@ -61,16 +63,23 @@ def _template_database(cfg: Config) -> str:
             drop_database(cfg, name)
             raise
         _template_name = name
+        _template_config = cfg
     return _template_name
+
+
+def template_config() -> Config | None:
+    """The config of the last template built in this process; None when none was built."""
+    return _template_config
 
 
 def drop_template_database(cfg: Config) -> None:
     """Drop the template so the next open_scratch_database builds it again. No-op when none was built."""
-    global _template_name
+    global _template_name, _template_config
     if _template_name is None:
         return
     drop_database(cfg, _template_name)
     _template_name = None
+    _template_config = None
 
 
 def open_scratch_database(cfg: Config) -> ScratchDatabase:

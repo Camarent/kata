@@ -108,7 +108,7 @@ Notes:
 | PUT | /marks/{topic_id} | user |  | topic_id, authorization | MarkIn | 200 MarkOut | 404 topic not visible to the caller; 422 Validation Error |
 | POST | /mcp | user |  | authorization | none | 200 none | 401 the bearer token is missing or invalid; 403 a machine token is refused; 422 Validation Error |
 | POST | /quiz/answer | user |  | authorization | kata_core__api__routes__quiz__AnswerIn | 200 kata_core__api__routes__quiz__AnswerOut | 404 the question, or the concept, is not visible to the caller; 422 the choice is not one of the question's choices |
-| GET | /quiz/mini | user |  | limit, authorization | none | 200 list of QuestionOut | 422 Validation Error |
+| GET | /quiz/mini | user |  | limit, page_url, track_id, authorization | none | 200 list of QuestionOut | 404 the track is missing or is not the caller's; 422 page_url and track_id were both given |
 | GET | /quiz/sources | user |  | authorization | none | 200 list of AllowedSourceOut | 422 Validation Error |
 | POST | /quiz/sources | user |  | authorization | kata_core__api__routes__quiz__SourceIn | 202 EnqueueResponse | 400 the URL has no host, or the host is pending: the owner must trust it first (nothing is fetched); 422 Validation Error |
 | POST | /quiz/sources/{source_id}/revoke | user |  | source_id, authorization | none | 204 none | 404 the row is not the caller's; 422 Validation Error |
@@ -177,6 +177,7 @@ Notes:
 | GET | /v1/review/concepts | user |  | q, state, ids, sort, order, authorization | none | 200 list of ReviewConceptOut | 422 a bad sort or order, or an ids item that is not an integer |
 | GET | /v1/review/tree | user |  | q, state, ids, authorization | none | 200 list of AreaOut | 422 ids is not a comma list of integers |
 | GET | /v1/study/asks/{job_id} | user |  | job_id, authorization | none | 200 AskOut | 404 no study ask with this id for the caller; 422 Validation Error |
+| GET | /v1/study/asks/{job_id}/grade | user |  | job_id, authorization | none | 200 GradeOut | 404 no grade ask with this id for the caller; 422 Validation Error |
 | POST | /v1/study/assistant/conversations | user |  | authorization | kata_core__api__routes__study_assistant__StartIn | 201 ConversationOut | 422 Validation Error |
 | GET | /v1/study/assistant/conversations/{conversation_id} | user |  | conversation_id, authorization | none | 200 ConversationOut | 404 no conversation with this id for the caller; 422 Validation Error |
 | POST | /v1/study/assistant/conversations/{conversation_id}/turns | user |  | conversation_id, authorization | TurnIn | 200 ConversationOut | 404 no conversation or button target with this id for the caller; 422 a button turn without the concept it needs |

@@ -171,6 +171,23 @@ def _seed_concept(db: Any, name: str, question: str, answer: str, quote: str) ->
     return int(concept[0]), int(point[0])
 
 
+def _meet(db: Any, user_name: str, point_id: int) -> None:
+    """Give the point a source page of the user: the user met it."""
+    with db.connect(autocommit=True) as conn:
+        user = conn.execute("SELECT id FROM users WHERE name = %s", (user_name,)).fetchone()
+        assert user is not None
+        source = conn.execute(
+            "INSERT INTO kg_sources (user_id, page_key, url) VALUES (%s, %s, 'https://example.org') "
+            "RETURNING id",
+            (user[0], f"daily-e2e-page-{point_id}"),
+        ).fetchone()
+        assert source is not None
+        conn.execute(
+            "INSERT INTO kg_point_sources (point_id, source_id) VALUES (%s, %s)",
+            (point_id, source[0]),
+        )
+
+
 def _post_project_check(core_base: str, token: str, event_id: str, concepts: list[str]) -> None:
     """Post one passed `project.check` event through the events route; it must be accepted."""
     event = {
@@ -253,6 +270,8 @@ def test_daily_cold_test_project_check_and_transcript_cloud_only(
     _ratio_id, _ratio_point = _seed_concept(
         db, RATIO_CONCEPT, RATIO_QUESTION, RATIO_ANSWER, RATIO_QUOTE
     )
+    _meet(db, USER, atoms_point)
+    _meet(db, USER, _ratio_point)
 
     # The first project check sets the only concept that the daily cold test can pick.
     _post_project_check(live_core, token, "daily-e2e-check-1", [KNOWN_CONCEPT])

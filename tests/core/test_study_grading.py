@@ -9,9 +9,24 @@ from typing import Any
 import psycopg
 import pytest
 from kata_core.jobs.queue import enqueue, get_job
-from kata_core.study.asks import GRADE, STUDY_ASK_KIND, ask_from_job, read_ask
+from kata_core.study.asks import (
+    EXPLAIN_BACK,
+    GRADE,
+    STUDY_ASK_KIND,
+    STUDY_QUICK,
+    ask_from_job,
+    queue_ask,
+    read_ask,
+)
 from kata_core.config import Config
-from kata_core.study.grading import apply_reply, grade_recall, grading_model
+from kata_core.study.grading import (
+    apply_reply,
+    grade_recall,
+    grading_model,
+    read_grade,
+    recorded_answer,
+)
+from kata_core.study.known import get_known, set_known
 from kata_core.study.lines import parse_reply
 from kata_core.study.prompts import GRADE_PROMPT_VERSION, LINE_FIELDS
 from fakes.study_replies import GRADE_REPLY
@@ -132,6 +147,49 @@ def test_apply_reply_maps_the_verdict_word_and_writes_a_model_attempt(
         assert row[6] == QUESTION and row[7] == learner
 
 
+@pytest.mark.parametrize(
+    "reply, expected_state",
+    [
+        pytest.param("GRADE|wrong|misses the expiry time\n", "learning", id="wrong-lowers"),
+        pytest.param(GRADE_REPLY, "known", id="partial-keeps"),
+        pytest.param("GRADE|correct|exact recall\n", "known", id="correct-keeps"),
+    ],
+)
+def test_apply_reply_lowers_known_only_on_a_wrong_verdict(
+    db: ScratchDatabase, reply: str, expected_state: str
+) -> None:
+    with db.connect() as conn:
+        ids = _seed(conn, STORED_FIVE_WORDS)
+        set_known(conn, ids["user"], ids["concept"], "known", "confirmed", None, "quiz")
+        job_id = _queued_grade_ask(conn, ids, "the job becomes claimable again soon enough")
+        job = get_job(conn, job_id, ids["user"])
+        assert job is not None
+        apply_reply(conn, ask_from_job(job), parse_reply(reply, LINE_FIELDS[GRADE]).lines)
+        known = get_known(conn, ids["user"], ids["concept"])
+    assert known is not None and known.state == expected_state
+
+
+def test_apply_reply_wrong_leaves_another_users_known_row_unchanged(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        ids = _seed(conn, STORED_FIVE_WORDS)
+        other = conn.execute("INSERT INTO users (name) VALUES ('bob') RETURNING id").fetchone()
+        assert other is not None
+        set_known(conn, int(other[0]), ids["concept"], "known", "confirmed", None, "quiz")
+        set_known(conn, ids["user"], ids["concept"], "known", "confirmed", None, "quiz")
+        job_id = _queued_grade_ask(conn, ids, "the job becomes claimable again soon enough")
+        job = get_job(conn, job_id, ids["user"])
+        assert job is not None
+        apply_reply(
+            conn,
+            ask_from_job(job),
+            parse_reply("GRADE|wrong|misses the expiry time\n", LINE_FIELDS[GRADE]).lines,
+        )
+        alice = get_known(conn, ids["user"], ids["concept"])
+        bob = get_known(conn, int(other[0]), ids["concept"])
+    assert alice is not None and alice.state == "learning"
+    assert bob is not None and (bob.state, bob.confidence) == ("known", "confirmed")
+
+
 def test_apply_reply_writes_the_model_name_from_the_ask_payload(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         ids = _seed(conn, STORED_FIVE_WORDS)
@@ -176,6 +234,157 @@ def test_grade_recall_carries_the_model_into_the_payload_and_the_attempt(
         apply_reply(conn, ask_from_job(job), parse_reply(GRADE_REPLY, LINE_FIELDS[GRADE]).lines)
         attempts = _attempts(conn)
         assert len(attempts) == 1 and attempts[0][4] == "kata-l"
+
+
+def _finish_ask(conn: psycopg.Connection[Any], job_id: int, status: str, raw: str | None) -> None:
+    output = None if raw is None else json.dumps({"raw": raw})
+    conn.execute(
+        "UPDATE jobs SET status = %s, output = %s::jsonb WHERE id = %s",
+        (status, output, job_id),
+    )
+
+
+def test_read_grade_is_pending_while_the_ask_is_queued(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        ids = _seed(conn, STORED_FIVE_WORDS)
+        job_id = _queued_grade_ask(conn, ids, "the job becomes claimable again soon enough")
+        reading = read_grade(conn, job_id, ids["user"])
+        assert reading is not None
+        assert reading.status == "pending"
+        assert reading.quote == QUOTE
+        assert reading.ask_id == job_id
+
+
+def test_read_grade_is_graded_with_verdict_quote_and_attempt(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        ids = _seed(conn, STORED_FIVE_WORDS)
+        learner = "the job becomes claimable again soon enough"
+        job_id = _queued_grade_ask(conn, ids, learner)
+        reply = "GRADE|wrong|misses the expiry time\n"
+        job = get_job(conn, job_id, ids["user"])
+        assert job is not None
+        apply_reply(conn, ask_from_job(job), parse_reply(reply, LINE_FIELDS[GRADE]).lines)
+        _finish_ask(conn, job_id, "done", reply)
+        reading = read_grade(conn, job_id, ids["user"])
+        assert reading is not None
+        assert reading.status == "graded"
+        assert reading.verdict == "wrong"
+        assert reading.quote == QUOTE
+        stored = conn.execute("SELECT id FROM study_attempts ORDER BY id").fetchone()
+        assert stored is not None
+        assert reading.attempt_id == stored[0]
+
+
+def test_read_grade_is_failed_when_the_reply_has_no_usable_grade_line(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        ids = _seed(conn, STORED_FIVE_WORDS)
+        job_id = _queued_grade_ask(conn, ids, "the job becomes claimable again soon enough")
+        _finish_ask(conn, job_id, "done", "no grade line here\n")
+        reading = read_grade(conn, job_id, ids["user"])
+        assert reading is not None
+        assert reading.status == "failed"
+        assert _attempts(conn) == []
+
+
+def test_read_grade_is_failed_when_the_ask_failed(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        ids = _seed(conn, STORED_FIVE_WORDS)
+        job_id = _queued_grade_ask(conn, ids, "the job becomes claimable again soon enough")
+        _finish_ask(conn, job_id, "failed", None)
+        reading = read_grade(conn, job_id, ids["user"])
+        assert reading is not None
+        assert reading.status == "failed"
+
+
+def test_read_grade_is_none_for_another_users_ask(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        ids = _seed(conn, STORED_FIVE_WORDS)
+        job_id = _queued_grade_ask(conn, ids, "the job becomes claimable again soon enough")
+        bob = conn.execute("INSERT INTO users (name) VALUES ('bob') RETURNING id").fetchone()
+        assert bob is not None
+        assert read_grade(conn, job_id, int(bob[0])) is None
+
+
+def test_read_grade_is_none_for_a_foreign_private_point(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        ids = _seed(conn, STORED_FIVE_WORDS)
+        job_id = _queued_grade_ask(conn, ids, "the job becomes claimable again soon enough")
+        bob = conn.execute("INSERT INTO users (name) VALUES ('bob') RETURNING id").fetchone()
+        assert bob is not None
+        conn.execute(
+            "UPDATE kg_points SET owner_user_id = %s WHERE id = %s", (bob[0], ids["point"])
+        )
+        assert read_grade(conn, job_id, ids["user"]) is None
+
+
+def test_read_grade_still_grades_an_own_private_point(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        ids = _seed(conn, STORED_FIVE_WORDS)
+        job_id = _queued_grade_ask(conn, ids, "the job becomes claimable again soon enough")
+        conn.execute(
+            "UPDATE kg_points SET owner_user_id = %s WHERE id = %s", (ids["user"], ids["point"])
+        )
+        reading = read_grade(conn, job_id, ids["user"])
+        assert reading is not None
+        assert reading.status == "pending"
+        assert reading.quote == QUOTE
+
+
+def test_recorded_answer_is_none_for_a_foreign_private_point(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        ids = _seed(conn, STORED_FIVE_WORDS)
+        _queued_grade_ask(conn, ids, "the job becomes claimable again soon enough")
+        bob = conn.execute("INSERT INTO users (name) VALUES ('bob') RETURNING id").fetchone()
+        assert bob is not None
+        conn.execute(
+            "UPDATE kg_points SET owner_user_id = %s WHERE id = %s", (bob[0], ids["point"])
+        )
+        assert recorded_answer(conn, ids["user"], ids["point"], ("daily",), T0) is None
+
+
+def test_read_grade_is_none_for_a_merged_shared_point(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        ids = _seed(conn, STORED_FIVE_WORDS)
+        job_id = _queued_grade_ask(conn, ids, "the job becomes claimable again soon enough")
+        target = conn.execute(
+            "INSERT INTO kg_points (concept_id, question, answer, priority, qtype, identity_key) "
+            "VALUES (%s, 'merge target', 'a', 'core', 'recall', 'k2') RETURNING id",
+            (ids["concept"],),
+        ).fetchone()
+        assert target is not None
+        conn.execute(
+            "UPDATE kg_points SET merged_into = %s WHERE id = %s", (target[0], ids["point"])
+        )
+        assert read_grade(conn, job_id, ids["user"]) is None
+        assert recorded_answer(conn, ids["user"], ids["point"], ("daily",), T0) is None
+
+
+def test_read_grade_is_none_for_a_point_reported_by_the_caller(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        ids = _seed(conn, STORED_FIVE_WORDS)
+        job_id = _queued_grade_ask(conn, ids, "the job becomes claimable again soon enough")
+        conn.execute(
+            "INSERT INTO study_reports (user_id, entity, entity_id, status) "
+            "VALUES (%s, 'point', %s, 'open')",
+            (ids["user"], ids["point"]),
+        )
+        assert read_grade(conn, job_id, ids["user"]) is None
+        assert recorded_answer(conn, ids["user"], ids["point"], ("daily",), T0) is None
+
+
+def test_read_grade_is_none_for_a_missing_ask(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        ids = _seed(conn, STORED_FIVE_WORDS)
+        assert read_grade(conn, 999_999, ids["user"]) is None
+
+
+def test_read_grade_is_none_for_an_ask_of_another_purpose(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        ids = _seed(conn, STORED_FIVE_WORDS)
+        job_id = queue_ask(
+            conn, ids["user"], STUDY_QUICK, EXPLAIN_BACK, "p", {"point": ids["point"]}
+        )
+        assert read_grade(conn, job_id, ids["user"]) is None
 
 
 def test_grading_model_is_the_first_tier_of_the_study_quick_chain() -> None:

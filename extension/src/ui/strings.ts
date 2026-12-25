@@ -1065,6 +1065,15 @@ export const TEXT_SETTINGS_ALLOWLIST = [
 /** Pending section copy of the allowed sources page: off-inventory copy, not yet approved in screen-inventory.json, so kept out of TEXT_SETTINGS_ALLOWLIST. */
 export const OFF_INVENTORY_SETTINGS_ALLOWLIST = ["Pending", "Trust"] as const;
 
+/** Add-a-source copy of the allowed sources page: off-inventory copy, kept out of TEXT_SETTINGS_ALLOWLIST. */
+export const OFF_INVENTORY_QUIZ_SOURCE = [
+  "Quiz source address",
+  "Add",
+  "Only https addresses can be added.",
+  "Reading this source. Questions appear when they are ready.",
+  "This site is not trusted yet. Trust it above, then add the address again.",
+] as const;
+
 /** Name attribute of the add-domain input in the allowed sources form; a form field name, not visible copy. */
 const SETTINGS_DOMAIN_FIELD_NAME = "domain";
 
@@ -1300,6 +1309,9 @@ export const PROPOSAL_ALSO_KNOWN_AS = "Also known as:";
 
 /** Review tab line when the mini quiz has no questions. Not a screen-inventory string (the inventory is approved, so it is not pinned there). */
 export const REVIEW_QUIZ_EMPTY = "No quiz questions exist yet.";
+/** Track quiz with no matching question: says where the questions come from and where to add a page. */
+export const TRACK_QUIZ_EMPTY =
+  "No quiz question comes from the pages of this track yet. Add a page to this track as a source.";
 
 /** Match question and merge detail copy. The question quotes the word (`quote`) and the existing concept (`answer`). */
 export const TEXT_MATCH = {

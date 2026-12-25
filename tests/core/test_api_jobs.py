@@ -692,9 +692,9 @@ def test_require_feature_off_is_404() -> None:
 def test_interactive_token_cannot_enqueue_worker_only_kinds(
     client: TestClient, db: ScratchDatabase, cfg: Config
 ) -> None:
-    """Worker-only kinds (quiz.generate, course.publish, ...) answer 403 and queue nothing for a user."""
+    """Worker-only kinds (quiz.generate, study.ask, ...) answer 403 and queue nothing for a user."""
     headers = _user_token(client, db, cfg, "ana")
-    for kind in ("quiz.generate", "course.publish", "course.unpublish"):
+    for kind in ("quiz.generate", "course.publish", "course.unpublish", "study.ask"):
         resp = client.post("/jobs", json={"kind": kind, "payload": "{}"}, headers=headers)
         assert resp.status_code == 403, kind
     assert (

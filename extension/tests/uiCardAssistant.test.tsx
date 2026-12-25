@@ -10,8 +10,9 @@ import {
 import { assistantApi } from "../src/cardRequests";
 import { mountCardHost, type CardRuntime } from "../src/cardHost";
 import type { StudyConversationOut } from "../src/coreClientStudyFront";
-import { userMessage } from "../src/ui/userMessage";
+import { studyMessage } from "../src/ui/userMessage";
 import type { GraphConceptOut, GraphPageOut } from "../src/coreClientGraph";
+import type { StudyQuizOut } from "../src/coreClientStudy";
 import { matchStudyConcept, type StudyConceptId } from "../src/studyConcept";
 
 /** A matched study concept id: the one graph concept named "A" has this id, so the page matches it. */
@@ -58,6 +59,20 @@ const CONVERSATION: StudyConversationOut = {
       role: "kata",
       selection: "",
       text: "Because it is full.",
+    },
+  ],
+};
+
+/** The quiz the Quiz me turn references (quiz id 3): one question at position 0. */
+const QUIZ: StudyQuizOut = {
+  id: 3,
+  items: [
+    {
+      attempt_id: null,
+      point_id: 1,
+      pos: 0,
+      qtype: "recall",
+      question_text: "What is conduction?",
     },
   ],
 };
@@ -513,8 +528,20 @@ describe("CardAssistant", () => {
     );
   });
 
+  it("explain it back opens its view and posts no turn", async () => {
+    const { api, post } = fakeApi();
+    const root = mountPreactRoot(CardAssistant, {
+      api,
+      context: () => PAGE,
+      onBack: NOOP,
+    });
+    clickButton(root, "Explain it back");
+    await flush();
+    expect(root.querySelector(".study-turn-answer")).not.toBeNull();
+    expect(post).not.toHaveBeenCalled();
+  });
+
   it.each([
-    ["Explain it back", "explain_back"],
     ["Quiz me", "quiz"],
     ["Calibrate", "calibrate"],
     ["Today's five minutes", "daily"],
@@ -584,7 +611,7 @@ describe("CardAssistant", () => {
     expect(root.querySelector(".study-turn-answer")).not.toBeNull();
   });
 
-  it("quiz me shows the verdict and the quote after a graded answer", async () => {
+  it("quiz me mounts the quiz of the kata turn and grades an answer without posting it", async () => {
     // The kata turn of a Quiz me post references the quiz the core created.
     const quizConversation: StudyConversationOut = {
       ...CONVERSATION,
@@ -600,10 +627,13 @@ describe("CardAssistant", () => {
       status: "graded" as const,
       verdict: "correct",
     }));
+    const post = vi.fn(async () => quizConversation);
     const api: AssistantApi = {
       startStudyAssistant: vi.fn(async () => CONVERSATION),
-      postStudyAssistantTurn: vi.fn(async () => quizConversation),
+      postStudyAssistantTurn: post,
+      getStudyQuiz: vi.fn(async () => QUIZ),
       answerStudyQuizItem: answer,
+      getStudyGrade: vi.fn(),
     };
     const root = mountPreactRoot(CardAssistant, {
       api,
@@ -611,7 +641,9 @@ describe("CardAssistant", () => {
       onBack: NOOP,
     });
     clickButton(root, "Quiz me");
-    await flush();
+    await vi.waitFor(() => {
+      if (root.querySelector(".study-turn-answer") === null) throw new Error("quiz not mounted");
+    });
     expect(root.querySelector(".study-turn-verdict")).toBeNull();
     const box = root.querySelector<HTMLInputElement>(".study-turn-answer");
     if (!box) throw new Error("no quiz answer box");
@@ -619,8 +651,11 @@ describe("CardAssistant", () => {
     box.dispatchEvent(new Event("input"));
     await flush();
     root.querySelector<HTMLButtonElement>(".study-turn-submit")?.click();
-    await flush();
+    await vi.waitFor(() => {
+      if (root.querySelector(".study-turn-verdict") === null) throw new Error("not graded yet");
+    });
     expect(answer).toHaveBeenCalledWith(3, 0, { answer: "conduction" });
+    expect(post).toHaveBeenCalledTimes(1);
     expect(root.querySelector(".study-turn-verdict")?.textContent).toBe(
       "correct",
     );
@@ -703,7 +738,7 @@ describe("CardAssistant", () => {
     clickButton(root, "Calibrate");
     await flush();
     const status = root.querySelector(".assistant-error");
-    expect(status?.textContent).toBe(userMessage(failure));
+    expect(status?.textContent).toBe(studyMessage(failure));
   });
 
   it("retries the start after a failed first start", async () => {
@@ -751,15 +786,9 @@ describe("CardAssistant", () => {
       context: () => PAGE,
       onBack: NOOP,
     });
-    clickButton(root, "Explain it back");
-    await flush();
-    const answer =
-      root.querySelector<HTMLTextAreaElement>(".study-turn-answer");
-    if (!answer) throw new Error("no explain-back answer box");
-    answer.value = "second";
-    answer.dispatchEvent(new Event("input"));
-    await flush();
-    root.querySelector<HTMLButtonElement>(".study-turn-submit")?.click();
+    // Both posts go out before either settles: the buttons only disable after the second click renders.
+    clickButton(root, "Quiz me");
+    clickButton(root, "Report wrong");
     await flush();
     expect(replies).toHaveLength(2);
     replies[1]!(turnsWith("later reply"));
@@ -788,25 +817,148 @@ describe("CardAssistant", () => {
       context: () => PAGE,
       onBack: NOOP,
     });
-    clickButton(root, "Explain it back");
-    await flush();
-    const answer =
-      root.querySelector<HTMLTextAreaElement>(".study-turn-answer");
-    if (!answer) throw new Error("no explain-back answer box");
-    answer.value = "second";
-    answer.dispatchEvent(new Event("input"));
-    await flush();
-    root.querySelector<HTMLButtonElement>(".study-turn-submit")?.click();
-    await flush();
-    replies[0]!(CONVERSATION);
+    clickButton(root, "Quiz me");
+    clickButton(root, "Report wrong");
     await flush();
     const calibrate = [...root.querySelectorAll("button")].find(
       (b) => b.textContent === "Calibrate",
     );
     expect(calibrate?.disabled).toBe(true);
+    replies[0]!(CONVERSATION);
+    await flush();
+    expect(calibrate?.disabled).toBe(true);
     replies[1]!(CONVERSATION);
     await flush();
     expect(calibrate?.disabled).toBe(false);
+  });
+
+  it("explain it back with no calibration wiring opens its view and posts nothing on submit", async () => {
+    const { api, post } = fakeApi();
+    const root = mountPreactRoot(CardAssistant, {
+      api,
+      context: () => PAGE,
+      onBack: NOOP,
+    });
+    clickButton(root, "Explain it back");
+    await flush();
+    const answer = root.querySelector<HTMLTextAreaElement>(".study-turn-answer");
+    if (!answer) throw new Error("no explain-back answer box");
+    answer.value = "heat moves by contact";
+    answer.dispatchEvent(new Event("input"));
+    await flush();
+    root.querySelector<HTMLButtonElement>(".study-turn-submit")?.click();
+    await flush();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("keeps the quiz progress when the person types in the free-text box mid-quiz", async () => {
+    const quizConversation: StudyConversationOut = {
+      ...CONVERSATION,
+      turns: [
+        CONVERSATION.turns[0]!,
+        { ...CONVERSATION.turns[1]!, ref_kind: "quiz", ref_id: 3 },
+      ],
+    };
+    const getQuiz = vi.fn(async () => QUIZ);
+    const api: AssistantApi = {
+      startStudyAssistant: vi.fn(async () => CONVERSATION),
+      postStudyAssistantTurn: vi.fn(async () => quizConversation),
+      getStudyQuiz: getQuiz,
+      answerStudyQuizItem: vi.fn(async () => ({
+        ask_id: null,
+        attempt_id: 1,
+        quote: "the point quote",
+        status: "graded" as const,
+        verdict: "correct",
+      })),
+      getStudyGrade: vi.fn(),
+    };
+    const root = mountPreactRoot(CardAssistant, {
+      api,
+      context: () => PAGE,
+      onBack: NOOP,
+    });
+    clickButton(root, "Quiz me");
+    await vi.waitFor(() => {
+      if (root.querySelector(".study-turn-answer") === null) throw new Error("quiz not mounted");
+    });
+    const box = root.querySelector<HTMLInputElement>(".study-turn-answer");
+    if (!box) throw new Error("no quiz answer box");
+    box.value = "conduction";
+    box.dispatchEvent(new Event("input"));
+    await flush();
+    root.querySelector<HTMLButtonElement>(".study-turn-submit")?.click();
+    await vi.waitFor(() => {
+      if (root.querySelector(".study-turn-next") === null) throw new Error("not graded yet");
+    });
+    root.querySelector<HTMLButtonElement>(".study-turn-next")?.click();
+    await vi.waitFor(() => {
+      if (root.querySelector(".quiz-finished") === null) throw new Error("no result list yet");
+    });
+    typeFreeText(root, "still here");
+    // Preact runs effects after a frame, so one timer tick is not enough to see a reset.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(root.querySelector(".quiz-finished")).not.toBeNull();
+    expect(getQuiz).toHaveBeenCalledTimes(1);
+  });
+
+  it("a free-text turn sent mid-quiz keeps the quiz mounted with its results", async () => {
+    const quizConversation: StudyConversationOut = {
+      ...CONVERSATION,
+      turns: [
+        CONVERSATION.turns[0]!,
+        { ...CONVERSATION.turns[1]!, ref_kind: "quiz", ref_id: 3 },
+      ],
+    };
+    const getQuiz = vi.fn(async () => QUIZ);
+    const post = vi
+      .fn()
+      .mockResolvedValueOnce(quizConversation)
+      .mockResolvedValueOnce(CONVERSATION);
+    const api: AssistantApi = {
+      startStudyAssistant: vi.fn(async () => CONVERSATION),
+      postStudyAssistantTurn: post,
+      getStudyQuiz: getQuiz,
+      answerStudyQuizItem: vi.fn(async () => ({
+        ask_id: null,
+        attempt_id: 1,
+        quote: "the point quote",
+        status: "graded" as const,
+        verdict: "correct",
+      })),
+      getStudyGrade: vi.fn(),
+    };
+    const root = mountPreactRoot(CardAssistant, {
+      api,
+      context: () => PAGE,
+      onBack: NOOP,
+    });
+    clickButton(root, "Quiz me");
+    await vi.waitFor(() => {
+      if (root.querySelector(".study-turn-answer") === null) throw new Error("quiz not mounted");
+    });
+    const box = root.querySelector<HTMLInputElement>(".study-turn-answer");
+    if (!box) throw new Error("no quiz answer box");
+    box.value = "conduction";
+    box.dispatchEvent(new Event("input"));
+    await flush();
+    root.querySelector<HTMLButtonElement>(".study-turn-submit")?.click();
+    await vi.waitFor(() => {
+      if (root.querySelector(".study-turn-next") === null) throw new Error("not graded yet");
+    });
+    root.querySelector<HTMLButtonElement>(".study-turn-next")?.click();
+    await vi.waitFor(() => {
+      if (root.querySelector(".quiz-finished") === null) throw new Error("no result list yet");
+    });
+    typeFreeText(root, "still here");
+    await flush();
+    clickButton(root, "Send");
+    await vi.waitFor(() => {
+      if (post.mock.calls.length < 2) throw new Error("free-text turn not sent");
+    });
+    await flush();
+    expect(root.querySelector(".quiz-finished")).not.toBeNull();
+    expect(getQuiz).toHaveBeenCalledTimes(1);
   });
 
   it("explain it back queues the check for the concept and shows the covered and missed points", async () => {
@@ -851,14 +1003,16 @@ describe("CardAssistant", () => {
     answer.dispatchEvent(new Event("input"));
     await flush();
     root.querySelector<HTMLButtonElement>(".study-turn-submit")?.click();
-    await flush();
+    await vi.waitFor(() => {
+      if (root.querySelector(".study-turn-covered") === null) throw new Error("check not shown yet");
+    });
     expect(queue).toHaveBeenCalledWith({
       concept_id: 9,
       explanation: "heat moves by conduction",
     });
     expect(read).toHaveBeenCalledWith(4);
-    // Only the Explain it back mode turn posts; the explanation itself goes to the explain job.
-    expect(post).toHaveBeenCalledTimes(1);
+    // The explanation goes to the explain job only: no turn is posted.
+    expect(post).not.toHaveBeenCalled();
     expect(root.querySelector(".study-turn-covered")?.textContent).toContain(
       CONDUCTION_QUESTION,
     );
@@ -1060,6 +1214,101 @@ describe("CardAssistant", () => {
     await flush();
     expect(root.querySelector(".study-turn-status.err")).not.toBeNull();
     expect(root.querySelector(".study-turn-covered")).toBeNull();
+  });
+
+  it("report wrong sends the matched study concept id", async () => {
+    const { api, post } = fakeApi();
+    const root = mountPreactRoot(CardAssistant, {
+      api,
+      context: () => PAGE,
+      calibration: () => ({
+        kind: "matched",
+        api: { startStudyCalibration: vi.fn(), answerStudyCalibration: vi.fn() },
+        conceptId: studyId(9),
+      }),
+      onBack: NOOP,
+    });
+    clickButton(root, "Report wrong");
+    await flush();
+    expect(post).toHaveBeenCalledWith(
+      7,
+      expect.objectContaining({ button: "report", concept_id: 9 }),
+    );
+  });
+
+  it("report wrong is off with the reason when no concept matches", () => {
+    const { api, post } = fakeApi();
+    const root = mountPreactRoot(CardAssistant, {
+      api,
+      context: () => PAGE,
+      calibration: () => ({ kind: "unmatched", reason: "none" }),
+      onBack: NOOP,
+    });
+    const report = [...root.querySelectorAll("button")].find((b) => b.textContent === "Report wrong");
+    expect(report?.disabled).toBe(true);
+    expect(root.querySelector(".assistant-reason")?.textContent).toContain(
+      "No study concept matches this page.",
+    );
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("turns with empty text are not listed", async () => {
+    const withEmpty: StudyConversationOut = {
+      ...CONVERSATION,
+      turns: [{ ...CONVERSATION.turns[1]!, id: 5, text: "" }, CONVERSATION.turns[1]!],
+    };
+    const api: AssistantApi = {
+      startStudyAssistant: vi.fn(async () => CONVERSATION),
+      postStudyAssistantTurn: vi.fn(async () => withEmpty),
+    };
+    const root = mountPreactRoot(CardAssistant, {
+      api,
+      context: () => PAGE,
+      onBack: NOOP,
+    });
+    clickButton(root, "Report wrong");
+    await flush();
+    expect(root.querySelectorAll(".assistant-turn")).toHaveLength(1);
+  });
+
+  it("a second Quiz me press starts the new quiz at its first question", async () => {
+    const quizTurn = (quizId: number): StudyConversationOut => ({
+      ...CONVERSATION,
+      turns: [
+        CONVERSATION.turns[0]!,
+        { ...CONVERSATION.turns[1]!, ref_kind: "quiz", ref_id: quizId },
+      ],
+    });
+    const second: StudyQuizOut = {
+      id: 4,
+      items: [{ ...QUIZ.items[0]!, question_text: "What is radiation?" }],
+    };
+    const api: AssistantApi = {
+      startStudyAssistant: vi.fn(async () => CONVERSATION),
+      postStudyAssistantTurn: vi
+        .fn()
+        .mockResolvedValueOnce(quizTurn(3))
+        .mockResolvedValueOnce(quizTurn(4)),
+      getStudyQuiz: vi.fn(async (quizId: number) => (quizId === 3 ? QUIZ : second)),
+      answerStudyQuizItem: vi.fn(),
+      getStudyGrade: vi.fn(),
+    };
+    const root = mountPreactRoot(CardAssistant, {
+      api,
+      context: () => PAGE,
+      onBack: NOOP,
+    });
+    clickButton(root, "Quiz me");
+    await vi.waitFor(() => {
+      if (root.querySelector(".question")?.textContent !== "What is conduction?")
+        throw new Error("first quiz not shown");
+    });
+    clickButton(root, "Quiz me");
+    await vi.waitFor(() => {
+      if (root.querySelector(".question")?.textContent !== "What is radiation?")
+        throw new Error("second quiz not shown");
+    });
+    expect(root.querySelector(".quiz-progress")?.textContent).toBe("Question 1 of 1");
   });
 
   it("back calls onBack", () => {

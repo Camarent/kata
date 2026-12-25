@@ -17,7 +17,7 @@ import psycopg
 
 from kata_core.jobs.queue import Job
 from kata_core.quiz.allowlist import DEFAULT_SOURCES, HTTPS_SCHEME
-from kata_core.quiz.fetch import fetch_text
+from kata_core.quiz.fetch import fetch_text, quiz_headers
 from kata_core.quiz.questions import QuizShapeError, build_prompt, parse_questions
 from kata_core.storage.quiz import put_questions, put_source, source_text_sha256
 from kata_core.storage.quiz_sources import allowed_tier, row_licence
@@ -46,14 +46,16 @@ def licence_for(conn: psycopg.Connection[Any], user_id: int, url: str) -> str:
 
 
 def fetch_source(
-    conn: psycopg.Connection[Any], user_id: int, url: str, *, max_bytes: int
+    conn: psycopg.Connection[Any], user_id: int, url: str, *, max_bytes: int, contact: str
 ) -> tuple[int, str]:
     """Check `url` against `user_id`'s trusted sources, fetch its text, store the source.
 
+    `contact` is the `[quiz] fetch_contact` setting ("" for none), sent in the User-Agent.
     Return `(source_id, text)`. Raises ValueError before any fetch when the URL is not a trusted
     source of this user. Fetch errors (`QuizFetchError`) propagate, so the job fails with nothing
     stored.
     """
+    headers = quiz_headers(contact)
     tier = allowed_tier(conn, user_id, url)
     if tier is None:
         raise ValueError("quiz source is not on the trusted allowlist for this user")
@@ -62,6 +64,7 @@ def fetch_source(
         max_bytes=max_bytes,
         timeout_seconds=FETCH_TIMEOUT_SECONDS,
         allowed_schemes=QUIZ_SCHEMES,
+        headers=headers,
     )
     digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
     source_id = put_source(conn, url, int(tier), licence_for(conn, user_id, url), None, digest)
@@ -108,7 +111,7 @@ def store_questions(
     if not isinstance(raw, str):
         raise QuizShapeError("quiz output needs the model reply as text in raw")
     questions = parse_questions(raw, text)[:max_questions]
-    return put_questions(conn, source_id, questions)
+    return put_questions(conn, source_id, questions, owner_user_id=job.user_id)
 
 
 def _host(url: str) -> str:

@@ -5,6 +5,45 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.6.10] - 2026-12-25
+
+### Added
+
+- panel reads for study quiz, grade and scoped mini quiz answer
+
+### Fixed
+
+- exam mode refuses quiz source add, pending source by detail code
+- keep quiz mounted when free text is sent mid-quiz
+- one choice-quiz controller for card and panel, failed send shows study copy
+- read the source_pending code, not the plain detail string
+- refuse a daily answer on a point hidden after today's answer
+- grade read hides other users' private points and gates study.ask
+- keep the typed quiz source address on the first draw
+- close review findings a318 (stale-reply test, choose guard, named constant, Finish button tests)
+- style the quiz-* session, view and result classes
+- memoize quiz api so typing keeps quiz progress; restore out-of-order and disabled tests; cover explain without wiring
+- style daily session, limit, finished and results classes
+- do not resend a saved daily answer
+- study errors get own message; calibrate names the concept
+- move the failed-answer concept lookup SQL out of the route
+- quiz and daily use only points the person has met
+- add quiz.fetch_contact to the host config template
+- correct wrong-answer contract in quiz routes docstring
+- pin the job kind filter of the owner backfill
+- pin the button path and clamp the history length
+- require a host in web sources and pin http and second-goal sources
+- int point_id from ask ref_ids; test re-answer after a done ask with no GRADE line
+
+### Changed
+
+- move the point visibility query out of the pure planner module
+- one point_visible_to visibility rule for grade read, daily answer and attempt
+- correct answer check, met-points rule, study buttons and quiz grading
+- one grade-wait hook for the daily session and the quiz
+- cold tests lower known on wrong answers, quiz questions per owner
+- fix question-owner symbol and mark-known wording
+
 ## [0.6.9] - 2026-12-24
 
 ### Added

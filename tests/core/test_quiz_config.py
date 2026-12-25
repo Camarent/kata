@@ -15,6 +15,11 @@ def test_example_config_parses_quiz_section() -> None:
     assert cfg.get("quiz", "max_questions_per_source") > 0
 
 
+def test_example_config_fetch_contact_is_empty() -> None:
+    cfg = load_config(EXAMPLE_PATH, env={})
+    assert cfg.get("quiz", "fetch_contact") == ""
+
+
 def test_mini_quiz_size_at_most_five() -> None:
     cfg = load_config(EXAMPLE_PATH, env={})
     size = cfg.get("quiz", "mini_quiz_size")

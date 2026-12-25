@@ -2,7 +2,7 @@
 
 A source is one fetched text, keyed by (url, text_sha256); fetching the same text again returns the
 same row. Questions are cached per source, so a second write of the same questions adds no rows.
-Sources are shared by all users; questions carry no user id.
+Sources are shared by all users; each question carries the `owner_user_id` whose request made it.
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from kata_core.quiz.allowlist import url_host
+from kata_core.quiz.scope import source_key
 from kata_core.storage.quiz_sources import TRUSTED
 
 MINI_QUIZ_MAX = 5
@@ -51,19 +52,23 @@ def put_questions(
     conn: psycopg.Connection[Any],
     source_id: int,
     questions: list[dict[str, Any]],
+    owner_user_id: int,
 ) -> int:
-    """Cache the questions of one source; a question already cached for it is skipped.
+    """Cache the questions of one source for `owner_user_id`; a question already cached for that
+    owner and source is skipped.
 
     Returns the number of rows added by this call.
     """
     added = 0
     for item in questions:
         cursor = conn.execute(
-            "INSERT INTO quiz_question (source_id, question, choices, answer_index, quote) "
-            "VALUES (%s, %s, %s, %s, %s) "
-            "ON CONFLICT (source_id, question) DO NOTHING",
+            "INSERT INTO quiz_question "
+            "(source_id, owner_user_id, question, choices, answer_index, quote) "
+            "VALUES (%s, %s, %s, %s, %s, %s) "
+            "ON CONFLICT (source_id, owner_user_id, question) DO NOTHING",
             (
                 source_id,
+                owner_user_id,
                 item["question"],
                 Jsonb(item["choices"]),
                 item["answer_index"],
@@ -95,12 +100,17 @@ def list_questions(conn: psycopg.Connection[Any], limit: int) -> list[dict[str, 
 
 
 def list_mini_questions(
-    conn: psycopg.Connection[Any], user_id: int, limit: int
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    limit: int,
+    source_keys: frozenset[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Return up to `limit` cached questions `user_id` may see, with source link, tier and licence.
 
+    Only questions `user_id` owns are considered; a question with no owner is never served.
     A question is served only when its source host is a trusted row of `user_id`; a source URL
     whose host cannot be read matches no row and is not served.
+    When `source_keys` is given, only questions whose source `source_key` is in it are served.
     Tier 1 questions come first; higher tiers (tier 2 first) only fill the gap below the limit.
     The answer index is left out: the client never sees it.
     Capped at MINI_QUIZ_MAX like `list_questions`.
@@ -117,13 +127,16 @@ def list_mini_questions(
             "JOIN quiz_source s ON s.id = q.source_id "
             "JOIN quiz_allowed_source a ON a.user_id = %s AND a.status = %s "
             "AND position(a.host in lower(s.url)) > 0 "
+            "WHERE q.owner_user_id = %s "
             "ORDER BY s.tier, q.id, a.host LIMIT %s OFFSET %s",
-            (user_id, TRUSTED, MINI_QUIZ_PAGE, offset),
+            (user_id, TRUSTED, user_id, MINI_QUIZ_PAGE, offset),
         ).fetchall()
         for row in rows:
             if len(served) >= capped:
                 break
             if url_host(row[3]) != row[6]:
+                continue
+            if source_keys is not None and source_key(row[3]) not in source_keys:
                 continue
             served.append(
                 {
@@ -144,12 +157,20 @@ def list_mini_questions(
 def get_question(conn: psycopg.Connection[Any], question_id: int) -> dict[str, Any] | None:
     """Return one cached question with its answer index, or None when no such question exists."""
     row = conn.execute(
-        "SELECT id, choices, answer_index FROM quiz_question WHERE id = %s",
+        "SELECT id, question, choices, answer_index, quote, owner_user_id "
+        "FROM quiz_question WHERE id = %s",
         (question_id,),
     ).fetchone()
     if row is None:
         return None
-    return {"id": int(row[0]), "choices": list(row[1]), "answer_index": int(row[2])}
+    return {
+        "id": int(row[0]),
+        "question": str(row[1]),
+        "choices": list(row[2]),
+        "answer_index": int(row[3]),
+        "quote": str(row[4]),
+        "owner_user_id": None if row[5] is None else int(row[5]),
+    }
 
 
 def source_text_sha256(conn: psycopg.Connection[Any], source_id: int) -> str | None:

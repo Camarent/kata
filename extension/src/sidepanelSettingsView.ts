@@ -225,14 +225,21 @@ export function renderSettingsView(
     }
   }
   if (state.settingsPage === "allowlist") {
+    // Created before the draw, so the typed address and the drawn form share one object from the first keystroke.
+    state.quizSourceAdd ??= { address: "", busy: false, notice: null };
     tab.append(
-      renderSettingsAllowlist(allowlistProps(state.allowlist), {
+      renderSettingsAllowlist(allowlistProps(state.allowlist), state.quizSourceAdd, {
         onBack: () => handlers.settingsPages?.onBack(),
         onTrust: (sourceId) => {
           void handlers.onTrustSource?.(sourceId);
         },
         onRemove: (sourceId) => {
           void handlers.onRemoveSource?.(sourceId);
+        },
+        onAddressInput: (address) => handlers.quizSourceAdd?.setAddress(address),
+        onRefuseAddress: () => handlers.quizSourceAdd?.refuse(),
+        onAddQuizSource: (url) => {
+          void handlers.quizSourceAdd?.add(url);
         },
       }),
     );

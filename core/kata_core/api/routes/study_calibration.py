@@ -20,6 +20,7 @@ from kata_core.api.deps import Conn, current_user, get_cfg
 from kata_core.auth.service import UserContext
 from kata_core.config import Config
 from kata_core.graph.concepts import canonical_concept_id
+from kata_core.graph.reads import concept_detail
 from kata_core.study.calibration import (
     CalibrationRefused,
     ProbeState,
@@ -53,9 +54,11 @@ class AnswerIn(BaseModel):
 class CalibrationOut(BaseModel):
     run_id: int
     probe: int | None
+    probe_name: str | None = None
     done: bool
     asked: int
     written: list[int] = []
+    written_names: list[str] = []
     detail: str | None = None
 
 
@@ -83,7 +86,7 @@ def start_calibration(body: StartIn, ctx: Caller, conn: Conn, cfg: Cfg) -> Calib
     probe = next_probe(state, now)
     if probe is None:
         return _close(conn, run_id, state)
-    return CalibrationOut(run_id=run_id, probe=probe, done=False, asked=0)
+    return _probe_out(conn, ctx.user_id, run_id, probe, asked=0)
 
 
 @router.post(
@@ -98,7 +101,7 @@ def next_calibration_probe(run_id: int, ctx: Caller, conn: Conn, cfg: Cfg) -> Ca
         return CalibrationOut(run_id=run_id, probe=None, done=True, asked=run.state.asked)
     probe = next_probe(run.state, datetime.now(UTC))
     if probe is not None:
-        return CalibrationOut(run_id=run_id, probe=probe, done=False, asked=run.state.asked)
+        return _probe_out(conn, ctx.user_id, run_id, probe, asked=run.state.asked)
     return _close(conn, run_id, run.state)
 
 
@@ -133,7 +136,7 @@ def answer_calibration(
     probe = next_probe(after, now)
     if probe is not None:
         save_run(conn, run_id, after, ended=False)
-        return CalibrationOut(run_id=run_id, probe=probe, done=False, asked=after.asked)
+        return _probe_out(conn, ctx.user_id, run_id, probe, asked=after.asked)
     return _close(conn, run_id, after)
 
 
@@ -161,7 +164,37 @@ def _owned_run(
     return run
 
 
+def _concept_name(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> str | None:
+    """The concept's name when the graph read would show the concept to this user, else None."""
+    detail = concept_detail(conn, user_id, concept_id)
+    return None if detail is None else str(detail["name"])
+
+
+def _probe_out(
+    conn: psycopg.Connection[Any], user_id: int, run_id: int, probe: int, asked: int
+) -> CalibrationOut:
+    return CalibrationOut(
+        run_id=run_id,
+        probe=probe,
+        probe_name=_concept_name(conn, user_id, probe),
+        done=False,
+        asked=asked,
+    )
+
+
 def _close(conn: psycopg.Connection[Any], run_id: int, state: ProbeState) -> CalibrationOut:
     save_run(conn, run_id, state, ended=True)
     written = finish_probe(conn, state)
-    return CalibrationOut(run_id=run_id, probe=None, done=True, asked=state.asked, written=written)
+    written_names = [
+        name
+        for name in (_concept_name(conn, state.user_id, concept_id) for concept_id in written)
+        if name is not None
+    ]
+    return CalibrationOut(
+        run_id=run_id,
+        probe=None,
+        done=True,
+        asked=state.asked,
+        written=written,
+        written_names=written_names,
+    )

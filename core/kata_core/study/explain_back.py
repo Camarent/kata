@@ -3,7 +3,8 @@
 `queue_explain_back` builds the prompt from the concept's visible points, labelled 1..n with the core
 points first, and from related concepts (`anchors`). The output hook calls `apply_reply` with the parsed
 reply lines: it writes one concept-level attempt, one attempt per missed or wrong point, and moves the
-known state to learning. It never lowers a known state (`set_known`). `read_outcome` gives the API the
+known state to learning. A wrong concept verdict lowers a known concept (`lower_after_failed_answer`); a
+partial or correct one keeps it (`set_known`). `read_outcome` gives the API the
 result and the follow-up question about the first missed core point.
 """
 
@@ -29,7 +30,15 @@ from kata_core.study.asks import (
 )
 from kata_core.study.attempts import NewAttempt, write_attempt
 from kata_core.study.connections import KIND_RANK, Edge, KnownState, anchors
-from kata_core.study.known import CONFIDENCE_RANK, known_for_user, set_known
+from kata_core.study.known import (
+    CONFIDENCE_RANK,
+    FAILED_ANSWER_REASON,
+    KNOWN_STATE,
+    LEARNING_STATE,
+    known_for_user,
+    lower_after_failed_answer,
+    set_known,
+)
 from kata_core.study.lines import ParsedLine, parse_reply
 from kata_core.study.misconceptions import DEFAULT_RETEST_DAYS
 from kata_core.study.prompts import (
@@ -66,9 +75,6 @@ EXPLAIN_QTYPE = "explain"
 EXPLAIN_GRADER = "model"
 EXPLAIN_REASON = "explain_back"
 EXPLAIN_CONFIDENCE = "provisional"
-LEARNING_STATE = "learning"
-# Only a known concept may anchor another; "new" and "learning" never do.
-KNOWN_STATE = "known"
 
 WRONG_MISSING = "missing"
 WRONG_FACT = "wrong_fact"
@@ -241,11 +247,16 @@ def apply_reply(
     concept_id = ask.ref_ids[CONCEPT_KEY]
     at = now()
     retest_days = _retest_days()
+    verdict = concept_verdict(result)
     concept_attempt = write_attempt(
         conn,
-        _attempt(ask, at, concept_id, verdict=concept_verdict(result)),
+        _attempt(ask, at, concept_id, verdict=verdict),
         retest_days=retest_days,
     )
+    if verdict == "wrong":
+        lower_after_failed_answer(
+            conn, ask.user_id, concept_id, FAILED_ANSWER_REASON, concept_attempt
+        )
     for point_id in result.missed:
         write_attempt(
             conn,

@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from fastapi.testclient import TestClient
-from kata_core.study.asks import GRADE, STUDY_QUICK, queue_ask
+from kata_core.study.asks import GRADE, REWRITE, STUDY_QUICK, queue_ask
 from kata_core.study.known import set_known
 from kata_core.study.profile import DEFAULT_PROFILE
 from support.oidc import bearer_and_user
 from support.scratch_db import ScratchDatabase
 
 STUDY_PREFIX = "/v1/study"
+POINT_QUOTE = "A cell is the smallest unit of life."
 
 
 def _seed_point(db: ScratchDatabase) -> dict[str, int]:
@@ -196,3 +198,105 @@ def test_ask_poll_requires_token(client: TestClient) -> None:
     assert client.get(f"{STUDY_PREFIX}/asks/1").status_code == 401
     assert client.get(f"{STUDY_PREFIX}/known").status_code == 401
     assert client.get(f"{STUDY_PREFIX}/profile").status_code == 401
+
+
+def test_grade_read_is_pending_for_own_grade_ask_only(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    user_a, headers_a = bearer_and_user(db, "alice")
+    _, headers_b = bearer_and_user(db, "bob")
+    ids = _seed_point(db)
+    with db.connect() as conn:
+        conn.execute("UPDATE kg_points SET quote = %s WHERE id = %s", (POINT_QUOTE, ids["point"]))
+        grade_job = queue_ask(
+            conn, user_a, STUDY_QUICK, GRADE, "grade this", {"point": ids["point"]}
+        )
+        other_job = queue_ask(conn, user_a, STUDY_QUICK, REWRITE, "rewrite this", {})
+    own = client.get(f"{STUDY_PREFIX}/asks/{grade_job}/grade", headers=headers_a)
+    assert own.status_code == 200
+    assert own.json()["status"] == "pending"
+    assert own.json()["ask_id"] == grade_job
+    assert own.json()["verdict"] is None
+    assert own.json()["quote"] == POINT_QUOTE
+    assert (
+        client.get(f"{STUDY_PREFIX}/asks/{grade_job}/grade", headers=headers_b).status_code == 404
+    )
+    assert (
+        client.get(f"{STUDY_PREFIX}/asks/{other_job}/grade", headers=headers_a).status_code == 404
+    )
+    assert client.get(f"{STUDY_PREFIX}/asks/999999/grade", headers=headers_a).status_code == 404
+
+
+def test_grade_read_is_graded_with_verdict_and_quote(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    user_a, headers_a = bearer_and_user(db, "alice")
+    ids = _seed_point(db)
+    with db.connect() as conn:
+        conn.execute("UPDATE kg_points SET quote = %s WHERE id = %s", (POINT_QUOTE, ids["point"]))
+        grade_job = queue_ask(
+            conn, user_a, STUDY_QUICK, GRADE, "grade this", {"point": ids["point"]}
+        )
+        conn.execute(
+            "UPDATE jobs SET status = 'done', output = %s::jsonb WHERE id = %s",
+            (json.dumps({"raw": "GRADE|wrong|misses the point\n"}), grade_job),
+        )
+    graded = client.get(f"{STUDY_PREFIX}/asks/{grade_job}/grade", headers=headers_a)
+    assert graded.status_code == 200
+    assert graded.json()["status"] == "graded"
+    assert graded.json()["verdict"] == "wrong"
+    assert graded.json()["quote"] == POINT_QUOTE
+
+
+def test_grade_read_of_foreign_private_point_is_404_without_quote(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    user_a, headers_a = bearer_and_user(db, "alice")
+    user_b, _ = bearer_and_user(db, "bob")
+    ids = _seed_point(db)
+    private_quote = "Bob's private quote, never shown to alice."
+    with db.connect() as conn:
+        conn.execute(
+            "UPDATE kg_points SET quote = %s, owner_user_id = %s WHERE id = %s",
+            (private_quote, user_b, ids["point"]),
+        )
+        grade_job = queue_ask(
+            conn, user_a, STUDY_QUICK, GRADE, "grade this", {"point": ids["point"]}
+        )
+    response = client.get(f"{STUDY_PREFIX}/asks/{grade_job}/grade", headers=headers_a)
+    assert response.status_code == 404
+    assert private_quote not in response.text
+
+
+def test_wrong_attempt_on_point_lowers_known_to_learning(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    user, headers = bearer_and_user(db, "alice")
+    ids = _seed_point(db)
+    with db.connect() as conn:
+        set_known(conn, user, ids["concept"], "known", "provisional", "quiz", "seed")
+    wrong = client.post(
+        f"{STUDY_PREFIX}/attempts", json=_attempt_body(ids, verdict="wrong"), headers=headers
+    )
+    assert wrong.status_code == 201
+    known = client.get(f"{STUDY_PREFIX}/known", headers=headers).json()
+    assert [(row["concept_id"], row["state"]) for row in known] == [(ids["concept"], "learning")]
+
+
+def test_wrong_attempt_on_concept_lowers_known_to_learning(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    user, headers = bearer_and_user(db, "alice")
+    ids = _seed_point(db)
+    with db.connect() as conn:
+        set_known(conn, user, ids["concept"], "known", "provisional", "quiz", "seed")
+    body = {
+        "mode": "quiz",
+        "qtype": "recall",
+        "verdict": "wrong",
+        "grader": "exact",
+        "concept_id": ids["concept"],
+    }
+    assert client.post(f"{STUDY_PREFIX}/attempts", json=body, headers=headers).status_code == 201
+    known = client.get(f"{STUDY_PREFIX}/known", headers=headers).json()
+    assert [(row["concept_id"], row["state"]) for row in known] == [(ids["concept"], "learning")]
