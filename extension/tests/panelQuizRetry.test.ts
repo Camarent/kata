@@ -9,6 +9,7 @@ import type { TokenStore } from "../src/tokenStore";
 import { renderTracksView } from "../src/trackViews";
 import { renderReviewQuiz } from "../src/sidepanelReviewView";
 import { REVIEW_QUIZ_EMPTY, TRACK_QUIZ_EMPTY } from "../src/ui/strings";
+import { studyMessage } from "../src/ui/userMessage";
 import { MINI_QUIZ_TIMEOUT_MS, QUIZ_RETRY_LABEL } from "../src/ui/quizStrings";
 
 afterEach(() => {
@@ -389,5 +390,58 @@ describe("quiz run in state", () => {
     reply.resolve({ ok: true, data: answer });
     await flush();
     expect(state.reviewQuiz?.run?.phase.kind).toBe("answered");
+  });
+
+  it("two concepts marked before either reply both land on the run in state", async () => {
+    const firstMark = deferredReply();
+    const secondMark = deferredReply();
+    const { state, handlers } = quizHarness([
+      { ok: true, data: [miniQuestion(1), miniQuestion(2)] },
+      { ok: true, data: answer },
+      { ok: true, data: { ...answer, concept: { id: 6, label: "ACK" } } },
+      firstMark.promise,
+      secondMark.promise,
+    ]);
+
+    handlers.trackDetail?.onQuiz?.();
+    await flush();
+    handlers.quizRun?.onChoose(0);
+    await flush();
+    handlers.quizRun?.onNext();
+    handlers.quizRun?.onChoose(0);
+    await flush();
+    handlers.quizRun?.onNext();
+    handlers.quizRun?.onMarkKnown(5);
+    handlers.quizRun?.onMarkKnown(6);
+    firstMark.resolve({ ok: true });
+    await flush();
+    secondMark.resolve({ ok: true });
+    await flush();
+
+    expect(state.reviewQuiz?.run?.marks).toEqual({
+      5: { kind: "marked" },
+      6: { kind: "marked" },
+    });
+  });
+
+  it("a failed answer send shows the study copy of the error and lets the pick be made again", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { sendMessage, state, handlers } = quizHarness([
+      { ok: true, data: [miniQuestion(1)] },
+      { ok: false, error: "boom" },
+    ]);
+
+    handlers.trackDetail?.onQuiz?.();
+    await flush();
+    handlers.quizRun?.onChoose(0);
+    await flush();
+    const expected = studyMessage(new Error("boom"));
+    warn.mockRestore();
+
+    expect(state.reviewQuiz?.run?.phase).toEqual({ kind: "failed", message: expected });
+    expect(expected).not.toContain("boom");
+    handlers.quizRun?.onChoose(1);
+    expect(state.reviewQuiz?.run?.phase).toEqual({ kind: "sending", choice: 1 });
+    expect(sendMessage.mock.calls.filter((call) => call[0].type === "panel:miniQuizAnswer")).toHaveLength(2);
   });
 });

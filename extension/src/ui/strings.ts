@@ -781,7 +781,6 @@ export const TEXT_QUIZ_RUN = [
 export const QUIZ_RUN_TEXT = {
   stop: TEXT_QUIZ_RUN[3],
   error: TEXT_QUIZ_RUN[7],
-  answerFailed: TEXT_QUIZ_RUN[7],
   offline: TEXT_QUIZ_RUN[8],
   loading: TEXT_QUIZ_RUN[9],
 } as const;

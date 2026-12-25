@@ -3,19 +3,14 @@ import type { MiniQuestion } from "./coreClientTypes";
 import type { PanelMessage } from "./messages";
 import type { ReviewQuizRun, PanelState } from "./sidepanelState";
 import { MINI_QUIZ_TIMEOUT_MS } from "./ui/quizStrings";
-import { QUIZ_RUN_TEXT } from "./ui/strings";
+import { startRun } from "./ui/choiceQuizRun";
 import {
-  answered,
-  answerFailed,
-  choose,
-  currentQuestion,
-  markRefused,
-  markedKnown,
-  next,
-  startMark,
-  startRun,
-  type ChoiceRun,
-} from "./ui/choiceQuizRun";
+  chooseAnswer,
+  markKnown,
+  nextQuestion,
+  type ChoiceQuizSend,
+  type ChoiceQuizStore,
+} from "./ui/choiceQuizController";
 
 /** The scope of a track quiz: the track of the open quiz screen. Undefined when no track quiz is open. */
 export function openTrackScope(state: PanelState): MiniQuizScope | undefined {
@@ -58,45 +53,44 @@ export async function loadMiniQuiz(
   }
 }
 
-/** Applies a reply's step to the run only while that step's pick is still the open run, so a Stop or a newer pick drops it. */
-function settleRun(state: PanelState, sent: ChoiceRun, stepped: ChoiceRun, draw: () => void): void {
-  const current = state.reviewQuiz;
-  if (current?.run !== sent) return;
-  state.reviewQuiz = { ...current, run: stepped };
-  draw();
+/** The run store of the panel: the run on screen while the quiz is ready, redrawn on each write. */
+function panelStore(state: PanelState, draw: () => void): ChoiceQuizStore {
+  return {
+    read: () => {
+      const current = state.reviewQuiz;
+      return current?.status === "ready" ? current.run : undefined;
+    },
+    write: (run) => {
+      const current = state.reviewQuiz;
+      if (current?.status !== "ready") return;
+      state.reviewQuiz = { ...current, run };
+      draw();
+    },
+  };
 }
 
-/** Picks a choice on the question on screen and sends its answer; the reply counts it only while the pick is still the run's. */
+/** The panel's sends for the quiz run: one answer request and one Mark as Known request. */
+function panelSends(send: <T>(message: PanelMessage) => Promise<T>): ChoiceQuizSend {
+  return {
+    answer: (questionId, choice) =>
+      send<MiniQuizAnswerOut>({ type: "panel:miniQuizAnswer", questionId, choice }),
+    markKnown: (conceptId) => send<void>({ type: "panel:setConcept", conceptId, state: "known" }),
+  };
+}
+
+/** Picks a choice on the question on screen and sends its answer; the reply counts it only while the run is still open. */
 export function chooseQuizAnswer(
   state: PanelState,
   send: <T>(message: PanelMessage) => Promise<T>,
   draw: () => void,
   choice: number,
 ): void {
-  const current = state.reviewQuiz;
-  const run = current?.run;
-  if (current?.status !== "ready" || run === undefined) return;
-  const question = currentQuestion(run);
-  if (question === undefined) return;
-  const sent = choose(run, choice);
-  if (sent === run) return;
-  state.reviewQuiz = { ...current, run: sent };
-  draw();
-  void send<MiniQuizAnswerOut>({ type: "panel:miniQuizAnswer", questionId: question.id, choice }).then(
-    (answer) => settleRun(state, sent, answered(sent, answer), draw),
-    () => settleRun(state, sent, answerFailed(sent, QUIZ_RUN_TEXT.answerFailed), draw),
-  );
+  chooseAnswer(panelStore(state, draw), panelSends(send), choice);
 }
 
 /** Goes on from an answered question to the next one, or to the result screen. */
 export function nextQuizQuestion(state: PanelState, draw: () => void): void {
-  const current = state.reviewQuiz;
-  const run = current?.run;
-  if (current?.status !== "ready" || run === undefined) return;
-  const stepped = next(run);
-  if (stepped === run) return;
-  state.reviewQuiz = { ...current, run: stepped };
-  draw();
+  nextQuestion(panelStore(state, draw));
 }
 
 /** Marks a concept known once: the send is made only from an idle or refused mark. */
@@ -106,15 +100,5 @@ export function markQuizConceptKnown(
   draw: () => void,
   conceptId: number,
 ): void {
-  const current = state.reviewQuiz;
-  const run = current?.run;
-  if (current?.status !== "ready" || run === undefined) return;
-  const starting = startMark(run, conceptId);
-  if (starting === run) return;
-  state.reviewQuiz = { ...current, run: starting };
-  draw();
-  void send<void>({ type: "panel:setConcept", conceptId, state: "known" }).then(
-    () => settleRun(state, starting, markedKnown(starting, conceptId), draw),
-    () => settleRun(state, starting, markRefused(starting, conceptId), draw),
-  );
+  markKnown(panelStore(state, draw), panelSends(send), conceptId);
 }
