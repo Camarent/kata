@@ -248,6 +248,26 @@ def test_grade_read_is_graded_with_verdict_and_quote(
     assert graded.json()["quote"] == POINT_QUOTE
 
 
+def test_grade_read_of_foreign_private_point_is_404_without_quote(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    user_a, headers_a = bearer_and_user(db, "alice")
+    user_b, _ = bearer_and_user(db, "bob")
+    ids = _seed_point(db)
+    private_quote = "Bob's private quote, never shown to alice."
+    with db.connect() as conn:
+        conn.execute(
+            "UPDATE kg_points SET quote = %s, owner_user_id = %s WHERE id = %s",
+            (private_quote, user_b, ids["point"]),
+        )
+        grade_job = queue_ask(
+            conn, user_a, STUDY_QUICK, GRADE, "grade this", {"point": ids["point"]}
+        )
+    response = client.get(f"{STUDY_PREFIX}/asks/{grade_job}/grade", headers=headers_a)
+    assert response.status_code == 404
+    assert private_quote not in response.text
+
+
 def test_wrong_attempt_on_point_lowers_known_to_learning(
     client: TestClient, db: ScratchDatabase
 ) -> None:
