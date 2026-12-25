@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import functools
+import threading
 import urllib.parse
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 import pytest
 
 from browser import shared_browser
+from browser.conftest import PAGES_DIR
 
 PROBE = "kata_probe"
 # Same server and port as page_server, another origin: localhost is not 127.0.0.1.
@@ -105,4 +109,36 @@ def test_reset_clears_origin_left_before_a_repeated_url(
     driver.get(f"{second_origin}/sample.html")
     _assert_page_state_empty(driver, PROBE)
     driver.get(f"{first_origin}/sample.html")
+    _assert_page_state_empty(driver, PROBE)
+
+
+class _UncachedHandler(SimpleHTTPRequestHandler):
+    """Forbids caching, so going back to a served page asks the server again."""
+
+    def end_headers(self) -> None:
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
+
+@pytest.mark.parametrize("browser_name", ["chrome", "firefox"])
+def test_reset_walks_past_history_of_a_stopped_server(
+    request: pytest.FixtureRequest, browser_name: str, driver: Any, page_server: str
+) -> None:
+    # A function-scoped page_server is gone by the time the next case resets the tab that used it.
+    handler = functools.partial(_UncachedHandler, directory=str(PAGES_DIR))
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as stopped:
+        thread = threading.Thread(target=stopped.serve_forever)
+        thread.start()
+        try:
+            driver.get(f"http://127.0.0.1:{stopped.server_address[1]}/sample.html")
+        finally:
+            stopped.shutdown()
+            thread.join()
+    driver.get(f"{page_server}/sample.html")
+    _write_page_state(driver, PROBE)
+
+    _reset_case_shared(request, browser_name)
+
+    assert len(driver.window_handles) == 1
+    driver.get(f"{page_server}/sample.html")
     _assert_page_state_empty(driver, PROBE)
