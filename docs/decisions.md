@@ -1112,7 +1112,7 @@ The floating card uses `position: fixed`, so it does not scroll with the page. A
 
 ## Quiz me on the card opens a quiz on the page
 
-Quiz me opens a floating quiz on the page, not the extension panel. The quiz shows up to five questions. The model grades each answer: the card waits a bounded time for a pending grade (up to 30 reads, one second apart) and then shows the verdict, says that the grade failed, or keeps the wait state. The quiz ends with a result list. Reason: the owner asked for the quiz to stay on the page; a model grade is the only grade of a free answer.
+Quiz me opens a floating quiz on the page, not the extension panel. The quiz shows up to five questions. An answer that matches the stored answer exactly is graded without a model (`grade_recall`); any other free answer goes to the model. The card waits a bounded time for a pending grade (up to 30 reads, one second apart) and then shows the verdict, says that the grade failed, or keeps the wait state. The quiz ends with a result list. Reason: the owner asked for the quiz to stay on the page; a free answer that is not an exact match needs the model.
 
 ## Stop scan holds the stopped strip
 
