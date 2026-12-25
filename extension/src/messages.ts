@@ -94,7 +94,7 @@ export interface RuntimeLike {
 }
 
 /** Reply to a panel message: the result, or the error text; `status` and `code` are set when the core refused it (CoreHttpError). */
-export type PanelReply = { ok: true; data?: unknown; cancelled?: true } | { ok: false; error: string; status?: number; code?: string };
+export type PanelReply = { ok: true; data?: unknown; cancelled?: true } | { ok: false; error: string; status?: number; code?: string; detail?: string };
 
 /** A browser tab as the extension reads it: id, URL and title, each optional as in the browser's own type. */
 export interface PanelTab {

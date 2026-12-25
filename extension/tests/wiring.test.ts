@@ -792,6 +792,16 @@ describe("background tracks, exam results and ignored list wiring", () => {
     expect(sentTo(fetchImpl).body).toEqual({ url: "https://example.org/q" });
   });
 
+  it("addQuizSource passes the core's plain detail string on a refusal", async () => {
+    const chrome = fakeChrome();
+    const detail = "source is pending: the owner must trust it before a quiz uses it";
+    const fetchImpl = fakeCoreFetch({
+      "POST /quiz/sources": () => new Response(JSON.stringify({ detail }), { status: 400 }),
+    });
+    wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
+    expect(await chrome.send({ type: "panel:addQuizSource", url: "https://example.org/q" })).toMatchObject({ ok: false, status: 400, detail });
+  });
+
   it("panel:miniQuiz fetches the mini quiz and replies with its questions", async () => {
     const chrome = fakeChrome();
     const questions = [{ id: 4, question: "What is SYN?", choices: ["SYN", "ACK"], licence: "CC0", source_url: "https://example.org/q", tier: 1 }];

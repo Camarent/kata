@@ -19,7 +19,7 @@ async function refusable(call: () => Promise<unknown>): Promise<PanelReply> {
     const data = await call();
     return data === undefined ? { ok: true } : { ok: true, data };
   } catch (err) {
-    if (err instanceof CoreHttpError) return { ok: false, error: err.message, status: err.status, code: err.code };
+    if (err instanceof CoreHttpError) return { ok: false, error: err.message, status: err.status, code: err.code, detail: err.detail };
     throw err;
   }
 }

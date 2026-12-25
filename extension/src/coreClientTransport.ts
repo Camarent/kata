@@ -113,14 +113,15 @@ function isHealthReport(value: unknown): value is HealthReport {
   return Object.values(checks).every((passed) => typeof passed === "boolean");
 }
 
-/** The stable `detail.code` of an error body, or undefined when the body has none. */
-async function errorCode(res: Response): Promise<string | undefined> {
+/** The `detail.code` and the plain `detail` string of an error body, each undefined when the body has none. */
+async function errorInfo(res: Response): Promise<{ code?: string; detail?: string }> {
   const body = (await res.json().catch(() => undefined)) as
     { detail?: unknown } | undefined;
   const detail = body?.detail;
-  if (typeof detail !== "object" || detail === null) return undefined;
+  if (typeof detail === "string") return { detail };
+  if (typeof detail !== "object" || detail === null) return {};
   const code = (detail as { code?: unknown }).code;
-  return typeof code === "string" ? code : undefined;
+  return typeof code === "string" ? { code } : {};
 }
 
 export class CoreTransport {
@@ -215,7 +216,10 @@ export class CoreTransport {
           conflict.doc ?? null,
         );
       }
-      if (!res.ok) throw new CoreHttpError(res.status, await errorCode(res));
+      if (!res.ok) {
+        const info = await errorInfo(res);
+        throw new CoreHttpError(res.status, info.code, info.detail);
+      }
       if (res.status === 204) return undefined as T;
       return (await res.json()) as T;
     });

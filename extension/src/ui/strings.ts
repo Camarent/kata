@@ -1066,6 +1066,15 @@ export const TEXT_SETTINGS_ALLOWLIST = [
 /** Pending section copy of the allowed sources page: off-inventory copy, not yet approved in screen-inventory.json, so kept out of TEXT_SETTINGS_ALLOWLIST. */
 export const OFF_INVENTORY_SETTINGS_ALLOWLIST = ["Pending", "Trust"] as const;
 
+/** Add-a-source copy of the allowed sources page: off-inventory copy, kept out of TEXT_SETTINGS_ALLOWLIST. */
+export const OFF_INVENTORY_QUIZ_SOURCE = [
+  "Quiz source address",
+  "Add",
+  "Only https addresses can be added.",
+  "Reading this source. Questions appear when they are ready.",
+  "This site is not trusted yet. Trust it above, then add the address again.",
+] as const;
+
 /** Name attribute of the add-domain input in the allowed sources form; a form field name, not visible copy. */
 const SETTINGS_DOMAIN_FIELD_NAME = "domain";
 

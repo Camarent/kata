@@ -39,7 +39,7 @@ import {
   renderSettingsJokes,
   renderSettingsSites,
 } from "./settingsPages";
-import { renderSettingsAllowlist } from "./settingsAllowlist";
+import { EMPTY_QUIZ_SOURCE_ADD, renderSettingsAllowlist } from "./settingsAllowlist";
 import {
   renderSettingsConnection,
   renderSignOutConfirm,
@@ -88,7 +88,7 @@ interface ScreenArgs {
   "settings-sites": { props: Arg<typeof renderSettingsSites, 0>; ctx: Arg<typeof renderSettingsSites, 1> };
   "settings-jokes": { props: Arg<typeof renderSettingsJokes, 0>; ctx: Arg<typeof renderSettingsJokes, 1> };
   "settings-appearance": { props: Arg<typeof renderSettingsAppearance, 0>; ctx: Arg<typeof renderSettingsAppearance, 1> };
-  "settings-allowlist": { props: Arg<typeof renderSettingsAllowlist, 0>; ctx: Arg<typeof renderSettingsAllowlist, 1> };
+  "settings-allowlist": { props: Arg<typeof renderSettingsAllowlist, 0>; ctx: Arg<typeof renderSettingsAllowlist, 2> };
   "ignored-list": { props: Arg<typeof renderIgnoredList, 0>; ctx: Arg<typeof renderIgnoredList, 1> };
 }
 
@@ -140,7 +140,7 @@ export const SCREENS: InventoryRegistry = {
   "settings-sites": (props, handlers) => renderSettingsSites(props, handlers),
   "settings-jokes": (props, handlers) => renderSettingsJokes(props, handlers),
   "settings-appearance": (props, handlers) => renderSettingsAppearance(props, handlers),
-  "settings-allowlist": (props, handlers) => renderSettingsAllowlist(props, handlers),
+  "settings-allowlist": (props, handlers) => renderSettingsAllowlist(props, EMPTY_QUIZ_SOURCE_ADD, handlers),
   "ignored-list": (props, handlers) => renderIgnoredList(props, handlers),
 };
 

@@ -27,6 +27,20 @@ import type { TracksTabProps } from "./ui/panel/tracksTab";
 import type { SortKey, SortOrder } from "./ui/sortControl";
 import type { TrackTree } from "./trackTree";
 
+/** Outcome of the last "Add" on the Allowed sources page; null until the first try. */
+export type QuizSourceNotice =
+  | { kind: "refused" }
+  | { kind: "accepted" }
+  | { kind: "pending" }
+  | { kind: "failed"; text: string };
+
+/** The add-a-source form: the typed address, whether a request runs, and the last outcome. */
+export type QuizSourceAddState = {
+  address: string;
+  busy: boolean;
+  notice: QuizSourceNotice | null;
+};
+
 /** The course page the Courses tab opened: its title and version, and its concepts once loaded. */
 export interface CoursePageState {
   title: string;
@@ -247,6 +261,8 @@ export interface PanelState {
   settingsPage?: SettingsPage | null;
   /** Allowed sources (trusted and pending) the Allowed sources page lists; unset means still loading. */
   allowlist?: AllowedSource[] | null;
+  /** Add-a-source form on the Allowed sources page: the typed address survives redraws. */
+  quizSourceAdd?: QuizSourceAddState;
   /** Reason the last "Add this site" was refused; shown on the sites page until the next try. */
   sitesError?: string | null;
   /** Exam screen the Settings tab opened: the entry form (failed after a refused save) or a stored result. */

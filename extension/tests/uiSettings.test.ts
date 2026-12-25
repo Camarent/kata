@@ -21,7 +21,7 @@ import {
   renderSettingsJokes,
   renderSettingsSites,
 } from "../src/ui/panel/settingsPages";
-import { renderSettingsAllowlist } from "../src/ui/panel/settingsAllowlist";
+import { EMPTY_QUIZ_SOURCE_ADD, renderSettingsAllowlist } from "../src/ui/panel/settingsAllowlist";
 import { BackButton } from "../src/ui/panel/backButton";
 import { mountPreact } from "../src/ui/jsx/mount";
 import {
@@ -384,14 +384,15 @@ describe("settings appearance", () => {
 });
 
 describe("settings allowed sources", () => {
-  it("shows the empty page: title, free-to-read note and Back, with no tier lists or add form", () => {
+  it("shows the empty page: title, free-to-read note, the add form and Back, with no tier lists", () => {
     const onBack = vi.fn();
-    const screen = renderSettingsAllowlist(undefined, { onBack });
+    const screen = renderSettingsAllowlist(undefined, EMPTY_QUIZ_SOURCE_ADD, { onBack });
     expect(allText(screen)).toContain(TEXT_SETTINGS_ALLOWLIST[0]);
     expect(allText(screen)).toContain(TEXT_SETTINGS_ALLOWLIST[8]);
     expect(
       screen.querySelector(".make-tier1, .remove-domain, form"),
     ).toBeNull();
+    expect(screen.querySelector(".quiz-source-address")).not.toBeNull();
     buttonNamed(screen, TEXT_SETTINGS_ALLOWLIST[9]).click();
     expect(onBack).toHaveBeenCalledOnce();
   });
@@ -402,6 +403,7 @@ describe("settings allowed sources", () => {
         trusted: [{ id: 4, host: "wiki.example", tier: 1 }],
         pending: [{ id: 9, host: "notes.example" }],
       },
+      EMPTY_QUIZ_SOURCE_ADD,
       { onBack: vi.fn(), onRemove: vi.fn(), onTrust: vi.fn() },
     );
     expect(allText(screen)).toContain("wiki.example");
@@ -419,6 +421,7 @@ describe("settings allowed sources", () => {
         trusted: [{ id: 4, host: "wiki.example", tier: 2 }],
         pending: [{ id: 9, host: "notes.example" }],
       },
+      EMPTY_QUIZ_SOURCE_ADD,
       { onRemove, onTrust },
     );
     buttonNamed(screen, OFF_INVENTORY_SETTINGS_ALLOWLIST[1]).click();
@@ -436,6 +439,7 @@ describe("settings allowed sources", () => {
         trusted: [{ id: 1, host: "<img src=x>bad.example", tier: 1 }],
         pending: [],
       },
+      EMPTY_QUIZ_SOURCE_ADD,
       { onRemove: vi.fn() },
     );
     expect(screen.querySelector("img")).toBeNull();
