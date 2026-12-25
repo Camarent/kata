@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from browser.panel_page import deep_find, open_panel, panel_url, wait_for_signed_in_panel
+from browser.panel_page import click_retrying_stale, deep_find, open_panel, panel_url, wait_for_signed_in_panel
 from browser.shots import set_viewport
 from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import stub_core
@@ -86,9 +86,9 @@ def _open_settings(driver: Any, browser_name: str, base_url: str) -> None:
     grant_host_permission(driver, base_url)
     driver.get(panel_url(browser_name))
     wait_for_signed_in_panel(driver, WAIT_SECONDS)
-    driver.find_element("css selector", SETTINGS_TAB_SELECTOR).click()
+    click_retrying_stale(driver, SETTINGS_TAB_SELECTOR)
     wait_until(driver, WAIT_SECONDS, lambda d: deep_find(d, MODELS_BUTTON_SELECTOR) is not None)
-    driver.find_element("css selector", MODELS_BUTTON_SELECTOR).click()
+    click_retrying_stale(driver, MODELS_BUTTON_SELECTOR)
     wait_until(driver, WAIT_SECONDS, lambda d: deep_find(d, LOCAL_MODEL_SELECTOR) is not None)
 
 
