@@ -1,4 +1,4 @@
-"""Prototype shots of the exam mode screens: switch, result, proposals, error, pin dot and unreadable notice.
+"""Prototype shots of the exam mode screens: switch, result, proposals, error, pin dot, unreadable notice and import.
 
 Each screen id of the extension inventory (extension/tests/fixtures/screen-inventory.json) has one setup that
 drives the built extension through its real controls: the exam mode switch in the side panel, a content page
@@ -30,6 +30,8 @@ DEAD_CORE_URL = "http://127.0.0.1:1"
 SWITCH_SELECTOR = "wa-switch.exam-mode-switch"
 PIN_DOT_SELECTOR = ".pin-exam-dot"
 UNREADABLE_SELECTOR = "#kata-exam-unreadable"
+IMPORT_OPEN_SELECTOR = "button.em-import-open"
+IMPORT_CHOOSE_SELECTOR = "section.em-import label.em-import-choose"
 # Static stub page with two unlabelled radio choices: the reader cannot read it (examModeReader unreadable).
 UNREADABLE_PAGE_PATH = "/exam_unreadable.html"
 RESULT_HEADING_SELECTOR = "h2.em-result-title"
@@ -164,6 +166,14 @@ def _setup_unreadable(ctx: ShotContext) -> None:
     ctx.wait.until(lambda d: deep_exists(d, UNREADABLE_SELECTOR))
 
 
+def _setup_import(ctx: ShotContext) -> None:
+    # The import entry button shows on the Scan tab while exam mode is on (sidepanel drawExamControls).
+    _set_exam_mode(ctx, on=True)
+    _wait_present(ctx, IMPORT_OPEN_SELECTOR)
+    ctx.driver.execute_script("document.querySelector(arguments[0]).click()", IMPORT_OPEN_SELECTOR)
+    _wait_present(ctx, IMPORT_CHOOSE_SELECTOR)
+
+
 # One setup per exam screen id; each runs before every size of the shot plan.
 SCREEN_SETUPS: dict[str, Callable[[ShotContext], None]] = {
     "em-switch": _setup_switch,
@@ -172,10 +182,11 @@ SCREEN_SETUPS: dict[str, Callable[[ShotContext], None]] = {
     "em-proposals": _setup_proposals,
     "em-error": _setup_error,
     "em-unreadable": _setup_unreadable,
+    "em-import": _setup_import,
 }
-# The six exam screen ids of the inventory. A screen goes in UNREACHABLE only after its caller chain was traced.
+# The seven exam screen ids of the inventory. A screen goes in UNREACHABLE only after its caller chain was traced.
 GROUP_IDS = frozenset(
-    {"em-switch", "em-result", "em-proposals", "em-error", "em-pin", "em-unreadable"}
+    {"em-switch", "em-result", "em-proposals", "em-error", "em-pin", "em-unreadable", "em-import"}
 )
 UNREACHABLE: dict[str, str] = {}
 

@@ -24,6 +24,7 @@ from tests.browser import (
     test_shots_proto_study,
     test_shots_proto_tracks,
 )
+from tests.browser import shots
 from tests.browser.proto_shots import INVENTORY_ALIASES
 from tests.browser.shots import SHOT_PLAN_PATH, SHOTS_DIR_ENV, load_shot_plan, set_viewport, shoot
 
@@ -104,6 +105,54 @@ def test_set_viewport_sets_inner_width_and_shot_png_width(
     assert names == [path.name]
     assert inner_width == width
     assert png_width == width
+
+
+class SettlingViewportDriver:
+    """Fake window: the viewport shows the requested size only after SETTLE_READS reads since the last resize.
+
+    Before that the viewport is a little smaller than requested. When stuck_at is set, the viewport
+    always reports stuck_at, whatever the window is resized to.
+    """
+
+    SETTLE_READS = 3
+
+    def __init__(self, stuck_at: tuple[int, int] | None = None) -> None:
+        self.stuck_at = stuck_at
+        self.requested = (0, 0)
+        self.reads_since_resize = 0
+        self.resizes: list[tuple[int, int]] = []
+
+    def set_window_size(self, width: int, height: int) -> None:
+        self.requested = (width, height)
+        self.reads_since_resize = 0
+        self.resizes.append((width, height))
+
+    def get_window_size(self) -> dict[str, int]:
+        return {"width": self.requested[0], "height": self.requested[1]}
+
+    def execute_script(self, script: str) -> list[int]:
+        self.reads_since_resize += 1
+        if self.stuck_at is not None:
+            return list(self.stuck_at)
+        width, height = self.requested
+        if self.reads_since_resize < self.SETTLE_READS:
+            return [width - 10, height - 10]
+        return [width, height]
+
+
+def test_set_viewport_waits_for_a_slow_viewport_instead_of_correcting_it() -> None:
+    driver = SettlingViewportDriver()
+    set_viewport(driver, 390, 844)
+    assert driver.resizes == [(390, 844)]
+
+
+def test_set_viewport_raises_within_the_wait_bound_when_the_size_never_matches(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(shots, "VIEWPORT_WAIT_SECONDS", 0.1)
+    driver = SettlingViewportDriver(stuck_at=(380, 834))
+    with pytest.raises(AssertionError, match="viewport is 380x834, requested 390x844"):
+        set_viewport(driver, 390, 844)
 
 
 def test_every_panel_screen_in_plan_has_a_shot_setup() -> None:

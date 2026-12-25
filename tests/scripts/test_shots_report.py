@@ -82,6 +82,7 @@ EXPECTED_SCREENS = [
     "em-proposals",
     "em-error",
     "em-unreadable",
+    "em-import",
 ]
 
 
