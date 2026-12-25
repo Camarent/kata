@@ -6,6 +6,7 @@ import base64
 import hashlib
 import json
 import os
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -99,6 +100,12 @@ def deep_find_all(driver: Any, css: str) -> list[Any]:
         return []
     if found:
         return found
+    return _webdriver_find_all(driver, css)
+
+
+def _webdriver_find_all(driver: Any, css: str) -> list[Any]:
+    """Matches of css inside the overlay hosts' shadow roots, found through WebDriver (Firefox fallback)."""
+    found: list[Any] = []
     for host in driver.find_elements("css selector", OVERLAY_HOST_SELECTOR):
         try:
             root = host.shadow_root
@@ -119,25 +126,94 @@ def deep_exists(driver: Any, css: str) -> bool:
     return deep_find(driver, css) is not None
 
 
-def deep_click_collapsed_icon(driver: Any, css: str) -> bool:
-    """Click the collapsed pin icon: the first match of css that is not in .pinwrap (content.ts).
+def run_on_first_match(driver: Any, css: str, body_js: str, keep_js: str = "true") -> Any:
+    """Run body_js on the first element matching css that keep_js accepts, in ONE execute_script call.
 
-    The icon sits in the card host's shadow root, so it is found with deep_find_all. False when none.
+    The page script walks the light DOM and open shadow roots (_DEEP_COLLECT_JS). Inside body_js, `el` is the
+    match; body_js must `return` a value. keep_js is a JS expression on `candidate`. Returns that value, or
+    None when the page sees no match: the caller then falls back to WebDriver (Firefox content-script roots).
+    A redraw that stales the match inside the page call also returns None, as deep_find_all does: the caller's
+    wait polls again instead of an exception leaving the helper.
+    Read-only callers without a WebDriver fallback (the sign-out confirm read) see the panel's own page, which
+    Firefox does not hide behind a content-script shadow root, so the page call alone is the read.
     """
-    for button in deep_find_all(driver, css):
-        if driver.execute_script("return !arguments[0].closest('.pinwrap')", button):
-            driver.execute_script("arguments[0].click()", button)
+    from selenium.common.exceptions import StaleElementReferenceException
+
+    script = (
+        _DEEP_COLLECT_JS
+        + f"const el = found.find((candidate) => {keep_js});\nif (!el) return null;\n{body_js}"
+    )
+    try:
+        return driver.execute_script(script, css)
+    except StaleElementReferenceException:
+        return None
+
+
+def _keep_any(element: Any) -> bool:
+    return True
+
+
+def _click_through_webdriver(
+    driver: Any, css: str, keep: Callable[[Any], bool] = _keep_any
+) -> bool:
+    """Firefox fallback: click the first match keep accepts through WebDriver, finding it again on a stale match."""
+    from selenium.common.exceptions import StaleElementReferenceException
+
+    try:
+        if not any(keep(element) for element in _webdriver_find_all(driver, css)):
+            return False
+    except StaleElementReferenceException:
+        return False  # keep read a redrawn element: the caller's wait polls again
+    webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
+    webdriver_support.WebDriverWait(
+        driver, PANEL_WAIT_SECONDS, ignored_exceptions=(StaleElementReferenceException,)
+    ).until(lambda d: _webdriver_click_first(d, css, keep))
+    return True
+
+
+def _webdriver_click_first(driver: Any, css: str, keep: Callable[[Any], bool]) -> bool:
+    for element in _webdriver_find_all(driver, css):
+        if keep(element):
+            # A script click, as the page call makes: a WebDriver click refuses a pin outside the viewport.
+            driver.execute_script("arguments[0].click()", element)
             return True
     return False
 
 
-def deep_click(driver: Any, css: str) -> bool:
-    """Click the first element matching css (a script click); False when none matches."""
-    element = deep_find(driver, css)
-    if element is None:
-        return False
-    driver.execute_script("arguments[0].click()", element)
-    return True
+_CLICK_BODY_JS = "el.click();\nreturn true;"
+
+
+def deep_click_collapsed_icon(driver: Any, css: str) -> bool:
+    """Click the collapsed pin icon: the first match of css that is not in .pinwrap (content.ts).
+
+    The page call finds and clicks in one step; the closed-root fallback goes through WebDriver. False when none.
+    """
+
+    def outside_pinwrap(element: Any) -> bool:
+        return not driver.execute_script("return arguments[0].closest('.pinwrap')", element)
+
+    if (
+        run_on_first_match(driver, css, _CLICK_BODY_JS, "!candidate.closest('.pinwrap')")
+        is not None
+    ):
+        return True
+    return _click_through_webdriver(driver, css, outside_pinwrap)
+
+
+def deep_click(
+    driver: Any, css: str, keep_js: str = "true", keep: Callable[[Any], bool] = _keep_any
+) -> bool:
+    """Click the first element matching css (a script click); False when none matches.
+
+    keep_js (a JS expression on `candidate`) and keep (the same rule on a WebDriver element) narrow the match
+    in the page call and in the fallback.
+
+    The page call finds and clicks in one step, so a redraw cannot stale the match in between. The
+    Firefox fallback searches the overlay roots through WebDriver.
+    """
+    if run_on_first_match(driver, css, _CLICK_BODY_JS, keep_js) is not None:
+        return True
+    return _click_through_webdriver(driver, css, keep)
 
 
 def click_retrying_stale(driver: Any, css: str) -> None:
