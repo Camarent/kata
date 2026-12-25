@@ -10,7 +10,7 @@ import json
 from typing import Any
 from urllib.parse import parse_qs
 
-from browser.panel_page import open_panel, panel_url
+from browser.panel_page import open_panel, panel_url, wait_for_signed_in_panel
 from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import source_read_routes, stub_core
 from browser.waits import wait_until
@@ -117,6 +117,7 @@ def test_pasted_source_reaches_the_goal_route(browser_name: str, driver: Any) ->
     routes.update(source_read_routes(TRACK_ID, []))
     with stub_core(routes, received, bodies) as base_url:
         _open_signed_in(driver, browser_name, base_url)
+        wait_for_signed_in_panel(driver, WAIT_SECONDS)
         _click(driver, TAB_TRACKS)
         wait_until(driver, WAIT_SECONDS, lambda d: _count(d, TRACK_ROW) == len(TRACK_IDS))
         _click(driver, TRACK_ROW)
