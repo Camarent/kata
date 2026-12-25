@@ -28,13 +28,13 @@ import pytest
 from browser.chrome_extension import _extension_with_loopback_grant, _load_chrome_extension
 from browser.failure_artifacts import record_if_failed
 from browser.profile_root import install_sigterm_cleanup, make_run_root, sweep_dead_roots
-from browser.shared_browser import close_shared_browsers
 from browser.shared_browser import (
     LOOPBACK_HOST_PATTERN,
     _discard_shared,
     _reset_shared,
     _shared_browser,
     _shareable,
+    close_shared_browsers,
 )
 
 TESTS_BROWSER = Path(__file__).resolve().parent
