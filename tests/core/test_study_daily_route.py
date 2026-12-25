@@ -271,3 +271,53 @@ def test_user_b_cannot_answer_user_a_item(client: TestClient, db: ScratchDatabas
     points = _seed(db, user_a)
     _get(client, headers_a)
     assert _answer(client, headers_b, points["due-3"], "a").status_code == 404
+
+
+def _private_point(db: ScratchDatabase, owner_id: int, concept_id: int, key: str) -> int:
+    with db.connect() as conn:
+        row = conn.execute(
+            "INSERT INTO kg_points (concept_id, question, answer, quote, priority, qtype, "
+            "identity_key, owner_user_id) VALUES (%s, %s, 'secret answer', 'secret quote', 'core', "
+            "'recall', %s, %s) RETURNING id",
+            (concept_id, f"question {key}", key, owner_id),
+        ).fetchone()
+        assert row is not None
+        return int(row[0])
+
+
+def _attempt_body(point_id: int) -> dict[str, Any]:
+    return {
+        "mode": "quiz",
+        "qtype": "recall",
+        "verdict": "correct",
+        "grader": "exact",
+        "point_id": point_id,
+    }
+
+
+def test_daily_answer_on_another_users_private_point_is_404_without_quote(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    _, headers_a = bearer_and_user(db, "alice")
+    user_b, _ = bearer_and_user(db, "bob")
+    private = _private_point(db, user_b, _concept(db, "Secrets"), "b-private")
+    response = _answer(client, headers_a, private, "a guess")
+    assert response.status_code == 404
+    assert "secret" not in response.text
+
+
+def test_attempt_on_another_users_private_point_is_422(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    _, headers_a = bearer_and_user(db, "alice")
+    user_b, _ = bearer_and_user(db, "bob")
+    private = _private_point(db, user_b, _concept(db, "Secrets"), "b-private-attempt")
+    response = client.post("/v1/study/attempts", json=_attempt_body(private), headers=headers_a)
+    assert response.status_code == 422
+
+
+def test_attempt_on_own_private_point_is_201(client: TestClient, db: ScratchDatabase) -> None:
+    user_b, headers_b = bearer_and_user(db, "bob")
+    private = _private_point(db, user_b, _concept(db, "Own"), "b-own-attempt")
+    response = client.post("/v1/study/attempts", json=_attempt_body(private), headers=headers_b)
+    assert response.status_code == 201

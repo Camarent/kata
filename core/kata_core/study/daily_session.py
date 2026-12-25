@@ -100,7 +100,9 @@ def answer_daily_item(
     """Grade the answer to item `point_id` of the caller's day and return the graded result.
 
     Raises DailyItemAlreadyAnswered when the point has a daily or cold attempt since the start of
-    the UTC day, and DailyItemNotFound when the point is not an item of today's plan.
+    the UTC day, and DailyItemNotFound when the point is not an item of today's plan. A point the
+    caller cannot see (see `point_visible_to`) is DailyItemNotFound even when the caller answered it
+    today: a point reported or merged after the answer is not replayed.
     Raises ValueError when `now` is naive.
     """
     with conn.transaction():
@@ -108,6 +110,8 @@ def answer_daily_item(
             "SELECT pg_advisory_xact_lock(hashtextextended(%s, %s))",
             (f"{DAILY_LOCK_KEY_PREFIX}{user_id}:{point_id}", DAILY_LOCK_SEED),
         )
+        if not point_visible_to(conn, user_id, point_id):
+            raise DailyItemNotFound(f"daily item {point_id} not found")
         recorded = recorded_answer(conn, user_id, point_id, ANSWER_MODES, _start_of_day(now))
         if recorded is not None:
             if recorded.answer != answer:
@@ -120,6 +124,39 @@ def answer_daily_item(
         if item.kind == KIND_COLD and plan.cold_test is not None:
             return _answer_cold(conn, plan.cold_test, item, answer, now)
         return grade_recall(conn, user_id, point_id, answer, at=now, mode=DAILY_MODE, model=model)
+
+
+def point_visible_to(conn: psycopg.Connection[Any], user_id: int, point_id: int) -> bool:
+    """True when `user_id` may see point `point_id` under the rule of `is_visible`.
+
+    A point that does not exist is not visible. A report counts as the caller's only when the
+    caller filed it, the same as in `load_candidates`.
+    """
+    row = conn.execute(
+        "SELECT p.owner_user_id, p.merged_into IS NOT NULL, "
+        "EXISTS (SELECT 1 FROM study_reports r WHERE "
+        "((r.entity = 'point' AND r.entity_id = p.id) "
+        "OR (r.entity = 'concept' AND r.entity_id = p.concept_id)) "
+        "AND r.status IN ('open', 'accepted') AND r.user_id = %s) "
+        "FROM kg_points p WHERE p.id = %s",
+        (user_id, point_id),
+    ).fetchone()
+    if row is None:
+        return False
+    owner, merged, reported = row
+    point = CandidatePoint(
+        point_id=str(point_id),
+        concept="",
+        priority=0,
+        qtype="",
+        owner=None if owner is None else str(owner),
+        merged=bool(merged),
+        reported=bool(reported),
+        state="new",
+        next_review=None,
+        retrievability=0.0,
+    )
+    return is_visible(point, str(user_id))
 
 
 def _plan(conn: psycopg.Connection[Any], user_id: int, now: datetime) -> _Plan:

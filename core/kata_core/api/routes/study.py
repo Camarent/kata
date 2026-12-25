@@ -19,6 +19,7 @@ from kata_core.api.deps import Conn, current_user
 from kata_core.auth.service import UserContext
 from kata_core.study.asks import read_ask
 from kata_core.study.attempts import NewAttempt, attempts_for_user, point_concept_id, write_attempt
+from kata_core.study.daily_session import point_visible_to
 from kata_core.study.grading import read_grade
 from kata_core.study.known import FAILED_ANSWER_REASON, known_for_user, lower_after_failed_answer
 from kata_core.study.profile import read_profile, write_profile
@@ -139,6 +140,8 @@ def _failed_answer_concept_id(conn: psycopg.Connection[Any], body: AttemptIn) ->
 )
 def post_attempt(body: AttemptIn, ctx: Caller, conn: Conn) -> AttemptCreated:
     """Store one attempt of the caller and advance its point state with the caller's target retention."""
+    if body.point_id is not None and not point_visible_to(conn, ctx.user_id, body.point_id):
+        raise HTTPException(status_code=422, detail="point not visible to the caller")
     attempt = NewAttempt(
         user_id=ctx.user_id,
         mode=body.mode,
