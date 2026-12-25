@@ -42,8 +42,8 @@ import { buildMatchHandlers } from "./sidepanelMatch";
 /** HTTP 400 from the core on add: the host is pending trust. */
 const HTTP_BAD_REQUEST = 400;
 
-/** The core's `detail` on the one 400 that means the host is pending (core quiz.py request_source); other 400s are failures. */
-const SOURCE_PENDING_DETAIL = "source is pending: the owner must trust it before a quiz uses it";
+/** The core's `detail.code` on the one 400 that means the host is pending (core quiz.py request_source); other 400s are failures. */
+const SOURCE_PENDING_CODE = "source_pending";
 
 /** Everything the handlers read or change; bootPanel owns each of them. */
 export interface PanelHandlerDeps {
@@ -199,7 +199,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
         form.address = "";
         notice = { kind: "accepted" };
       } catch (err) {
-        pending = err instanceof CoreHttpError && err.status === HTTP_BAD_REQUEST && err.detail === SOURCE_PENDING_DETAIL;
+        pending = err instanceof CoreHttpError && err.status === HTTP_BAD_REQUEST && err.code === SOURCE_PENDING_CODE;
         notice = pending ? { kind: "pending" } : { kind: "failed", text: studyMessage(err) };
       }
       form.notice = notice;

@@ -58,7 +58,9 @@ def test_unknown_host_becomes_pending_and_400_without_fetch(
     headers = bearer_for(db, "ana")
     resp = client.post("/quiz/sources", json={"url": UNKNOWN_URL}, headers=headers)
     assert resp.status_code == 400
-    assert "pending" in resp.json()["detail"]
+    detail = resp.json()["detail"]
+    assert detail["code"] == "source_pending"
+    assert "pending" in detail["message"]
     assert _fetch_jobs(db) == []
     rows = client.get("/quiz/sources", headers=headers).json()
     assert [(r["host"], r["status"]) for r in rows if r["host"] == "unknown.test"] == [

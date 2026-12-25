@@ -168,7 +168,10 @@ def request_source(body: SourceIn, ctx: Caller, conn: Conn) -> EnqueueResponse:
             )
         raise HTTPException(
             status_code=400,
-            detail="source is pending: the owner must trust it before a quiz uses it",
+            detail={
+                "code": "source_pending",
+                "message": "source is pending: the owner must trust it before a quiz uses it",
+            },
         )
     payload: dict[str, str] = {"url": body.url}
     if body.page_text is not None:
@@ -203,7 +206,12 @@ def get_mini_quiz(
     size = limit if limit is not None else cfg.get("quiz", "mini_quiz_size")
     scope: frozenset[str] | None = None
     if page_url is not None:
-        scope = frozenset({source_key(page_url)})
+        try:
+            scope = frozenset({source_key(page_url)})
+        except ValueError as err:
+            raise HTTPException(
+                status_code=422, detail=f"page_url is not a valid address: {err}"
+            ) from err
     elif track_id is not None:
         keys = track_source_keys(conn, ctx.user_id, track_id)
         if keys is None:

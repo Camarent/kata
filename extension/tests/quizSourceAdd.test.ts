@@ -198,7 +198,7 @@ describe("allowed sources add form: the handlers", () => {
     const fetchSpy = vi.fn(() => Promise.resolve(new Response(JSON.stringify(rows), { status: 200, headers: { "content-type": "application/json" } })));
     vi.stubGlobal("fetch", fetchSpy);
     const { handlers, panel } = addHandlers(
-      [{ ok: false, status: 400, detail: "source is pending: the owner must trust it before a quiz uses it" }],
+      [{ ok: false, status: 400, code: "source_pending" }],
       {
         settingsPage: "allowlist",
         quizSourceAdd: { address: "https://q.example/x", busy: false, notice: null },

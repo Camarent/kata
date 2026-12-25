@@ -792,14 +792,14 @@ describe("background tracks, exam results and ignored list wiring", () => {
     expect(sentTo(fetchImpl).body).toEqual({ url: "https://example.org/q" });
   });
 
-  it("addQuizSource passes the core's plain detail string on a refusal", async () => {
+  it("addQuizSource passes the core's source_pending code on a refusal", async () => {
     const chrome = fakeChrome();
-    const detail = "source is pending: the owner must trust it before a quiz uses it";
+    const message = "source is pending: the owner must trust it before a quiz uses it";
     const fetchImpl = fakeCoreFetch({
-      "POST /quiz/sources": () => new Response(JSON.stringify({ detail }), { status: 400 }),
+      "POST /quiz/sources": () => new Response(JSON.stringify({ detail: { code: "source_pending", message } }), { status: 400 }),
     });
     wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), fetchImpl));
-    expect(await chrome.send({ type: "panel:addQuizSource", url: "https://example.org/q" })).toMatchObject({ ok: false, status: 400, detail });
+    expect(await chrome.send({ type: "panel:addQuizSource", url: "https://example.org/q" })).toMatchObject({ ok: false, status: 400, code: "source_pending" });
   });
 
   it("panel:miniQuiz fetches the mini quiz and replies with its questions", async () => {

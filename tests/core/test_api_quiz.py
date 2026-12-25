@@ -499,6 +499,14 @@ def test_mini_quiz_page_url_and_track_id_together_is_422(
     assert resp.status_code == 422
 
 
+def test_mini_quiz_malformed_page_url_is_422_not_500(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    a = _token_for(client, db, cfg, "ana")
+    resp = client.get("/quiz/mini", params={"page_url": "http://["}, headers=a)
+    assert resp.status_code == 422
+
+
 def test_answer_shows_right_index_quote_and_concept(
     client: TestClient, db: ScratchDatabase, cfg: Config
 ) -> None:
