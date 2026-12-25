@@ -40,7 +40,8 @@ Notes on the table:
 - For runs 3, 5 and 6 the failed step line prints no time. The job times for those runs come from the pytest summary line of each job.
 - Run 3 and run 4 browser times may be slow because `set_viewport` sat out its 5 s wait. This is a suspected cause: no expired-wait count was taken for those runs. The viewport fix `d6388a87` ends the wait once a resize has taken effect. After the fix, Chrome took 409 s (run 5) and 468 s (run 6), against 1295 s in run 4.
 - Firefox did not get faster. It took about 1155 s and 1238 s in the full runs (runs 5 and 6), and 859 s when run alone (376 passed). The cause of the extra time is not identified.
-- One Firefox run of one browser file after the viewport fix (`tests/browser/test_panel_header.py`, 3 tests, `-m "browser and firefox"`): 11 waits, 0 expired, 3.15 s in waits. The count is zero, so `tests/browser/shots.py` is unchanged and the slower Firefox job is kept. This is one file and one run, so it does not explain the full-run Firefox time.
+- One Firefox run of one browser file after the viewport fix (`tests/browser/test_panel_header.py`, 3 tests, `-m "browser and firefox"`): 11 waits, 0 expired, 3.15 s in waits. This is one file and one run.
+- A later count covers every Firefox browser case after the viewport fix (376 passed, `-m "browser and firefox"`, 2 workers): 889 viewport waits, 0 expired, 6.4 s in waits, longest wait 0.087 s. So expired viewport waits are not the cause of the extra Firefox time, and `tests/browser/shots.py` is unchanged. The cases ran alone, in four pytest calls (826 s of pytest time in total), not inside the full check. The per-process wait logs are local, not tracked: `.work/test-speed-gates/tmp/waitcount/full/`.
 
 ## Vitest (extension suite)
 
@@ -103,6 +104,6 @@ No test was lost, and no test is newly skipped. The diff of tests since the base
 
 - The goal of two green full runs in a row is not met. Runs 3, 5 and 6 were red, and run 4 was green.
 - The full-run wall time is longer than BEFORE: 1168 to 2472 s against about 680 s. Firefox is the critical path in every run.
-- The Firefox job did not get faster. One Firefox run of one browser file after the viewport fix recorded 0 expired viewport waits (11 waits, 3.15 s in waits). The slower job is kept. The cause of the extra Firefox time is still not identified.
+- The Firefox job did not get faster. A count over every Firefox browser case after the viewport fix recorded 0 expired viewport waits (889 waits, 6.4 s in waits). The cause of the extra Firefox time is still not identified. No owner decision on keeping the slower job is recorded.
 - One new browser-tier test runs in no gate job: `test_sweep_keeps_dir_that_names_no_owner` (see the count section).
 - The run 4 Firefox summary line was not captured. Its step was green.
