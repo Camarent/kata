@@ -18,7 +18,6 @@ import importlib.util
 import json
 import os
 import sys
-import threading
 import time
 import urllib.request
 from collections.abc import Iterator
@@ -39,6 +38,7 @@ if str(TESTS_DIR) not in sys.path:
 from support import scratch_db  # noqa: E402 - sys.path set above
 from support.fake_idp import FakeIdp  # noqa: E402 - sys.path set above
 
+from browser import live_server  # noqa: E402 - tests/ on sys.path above
 from browser.panel_page import PANEL_INPUT_SELECTOR  # noqa: E402 - tests/ on sys.path above
 from browser.signed_in import grant_host_permission  # noqa: E402 - tests/ on sys.path above
 
@@ -52,7 +52,6 @@ DEV_DB_ENV = {
 }
 IDP_AUDIENCE = "kata-browser-test"
 SERVER_START_TIMEOUT_SECONDS = 10.0
-THREAD_JOIN_TIMEOUT_SECONDS = 10.0
 CDP_TIMEOUT_SECONDS = 20
 WORKER_WAIT_SECONDS = 10.0
 SCRIPT_TIMEOUT_SECONDS = 20
@@ -160,20 +159,8 @@ def oidc_core(cfg: Config, db: _core_conftest.ScratchDatabase, fake_idp: FakeIdp
 
     app.dependency_overrides[get_conn] = _test_conn
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning"))
-    thread = threading.Thread(target=server.run, name="browser-oidc-core", daemon=True)
-    thread.start()
-    try:
-        deadline = time.monotonic() + SERVER_START_TIMEOUT_SECONDS
-        while not server.started:
-            if not thread.is_alive() or time.monotonic() > deadline:
-                pytest.fail("core did not start")
-            time.sleep(0.01)
-        port = server.servers[0].sockets[0].getsockname()[1]
-        yield f"http://127.0.0.1:{port}"
-    finally:
-        server.should_exit = True
-        thread.join(THREAD_JOIN_TIMEOUT_SECONDS)
-        assert not thread.is_alive(), "core thread did not stop"
+    with live_server.serve(server, "browser-oidc-core", SERVER_START_TIMEOUT_SECONDS) as url:
+        yield url
 
 
 class _Cdp:

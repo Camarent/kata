@@ -14,7 +14,6 @@ import shutil
 import subprocess
 import sys
 import threading
-import time
 from collections.abc import Callable, Iterator
 from dataclasses import replace
 from pathlib import Path
@@ -57,6 +56,7 @@ for _path in (str(WORKER_DIR), str(TESTS_DIR)):
 
 from fakes import fake_model as fake_model_module  # noqa: E402 - sys.path set above
 from fakes.fake_model import FakeModel  # noqa: E402 - sys.path set above
+from browser import live_server  # noqa: E402 - sys.path set above
 from kata_core.learn import credentials  # noqa: E402 - sys.path set above
 from kata_worker.loop import run_forever  # noqa: E402 - sys.path set above
 from support.oidc import FakeOidcValidator, bearer_and_user, worker_headers  # noqa: E402 - sys.path set above
@@ -120,20 +120,8 @@ def live_core(cfg: Config, db: _core_conftest.ScratchDatabase) -> Iterator[str]:
     )
     app.dependency_overrides[get_cfg] = lambda: scratch_cfg
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning"))
-    thread = threading.Thread(target=server.run, name="e2e-live-core", daemon=True)
-    thread.start()
-    try:
-        deadline = time.monotonic() + SERVER_START_TIMEOUT_SECONDS
-        while not server.started:
-            if not thread.is_alive() or time.monotonic() > deadline:
-                pytest.fail("live core did not start")
-            time.sleep(0.01)
-        port = server.servers[0].sockets[0].getsockname()[1]
-        yield f"http://127.0.0.1:{port}"
-    finally:
-        server.should_exit = True
-        thread.join(THREAD_JOIN_TIMEOUT_SECONDS)
-        assert not thread.is_alive(), "live core thread did not stop"
+    with live_server.serve(server, "e2e-live-core", SERVER_START_TIMEOUT_SECONDS) as url:
+        yield url
 
 
 @pytest.fixture
