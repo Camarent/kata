@@ -30,7 +30,7 @@ from kata_core.study.known import FAILED_ANSWER_REASON, lower_after_failed_answe
 from kata_core.study.lines import ParsedLine, parse_reply
 from kata_core.study.prompts import GRADE_PROMPT_VERSION, LINE_FIELDS, build_grade_prompt
 from kata_core.study.scheduler import Verdict
-from kata_core.study.session import point_visible_to
+from kata_core.study.visibility import point_visible_to
 
 # A stored answer of at most this many words matches when every stored word appears in the answer.
 SHORT_ANSWER_MAX_WORDS = 4

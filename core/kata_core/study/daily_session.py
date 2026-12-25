@@ -35,8 +35,9 @@ from kata_core.study.grading import (
 )
 from kata_core.study.scheduler import Verdict
 from kata_core.study.quizzes import known_states, load_candidates, requires_edges
-from kata_core.study.session import CandidatePoint, is_visible, point_visible_to
+from kata_core.study.session import CandidatePoint, is_visible
 from kata_core.study.settings import study_setting_int
+from kata_core.study.visibility import point_visible_to
 
 DAILY_MODE = "daily"
 # The modes whose answers make an item of the day answered.

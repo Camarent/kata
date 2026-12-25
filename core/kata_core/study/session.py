@@ -1,7 +1,6 @@
 """Study session planner (L7) and profile adaptation (L8).
 
-Pure functions only: no database, no clock, no I/O, except `point_visible_to`, which reads one
-point row. The caller loads the candidate points, the requires edges and the known states, and
+Pure functions only: no database, no clock, no I/O. The caller loads the candidate points, the requires edges and the known states, and
 passes `now` (timezone-aware UTC) in.
 """
 
@@ -12,9 +11,7 @@ import statistics
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Any, Literal
-
-import psycopg
+from typing import Literal
 
 from kata_core.study.connections import STATE_RANK, Edge, KnownState
 from kata_core.study.questions import choose_type
@@ -165,39 +162,6 @@ def is_visible(point: CandidatePoint, user_id: str) -> bool:
     if point.merged or point.reported:
         return False
     return point.owner is None or point.owner == user_id
-
-
-def point_visible_to(conn: psycopg.Connection[Any], user_id: int, point_id: int) -> bool:
-    """True when `user_id` may see point `point_id` under the rule of `is_visible`.
-
-    A point that does not exist is not visible. A report counts as the caller's only when the
-    caller filed it, the same as in `load_candidates`.
-    """
-    row = conn.execute(
-        "SELECT p.owner_user_id, p.merged_into IS NOT NULL, "
-        "EXISTS (SELECT 1 FROM study_reports r WHERE "
-        "((r.entity = 'point' AND r.entity_id = p.id) "
-        "OR (r.entity = 'concept' AND r.entity_id = p.concept_id)) "
-        "AND r.status IN ('open', 'accepted') AND r.user_id = %s) "
-        "FROM kg_points p WHERE p.id = %s",
-        (user_id, point_id),
-    ).fetchone()
-    if row is None:
-        return False
-    owner, merged, reported = row
-    point = CandidatePoint(
-        point_id=str(point_id),
-        concept="",
-        priority=0,
-        qtype="",
-        owner=None if owner is None else str(owner),
-        merged=bool(merged),
-        reported=bool(reported),
-        state="new",
-        next_review=None,
-        retrievability=0.0,
-    )
-    return is_visible(point, str(user_id))
 
 
 def _is_due_or_new(point: CandidatePoint, now: datetime) -> bool:
