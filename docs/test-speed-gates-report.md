@@ -104,6 +104,6 @@ No test was lost, and no test is newly skipped. The diff of tests since the base
 
 - The goal of two green full runs in a row is not met. Runs 3, 5 and 6 were red, and run 4 was green.
 - The full-run wall time is longer than BEFORE: 1168 to 2472 s against about 680 s. Firefox is the critical path in every run.
-- The Firefox job did not get faster. A count over every Firefox browser case after the viewport fix recorded 0 expired viewport waits (889 waits, 6.4 s in waits). The cause of the extra Firefox time is still not identified. No owner decision on keeping the slower job is recorded.
+- The Firefox job did not get faster. A count over every Firefox browser case after the viewport fix recorded 0 expired viewport waits (889 waits, 6.4 s in waits). The cause of the extra Firefox time is still not identified. Decision (2026-12-25, taken by the lead under the owner's instruction to continue without waiting; the owner has not reviewed it): merge with the slower job and look for the cause in the follow-up stage that fixes the load-sensitive failures.
 - One new browser-tier test runs in no gate job: `test_sweep_keeps_dir_that_names_no_owner` (see the count section).
 - The run 4 Firefox summary line was not captured. Its step was green.
