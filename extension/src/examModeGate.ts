@@ -91,7 +91,8 @@ export function gateBackend(backend: Backend, flag: ExamFlagLike): Backend {
       return backend.miniQuizAnswer(questionId, choice);
     },
     async addQuizSource(url: string): Promise<number> {
-      return flag.isOn() ? 0 : backend.addQuizSource(url);
+      if (flag.isOn()) throw new CoreHttpError(EXAM_MODE_STATUS, EXAM_MODE_CODE);
+      return backend.addQuizSource(url);
     },
     async requestSummary(url: string, text: string): Promise<SummaryReply> {
       return flag.isOn() ? { status: "done", summary: "" } : backend.requestSummary(url, text);

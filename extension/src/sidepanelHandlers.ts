@@ -177,7 +177,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     return state.quizSourceAdd;
   };
 
-  /** Add-a-source form handlers. A 400 with the pending detail means the host is pending: the list reloads and the address stays in the field. */
+  /** Add-a-source form handlers. A 400 with the pending detail code means the host is pending: the list reloads and the address stays in the field. */
   const quizSourceAddHandlers: QuizSourceAddHandlers = {
     setAddress(address: string) {
       quizSourceAdd().address = address;
