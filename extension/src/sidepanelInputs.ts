@@ -8,6 +8,12 @@ interface InputSnapshot {
 /** The local model sections: the modelhost section and the settings form. Only their inputs keep typed values across a redraw. */
 const LOCAL_MODEL_SECTIONS = "section.local-model, section.local-model-settings";
 
+/** The add-source paste box: its typed text, focus and caret survive every redraw. */
+const PASTE_BOX = "section.source-add textarea[aria-label]";
+
+/** A text field whose typed value, focus and caret are kept across a redraw. */
+type TextField = HTMLInputElement | HTMLTextAreaElement;
+
 /** The labelled inputs inside the local model sections of root. */
 function localModelInputs(root: HTMLElement): HTMLInputElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(LOCAL_MODEL_SECTIONS)).flatMap((section) =>
@@ -15,10 +21,15 @@ function localModelInputs(root: HTMLElement): HTMLInputElement[] {
   );
 }
 
-/** The local model inputs by aria-label (each field names itself uniquely), read before a redraw. */
+/** The fields kept across a redraw: the local model inputs and the add-source paste box. */
+function keptFields(root: HTMLElement): TextField[] {
+  return [...localModelInputs(root), ...Array.from(root.querySelectorAll<HTMLTextAreaElement>(PASTE_BOX))];
+}
+
+/** The kept fields by aria-label (each field names itself uniquely), read before a redraw. */
 export function snapshotInputs(root: HTMLElement): Map<string, InputSnapshot> {
   const snapshot = new Map<string, InputSnapshot>();
-  localModelInputs(root).forEach((input) => {
+  keptFields(root).forEach((input) => {
     const { selectionStart, selectionEnd } = input;
     snapshot.set(input.getAttribute("aria-label") ?? "", {
       value: input.value,
@@ -29,9 +40,20 @@ export function snapshotInputs(root: HTMLElement): Map<string, InputSnapshot> {
   return snapshot;
 }
 
-/** Puts the typed values, focus and caret back into the rebuilt inputs; an input with no snapshot is left alone. */
-export function restoreInputs(root: HTMLElement, snapshot: Map<string, InputSnapshot>): void {
-  localModelInputs(root).forEach((input) => {
+/**
+ * Puts the typed values, focus and caret back into the rebuilt fields; a field with no snapshot is left alone.
+ * The paste box is always restored; the local model fields only when restoreLocalModel is true (a saved
+ * local model draw shows its stored values instead).
+ */
+export function restoreInputs(
+  root: HTMLElement,
+  snapshot: Map<string, InputSnapshot>,
+  restoreLocalModel: boolean,
+): void {
+  const fields = restoreLocalModel
+    ? keptFields(root)
+    : Array.from(root.querySelectorAll<HTMLTextAreaElement>(PASTE_BOX));
+  fields.forEach((input) => {
     const saved = snapshot.get(input.getAttribute("aria-label") ?? "");
     if (saved === undefined) return;
     input.value = saved.value;
