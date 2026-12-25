@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import os
-from contextlib import suppress
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -74,19 +74,16 @@ def _resize_window(driver: Any, outer: tuple[int, int], target: tuple[int, int])
     It has taken effect when the viewport reaches target or differs from its size before the call. The wait
     is bounded by VIEWPORT_WAIT_SECONDS; a window that already has the outer size is not waited for.
     """
-    # Imported here: scripts/dev/shots-report.py imports this module for the shot plan, with only the
-    # repo root on sys.path (no `browser` package) and no need for selenium.
-    from selenium.common.exceptions import TimeoutException
-    from selenium.webdriver.support.ui import WebDriverWait
-
     window = driver.get_window_size()
     before = _inner_size(driver)
     driver.set_window_size(*outer)
     if outer != (window["width"], window["height"]):
-        with suppress(TimeoutException):
-            WebDriverWait(
-                driver, VIEWPORT_WAIT_SECONDS, poll_frequency=VIEWPORT_POLL_SECONDS
-            ).until(lambda d: _inner_size(d) == target or _inner_size(d) != before)
+        deadline = time.monotonic() + VIEWPORT_WAIT_SECONDS
+        while time.monotonic() < deadline:
+            current = _inner_size(driver)
+            if current == target or current != before:
+                break
+            time.sleep(VIEWPORT_POLL_SECONDS)
     return _inner_size(driver)
 
 
