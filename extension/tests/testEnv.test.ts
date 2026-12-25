@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { matchesGlob, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import nodeEnvFiles from "./nodeEnvFiles.json" with { type: "json" };
-import testFilePattern from "./testFilePattern.json" with { type: "json" };
+import testFiles from "./testFilePattern.json" with { type: "json" };
 
 const repoRoot = resolve(import.meta.dirname, "../..");
 const listed: string[] = nodeEnvFiles;
@@ -19,7 +19,7 @@ describe("node environment file list", () => {
   });
 
   it("lists only files the jsdom and node projects include", () => {
-    const outside = listed.filter((file) => !matchesGlob(file, testFilePattern));
+    const outside = listed.filter((file) => !matchesGlob(file, testFiles.pattern));
     expect(outside).toEqual([]);
   });
 });

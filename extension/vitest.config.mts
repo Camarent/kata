@@ -1,6 +1,8 @@
 import { configDefaults, defineConfig } from "vitest/config";
 import nodeEnvFiles from "./tests/nodeEnvFiles.json" with { type: "json" };
-import testFilePattern from "./tests/testFilePattern.json" with { type: "json" };
+// An object, not a bare string: knip fails to read this config on a JSON string import, and then reports
+// the setup file as unused.
+import testFiles from "./tests/testFilePattern.json" with { type: "json" };
 
 // Test files that name no DOM global run in the node environment (listed in tests/nodeEnvFiles.json);
 // every other test file runs in jsdom, so a new file gets jsdom unless it is listed.
@@ -41,7 +43,7 @@ export default defineConfig({
         test: {
           name: "jsdom",
           environment: "jsdom",
-          include: [testFilePattern],
+          include: [testFiles.pattern],
           exclude: nodeEnvFiles,
         },
       },

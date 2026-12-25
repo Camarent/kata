@@ -1,1 +1,1 @@
-"extension/tests/**/*.test.{ts,tsx}"
+{ "pattern": "extension/tests/**/*.test.{ts,tsx}" }
