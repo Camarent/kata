@@ -59,7 +59,7 @@ There is no update or delete route. Every read filters by the user from the toke
 `study_known` holds the state (new, learning or known) and the confidence (provisional, confirmed or built) of each
 concept, per user. Each change also writes a `study_known_history` row in the same transaction, with the reason and
 the attempt id. Old concept marks are neither read nor written. Merged concepts resolve through `merged_into` on
-read. A state or confidence never goes down, except a failed cold test, which is the only reason that lowers Known.
+read. A state or confidence never goes down, except a wrong verdict on a study answer, choice question or cold test, which lowers Known to Learning (see "Cold tests: a wrong study answer lowers known (L19)" below; exams keep the never-lowered rule).
 
 ## Study table: point state and profile
 
