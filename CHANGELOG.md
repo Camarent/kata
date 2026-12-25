@@ -5,6 +5,30 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.6.11] - 2026-12-25
+
+### Fixed
+
+- wrap the test file pattern in an object so knip reads the vitest config
+- set_viewport returns only on a matching viewport; run its guard tests in the non-browser gate
+- sweep dead browser roots that have no owner pid file
+- quit shared browsers before removing the run root
+- end the viewport wait once a resize has taken effect
+- keep shots.py importable by shots-report and list em-import
+- make the merge gate green after the node-env test split
+
+### Changed
+
+- scope the Firefox wait count to the alone run
+- record the decision on the slower Firefox job
+- record the full Firefox viewport wait count
+- restore new in ungated browser bullets, fix moved set_viewport count
+- fix wording in dev and stage docs
+- document the faster gates in development and tests docs
+- add skipped counts to browser rows and fix test count wording
+- merge the shared browser imports
+- correct run spread, failure causes and BEFORE counts in gate timing doc
+
 ## [0.6.10] - 2026-12-25
 
 ### Added
