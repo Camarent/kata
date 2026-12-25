@@ -30,6 +30,7 @@ from kata_core.study.known import FAILED_ANSWER_REASON, lower_after_failed_answe
 from kata_core.study.lines import ParsedLine, parse_reply
 from kata_core.study.prompts import GRADE_PROMPT_VERSION, LINE_FIELDS, build_grade_prompt
 from kata_core.study.scheduler import Verdict
+from kata_core.study.session import point_visible_to
 
 # A stored answer of at most this many words matches when every stored word appears in the answer.
 SHORT_ANSWER_MAX_WORDS = 4
@@ -305,13 +306,13 @@ def _grade_verdict(raw: object) -> Verdict | None:
 def _point_quote(conn: psycopg.Connection[Any], user_id: int, point_id: int) -> str | None:
     """The quote of `point_id` when `user_id` may see the point, else None.
 
-    A point is visible when it is shared (no owner) or owned by `user_id`. Another user's private
-    point reads as missing, so its quote never reaches the caller.
+    Visibility is the one rule of `point_visible_to`, shared with `answer_daily_item` and
+    `post_attempt`: a merged point, a point the caller reported and another user's private point
+    read as missing, so their quote never reaches the caller.
     """
-    row = conn.execute(
-        "SELECT quote FROM kg_points WHERE id = %s AND (owner_user_id IS NULL OR owner_user_id = %s)",
-        (point_id, user_id),
-    ).fetchone()
+    if not point_visible_to(conn, user_id, point_id):
+        return None
+    row = conn.execute("SELECT quote FROM kg_points WHERE id = %s", (point_id,)).fetchone()
     if row is None:
         return None
     return "" if row[0] is None else str(row[0])

@@ -342,6 +342,36 @@ def test_recorded_answer_is_none_for_a_foreign_private_point(db: ScratchDatabase
         assert recorded_answer(conn, ids["user"], ids["point"], ("daily",), T0) is None
 
 
+def test_read_grade_is_none_for_a_merged_shared_point(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        ids = _seed(conn, STORED_FIVE_WORDS)
+        job_id = _queued_grade_ask(conn, ids, "the job becomes claimable again soon enough")
+        target = conn.execute(
+            "INSERT INTO kg_points (concept_id, question, answer, priority, qtype, identity_key) "
+            "VALUES (%s, 'merge target', 'a', 'core', 'recall', 'k2') RETURNING id",
+            (ids["concept"],),
+        ).fetchone()
+        assert target is not None
+        conn.execute(
+            "UPDATE kg_points SET merged_into = %s WHERE id = %s", (target[0], ids["point"])
+        )
+        assert read_grade(conn, job_id, ids["user"]) is None
+        assert recorded_answer(conn, ids["user"], ids["point"], ("daily",), T0) is None
+
+
+def test_read_grade_is_none_for_a_point_reported_by_the_caller(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        ids = _seed(conn, STORED_FIVE_WORDS)
+        job_id = _queued_grade_ask(conn, ids, "the job becomes claimable again soon enough")
+        conn.execute(
+            "INSERT INTO study_reports (user_id, entity, entity_id, status) "
+            "VALUES (%s, 'point', %s, 'open')",
+            (ids["user"], ids["point"]),
+        )
+        assert read_grade(conn, job_id, ids["user"]) is None
+        assert recorded_answer(conn, ids["user"], ids["point"], ("daily",), T0) is None
+
+
 def test_read_grade_is_none_for_a_missing_ask(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         ids = _seed(conn, STORED_FIVE_WORDS)

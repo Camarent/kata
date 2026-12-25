@@ -35,7 +35,7 @@ from kata_core.study.grading import (
 )
 from kata_core.study.scheduler import Verdict
 from kata_core.study.quizzes import known_states, load_candidates, requires_edges
-from kata_core.study.session import CandidatePoint, is_visible
+from kata_core.study.session import CandidatePoint, is_visible, point_visible_to
 from kata_core.study.settings import study_setting_int
 
 DAILY_MODE = "daily"
@@ -124,39 +124,6 @@ def answer_daily_item(
         if item.kind == KIND_COLD and plan.cold_test is not None:
             return _answer_cold(conn, plan.cold_test, item, answer, now)
         return grade_recall(conn, user_id, point_id, answer, at=now, mode=DAILY_MODE, model=model)
-
-
-def point_visible_to(conn: psycopg.Connection[Any], user_id: int, point_id: int) -> bool:
-    """True when `user_id` may see point `point_id` under the rule of `is_visible`.
-
-    A point that does not exist is not visible. A report counts as the caller's only when the
-    caller filed it, the same as in `load_candidates`.
-    """
-    row = conn.execute(
-        "SELECT p.owner_user_id, p.merged_into IS NOT NULL, "
-        "EXISTS (SELECT 1 FROM study_reports r WHERE "
-        "((r.entity = 'point' AND r.entity_id = p.id) "
-        "OR (r.entity = 'concept' AND r.entity_id = p.concept_id)) "
-        "AND r.status IN ('open', 'accepted') AND r.user_id = %s) "
-        "FROM kg_points p WHERE p.id = %s",
-        (user_id, point_id),
-    ).fetchone()
-    if row is None:
-        return False
-    owner, merged, reported = row
-    point = CandidatePoint(
-        point_id=str(point_id),
-        concept="",
-        priority=0,
-        qtype="",
-        owner=None if owner is None else str(owner),
-        merged=bool(merged),
-        reported=bool(reported),
-        state="new",
-        next_review=None,
-        retrievability=0.0,
-    )
-    return is_visible(point, str(user_id))
 
 
 def _plan(conn: psycopg.Connection[Any], user_id: int, now: datetime) -> _Plan:

@@ -19,11 +19,10 @@ from kata_core.api.deps import Conn, current_user
 from kata_core.auth.service import UserContext
 from kata_core.study.asks import read_ask
 from kata_core.study.attempts import NewAttempt, attempts_for_user, point_concept_id, write_attempt
-from kata_core.study.daily_session import point_visible_to
 from kata_core.study.grading import read_grade
 from kata_core.study.known import FAILED_ANSWER_REASON, known_for_user, lower_after_failed_answer
 from kata_core.study.profile import read_profile, write_profile
-from kata_core.study.session import StudyProfile
+from kata_core.study.session import StudyProfile, point_visible_to
 
 MAX_LIST_ATTEMPTS = 500
 DEFAULT_LIST_ATTEMPTS = 100
