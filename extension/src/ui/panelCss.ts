@@ -67,7 +67,8 @@ select { width: auto; max-width: 100%; min-height: 36px; min-width: 36px; }
 .panel-head .logo { display: inline-flex; width: 22px; height: 22px; }
 .panel-head .logo svg { width: 100%; height: 100%; }
 /* wa-button draws its own box: the shared .btn box on the host would show as a second border and padding. */
-wa-button.btn { border: 0; padding: 0; background: none; }
+/* Sign out keeps the shared .btn host box: its test pins a host border and padding. */
+wa-button.btn:not(.sign-out) { border: 0; padding: 0; background: none; }
 .settings-connection wa-button.change-server, .settings-connection wa-button.disconnect, .settings-row wa-button { margin: 0 var(--space-2) var(--space-2) 0; }
 /* Primary action: the accent fills the wa-button's own base box, the one visible box. */
 wa-button.btn.primary::part(base) { background: var(--color-accent); color: var(--color-accent-text); border-color: var(--color-accent); }
