@@ -115,7 +115,7 @@ describe("overlay host", () => {
     const overlay = createOverlayHost(runtimeFake());
     const block = pageWithHighlight();
     overlay.attach(document, [sectionResult([item(), item({ conceptId: 8, label: "ACK" })])]);
-    block.dispatchEvent(new MouseEvent("mouseenter"));
+    block.dispatchEvent(new MouseEvent("mouseover"));
     // Direct shadow-root queries, not queryDeep: the rows must not sit in the page's light DOM.
     const shadow = queryDeep(document, "#kata-block-menu-host")?.shadowRoot;
     if (!shadow) throw new Error("block menu has no shadow root");
@@ -137,7 +137,7 @@ describe("overlay host", () => {
     const overlay = createOverlayHost(runtime);
     const block = pageWithHighlight();
     overlay.attach(document, [sectionResult()]);
-    block.dispatchEvent(new MouseEvent("mouseenter"));
+    block.dispatchEvent(new MouseEvent("mouseover"));
     deep<HTMLButtonElement>(".block-add-list")?.click();
     await vi.waitFor(() => expect(deep<HTMLButtonElement>(".list-picker-new")?.disabled).toBe(false));
     deep<HTMLButtonElement>(".list-picker-new")?.click();
@@ -159,7 +159,7 @@ describe("overlay host", () => {
     const overlay = createOverlayHost(runtimeFake());
     const block = pageWithHighlight();
     overlay.attach(document, [sectionResult([item(), item({ conceptId: 8, label: "ACK", state: "learning" })])]);
-    block.dispatchEvent(new MouseEvent("mouseenter"));
+    block.dispatchEvent(new MouseEvent("mouseover"));
     const shadow = queryDeep(document, "#kata-block-menu-host")?.shadowRoot;
     if (!shadow) throw new Error("block menu has no shadow root");
     const dots = (): (string | null)[] => [...shadow.querySelectorAll(".status-dot")].map((d) => d.getAttribute("aria-label"));
@@ -194,7 +194,7 @@ describe("overlay host", () => {
     const overlay = createOverlayHost(runtime);
     const block = pageWithHighlight();
     overlay.attach(document, [sectionResult([item(), item({ conceptId: 8, label: "ACK" })])]);
-    block.dispatchEvent(new MouseEvent("mouseenter"));
+    block.dispatchEvent(new MouseEvent("mouseover"));
     const shadow = queryDeep(document, "#kata-block-menu-host")?.shadowRoot;
     if (!shadow) throw new Error("block menu has no shadow root");
     shadow.querySelector<HTMLButtonElement>('.block-bulk button[aria-label="Known"]')?.click();
@@ -212,7 +212,7 @@ describe("overlay host", () => {
     const overlay = createOverlayHost(runtimeFake(), undefined, undefined, store);
     const block = pageWithHighlight();
     overlay.attach(document, [sectionResult([item({ state: "new" }), item({ conceptId: 8, label: "ACK", state: "learning" })])]);
-    block.dispatchEvent(new MouseEvent("mouseenter"));
+    block.dispatchEvent(new MouseEvent("mouseover"));
     const shadow = queryDeep(document, "#kata-block-menu-host")?.shadowRoot;
     if (!shadow) throw new Error("block menu has no shadow root");
     shadow.querySelector<HTMLButtonElement>('.block-bulk button[aria-label="Known"]')?.click();
@@ -231,7 +231,7 @@ describe("overlay host", () => {
     const overlay = createOverlayHost(runtimeFake(), undefined, undefined, store);
     const block = pageWithHighlight();
     overlay.attach(document, [sectionResult([item({ state: "new" }), item({ conceptId: 8, label: "ACK", state: "learning" })])]);
-    block.dispatchEvent(new MouseEvent("mouseenter"));
+    block.dispatchEvent(new MouseEvent("mouseover"));
     const shadow = queryDeep(document, "#kata-block-menu-host")?.shadowRoot;
     if (!shadow) throw new Error("block menu has no shadow root");
     shadow.querySelector<HTMLButtonElement>('.block-bulk button[aria-label="Known"]')?.click();
@@ -251,7 +251,7 @@ describe("overlay host", () => {
     const overlay = createOverlayHost(runtimeFake(), undefined, undefined, store);
     const block = pageWithHighlight();
     overlay.attach(document, [sectionResult([item({ state: "new" }), item({ conceptId: 8, label: "ACK", state: "new" })])]);
-    block.dispatchEvent(new MouseEvent("mouseenter"));
+    block.dispatchEvent(new MouseEvent("mouseover"));
     const shadow = queryDeep(document, "#kata-block-menu-host")?.shadowRoot;
     if (!shadow) throw new Error("block menu has no shadow root");
     shadow.querySelector<HTMLButtonElement>('.block-bulk button[aria-label="Known"]')?.click();
@@ -269,7 +269,7 @@ describe("overlay host", () => {
     const overlay = createOverlayHost(runtimeFake(), undefined, undefined, store);
     const block = pageWithHighlight();
     overlay.attach(document, [sectionResult([item({ state: "new" })])]);
-    block.dispatchEvent(new MouseEvent("mouseenter"));
+    block.dispatchEvent(new MouseEvent("mouseover"));
     const shadow = queryDeep(document, "#kata-block-menu-host")?.shadowRoot;
     if (!shadow) throw new Error("block menu has no shadow root");
     shadow.querySelector<HTMLButtonElement>('.block-bulk button[aria-label="Known"]')?.click();
