@@ -13,5 +13,9 @@ export const SCAN_STATUS_CSS = `
 .scan-failed-details summary { cursor: pointer; }
 .scan-failed-details pre { margin: var(--space-1) 0 0; padding: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); color: var(--color-text); font-size: var(--font-size-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
 .scan-page-hint { display: block; margin: var(--space-1) 0 0; color: var(--color-text-muted); font-size: var(--font-size-xs); }
-.btn.primary.scan-page { font-weight: 600; border-color: var(--color-accent); }
+.btn.primary.scan-page { font-weight: 600; border-color: var(--color-accent); white-space: nowrap; }
+.scan-toolbar { flex-wrap: wrap; }
+.scan-toolbar .sort-control { gap: var(--space-0-5); }
+.scan-toolbar .sort-label { margin-right: 0; }
+.scan-toolbar .sort-key, .scan-toolbar .sort-order { padding: 0 var(--space-1); }
 `;

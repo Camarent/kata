@@ -243,3 +243,22 @@ def force_scheme(driver: Any, browser_name: str, scheme: str) -> None:
         "Emulation.setEmulatedMedia",
         {"features": [{"name": "prefers-color-scheme", "value": scheme}]},
     )
+
+
+def page_matches_scheme(driver: Any, scheme: str) -> bool:
+    """True when the current page's matchMedia reports prefers-color-scheme: <scheme>."""
+    return bool(
+        driver.execute_script(
+            "return window.matchMedia(arguments[0]).matches", f"(prefers-color-scheme: {scheme})"
+        )
+    )
+
+
+def new_tab_keeping_scheme(driver: Any, browser_name: str) -> None:
+    """Open a new tab that reports the colour scheme of the current page.
+
+    Chrome emulation is per tab, so the scheme read from the current page is forced again on the new tab.
+    """
+    scheme = "dark" if page_matches_scheme(driver, "dark") else "light"
+    driver.switch_to.new_window("tab")
+    force_scheme(driver, browser_name, scheme)

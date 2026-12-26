@@ -107,7 +107,7 @@ return {
 };
 """
 # The float's running line past chunk 1 of 3: chunks 2 and 3 are in flight together, so either may show.
-CHUNK_PAST_FIRST_RE = re.compile(r"chunk [23] of 3")
+CHUNK_PAST_FIRST_RE = re.compile(r"part [23] of 3")
 FAILED_REASONS_SCRIPT = "return [...document.querySelectorAll('.scan-failed-chunk .scan-failed-reason')].map((n) => n.textContent);"
 # The text of every graph entry of the scan results, concept and point entries alike.
 GRAPH_TEXTS_SCRIPT = (

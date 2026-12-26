@@ -51,3 +51,17 @@ export function createProgress(deps: ProgressDeps): { onProgress(message: unknow
   };
   return { onProgress };
 }
+
+/** The runtime message listener the progress uses: adds the listener, removes it when given a remover. */
+interface ProgressSource {
+  addListener(listener: (message: unknown) => void): void;
+  removeListener?(listener: (message: unknown) => void): void;
+}
+
+/** Hears the scan progress of the page's runtime; returns the removal of the listener (a no-op without a source). */
+export function watchProgress(source: ProgressSource | undefined, deps: ProgressDeps): () => void {
+  if (source === undefined) return () => undefined;
+  const { onProgress } = createProgress(deps);
+  source.addListener(onProgress);
+  return () => source.removeListener?.(onProgress);
+}

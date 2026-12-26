@@ -48,11 +48,11 @@ describe("scan strip buttons: when each one shows", () => {
     expect(root.querySelector(".scan-retry-scan")).not.toBeNull();
   });
 
-  it("Retry failed chunks shows on a partial failure with a handler", () => {
+  it("Retry failed chunks shows on a partial failure of two or more chunks with a handler", () => {
     root.append(
       renderScanStrip({
         running: false,
-        chunks: [chunk(0, "done"), chunk(1, "failed", { failedCode: "relay_offline" })],
+        chunks: [chunk(0, "done"), chunk(1, "failed", { failedCode: "relay_offline" }), chunk(2, "failed", { failedCode: "relay_timeout" })],
         onStop: vi.fn(),
         onRetryChunk: vi.fn(),
         onRetryFailed: vi.fn(),
@@ -123,7 +123,7 @@ describe("scan strip buttons: when each one shows", () => {
       renderScanStrip({
         running: false,
         failed: true,
-        chunks: [chunk(0, "done"), chunk(1, "failed", { failedCode: "no_engine" })],
+        chunks: [chunk(0, "done"), chunk(1, "failed", { failedCode: "no_engine" }), chunk(2, "failed", { failedCode: "no_engine" })],
         onStop: vi.fn(),
         onRetryChunk: vi.fn(),
         onRetryScan: vi.fn(),
@@ -148,6 +148,22 @@ describe("scan strip buttons: when each one shows", () => {
     expect(root.querySelector(".scan-retry-scan")).toBeNull();
   });
 
+  it("Retry failed chunks is absent when only one chunk failed, even with a handler", () => {
+    // Arrange: one failed chunk among a done one; its row Retry is the only retry.
+    root.append(
+      renderScanStrip({
+        running: false,
+        chunks: [chunk(0, "done"), chunk(1, "failed", { failedCode: "relay_offline" })],
+        onStop: vi.fn(),
+        onRetryChunk: vi.fn(),
+        onRetryFailed: vi.fn(),
+      }),
+    );
+    // Assert
+    expect(root.querySelector(".scan-retry-failed")).toBeNull();
+    expect(root.querySelector("button.scan-retry")).not.toBeNull();
+  });
+
   it("Retry failed chunks is absent on a partial failure when no handler is given", () => {
     root.append(
       renderScanStrip({
@@ -157,7 +173,7 @@ describe("scan strip buttons: when each one shows", () => {
         onRetryChunk: vi.fn(),
       }),
     );
-    expect(root.querySelector(".scan-failed-count")?.textContent).toBe(`1 ${STRIP_PENDING_COPY.failedCount}`);
+    expect(root.querySelector(".scan-failed-count")?.textContent).toBe("1 part failed");
     expect(root.querySelector(".scan-retry-failed")).toBeNull();
   });
 

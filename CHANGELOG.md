@@ -5,6 +5,28 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.6.14] - 2026-12-26
+
+### Fixed
+
+- show app name at narrow width and drop sign-out host box
+- quiz right-answer mark sits apart from its choice on the card
+- partial-scan browser test follows part wording
+- show retry-all only for two or more failed chunks
+- summary and quiz cards get the main cross; no empty topics heading
+- keep sign-out host box so the connection page test holds
+- defer card re-placement to a frame; select short-window case by name
+- banner dot uses its tint token, not currentColor
+- one box per panel button and a filled primary action
+- question and answer on separate styled lines
+- give the inline quiz pin its own readable surface
+
+### Changed
+
+- move quiz screen wiring into createQuiz in cardQuiz.tsx
+- shared CardHead for the four card headers
+- move card placement observers into watchPlacement
+
 ## [0.6.13] - 2026-12-26
 
 ### Fixed

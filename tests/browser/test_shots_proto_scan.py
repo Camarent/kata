@@ -18,7 +18,9 @@ from browser.panel_page import (
     deep_exists,
     deep_find,
     force_scheme,
+    new_tab_keeping_scheme,
     open_panel,
+    page_matches_scheme,
     panel_url,
 )
 from browser.signed_in import grant_host_permission, seed_session
@@ -180,7 +182,7 @@ def _scan_results(driver: Any, browser_name: str, page_server: str) -> Generator
 
     received: list[str] = []
     driver.get(f"{page_server}{LESSON_PATH}")
-    driver.switch_to.new_window("tab")
+    new_tab_keeping_scheme(driver, browser_name)
     open_panel(driver, browser_name)
     with stub_core(DONE_ROUTES, received) as core_base:
         seed_session(driver, core_base)
@@ -313,5 +315,8 @@ def test_proto_scan_shot(
     set_viewport(driver, width, height)
     prepared: list[str] = []
     with SCREEN_SETUPS[screen](driver, browser_name, page_server):
+        assert page_matches_scheme(driver, color_scheme), (
+            f"{browser_name} page does not report prefers-color-scheme: {color_scheme}"
+        )
         shoot_widths(driver, screen, color_scheme, browser_name, lambda: prepared.append(screen))
     assert prepared == [screen] * len(PLAN.sizes), f"{screen}: shot {len(prepared)} sizes"

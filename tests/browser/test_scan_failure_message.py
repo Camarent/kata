@@ -59,7 +59,7 @@ PARTIAL_CLASSIFY = {
 PARTIAL_WORDS = ("Heat", "memory", "disk")
 # The chunk id is the block id; this chunk fails, the others succeed.
 FAILED_CHUNK = 1
-EXPECTED_NUMBER = "chunk 2 of 3"
+EXPECTED_NUMBER = "Part 2 of 3"
 RELAY_TIMEOUT_FAILURE = FailedJob(
     {
         "error": "relay_timeout",
@@ -76,7 +76,7 @@ EXPECTED_REASON = (
     "Add a cloud key in Settings, then try again."
 )
 EXPECTED_DETAILS = (
-    "Error code: relay_timeout\nlocal: timeout\nanthropic: not_configured\nChunk: 2 of 3"
+    "Error code: relay_timeout\nlocal: timeout\nanthropic: not_configured\nPart: 2 of 3"
 )
 
 

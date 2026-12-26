@@ -71,7 +71,7 @@ function SourceAdd({ props, handlers }: SourceAddScreenProps): JSX.Element {
       {props.status === "failed" && <p class="status error">{FAILED}</p>}
       {props.status === "failed" && props.reason !== undefined && <p class="status reason">{props.reason}</p>}
       {props.status === "not-teaching" && <p class="status">{NOT_TEACHING}</p>}
-      <wa-button class="btn add-source" type="button" onClick={() => {
+      <wa-button class="btn primary add-source" type="button" onClick={() => {
           const text = boxRef.current?.value ?? "";
           if (text.trim() !== "") handlers.onAddSource(text);
         }}>

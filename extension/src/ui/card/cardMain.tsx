@@ -7,6 +7,7 @@ import { EXAM_MODE_TEXT, TEXT_CARD_MAIN, TEXT_CARD_TITLE } from "../strings";
 import type { JSX } from "preact";
 import { Btn } from "../jsx/Btn";
 import { MascotIcon } from "./mascot";
+import { CardHead } from "./cardHead";
 
 const [
   NEW,
@@ -70,18 +71,37 @@ export interface CardMainActions {
 }
 
 /** The main card as a Preact component. */
-export function CardMain({ state, actions }: { state: CardMainState; actions: CardMainActions }): JSX.Element {
-  const { counts, storedScan, topGaps, serverDown, focusOn, examOn, dailyCount } = state;
+export function CardMain({
+  state,
+  actions,
+}: {
+  state: CardMainState;
+  actions: CardMainActions;
+}): JSX.Element {
+  const {
+    counts,
+    storedScan,
+    topGaps,
+    serverDown,
+    focusOn,
+    examOn,
+    dailyCount,
+  } = state;
   return (
     <div class="card card-main">
-      <div class="card-head">
-        <MascotIcon />
-        <span class="card-title">{TEXT_CARD_TITLE}</span>
-        <span class={serverDown ? "dot down" : "dot up"} aria-hidden="true" />
-        <button type="button" class="x" aria-label={COLLAPSE} onClick={() => actions.onCollapse()}>
-          ×
-        </button>
-      </div>
+      <CardHead
+        title={
+          <>
+            <MascotIcon />
+            <span class="card-title">{TEXT_CARD_TITLE}</span>
+            <span
+              class={serverDown ? "dot down" : "dot up"}
+              aria-hidden="true"
+            />
+          </>
+        }
+        onClose={() => actions.onCollapse()}
+      />
       <h3>{TOP_GAPS}</h3>
       {counts === null ? (
         !storedScan && <p class="no-scan">{NO_SCAN}</p>
@@ -109,20 +129,46 @@ export function CardMain({ state, actions }: { state: CardMainState; actions: Ca
         </ul>
       )}
       {dailyCount !== undefined && (
-        <button type="button" class="daily-line" onClick={() => actions.onDaily?.()}>
+        <button
+          type="button"
+          class="daily-line"
+          onClick={() => actions.onDaily?.()}
+        >
           {`${DAILY_LINE}: ${dailyCount}`}
         </button>
       )}
       {serverDown && <p class="server-down">{SERVER_DOWN}</p>}
       <p class="panel-note">{PANEL_NOTE}</p>
       <div class="btn-row">
-        <Btn label={SCAN} onClick={actions.onScan} cls="scan primary" disabled={serverDown} />
+        <Btn
+          label={SCAN}
+          onClick={actions.onScan}
+          cls="scan primary"
+          disabled={serverDown}
+        />
         <Btn label={SUMMARY} onClick={actions.onSummary} cls="summary" />
-        <Btn label={QUIZ} onClick={actions.onQuiz} cls="quiz" disabled={serverDown} />
-        <Btn label={FOCUS} onClick={actions.onFocus} cls={focusOn ? "focus on" : "focus"} />
-        <Btn label={EXAM_MODE_TEXT.pinMenu} onClick={actions.onExamToggle} cls={examOn ? "exam-mode on" : "exam-mode"} />
+        <Btn
+          label={QUIZ}
+          onClick={actions.onQuiz}
+          cls="quiz"
+          disabled={serverDown}
+        />
+        <Btn
+          label={FOCUS}
+          onClick={actions.onFocus}
+          cls={focusOn ? "focus on" : "focus"}
+        />
+        <Btn
+          label={EXAM_MODE_TEXT.pinMenu}
+          onClick={actions.onExamToggle}
+          cls={examOn ? "exam-mode on" : "exam-mode"}
+        />
         <Btn label={ASK} onClick={actions.onAssistant} cls="assistant" />
-        <Btn label={OPEN_PANEL} onClick={actions.onOpenPanel} cls="open-panel" />
+        <Btn
+          label={OPEN_PANEL}
+          onClick={actions.onOpenPanel}
+          cls="open-panel"
+        />
         <Btn label={COLLAPSE} onClick={actions.onCollapse} cls="x" />
       </div>
     </div>

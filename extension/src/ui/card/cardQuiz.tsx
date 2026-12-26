@@ -6,6 +6,7 @@
 import { QUIZ_RUN_TEXT, TEXT_CARD_MAIN } from "../strings";
 import type { JSX } from "preact";
 import { Btn } from "../jsx/Btn";
+import { CardHead } from "./cardHead";
 import type { ChoiceRun } from "../choiceQuizRun";
 import { ChoiceQuiz, type ChoiceQuizActions } from "../choiceQuiz";
 import { QUIZ_EMPTY_TEXT, QUIZ_RETRY_LABEL } from "../quizStrings";
@@ -30,6 +31,8 @@ export type QuizStatus =
 interface CardQuizActions extends ChoiceQuizActions {
   onStop(): void;
   onRetry(): void;
+  /** Closes the card: the same path as the main card's cross. */
+  onCollapse(): void;
 }
 
 /** The quiz card as a Preact component. */
@@ -48,7 +51,7 @@ export function CardQuiz({
   else body = <ChoiceQuiz run={status.run} actions={actions} />;
   return (
     <div class="card card-quiz">
-      <h2>{TITLE}</h2>
+      <CardHead title={<h2>{TITLE}</h2>} onClose={() => actions.onCollapse()} />
       {body}
       {status.kind === "error" || status.kind === "empty" ? (
         <Btn label={QUIZ_RETRY_LABEL} onClick={actions.onRetry} cls="retry" />

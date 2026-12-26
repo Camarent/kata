@@ -54,7 +54,7 @@ function QuizRunScreen({ props, actions }: { props: QuizRunProps; actions: QuizR
       <section class="quiz-run">
         <ChoiceQuiz run={props.run} actions={actions} />
         {isFinished(props.run) ? (
-          <wa-button class="btn finish" type="button" onClick={() => actions.onFinish()}>
+          <wa-button class="btn primary finish" type="button" onClick={() => actions.onFinish()}>
             {FINISH}
           </wa-button>
         ) : null}

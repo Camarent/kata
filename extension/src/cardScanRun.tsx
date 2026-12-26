@@ -27,6 +27,8 @@ export interface ScanRunDeps {
   reportPage(): void;
   draw(card: ComponentChild, scan?: boolean): void;
   showMain(): void;
+  /** Closes the card (the main card's cross path); the summary cross uses it. */
+  collapse?(): void;
   onCollapse?(): void;
   setJoke(joke: ComponentChild): void;
   paint(): void;
@@ -98,7 +100,11 @@ export function createScanRun(deps: ScanRunDeps): ScanRun {
     return found;
   };
   const showSummary = async (): Promise<void> => {
-    const actions = { onOpenInPanel: deps.onOpenPanel, onBack: deps.showMain };
+    const actions = {
+      onOpenInPanel: deps.onOpenPanel,
+      onBack: deps.showMain,
+      onCollapse: deps.collapse ?? deps.showMain,
+    };
     // The loading card shows at once, so the press gives feedback while the lookup runs.
     const loading = (
       <CardSummary status={{ kind: "loading" }} actions={actions} />

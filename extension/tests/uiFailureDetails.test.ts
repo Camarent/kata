@@ -36,13 +36,13 @@ describe("failure details", () => {
     root.append(renderFailureDetails("model timed out", { jobId: "job-7", time: "12:00", chunk: "3" }));
 
     const pre = root.querySelector("pre");
-    expect(pre?.textContent).toBe("model timed out\nJob: job-7\nTime: 12:00\nChunk: 3");
+    expect(pre?.textContent).toBe("model timed out\nJob: job-7\nTime: 12:00\nPart: 3");
   });
 
   it("omits the context lines that are not given", () => {
     root.append(renderFailureDetails("model timed out", { chunk: "3" }));
 
-    expect(root.querySelector("pre")?.textContent).toBe("model timed out\nChunk: 3");
+    expect(root.querySelector("pre")?.textContent).toBe("model timed out\nPart: 3");
   });
 
   it("Copy writes the same body the pre shows to the clipboard and then reads Copied", async () => {

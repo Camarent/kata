@@ -54,11 +54,22 @@ describe("HEADER_CSS", () => {
     expect(settings).toMatch(/border-radius:\s*var\(--radius\)/);
   });
 
-  it("wraps the header below 360 px so Settings stays in the panel", () => {
+  it("wraps the header at 360 px and below so Settings stays in the panel", () => {
     const narrow = HEADER_CSS.match(
-      /@media\s*\(max-width:\s*359px\)\s*\{\s*\.panel-head\s*\{([^}]*)\}/,
+      /@media\s*\(max-width:\s*360px\)\s*\{\s*\.panel-head\s*\{([^}]*)\}/,
     );
     expect(narrow?.[1] ?? "").toMatch(/flex-wrap:\s*wrap/);
+  });
+
+  it("gives the status chip the narrow side padding, so its text fits the header row at 390 px", () => {
+    expect(HEADER_CSS).toMatch(
+      /\.panel-head \.connind \{[^}]*padding-inline:\s*var\(--space-1\)/,
+    );
+  });
+
+  it("gives the header row the space-1 side padding, so the status text fits beside the exam switch at 390 px", () => {
+    const header = declarationsOf(HEADER_CSS, /\.panel-head\s*/);
+    expect(header).toMatch(/padding-inline:\s*var\(--space-1\)/);
   });
 
   it("uses no hex colour", () => {
