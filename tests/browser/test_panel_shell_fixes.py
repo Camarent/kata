@@ -69,6 +69,37 @@ STUB_ROUTES = {
 }
 
 
+# One track with no items: its detail page has the Add source button that opens the add-source screen.
+STUB_TRACKS = {
+    "items": [
+        {
+            "id": 1,
+            "name": "Alpha",
+            "deadline": "2027-01-01",
+            "priority": 0,
+            "status": "active",
+            "items": [],
+            "created_at": "2026-01-01T00:00:00Z",
+            "updated_at": "2026-01-01T00:00:00Z",
+        }
+    ],
+    "next_before_id": None,
+}
+# Each wa-button.btn host on the add-source screen: its border width and padding, and its own base box background.
+ADD_SOURCE_BOXES_SCRIPT = """
+return [...document.querySelectorAll('section.source-add wa-button.btn')].map((host) => {
+  const style = getComputedStyle(host);
+  const base = host.shadowRoot && host.shadowRoot.querySelector('[part~="base"]');
+  return {
+    cls: host.className,
+    border: style.borderTopWidth,
+    padding: style.paddingTop,
+    base: base ? getComputedStyle(base).backgroundColor : null,
+  };
+});
+"""
+
+
 def _open_connected_panel(driver: Any, browser_name: str, base_url: str) -> None:
     seed_session(driver, base_url)
     grant_host_permission(driver, base_url)
@@ -94,6 +125,40 @@ def test_tab_bar_marks_only_the_current_tab_active(browser_name: str, driver: An
             selected = [name for name, (_, aria) in zip(TAB_ORDER, states) if aria == "true"]
             assert active == [tab], tab
             assert selected == [tab], tab
+
+
+def test_add_source_buttons_draw_one_box_and_primary_is_filled(browser_name: str, driver: Any) -> None:
+    webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
+    open_panel(driver, browser_name)
+    with stub_core({"/v1/tracks": STUB_TRACKS}) as base_url:
+        _open_connected_panel(driver, browser_name, base_url)
+        wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
+
+        def present(selector: str) -> Any:
+            return lambda d: d.execute_script(f"return !!document.querySelector('{selector}')")
+
+        wait.until(present("nav.tabs wa-tab.tab-tracks"))
+        driver.execute_script(CLICK_TAB_SCRIPT, "nav.tabs wa-tab.tab-tracks")
+        wait.until(present("section.tracks-tab button.open-track"))
+        driver.execute_script(CLICK_TAB_SCRIPT, "section.tracks-tab button.open-track")
+        wait.until(present("section.track-detail button.add-source"))
+        driver.execute_script(CLICK_TAB_SCRIPT, "section.track-detail button.add-source")
+        wait.until(present("section.source-add wa-button.add-source"))
+        # wa-button renders its base part after it upgrades: wait until every host has one.
+        wait.until(
+            lambda d: d.execute_script(
+                "return [...document.querySelectorAll('section.source-add wa-button.btn')]"
+                ".every((host) => !!(host.shadowRoot && host.shadowRoot.querySelector('[part~=\"base\"]')))"
+            )
+        )
+        boxes = driver.execute_script(ADD_SOURCE_BOXES_SCRIPT)
+
+    by_class = {box["cls"].split()[-1]: box for box in boxes}
+    assert by_class, "no wa-button.btn on the add-source screen"
+    for box in boxes:
+        assert box["border"] == "0px", box
+        assert box["padding"] == "0px", box
+    assert by_class["add-source"]["base"] != by_class["cancel"]["base"], boxes
 
 
 def test_scan_strip_separates_state_and_chunk(
