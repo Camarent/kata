@@ -134,11 +134,13 @@ export function createOverlayHost(
     attach(doc, results) {
       clear();
       // The scan is the page's state at attach time: every concept it lists starts from its scanned state.
+      const seeds: { conceptId: number; state: ScanConceptItem["state"] }[] = [];
       for (const result of results) {
         for (const item of result.concepts ?? []) {
-          if (item.conceptId !== null) store.seed(item.conceptId, item.state);
+          if (item.conceptId !== null) seeds.push({ conceptId: item.conceptId, state: item.state });
         }
       }
+      store.seedAll(seeds);
       const topics = new Map<string, number>();
       for (const result of results) {
         if (result.topic !== null) topics.set(result.blockId, result.topic.id);

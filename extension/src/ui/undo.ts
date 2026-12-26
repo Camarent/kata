@@ -25,26 +25,49 @@ export interface LastActionStore {
   stateOf(conceptId: number): ReviewState | undefined;
   /** Sets the state the page holds for a concept: a scan result or a menu change. */
   seed(conceptId: number, state: ReviewState): void;
+  /** Sets the states of many concepts at once and calls listeners once; a scan attach seeds every concept it lists. */
+  seedAll(seeds: { conceptId: number; state: ReviewState }[]): void;
+  /** Calls listener after each record, take or seed; returns the function that removes it. */
+  subscribe(listener: () => void): () => void;
 }
 
 /** Records only actions that changed at least one concept; an empty change list is not an action. */
 export function createLastActionStore(): LastActionStore {
   let last: LastAction | null = null;
   const states = new Map<number, ReviewState>();
+  const listeners = new Set<() => void>();
+  const notify = (): void => {
+    for (const listener of listeners) listener();
+  };
   return {
     current: () => last,
     record(action) {
-      if (action.changes.length > 0) last = action;
+      if (action.changes.length === 0) return;
+      last = action;
+      notify();
     },
     take() {
       const taken = last;
       last = null;
       for (const change of taken?.changes ?? []) states.set(change.conceptId, change.previous);
+      notify();
       return taken;
     },
     stateOf: (conceptId) => states.get(conceptId),
     seed(conceptId, state) {
       states.set(conceptId, state);
+      notify();
+    },
+    seedAll(seeds) {
+      if (seeds.length === 0) return;
+      for (const { conceptId, state } of seeds) states.set(conceptId, state);
+      notify();
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
     },
   };
 }

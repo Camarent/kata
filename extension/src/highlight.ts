@@ -1,6 +1,7 @@
 import { BLOCK_ATTR, MEMBER_ATTR, isInSkipped } from "./scanner";
 import type { JobStatus } from "./coreClient";
 import type { ScanConceptItem } from "./coreClientTypes";
+import type { LastActionStore } from "./ui/undo";
 
 /** Result of one scanned block: the block id, the job answer for it, and the concepts found in it. */
 export interface HighlightResult {
@@ -273,6 +274,35 @@ export function applyHighlights(doc: Document, results: HighlightResult[]): void
       for (const key of wrapWords(member, pending)) marked.add(key);
     }
   }
+}
+
+/**
+ * Sets each word span's state to the page's state for its concept, so the marks follow the record.
+ * Spans of a concept the page has not seen keep their state; span text and classes are not touched.
+ */
+export function syncWordStates(
+  doc: Document,
+  stateOf: (conceptId: number) => ScanConceptItem["state"] | undefined,
+): void {
+  for (const span of Array.from(doc.querySelectorAll<HTMLElement>(`.${CLASS_HL}[${ATTR_CONCEPT}]`))) {
+    const state = stateOf(Number(span.getAttribute(ATTR_CONCEPT)));
+    if (state !== undefined) span.setAttribute(ATTR_STATE, state);
+  }
+}
+
+/**
+ * Runs on each change of the page's last-action store: refreshes the pin's Undo and sets the word
+ * marks to the store. Returns the unsubscribe function.
+ */
+export function followLastAction(
+  store: LastActionStore,
+  doc: Document,
+  refreshUndo: () => void,
+): () => void {
+  return store.subscribe(() => {
+    refreshUndo();
+    syncWordStates(doc, (conceptId) => store.stateOf(conceptId));
+  });
 }
 
 /** Remove the word spans, the highlight classes and the style tag, restoring the page markup. */

@@ -1,4 +1,4 @@
-import { applyHighlights, clearHighlights } from "./highlight";
+import { applyHighlights, clearHighlights, followLastAction } from "./highlight";
 import { createPageMarks, type PageMarks } from "./pageMarks";
 import { OWN_ELEMENT_ATTR, scanBlocks } from "./scanner";
 import type { StorageArea } from "./tokenStore";
@@ -457,20 +457,9 @@ if (typeof chrome !== "undefined" && chrome.runtime) {
   const flag = failClosedFlag(rawFlag);
   const gate = contentGate(flag);
   flag.load().catch(() => undefined);
-  // One last-action record per page: the menus write it, the pin's Undo reads it. Each write refreshes the pin's Undo.
-  const store = createLastActionStore();
-  const lastAction: LastActionStore = {
-    ...store,
-    record(action) {
-      store.record(action);
-      floating?.pin.refreshUndo();
-    },
-    take() {
-      const taken = store.take();
-      floating?.pin.refreshUndo();
-      return taken;
-    },
-  };
+  // One last-action record per page: the menus write it, the pin's Undo reads it. Each change refreshes the pin's Undo and the word marks.
+  const lastAction: LastActionStore = createLastActionStore();
+  followLastAction(lastAction, document, () => floating?.pin.refreshUndo());
   registerContentScript(chrome.runtime, document, () => floating?.cards.pageState() ?? idle, gate, lastAction);
   // The rules the background stored at exam start; the bundled default until storage has them.
   let examRules: ExamRule[] = DEFAULT_RULES;
