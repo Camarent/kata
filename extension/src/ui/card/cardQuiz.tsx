@@ -11,6 +11,8 @@ import { ChoiceQuiz, type ChoiceQuizActions } from "../choiceQuiz";
 import { QUIZ_EMPTY_TEXT, QUIZ_RETRY_LABEL } from "../quizStrings";
 
 const TITLE = TEXT_CARD_MAIN[7];
+/** The header cross label, the same as the main card's. */
+const COLLAPSE = TEXT_CARD_MAIN[10];
 const { stop: STOP, error: ERROR, loading: LOADING } = QUIZ_RUN_TEXT;
 
 /** Most questions the on-page quiz card asks. */
@@ -30,6 +32,8 @@ export type QuizStatus =
 interface CardQuizActions extends ChoiceQuizActions {
   onStop(): void;
   onRetry(): void;
+  /** Closes the card: the same path as the main card's cross. */
+  onCollapse(): void;
 }
 
 /** The quiz card as a Preact component. */
@@ -48,7 +52,12 @@ export function CardQuiz({
   else body = <ChoiceQuiz run={status.run} actions={actions} />;
   return (
     <div class="card card-quiz">
-      <h2>{TITLE}</h2>
+      <div class="card-head">
+        <h2>{TITLE}</h2>
+        <button type="button" class="x" aria-label={COLLAPSE} onClick={() => actions.onCollapse()}>
+          ×
+        </button>
+      </div>
       {body}
       {status.kind === "error" || status.kind === "empty" ? (
         <Btn label={QUIZ_RETRY_LABEL} onClick={actions.onRetry} cls="retry" />

@@ -417,13 +417,14 @@ describe("floating card, scan screen", () => {
 });
 
 describe("floating card, summary screen", () => {
-  const actions = { onOpenInPanel: vi.fn(), onBack: vi.fn() };
+  const actions = { onOpenInPanel: vi.fn(), onBack: vi.fn(), onCollapse: vi.fn() };
 
   it("needs a scan first", () => {
     const card = renderCardSummary({ kind: "needsScan" }, actions);
     expect(card.querySelector("h2")?.textContent).toBe(TEXT_CARD_SUMMARY[0]);
     expect(paragraphs(card)).toEqual([TEXT_CARD_SUMMARY[3]]);
     expect(buttonLabels(card)).toEqual([
+      "×",
       TEXT_CARD_SUMMARY[6],
       TEXT_CARD_SUMMARY[7],
     ]);
@@ -458,6 +459,13 @@ describe("floating card, summary screen", () => {
     expect(paragraphs(card)).toEqual(["A page about TCP."]);
     const topics = [...card.querySelectorAll("li")].map((li) => li.textContent);
     expect(topics).toEqual(["Networking basics", "SYN-ACK"]);
+  });
+
+  it("ready with no topics shows the page text only, no topics heading or list", () => {
+    const card = renderCardSummary({ kind: "ready", text: "A page about TCP.", topics: [] }, actions);
+    const headings = [...card.querySelectorAll("h3")].map((h) => h.textContent);
+    expect(headings).toEqual([TEXT_CARD_SUMMARY[1]]);
+    expect(card.querySelector("ul.topics")).toBeNull();
   });
 });
 

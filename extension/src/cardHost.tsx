@@ -366,6 +366,11 @@ export function mountCardHost(
       screen.showMain();
     },
     onRetry: () => showQuiz(),
+    onCollapse: () => {
+      // The cross drops the run like Stop does, then closes the card as the main card's cross does.
+      quizRun = null;
+      screen.collapse();
+    },
     onChoose: (choice: number) => chooseQuizAnswer(choice),
     onNext: () => nextQuizQuestion(),
     onMarkKnown: (conceptId: number) => markQuizConceptKnown(conceptId),
@@ -505,6 +510,7 @@ export function mountCardHost(
     reportPage: () => focus.reportPage(),
     draw: screen.draw,
     showMain: screen.showMain,
+    collapse: screen.collapse,
     onCollapse: options.onCollapse,
     setJoke: screen.setJoke,
     paint: screen.paint,

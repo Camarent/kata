@@ -4,7 +4,7 @@ import { CardSummary, type CardSummaryActions } from "../src/ui/card/cardSummary
 import { renderSummaryPanel } from "../src/ui/panel/summaryPanel";
 import { conceptCountLabel, TOPIC_LIST_HEADING } from "../src/ui/summaryText";
 
-const actions: CardSummaryActions = { onOpenInPanel: () => {}, onBack: () => {} };
+const actions: CardSummaryActions = { onOpenInPanel: () => {}, onBack: () => {}, onCollapse: () => {} };
 
 const cardWithTopics = (topics: string[]): HTMLElement =>
   renderCard(h(CardSummary, { status: { kind: "ready", text: "Page text.", topics }, actions }));
