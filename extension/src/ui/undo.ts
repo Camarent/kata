@@ -7,7 +7,7 @@ interface ConceptChange {
 }
 
 /** The last state change of the hover, block or image menus: its label and the states Undo restores. */
-interface LastAction {
+export interface LastAction {
   label: string;
   changes: readonly ConceptChange[];
 }
