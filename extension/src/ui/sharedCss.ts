@@ -44,7 +44,9 @@ export const SHARED_RULES_CSS = `
 .banner.ok { background: var(--color-known-tint); border-color: var(--color-known); }
 .banner.warn { background: var(--color-warning-bg); color: var(--color-warning); border-color: var(--color-warning); }
 .banner.err { background: var(--color-error-bg); color: var(--color-error); border-color: var(--color-error); }
-.banner.err::before, .banner.warn::before { content: "!"; display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--space-4); height: var(--space-4); margin-right: var(--space-1-5); border-radius: 50%; background: currentColor; color: var(--color-bg); font-size: var(--font-size-xs); font-weight: 600; }
+.banner.err::before, .banner.warn::before { content: "!"; display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--space-4); height: var(--space-4); margin-right: var(--space-1-5); border-radius: 50%; color: var(--color-bg); font-size: var(--font-size-xs); font-weight: 600; }
+.banner.err::before { background: var(--color-error); }
+.banner.warn::before { background: var(--color-warning); }
 /* The scan strip, its failed-chunk rows and its buttons: shared so the card's empty and error strips and the panel's strip read the same. */
 .scan-strip-wrap { display: flex; flex-direction: column; gap: var(--gap); }
 .scan-strip { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) var(--space-2-5); border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); color: var(--color-text); font-size: var(--font-size-small); }
