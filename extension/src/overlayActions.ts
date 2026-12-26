@@ -39,7 +39,7 @@ export function setConcepts(
 }
 
 /** Delay after confirm, in milliseconds, before a menu's Delete / Ignore is sent. */
-export const CONCEPT_UNDO_WINDOW_MS = 3000;
+export const CONCEPT_UNDO_WINDOW_MS = 0;
 
 /** Sends a confirmed Delete / Ignore of one concept. A failed send is dropped, as the other menu actions do. */
 export function commitConceptAction(runtime: RuntimeLike, conceptId: number, action: "delete" | "ignore"): void {

@@ -1,4 +1,5 @@
 import { applyHighlights, clearHighlights } from "./highlight";
+import { createPageMarks, type PageMarks } from "./pageMarks";
 import { OWN_ELEMENT_ATTR, scanBlocks } from "./scanner";
 import type { StorageArea } from "./tokenStore";
 import { mountCardHost, type CardHost, type CardRuntime, type PageInfo, type PageState } from "./cardHost";
@@ -191,6 +192,7 @@ export function handleContentMessage(
   doc: Document,
   overlay?: OverlayHost,
   gate: ContentGate = OPEN_GATE,
+  marks: PageMarks = createPageMarks(),
 ): ScanResponse | undefined {
   switch (message.type) {
     case "scan": {
@@ -216,15 +218,30 @@ export function handleContentMessage(
     case "highlight":
       // Exam mode on: no highlight marks and no overlay on the page.
       if (!gate.highlightAllowed()) return undefined;
+      marks.set(message.results);
       ownWrite(() => {
-        applyHighlights(doc, message.results);
-        if (gate.overlayAllowed()) overlay?.attach(doc, message.results);
+        applyHighlights(doc, marks.current());
+        if (gate.overlayAllowed()) overlay?.attach(doc, marks.current());
       });
       return undefined;
     case "clear":
+      marks.clear();
       ownWrite(() => {
         overlay?.clear();
         clearHighlights(doc);
+      });
+      return undefined;
+    case "mark:drop":
+    case "mark:allow":
+      // The kept results stay; only the drawn marks change. Exam mode on: nothing is drawn, so nothing changes.
+      if (message.type === "mark:drop") marks.drop(message.conceptId);
+      else marks.allow(message.conceptId);
+      if (!gate.highlightAllowed()) return undefined;
+      ownWrite(() => {
+        overlay?.clear();
+        clearHighlights(doc);
+        applyHighlights(doc, marks.current());
+        if (gate.overlayAllowed()) overlay?.attach(doc, marks.current());
       });
       return undefined;
     case "watch":
@@ -238,7 +255,15 @@ export function handleContentMessage(
 function isContentMessage(message: unknown): message is ContentMessage {
   if (typeof message !== "object" || message === null) return false;
   const type = (message as { type?: unknown }).type;
-  return type === "scan" || type === "highlight" || type === "clear" || type === "watch" || type === "unwatch";
+  return (
+    type === "scan" ||
+    type === "highlight" ||
+    type === "clear" ||
+    type === "watch" ||
+    type === "unwatch" ||
+    type === "mark:drop" ||
+    type === "mark:allow"
+  );
 }
 
 /** Registers the page listener on the runtime; called once by the content script. */
@@ -257,6 +282,7 @@ export function registerContentScript(
   }
   const overlay = createOverlayHost(runtime, pageState, () => gate.quizPinAllowed(), lastAction);
   attachImageMenus(doc, runtime, lastAction);
+  const marks = createPageMarks();
   runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (!isContentMessage(message)) return false;
     if (message.type === "watch" || message.type === "unwatch") {
@@ -270,7 +296,7 @@ export function registerContentScript(
       sendResponse(undefined);
       return false;
     }
-    sendResponse(handleContentMessage(message, doc, overlay, gate));
+    sendResponse(handleContentMessage(message, doc, overlay, gate, marks));
     return false;
   });
 }
