@@ -54,11 +54,24 @@ describe("HEADER_CSS", () => {
     expect(settings).toMatch(/border-radius:\s*var\(--radius\)/);
   });
 
-  it("wraps the header below 360 px so Settings stays in the panel", () => {
+  it("wraps the header at 360 px and below so Settings stays in the panel", () => {
     const narrow = HEADER_CSS.match(
-      /@media\s*\(max-width:\s*359px\)\s*\{\s*\.panel-head\s*\{([^}]*)\}/,
+      /@media\s*\(max-width:\s*360px\)\s*\{\s*\.panel-head\s*\{([^}]*)\}/,
     );
     expect(narrow?.[1] ?? "").toMatch(/flex-wrap:\s*wrap/);
+  });
+
+  it("hides the app name below 420 px by clipping, not display, so screen readers keep it", () => {
+    const name = HEADER_CSS.match(
+      /@media\s*\(max-width:\s*419px\)\s*\{\s*\.panel-head\s+\.app-name\s*\{([^}]*)\}/,
+    );
+    const declarations = name?.[1] ?? "";
+    expect(declarations).toMatch(/clip:\s*rect\(0(\s+0){3}\)/);
+    expect(declarations).not.toMatch(/display:\s*none/);
+  });
+
+  it("gives the status chip the narrow side padding, so its text fits the header row at 390 px", () => {
+    expect(HEADER_CSS).toMatch(/\.panel-head \.connind \{[^}]*padding-inline:\s*var\(--space-1\)/);
   });
 
   it("uses no hex colour", () => {
