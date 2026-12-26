@@ -153,11 +153,7 @@ const JS_ONLY_CLASSES: readonly string[] = [
  * OVERLAY_CSS: its children carry the styling. They are kept apart from JS_ONLY_CLASSES so the unstyled-class check
  * still flags every other class that lacks a rule.
  */
-const ROOT_CLASSES: readonly string[] = [
-  "kata-block-menu",
-  "kata-image-pin-menu",
-  "kata-quiz-pin",
-];
+const ROOT_CLASSES: readonly string[] = ["kata-quiz-pin"];
 
 /** Properties a hover rule may not change, because the layout would shift. */
 const LAYOUT_PROPS =
@@ -555,6 +551,47 @@ describe("panel and card stylesheets", () => {
       r.selectors.includes('.kata-popover[data-anchor="word"]::before'),
     );
     expect(caret?.decls.get("background")).toBe("var(--color-bg)");
+  });
+
+  it("gives the collapsed pin handle the same background, border and shadow as the pin", () => {
+    const rules = parseRules(CARD_RULES_CSS);
+    const pin = rules.find((r) => r.selectors.includes(".pinwrap"));
+    const handle = rules.find((r) => r.selectors.includes(".pinhandle"));
+    for (const prop of ["background", "border", "box-shadow"])
+      expect(handle?.decls.get(prop)).toBe(pin?.decls.get(prop));
+  });
+
+  it("gives the block menu and the image pin menu a background, a border, and a max height with its own scroll", () => {
+    const menu = parseRules(CARD_RULES_CSS).find(
+      (r) =>
+        r.selectors.includes(".kata-block-menu") &&
+        r.selectors.includes(".kata-image-pin-menu"),
+    );
+    expect(menu?.decls.get("background")).toBe("var(--color-bg)");
+    expect(menu?.decls.get("border")).toMatch(/1px solid/);
+    expect(menu?.decls.get("box-shadow")).toBe("var(--shadow)");
+    expect(menu?.decls.get("overflow-y")).toBe("auto");
+    expect(menu?.decls.get("max-height")).toMatch(/min\(/);
+  });
+
+  it("lets the word menu wrap its definition and source URLs and scroll in .hl-hover-menu, while .definition elsewhere stays nowrap", () => {
+    const rules = parseRules(CARD_RULES_CSS);
+    const wrap = rules.find((r) =>
+      r.selectors.includes(".hl-hover-menu .definition"),
+    );
+    expect(wrap?.decls.get("white-space")).toBe("normal");
+    expect(wrap?.decls.get("overflow-wrap")).toBe("anywhere");
+    const refs = rules.find((r) =>
+      r.selectors.includes(".hl-hover-menu .concept-tooltip-refs"),
+    );
+    expect(refs?.decls.get("white-space")).toBe("normal");
+    expect(refs?.decls.get("overflow-wrap")).toBe("anywhere");
+    const scroll = rules.find(
+      (r) => r.selectors.includes(".hl-hover-menu") && r.decls.has("overflow-y"),
+    );
+    expect(scroll?.decls.get("overflow-y")).toBe("auto");
+    const base = rules.find((r) => r.selectors.includes(".definition"));
+    expect(base?.decls.get("white-space")).toBe("nowrap");
   });
 
   it("draws settings rows full width, left aligned, 36px tall, label in the text token on the panel background", () => {
