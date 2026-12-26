@@ -5,6 +5,7 @@
 import { PIN_TEXT, TEXT_CARD_SCAN } from "../strings";
 import type { JSX } from "preact";
 import { Btn } from "../jsx/Btn";
+import { CardHead } from "./cardHead";
 import { emptyScanStrip, errorBanner } from "../panel/scanStrip";
 import { refusalText } from "../failureMessages";
 import type { PageRefusal } from "../../messages";
@@ -21,7 +22,6 @@ const [
   FOCUS_ON,
   SERVER_DOWN,
   TITLE,
-  COLLAPSE,
 ] = TEXT_CARD_SCAN;
 
 /** Progress of the running scan: the chunk number (1-based) of its total, and the provider and model that run it. */
@@ -76,8 +76,10 @@ function scanningText(progress: ScanProgress | undefined): string {
 /** The provider and model line the pin's scan menu uses, or null when neither is known. */
 function scanModelText(progress: ScanProgress | undefined): string | null {
   const parts: string[] = [];
-  if (progress?.provider !== undefined) parts.push(`${PIN_TEXT.provider}: ${progress.provider}`);
-  if (progress?.model !== undefined) parts.push(`${PIN_TEXT.model}: ${progress.model}`);
+  if (progress?.provider !== undefined)
+    parts.push(`${PIN_TEXT.provider}: ${progress.provider}`);
+  if (progress?.model !== undefined)
+    parts.push(`${PIN_TEXT.model}: ${progress.model}`);
   return parts.length > 0 ? parts.join(" ") : null;
 }
 
@@ -110,18 +112,25 @@ function MountNode({ node }: { node: HTMLElement }): JSX.Element {
 }
 
 /** The scan card as a Preact component. */
-export function CardScan({ state, actions }: { state: CardScanState; actions: CardScanActions }): JSX.Element {
+export function CardScan({
+  state,
+  actions,
+}: {
+  state: CardScanState;
+  actions: CardScanActions;
+}): JSX.Element {
   const scanning = state.status.kind === "scanning";
   const serverDown = state.status.kind === "serverDown";
-  const model = state.status.kind === "scanning" ? scanModelText(state.status.progress) : null;
+  const model =
+    state.status.kind === "scanning"
+      ? scanModelText(state.status.progress)
+      : null;
   return (
     <div class="card card-scan">
-      <div class="card-head">
-        <span class="card-title">{TITLE}</span>
-        <button type="button" class="x" aria-label={COLLAPSE} onClick={() => actions.onCollapse()}>
-          ×
-        </button>
-      </div>
+      <CardHead
+        title={<span class="card-title">{TITLE}</span>}
+        onClose={() => actions.onCollapse()}
+      />
       {state.status.kind === "empty" ? (
         <MountNode node={emptyScanStrip(EMPTY)} />
       ) : state.status.kind === "error" ? (
@@ -131,9 +140,22 @@ export function CardScan({ state, actions }: { state: CardScanState; actions: Ca
       )}
       {model !== null && <p class="scan-model">{model}</p>}
       {state.focusOn && <p class="focus-note">{FOCUS_ON}</p>}
-      <Btn label={SHOW_IN_PANEL} onClick={actions.onShowInPanel} cls="show-in-panel" />
-      {scanning && <Btn label={PIN_TEXT.stop} onClick={actions.onStop} cls="stop" />}
-      {!scanning && <Btn label={SCAN_AGAIN} onClick={actions.onScanAgain} cls="scan-again" disabled={serverDown} />}
+      <Btn
+        label={SHOW_IN_PANEL}
+        onClick={actions.onShowInPanel}
+        cls="show-in-panel"
+      />
+      {scanning && (
+        <Btn label={PIN_TEXT.stop} onClick={actions.onStop} cls="stop" />
+      )}
+      {!scanning && (
+        <Btn
+          label={SCAN_AGAIN}
+          onClick={actions.onScanAgain}
+          cls="scan-again"
+          disabled={serverDown}
+        />
+      )}
       <Btn label={BACK} onClick={actions.onBack} cls="back" />
     </div>
   );

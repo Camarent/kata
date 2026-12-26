@@ -6,13 +6,12 @@
 import { QUIZ_RUN_TEXT, TEXT_CARD_MAIN } from "../strings";
 import type { JSX } from "preact";
 import { Btn } from "../jsx/Btn";
+import { CardHead } from "./cardHead";
 import type { ChoiceRun } from "../choiceQuizRun";
 import { ChoiceQuiz, type ChoiceQuizActions } from "../choiceQuiz";
 import { QUIZ_EMPTY_TEXT, QUIZ_RETRY_LABEL } from "../quizStrings";
 
 const TITLE = TEXT_CARD_MAIN[7];
-/** The header cross label, the same as the main card's. */
-const COLLAPSE = TEXT_CARD_MAIN[10];
 const { stop: STOP, error: ERROR, loading: LOADING } = QUIZ_RUN_TEXT;
 
 /** Most questions the on-page quiz card asks. */
@@ -52,12 +51,7 @@ export function CardQuiz({
   else body = <ChoiceQuiz run={status.run} actions={actions} />;
   return (
     <div class="card card-quiz">
-      <div class="card-head">
-        <h2>{TITLE}</h2>
-        <button type="button" class="x" aria-label={COLLAPSE} onClick={() => actions.onCollapse()}>
-          ×
-        </button>
-      </div>
+      <CardHead title={<h2>{TITLE}</h2>} onClose={() => actions.onCollapse()} />
       {body}
       {status.kind === "error" || status.kind === "empty" ? (
         <Btn label={QUIZ_RETRY_LABEL} onClick={actions.onRetry} cls="retry" />

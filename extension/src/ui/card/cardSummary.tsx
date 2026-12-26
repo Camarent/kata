@@ -2,23 +2,14 @@
  * Floating card, summary screen: the knowledge summary of the page (topics and the page
  * text summary). Text comes from TEXT_CARD_SUMMARY.
  */
-import { TEXT_CARD_MAIN, TEXT_CARD_SUMMARY } from "../strings";
+import { TEXT_CARD_SUMMARY } from "../strings";
 import type { JSX } from "preact";
 import { Btn } from "../jsx/Btn";
+import { CardHead } from "./cardHead";
 import { TOPIC_LIST_HEADING } from "../summaryText";
 
-const [
-  TITLE,
-  PAGE_TEXT,
-  ,
-  NEEDS_SCAN,
-  LOADING,
-  ERROR,
-  OPEN_IN_PANEL,
-  BACK,
-] = TEXT_CARD_SUMMARY;
-/** The header cross label, the same as the main card's. */
-const COLLAPSE = TEXT_CARD_MAIN[10];
+const [TITLE, PAGE_TEXT, , NEEDS_SCAN, LOADING, ERROR, OPEN_IN_PANEL, BACK] =
+  TEXT_CARD_SUMMARY;
 
 /** Where the summary stands. `ready` carries the page text summary and the topics found. */
 export type SummaryStatus =
@@ -37,9 +28,16 @@ export interface CardSummaryActions {
 }
 
 /** The summary card as a Preact component. */
-export function CardSummary({ status, actions }: { status: SummaryStatus; actions: CardSummaryActions }): JSX.Element {
+export function CardSummary({
+  status,
+  actions,
+}: {
+  status: SummaryStatus;
+  actions: CardSummaryActions;
+}): JSX.Element {
   let body: JSX.Element;
-  if (status.kind === "needsScan") body = <p class="needs-scan">{NEEDS_SCAN}</p>;
+  if (status.kind === "needsScan")
+    body = <p class="needs-scan">{NEEDS_SCAN}</p>;
   else if (status.kind === "loading") body = <p class="loading">{LOADING}</p>;
   else if (status.kind === "queued") body = <p class="queued">{LOADING}</p>;
   else if (status.kind === "error") body = <p class="error">{ERROR}</p>;
@@ -63,14 +61,13 @@ export function CardSummary({ status, actions }: { status: SummaryStatus; action
   }
   return (
     <div class="card card-summary">
-      <div class="card-head">
-        <h2>{TITLE}</h2>
-        <button type="button" class="x" aria-label={COLLAPSE} onClick={() => actions.onCollapse()}>
-          ×
-        </button>
-      </div>
+      <CardHead title={<h2>{TITLE}</h2>} onClose={() => actions.onCollapse()} />
       {body}
-      <Btn label={OPEN_IN_PANEL} onClick={actions.onOpenInPanel} cls="open-in-panel" />
+      <Btn
+        label={OPEN_IN_PANEL}
+        onClick={actions.onOpenInPanel}
+        cls="open-in-panel"
+      />
       <Btn label={BACK} onClick={actions.onBack} cls="back" />
     </div>
   );
