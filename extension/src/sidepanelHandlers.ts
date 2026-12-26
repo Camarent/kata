@@ -88,6 +88,10 @@ export function clearPanelSession(state: PanelState): void {
   state.trackGoalIds = undefined;
   state.trackSourcesError = undefined;
   state.trackCreated = undefined;
+  // Pasted source text and the open track screen belong to the dropped account: they must not survive into the next one.
+  state.sourceAddDraft = undefined;
+  state.sourceAddStatus = undefined;
+  state.trackScreen = null;
   state.settingsPage = null;
   state.tab = "scan";
   state.allowlist = undefined;

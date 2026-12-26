@@ -54,6 +54,20 @@ describe("clearPanelSession", () => {
     clearPanelSession(state);
     expect(state.link).toBeUndefined();
   });
+
+  it("drops the add-source draft and the track screen, so no pasted text reaches the next account", () => {
+    const state: PanelState = {
+      session: null,
+      status: { kind: "idle" },
+      sourceAddDraft: "pasted source text",
+      sourceAddStatus: "reading",
+      trackScreen: { kind: "detail", trackId: 7 },
+    };
+    clearPanelSession(state);
+    expect(state.sourceAddDraft).toBeUndefined();
+    expect(state.sourceAddStatus).toBeUndefined();
+    expect(state.trackScreen).toBeNull();
+  });
 });
 
 /** Settings page handlers with a given open; the other calls are never reached by these tests. */
