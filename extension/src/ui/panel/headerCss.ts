@@ -14,8 +14,6 @@ export const HEADER_CSS = `
 .panel-head wa-button::part(base) { padding-inline: var(--space-1-5); }
 /* At 360 px and below the Focus button, exam switch and Settings do not fit one row: wrap so Settings stays in the panel. */
 @media (max-width: 360px) { .panel-head { flex-wrap: wrap; } }
-/* Below 420 px the app name is visually hidden, not removed: it stays for screen readers and the connection status keeps its full text in the row. */
-@media (max-width: 419px) { .panel-head .app-name { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; } }
 .panel-head wa-button.open-settings::part(base) { min-height: 36px; font-size: var(--font-size-small); border-radius: var(--radius); }
 .panel-head wa-switch.exam-mode-switch { min-height: 36px; font-size: var(--font-size-small); }
 .tabs .tab, .tabs wa-tab::part(base) { font-size: var(--font-size-xs); }

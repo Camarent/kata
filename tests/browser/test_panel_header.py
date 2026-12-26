@@ -56,6 +56,21 @@ return arguments[0].map((selector) => {
   return [style.borderTopWidth, style.borderLeftWidth, style.paddingTop, style.paddingLeft];
 });
 """
+# Border of the Web Awesome base box inside a button host (script argument: the host selector). The
+# host of Sign out has no border, so this is the box that still draws one.
+SHADOW_BASE_BORDER_SCRIPT = """
+const host = document.querySelector(arguments[0]);
+const base = host && host.shadowRoot ? host.shadowRoot.querySelector('[part~="base"]') : null;
+return base ? getComputedStyle(base).borderTopWidth : '';
+"""
+# The app name count and its rendered width (script argument: the app name selector).
+APP_NAME_SCRIPT = """
+const name = document.querySelector(arguments[0]);
+return {
+  count: document.querySelectorAll(arguments[0]).length,
+  width: name ? name.getBoundingClientRect().width : -1,
+};
+"""
 CLICK_WHEN_PRESENT_SCRIPT = (
     "const el = document.querySelector(arguments[0]); if (el) el.click(); return !!el;"
 )
@@ -106,12 +121,27 @@ def test_moved_buttons_have_no_second_box(browser_name: str, driver: Any) -> Non
         wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
         for selector in (SETTINGS_TAB_SELECTOR, OPEN_CONNECTION_SELECTOR):
             wait.until(lambda d: d.execute_script(CLICK_WHEN_PRESENT_SCRIPT, selector))
-        wait.until(lambda d: d.execute_script(ALL_PRESENT_SCRIPT, MOVED_BUTTON_SELECTORS))
+        wait.until(
+            lambda d: d.execute_script(
+                ALL_PRESENT_SCRIPT, [*MOVED_BUTTON_SELECTORS, SIGN_OUT_SELECTOR]
+            )
+        )
         boxes = driver.execute_script(HOST_BOX_SCRIPT, MOVED_BUTTON_SELECTORS)
+        sign_out_box = driver.execute_script(HOST_BOX_SCRIPT, [SIGN_OUT_SELECTOR])
+        control_border = driver.execute_script(SHADOW_BASE_BORDER_SCRIPT, SIGN_OUT_SELECTOR)
         save_shot(driver, f"settings-connection-{browser_name}-{NARROW_VIEWPORT[0]}")
     assert boxes == [["0px"] * 4] * len(MOVED_BUTTON_SELECTORS), boxes
-    sign_out_box = driver.execute_script(HOST_BOX_SCRIPT, [SIGN_OUT_SELECTOR])
-    assert sign_out_box[0][0] != "0px", sign_out_box
+    assert sign_out_box == [["0px"] * 4], sign_out_box
+    # The control: the base box inside the Sign out host still draws its border, so the host reading is not empty.
+    assert control_border not in ("", "0px"), control_border
+
+
+def test_signed_out_header_shows_app_name(browser_name: str, driver: Any) -> None:
+    open_panel(driver, browser_name)
+    set_viewport(driver, *NARROW_VIEWPORT)
+    name = driver.execute_script(APP_NAME_SCRIPT, APP_NAME_SELECTOR)
+    assert name["count"] == 1, name
+    assert name["width"] > 1, name
 
 
 # The chip text and the Settings button, read at the page width (script arguments: the chip and
