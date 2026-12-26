@@ -1,4 +1,4 @@
-import { BLOCK_ATTR } from "./scanner";
+import { BLOCK_ATTR, MEMBER_ATTR, isInSkipped } from "./scanner";
 import type { JobStatus } from "./coreClient";
 import type { ScanConceptItem } from "./coreClientTypes";
 
@@ -105,12 +105,35 @@ function unwrapWords(scope: ParentNode): void {
   }
 }
 
-/** Text nodes under `root`, in document order. */
-function textNodesOf(root: HTMLElement): Text[] {
+/** A text node of a block and where its text starts in the block's joined text. */
+interface TextPiece {
+  node: Text;
+  start: number;
+}
+
+/**
+ * The text of `root` joined in document order, with the text nodes that make it up. Text in a skipped
+ * element adds only a line break, so no word matches across it.
+ */
+function wordTextOf(root: HTMLElement): { text: string; pieces: TextPiece[] } {
   const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  const nodes: Text[] = [];
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node as Text);
-  return nodes;
+  const pieces: TextPiece[] = [];
+  let text = "";
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const parent = node.parentElement;
+    if (parent && isInSkipped(parent)) {
+      text += "\n";
+      continue;
+    }
+    pieces.push({ node: node as Text, start: text.length });
+    text += node.textContent ?? "";
+  }
+  return { text, pieces };
+}
+
+/** Once-per-section key of a concept: its id, else its lowercased word. */
+function conceptKey(item: ScanConceptItem): string {
+  return item.conceptId !== null ? `id:${item.conceptId}` : `word:${item.word.toLowerCase()}`;
 }
 
 function escapeRegExp(text: string): string {
@@ -122,39 +145,81 @@ function escapeRegExp(text: string): string {
  * (no letter or digit next to them), longest first. Text nodes are split, never copied, so the
  * text content is unchanged. A word absent from the block adds nothing.
  */
-function wrapWords(block: HTMLElement, concepts: ScanConceptItem[]): void {
+function wrapWords(block: HTMLElement, concepts: ScanConceptItem[]): Set<string> {
+  const matched = new Set<string>();
   const byWord = new Map<string, ScanConceptItem>();
   for (const item of concepts) {
-    if (item.word !== "" && !byWord.has(item.word)) byWord.set(item.word, item);
+    const key = item.word.toLowerCase();
+    if (item.word !== "" && !byWord.has(key)) byWord.set(key, item);
   }
-  if (byWord.size === 0) return;
-  const words = [...byWord.keys()].sort((a, b) => b.length - a.length).map(escapeRegExp);
-  const pattern = new RegExp(`(?<![\\p{L}\\p{N}])(?:${words.join("|")})(?![\\p{L}\\p{N}])`, "gu");
+  if (byWord.size === 0) return matched;
+  // One capture group per word, longest first: the group that matched names the concept, so the
+  // case folding of the `iu` flags (a long s matches "s") never needs a lookup of the matched text.
+  const entries = [...byWord.values()].sort((a, b) => b.word.length - a.word.length);
+  const alternatives = entries.map((item) => `(${escapeRegExp(item.word.toLowerCase())})`).join("|");
+  const pattern = new RegExp(`(?<![\\p{L}\\p{N}])(?:${alternatives})(?![\\p{L}\\p{N}])`, "giu");
+  const { text, pieces } = wordTextOf(block);
+  const ranges: { start: number; end: number; item: ScanConceptItem }[] = [];
+  for (const match of text.matchAll(pattern)) {
+    const start = match.index ?? 0;
+    const group = match.findIndex((value, i) => i > 0 && value !== undefined);
+    const item = entries[group - 1];
+    if (!item) continue;
+    ranges.push({ start, end: start + match[0].length, item });
+    matched.add(conceptKey(item));
+  }
+  if (ranges.length === 0) return matched;
   const doc = block.ownerDocument;
-
-  for (const node of textNodesOf(block)) {
-    const text = node.data;
-    const matches = Array.from(text.matchAll(pattern));
-    if (matches.length === 0) continue;
+  // A match that crosses text nodes (a link or italics inside the term) gives one span per text piece.
+  for (const piece of pieces) {
+    const data = piece.node.data;
+    const pieceEnd = piece.start + data.length;
+    const cuts = ranges.filter((range) => range.end > piece.start && range.start < pieceEnd);
+    if (cuts.length === 0) continue;
     const fragment = doc.createDocumentFragment();
     let last = 0;
-    for (const match of matches) {
-      const start = match.index ?? 0;
-      const word = match[0];
-      const item = byWord.get(word);
-      if (!item) continue;
+    for (const range of cuts) {
+      const from = Math.max(range.start, piece.start) - piece.start;
+      const to = Math.min(range.end, pieceEnd) - piece.start;
       const span = doc.createElement("span");
       span.className = CLASS_HL;
       span.setAttribute(ATTR_HL, "");
-      if (item.conceptId !== null) span.setAttribute(ATTR_CONCEPT, String(item.conceptId));
-      span.textContent = word;
-      spanItems.set(span, item);
-      fragment.append(text.slice(last, start), span);
-      last = start + word.length;
+      if (range.item.conceptId !== null) span.setAttribute(ATTR_CONCEPT, String(range.item.conceptId));
+      span.textContent = data.slice(from, to);
+      spanItems.set(span, range.item);
+      fragment.append(data.slice(last, from), span);
+      last = to;
     }
-    fragment.append(text.slice(last));
-    node.replaceWith(fragment);
+    fragment.append(data.slice(last));
+    piece.node.replaceWith(fragment);
   }
+  return matched;
+}
+
+/** Member elements of the page keyed by block id: every element whose text went into that block. */
+function membersById(doc: Document): Map<string, HTMLElement[]> {
+  const map = new Map<string, HTMLElement[]>();
+  for (const el of Array.from(doc.querySelectorAll<HTMLElement>(`[${MEMBER_ATTR}]`))) {
+    for (const id of (el.getAttribute(MEMBER_ATTR) ?? "").split(/\s+/)) {
+      if (id) map.set(id, [...(map.get(id) ?? []), el]);
+    }
+  }
+  return map;
+}
+
+/**
+ * The elements a section's words are searched in: the members of all its block ids (every chunk of a
+ * split group), the body elements first and the group element (the heading, when there is one) last.
+ * Falls back to the group element.
+ */
+function sectionMembers(el: HTMLElement, members: Map<string, HTMLElement[]>): HTMLElement[] {
+  const found = new Set<HTMLElement>();
+  for (const id of (el.getAttribute(BLOCK_ATTR) ?? "").split(/\s+/)) {
+    for (const member of members.get(id) ?? []) found.add(member);
+  }
+  if (found.size === 0) return [el];
+  const body = [...found].filter((member) => member !== el);
+  return found.has(el) ? [...body, el] : body;
 }
 
 /**
@@ -165,6 +230,7 @@ function wrapWords(block: HTMLElement, concepts: ScanConceptItem[]): void {
  */
 export function applyHighlights(doc: Document, results: HighlightResult[]): void {
   const blocks = blocksById(doc);
+  const members = membersById(doc);
   ensureStyle(doc);
   // Chunks of one split group share an element: collect them per element so it is unwrapped and
   // classed once. The last applied result sets the class; the concepts of all its chunks are wrapped.
@@ -181,8 +247,14 @@ export function applyHighlights(doc: Document, results: HighlightResult[]): void
   for (const [el, { known, concepts }] of byEl) {
     el.classList.remove(CLASS_KNOWN, CLASS_NEW);
     el.classList.add(known ? CLASS_KNOWN : CLASS_NEW);
-    unwrapWords(el);
-    wrapWords(el, concepts);
+    const scope = sectionMembers(el, members);
+    for (const member of scope) unwrapWords(member);
+    // Each concept is marked once per section: in the first body element that has it, the heading last.
+    const marked = new Set<string>();
+    for (const member of scope) {
+      const pending = concepts.filter((item) => !marked.has(conceptKey(item)));
+      for (const key of wrapWords(member, pending)) marked.add(key);
+    }
   }
 }
 

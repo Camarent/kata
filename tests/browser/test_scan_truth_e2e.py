@@ -88,11 +88,22 @@ return [...document.querySelectorAll('[data-kata-block]')].map((block) => {
     row.querySelector('.status-dot').dataset.state,
   ]);
   block.dispatchEvent(new MouseEvent('mouseleave'));
-  const words = [...block.querySelectorAll('span.hl')].map((n) => n.textContent);
+  // The block's words sit in its member elements: the heading and the body paragraphs of its section.
+  const ids = block.getAttribute('data-kata-block').split(/\\s+/);
+  const members = [...document.querySelectorAll('[data-kata-member]')].filter((m) =>
+    m.getAttribute('data-kata-member').split(/\\s+/).some((id) => ids.includes(id)),
+  );
+  const words = members.flatMap((m) => [...m.querySelectorAll('span.hl')].map((n) => n.textContent));
   return { text: block.textContent.trim(), words, concepts };
 });
 """
 )
+# The block element of a marked word: the block whose id its member element lists (the heading or group).
+BLOCK_OF_MARK_SCRIPT = """
+const member = arguments[0].closest('[data-kata-member]');
+const id = member?.getAttribute('data-kata-member').split(/\\s+/)[0];
+return id ? document.querySelector(`[data-kata-block~="${id}"]`) : null;
+"""
 # The review tab's rows: the text of each and the label of its pressed state button.
 PANEL_REVIEW_SCRIPT = (
     DEEP_ALL_JS
@@ -200,20 +211,18 @@ def assert_bare_block_shows_none(driver: Any, page: str) -> None:
 
 
 def mark_first_concept_known(driver: Any, page: str) -> str:
-    """Hover the first marked word and press Known in its block menu; returns that concept's name."""
+    """Hover the block of the first marked word and press Known in its block menu; returns that concept's name."""
     from selenium.webdriver.common.action_chains import ActionChains
 
     driver.switch_to.window(page)
     wait_until(driver, PANEL_WAIT_SECONDS, lambda d: d.find_elements("css selector", HL_SELECTOR))
     mark = driver.find_element("css selector", HL_SELECTOR)
-    ActionChains(driver).move_to_element(mark).perform()
+    block = driver.execute_script(BLOCK_OF_MARK_SCRIPT, mark)
+    ActionChains(driver).move_to_element(block).perform()
     wait_until(driver, PANEL_WAIT_SECONDS, lambda d: deep_exists(d, STATE_BUTTON_KNOWN))
     assert deep_click(driver, STATE_BUTTON_KNOWN)
     # Close the hovered menu, so page_states opens each block's menu itself.
-    driver.execute_script(
-        "arguments[0].closest('[data-kata-block]').dispatchEvent(new MouseEvent('mouseleave'));",
-        mark,
-    )
+    driver.execute_script("arguments[0].dispatchEvent(new MouseEvent('mouseleave'));", block)
     states = page_states(driver, page)
     known = [name for name, state in states if state == "known"]
     assert len(known) == 1, states

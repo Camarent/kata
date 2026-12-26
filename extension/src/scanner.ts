@@ -8,6 +8,9 @@ export const CHUNK_CHARS = 2600;
 /** Attribute set on each emitted block element; highlight.ts reads it. A group split into several blocks lists all its block ids, space-separated. */
 export const BLOCK_ATTR = "data-kata-block";
 
+/** Attribute on every element whose text went into a block: the block ids of its text, space-separated. highlight.ts marks words in these elements. */
+export const MEMBER_ATTR = "data-kata-member";
+
 /** Attribute on every element kata appends to the page (shadow host, page-changed box): never scanned, never a page change. */
 export const OWN_ELEMENT_ATTR = "data-kata-own";
 
@@ -27,10 +30,22 @@ export interface ScanOptions {
   chunkChars?: number;
 }
 
+/** One text unit of a group: the element it came from and its text. */
+interface Part {
+  el: HTMLElement;
+  text: string;
+}
+
+/** Text of one block and the elements whose text it holds. */
+interface Chunk {
+  text: string;
+  els: HTMLElement[];
+}
+
 /** Heading or text element plus the text collected under it. */
 interface Group {
   el: HTMLElement;
-  parts: string[];
+  parts: Part[];
   /** Text of the heading this group sits under (its own text for a heading group). */
   heading?: string;
 }
@@ -55,7 +70,7 @@ function isSkippedNode(el: Element): boolean {
 }
 
 /** True when the element or any ancestor is skipped. */
-function isInSkipped(el: Element): boolean {
+export function isInSkipped(el: Element): boolean {
   for (let cur: Element | null = el; cur; cur = cur.parentElement) {
     if (isSkippedNode(cur)) return true;
   }
@@ -113,7 +128,7 @@ function collectGroups(doc: Document): Group[] {
         open = null;
         continue;
       }
-      open = { el, parts: [textOf(el)], heading: textOf(el) };
+      open = { el, parts: [{ el, text: textOf(el) }], heading: textOf(el) };
       groups.push(open);
       continue;
     }
@@ -124,9 +139,9 @@ function collectGroups(doc: Document): Group[] {
     const text = textOf(el);
     if (!text) continue;
     if (open) {
-      open.parts.push(text);
+      open.parts.push({ el, text });
     } else {
-      groups.push({ el, parts: [text] });
+      groups.push({ el, parts: [{ el, text }] });
     }
   }
   return groups;
@@ -137,7 +152,7 @@ function mergeShort(groups: Group[], minChars: number): Group[] {
   const out: Group[] = [];
   let pending: Group | null = null;
   for (const group of groups) {
-    if (clean(group.parts.join(" ")).length >= minChars) {
+    if (clean(group.parts.map((part) => part.text).join(" ")).length >= minChars) {
       if (pending) {
         group.parts.unshift(...pending.parts);
         pending = null;
@@ -155,24 +170,29 @@ function mergeShort(groups: Group[], minChars: number): Group[] {
 }
 
 /** Split a group's parts into chunk texts of at most chunkChars, cut only at unit boundaries. */
-function splitGroup(group: Group, chunkChars: number): string[] {
-  const chunks: string[] = [];
-  let current: string[] = [];
+function splitGroup(group: Group, chunkChars: number): Chunk[] {
+  const chunks: Chunk[] = [];
+  let current: Part[] = [];
   let currentLen = 0;
   for (const part of group.parts) {
-    const text = clean(part);
+    const text = clean(part.text);
     if (!text) continue;
     const len = currentLen === 0 ? text.length : currentLen + 1 + text.length;
     if (current.length > 0 && len > chunkChars) {
-      chunks.push(current.join(" "));
+      chunks.push(chunkOf(current));
       current = [];
       currentLen = 0;
     }
-    current.push(text);
+    current.push({ el: part.el, text });
     currentLen = currentLen === 0 ? text.length : currentLen + 1 + text.length;
   }
-  if (current.length > 0) chunks.push(current.join(" "));
+  if (current.length > 0) chunks.push(chunkOf(current));
   return chunks;
+}
+
+/** Chunk of the parts: their cleaned texts joined by one space, and their elements. */
+function chunkOf(parts: Part[]): Chunk {
+  return { text: parts.map((part) => part.text).join(" "), els: parts.map((part) => part.el) };
 }
 
 /**
@@ -199,10 +219,16 @@ export function scanBlocks(doc: Document, opts: ScanOptions = {}): Block[] {
   const chunkChars = opts.chunkChars ?? CHUNK_CHARS;
   const blocks: Block[] = [];
   const usedIds = new Set<string>();
+  // Member ids of the elements in this scan: a rescan drops the ids of the previous one first.
+  const members = new Map<HTMLElement, string[]>();
+  for (const stale of Array.from(doc.querySelectorAll<HTMLElement>(`[${MEMBER_ATTR}]`))) {
+    stale.removeAttribute(MEMBER_ATTR);
+  }
   for (const group of mergeShort(collectGroups(doc), minChars)) {
     const chunks = splitGroup(group, chunkChars);
     const ids: string[] = [];
-    for (const text of chunks) {
+    for (const chunk of chunks) {
+      const text = chunk.text;
       let id = hashId(text);
       if (usedIds.has(id)) {
         let n = 2;
@@ -212,8 +238,12 @@ export function scanBlocks(doc: Document, opts: ScanOptions = {}): Block[] {
       usedIds.add(id);
       ids.push(id);
       blocks.push(group.heading ? { id, text, el: group.el, heading: group.heading } : { id, text, el: group.el });
+      for (const el of chunk.els) {
+        members.set(el, [...(members.get(el) ?? []), id]);
+      }
     }
     group.el.setAttribute(BLOCK_ATTR, ids.join(" "));
   }
+  for (const [el, ids] of members) el.setAttribute(MEMBER_ATTR, ids.join(" "));
   return blocks;
 }
