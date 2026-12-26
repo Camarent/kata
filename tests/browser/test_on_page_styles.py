@@ -348,9 +348,15 @@ def test_on_page_surface_has_background(
         grant_host_permission(driver, base_url)
         ctx = Ctx(driver, WebDriverWait(driver, WAIT_SECONDS), browser_name, page_server, received)
         reach(ctx)
-        element = deep_find(driver, selector)
-        assert element is not None, f"{surface} is not on the page after its steps: {selector}"
-        background = driver.execute_script(BACKGROUND_SCRIPT, element)
+        # A surface that re-renders (the list picker: loading, then ready) can be replaced between two WebDriver
+        # calls, so the lookup and the style read poll until one pass reads the same element.
+        background = WebDriverWait(
+            driver, WAIT_SECONDS, ignored_exceptions=[StaleElementReferenceException]
+        ).until(
+            lambda d: (element := deep_find(d, selector)) is not None
+            and d.execute_script(BACKGROUND_SCRIPT, element),
+            f"{surface} is not on the page after its steps: {selector}",
+        )
         assert background not in TRANSPARENT_BACKGROUNDS, (
             f"{surface} {selector} has no background: {background}"
         )
