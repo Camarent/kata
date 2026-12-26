@@ -34,6 +34,7 @@ from tests.browser.float_card_steps import (
     rect,
     wait_for_pin,
 )
+from tests.browser.proto_shots import assert_selector_inside_window
 from tests.browser.shots import load_shot_plan, set_viewport, shoot
 from tests.browser.test_assistant_e2e import (
     CALIBRATE_LABEL,
@@ -268,6 +269,7 @@ def test_float_shots(
     _collapse_pin(driver, wait)
     assert len(deep_find_all(driver, PIN_COLLAPSED_SELECTOR)) == 1
     assert deep_find_all(driver, PIN_EXPANDED_SELECTOR) == []
+    assert_selector_inside_window(driver, PIN_COLLAPSED_SELECTOR)
     shoot(driver, f"pin-collapsed-{color_scheme}", browser_name, width)
 
 

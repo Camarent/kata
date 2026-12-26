@@ -18,7 +18,13 @@ import pytest
 
 from browser.panel_page import deep_click, deep_click_collapsed_icon, deep_exists, deep_find
 from tests.browser.proto_seed import CONCEPT_BY_ID, LIST_NAMES
-from tests.browser.proto_shots import assert_group_ids_covered, shoot_widths, signed_in_panel
+from tests.browser.scan_e2e_support import CONCEPT_NAMES
+from tests.browser.proto_shots import (
+    assert_group_ids_covered,
+    assert_selector_inside_window,
+    shoot_widths,
+    signed_in_panel,
+)
 from tests.browser.shots import load_shot_plan
 
 PLAN = load_shot_plan()
@@ -30,10 +36,14 @@ GROUP_IDS = frozenset(
         "image-pin-menu",
         "inline-quiz-pin",
         "list-picker",
+        "page-marks",
     }
 )
 SAMPLE_PATH = "/hover.html"
 IMAGE_PAGE_PATH = "/sample.html"
+# Paragraphs with a link and bold text: the page the marks are shot on (see test_page_marks.py).
+PAGE_MARKS_PATH = "/page_marks.html"
+PAGE_MARKS_MARK_SELECTOR = "p span.hl"
 WAIT_SECONDS = 10
 PIN_BUTTON_SELECTOR = ".kata-float .pinbtn"
 SCAN_BUTTON_SELECTOR = "button.scan"
@@ -53,6 +63,7 @@ EXISTS_SCRIPT = "return !!document.querySelector(arguments[0])"
 # The core answers the chunk index as the block id; hover.html's one paragraph is chunk 0.
 BLOCK_IDS = [0]
 CONCEPT_ID = 7
+PAGE_MARKS_CONCEPT_ID = CONCEPT_ID + 10
 SCANNED = CONCEPT_BY_ID["syn"]
 CANDIDATES = [CONCEPT_BY_ID["ack"], CONCEPT_BY_ID["hs"]]
 LIST_ID = 1
@@ -86,9 +97,26 @@ def _second_concept() -> dict[str, Any]:
     }
 
 
+def _page_marks_concept(index: int, word: str) -> dict[str, Any]:
+    # The page-marks page words (CONCEPT_NAMES): a bold word and a word in the linked sentence.
+    return {
+        "word": word,
+        "conceptId": PAGE_MARKS_CONCEPT_ID + index,
+        "label": word,
+        "definition": f"{word} in {SCANNED.topic}",
+        "state": SCANNED.state,
+        "candidates": [],
+    }
+
+
 def _stub_routes() -> dict[str, Any]:
+    page_marks = [_page_marks_concept(index, word) for index, word in enumerate(CONCEPT_NAMES)]
     blocks = [
-        {"blockId": block_id, "concepts": [_concept(), _second_concept()]} for block_id in BLOCK_IDS
+        {
+            "blockId": block_id,
+            "concepts": [_concept(), _second_concept(), *page_marks],
+        }
+        for block_id in BLOCK_IDS
     ]
     done = {"status": "done", "topic": {"id": 3, "category": "net", "label": "tcp"}, "known": False}
     lists = [
@@ -125,18 +153,28 @@ def _move_to(driver: Any, selector: str) -> None:
     ActionChains(driver).move_to_element(element).perform()
 
 
-def _scan_sample_page(driver: Any, wait: Any, page_server: str) -> None:
-    """Load the sample page, scan it from the card and wait for the highlighted word."""
-    driver.get(f"{page_server}{SAMPLE_PATH}")
+def _scan_page(driver: Any, wait: Any, page_server: str, path: str) -> None:
+    """Load the page at path, scan it from the card and wait for the highlighted word."""
+    driver.get(f"{page_server}{path}")
     wait.until(lambda d: _open_card(d))
     wait.until(lambda d: deep_click(d, SCAN_BUTTON_SELECTOR))
     wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, HL_SELECTOR))
+
+
+def _scan_sample_page(driver: Any, wait: Any, page_server: str) -> None:
+    _scan_page(driver, wait, page_server, SAMPLE_PATH)
+
+
+def _page_marks(driver: Any, wait: Any, page_server: str) -> None:
+    _scan_page(driver, wait, page_server, PAGE_MARKS_PATH)
+    wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, PAGE_MARKS_MARK_SELECTOR))
 
 
 def _hl_hover_menu(driver: Any, wait: Any, page_server: str) -> None:
     _scan_sample_page(driver, wait, page_server)
     _move_to(driver, HL_SELECTOR)
     wait.until(lambda d: deep_exists(d, HOVER_MENU_SELECTOR))
+    assert_selector_inside_window(driver, HOVER_MENU_SELECTOR)
 
 
 def _hl_which_one(driver: Any, wait: Any, page_server: str) -> None:
@@ -150,6 +188,7 @@ def _block_menu(driver: Any, wait: Any, page_server: str) -> None:
     _scan_sample_page(driver, wait, page_server)
     _move_to(driver, BLOCK_SELECTOR)
     wait.until(lambda d: deep_exists(d, BLOCK_MENU_SELECTOR))
+    assert_selector_inside_window(driver, BLOCK_MENU_SELECTOR)
 
 
 def _list_picker(driver: Any, wait: Any, page_server: str) -> None:
@@ -174,6 +213,7 @@ def _image_pin_menu(driver: Any, wait: Any, page_server: str) -> None:
     if deep_find(driver, IMAGE_PIN_SELECTOR) is not None:
         _move_to(driver, IMAGE_PIN_SELECTOR)
     wait.until(lambda d: deep_exists(d, IMAGE_MENU_SELECTOR))
+    assert_selector_inside_window(driver, IMAGE_MENU_SELECTOR)
 
 
 SCREEN_SETUPS: dict[str, Callable[[Any, Any, str], None]] = {
@@ -183,6 +223,7 @@ SCREEN_SETUPS: dict[str, Callable[[Any, Any, str], None]] = {
     "image-pin-menu": _image_pin_menu,
     "inline-quiz-pin": _inline_quiz_pin,
     "list-picker": _list_picker,
+    "page-marks": _page_marks,
 }
 
 
