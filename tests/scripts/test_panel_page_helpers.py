@@ -3,8 +3,7 @@
 A fake page stands in for the driver. Its live node is the one the page shows. A separate find call (the
 _DEEP_FIND_ALL_JS script) returns the live node and then redraws the page, which replaces that node; a click on
 a node that is no longer live does not reach the page. The one-call deep_click never makes a separate find, so
-the click lands on the live node. No browser is started: the browser marker only lets the browser tier's -m
-selection run this file.
+the click lands on the live node. No browser is started: the fake page stands in for the driver.
 """
 
 from __future__ import annotations
@@ -12,16 +11,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-import pytest
-
 from browser.panel_page import (
     _DEEP_COLLECT_JS,
     _DEEP_FIND_ALL_JS,
     OVERLAY_HOST_SELECTOR,
     deep_click,
 )
-
-pytestmark = pytest.mark.browser
 
 PANEL_BUTTON_SELECTOR = ".pinbtn"
 
