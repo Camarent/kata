@@ -7,7 +7,7 @@
  */
 
 export const HEADER_CSS = `
-.panel-head { flex-wrap: nowrap; align-items: center; gap: var(--space-0-5); padding-inline: var(--space-1-5); }
+.panel-head { flex-wrap: nowrap; align-items: center; gap: var(--space-0-5); padding-inline: var(--space-1); }
 .panel-head wa-button::part(base), .panel-head .connind { min-height: 36px; min-width: 36px; font-size: var(--font-size-small); border-radius: var(--radius); }
 .panel-head .connind { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline: var(--space-1); }
 /* Header buttons keep a narrow side padding, so the Focus mode and Settings buttons leave room for the status text. */

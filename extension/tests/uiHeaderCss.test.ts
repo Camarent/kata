@@ -67,6 +67,11 @@ describe("HEADER_CSS", () => {
     );
   });
 
+  it("gives the header row the space-1 side padding, so the status text fits beside the exam switch at 390 px", () => {
+    const header = declarationsOf(HEADER_CSS, /\.panel-head\s*/);
+    expect(header).toMatch(/padding-inline:\s*var\(--space-1\)/);
+  });
+
   it("uses no hex colour", () => {
     expect(HEADER_CSS).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   });
