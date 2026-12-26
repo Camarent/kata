@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBackend, endScanReport, reportChunks } from "../src/backgroundBackend";
+import { SCAN_CANCELLED } from "../src/config";
 import type { ChromeLike } from "../src/messages";
 import type { ConceptMark, ReviewConcept } from "../src/coreClientTypes";
 import type { StorageArea } from "../src/tokenStore";
@@ -184,6 +185,58 @@ describe("scanConcepts over a fake tab", () => {
       expect(highlights).toEqual([["b1"], ["b1", "b2"]]);
     } finally {
       releaseSecond();
+      backend.tabNavigated(TAB);
+    }
+  });
+
+  it("a Stop during the page read ends the scan as cancelled, with no core request and no report", async () => {
+    let releaseRead!: () => void;
+    const readHeld = new Promise<void>((resolve) => {
+      releaseRead = resolve;
+    });
+    let onReadStarted!: () => void;
+    const readStarted = new Promise<void>((resolve) => {
+      onReadStarted = resolve;
+    });
+    const controller = new AbortController();
+    const progress: unknown[] = [];
+    const api = {
+      tabs: {
+        query: () => Promise.resolve([{ id: TAB, url: PAGE_URL }]),
+        sendMessage(_tabId: number, message: { type: string }) {
+          if (message.type !== "scan") return Promise.resolve(undefined);
+          onReadStarted();
+          return readHeld.then(() => ({ url: PAGE_URL, blocks: PAGE_BLOCKS }));
+        },
+      },
+      runtime: {
+        sendMessage(message: unknown) {
+          progress.push(message);
+          return Promise.resolve(undefined);
+        },
+      },
+    } as unknown as ChromeLike;
+    const area = memoryArea({
+      [SESSION_KEY]: { baseUrl: BASE_URL, token: "tok" },
+    });
+    const core = coreFetch(Promise.resolve(), 0);
+    const backend = createBackend(api, area, core as unknown as typeof fetch);
+    try {
+      const scan = backend.scanConcepts(controller.signal);
+      await readStarted;
+      controller.abort();
+      releaseRead();
+      const result = await scan;
+      expect(result).toEqual({ error: SCAN_CANCELLED, cancelled: true });
+      expect(
+        core.mock.calls.some(
+          ([input, init]) =>
+            init?.method === "POST" && String(input) === `${BASE_URL}/jobs`,
+        ),
+      ).toBe(false);
+      expect(progress).toEqual([]);
+    } finally {
+      releaseRead();
       backend.tabNavigated(TAB);
     }
   });
