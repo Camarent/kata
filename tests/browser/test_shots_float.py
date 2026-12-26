@@ -25,6 +25,15 @@ from browser.study_e2e_support import (
     open_assistant,
     open_main_card,
 )
+from tests.browser.float_card_steps import (
+    CARD_SELECTOR,
+    MASCOT_SELECTOR,
+    PIN_ROOT_SELECTOR,
+    click_when_present,
+    open_card_from_pin,
+    rect,
+    wait_for_pin,
+)
 from tests.browser.shots import load_shot_plan, set_viewport, shoot
 from tests.browser.test_assistant_e2e import (
     CALIBRATE_LABEL,
@@ -67,14 +76,11 @@ FLOAT_SCREENS = (
     "card-study-quiz",
     "card-calibrate",
 )
-PIN_ROOT_SELECTOR = ".kata-float"
 PIN_EXPANDED_SELECTOR = ".kata-float[data-screen='pin']"
 PIN_COLLAPSED_SELECTOR = ".kata-float[data-screen='pin-collapsed']"
 COLLAPSE_BUTTON_SELECTOR = ".kata-float .x"
 # The drag grip span (pin.ts, class "drag"): the only element whose pointerdown starts a drag.
 DRAG_HANDLE_SELECTOR = ".kata-float .drag"
-MASCOT_SELECTOR = ".kata-float .pinwrap .pinbtn"
-CARD_SELECTOR = ".card-main"
 SCAN_BUTTON_SELECTOR = ".card-main .scan"
 STOP_BUTTON_SELECTOR = ".card-scan .stop"
 RUNNING_STATUS_SELECTOR = ".card-scan .status.scanning"
@@ -83,20 +89,10 @@ PAGE_CHANGED_SELECTOR = ".page-changed"
 PAGE_CHANGE_SCRIPT = (
     "const p = document.createElement('p'); p.textContent = 'Changed'; document.body.append(p);"
 )
-RECT_SCRIPT = "const r = arguments[0].getBoundingClientRect();return {left: r.left, top: r.top, right: r.right, bottom: r.bottom};"
 WAIT_SECONDS = 10
 DRAG_DX = -40
 DRAG_DY = -40
 DRAG_VIEWPORT = (1280, 800)
-
-
-def _wait_for_pin(driver: Any, wait: Any, selector: str) -> None:
-    wait.until(lambda d: deep_exists(d, selector))
-
-
-def _rect(driver: Any, selector: str) -> Any:
-    # The float pin lives in the overlay shadow root, so its rect is read from the deep-found element.
-    return driver.execute_script(RECT_SCRIPT, deep_find(driver, selector))
 
 
 def _collapse_pin(driver: Any, wait: Any) -> None:
@@ -118,20 +114,11 @@ def _collapse_pin(driver: Any, wait: Any) -> None:
     wait.until(collapsed_or_clicked)
 
 
-def _click_when_present(driver: Any, selector: str) -> bool:
-    """Click the deep-found element; False while it is not in the page yet."""
-    element = deep_find(driver, selector)
-    if element is None:
-        return False
-    element.click()
-    return True
-
-
 def _start_scan_from_pin(driver: Any, wait: Any) -> None:
     # The card is closed at first: the mascot opens it, then its idle scan button starts the scan.
-    wait.until(lambda d: _click_when_present(d, MASCOT_SELECTOR))
+    wait.until(lambda d: click_when_present(d, MASCOT_SELECTOR))
     wait.until(lambda d: deep_exists(d, CARD_SELECTOR))
-    wait.until(lambda d: _click_when_present(d, SCAN_BUTTON_SELECTOR))
+    wait.until(lambda d: click_when_present(d, SCAN_BUTTON_SELECTOR))
 
 
 QUIZ_BUTTON_SELECTOR = ".card-main .quiz"
@@ -169,12 +156,6 @@ CARD_CASES: tuple[CardCase, ...] = (
     CardCase("card-daily", study_routes(), DAILY_LINE_SELECTOR, DAILY_CARD_SELECTOR),
     CardCase("card-assistant", study_routes(), ASSISTANT_BUTTON_SELECTOR, ASSISTANT_CARD_SELECTOR),
 )
-
-
-def _open_card_from_pin(driver: Any, wait: Any) -> None:
-    # The card is closed at first: the mascot opens the main card.
-    wait.until(lambda d: _click_when_present(d, MASCOT_SELECTOR))
-    wait.until(lambda d: deep_exists(d, CARD_SELECTOR))
 
 
 # The study routes of the explain-back and calibrate modes need the page's matched concept: the scan of the
@@ -229,9 +210,9 @@ def test_float_card_shot(
         grant_host_permission(driver, base_url)
         driver.get(f"{page_server}{FLOAT_PATH}")
         wait = WebDriverWait(driver, WAIT_SECONDS)
-        _wait_for_pin(driver, wait, PIN_EXPANDED_SELECTOR)
-        _open_card_from_pin(driver, wait)
-        wait.until(lambda d: _click_when_present(d, case.open_selector))
+        wait_for_pin(driver, wait, PIN_EXPANDED_SELECTOR)
+        open_card_from_pin(driver, wait)
+        wait.until(lambda d: click_when_present(d, case.open_selector))
         wait.until(lambda d: deep_exists(d, case.card_selector))
         assert deep_exists(driver, case.card_selector) is True
         shoot(driver, f"{case.screen}-{color_scheme}", browser_name, width)
@@ -259,7 +240,7 @@ def test_float_study_card_shot(
         grant_host_permission(driver, base_url)
         driver.get(f"{page_server}{FLOAT_PATH}")
         wait = WebDriverWait(driver, WAIT_SECONDS)
-        _wait_for_pin(driver, wait, PIN_EXPANDED_SELECTOR)
+        wait_for_pin(driver, wait, PIN_EXPANDED_SELECTOR)
         open_main_card(driver)
         open_assistant(driver)
         click_assistant_button(driver, case.mode_label)
@@ -279,7 +260,7 @@ def test_float_shots(
     set_viewport(driver, width, height)
     driver.get(f"{page_server}{FLOAT_PATH}")
     wait = WebDriverWait(driver, WAIT_SECONDS)
-    _wait_for_pin(driver, wait, PIN_EXPANDED_SELECTOR)
+    wait_for_pin(driver, wait, PIN_EXPANDED_SELECTOR)
     assert len(deep_find_all(driver, PIN_EXPANDED_SELECTOR)) == 1
     assert deep_find_all(driver, PIN_COLLAPSED_SELECTOR) == []
     shoot(driver, f"pin-{color_scheme}", browser_name, width)
@@ -305,11 +286,11 @@ def test_float_card_main_after_scan_shot(
         grant_host_permission(driver, base_url)
         driver.get(f"{page_server}{FLOAT_PATH}")
         wait = WebDriverWait(driver, WAIT_SECONDS)
-        _wait_for_pin(driver, wait, PIN_EXPANDED_SELECTOR)
+        wait_for_pin(driver, wait, PIN_EXPANDED_SELECTOR)
         _start_scan_from_pin(driver, wait)
         wait.until(lambda d: deep_exists(d, RUNNING_STATUS_SELECTOR))
         # Stop returns the card to its main screen, the state the shot names card-main.
-        wait.until(lambda d: _click_when_present(d, STOP_BUTTON_SELECTOR))
+        wait.until(lambda d: click_when_present(d, STOP_BUTTON_SELECTOR))
         wait.until(lambda d: deep_exists(d, SCAN_BUTTON_SELECTOR))
         assert deep_exists(driver, CARD_SELECTOR) is True
         assert deep_exists(driver, RUNNING_STATUS_SELECTOR) is False
@@ -332,7 +313,7 @@ def test_page_changed_prompt_shot(
         grant_host_permission(driver, base_url)
         driver.get(f"{page_server}{LESSON_PATH}")
         wait = WebDriverWait(driver, WAIT_SECONDS)
-        _wait_for_pin(driver, wait, PIN_EXPANDED_SELECTOR)
+        wait_for_pin(driver, wait, PIN_EXPANDED_SELECTOR)
         _start_scan_from_pin(driver, wait)
         # The page is watched once its scan is done: change it on each poll until the prompt shows.
         wait.until(lambda d: any(request.endswith("/jobs/1") for request in received))
@@ -355,14 +336,14 @@ def test_float_drag_moves_inside_window(driver: Any, page_server: str) -> None:
     driver.set_window_size(width, height)
     driver.get(f"{page_server}{FLOAT_PATH}")
     wait = WebDriverWait(driver, WAIT_SECONDS)
-    _wait_for_pin(driver, wait, PIN_EXPANDED_SELECTOR)
+    wait_for_pin(driver, wait, PIN_EXPANDED_SELECTOR)
 
-    before = _rect(driver, PIN_ROOT_SELECTOR)
+    before = rect(driver, PIN_ROOT_SELECTOR)
     grip = deep_find(driver, DRAG_HANDLE_SELECTOR)
     ActionChains(driver).move_to_element(grip).click_and_hold().move_by_offset(
         DRAG_DX, DRAG_DY
     ).release().perform()
-    after = _rect(driver, PIN_ROOT_SELECTOR)
+    after = rect(driver, PIN_ROOT_SELECTOR)
     inner_width = driver.execute_script("return window.innerWidth")
     inner_height = driver.execute_script("return window.innerHeight")
 
