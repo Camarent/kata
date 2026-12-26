@@ -41,6 +41,29 @@ return {
 """
 
 
+# Text lines of the Scan page button, the sort controls' tops and the panel viewport width.
+SCAN_PAGE_LINES_SCRIPT = """
+const toolbar = document.querySelector('.scan-toolbar');
+const scan = toolbar && toolbar.querySelector('.scan-page');
+const row = toolbar && toolbar.querySelector('.sort-row');
+if (!scan || !row || row.children.length === 0) return null;
+const range = document.createRange();
+range.selectNodeContents(scan);
+const lineTops = new Set(Array.from(range.getClientRects()).map((r) => Math.round(r.top)));
+const controlTops = Array.from(row.children).map((c) => c.getBoundingClientRect().top);
+const rowBox = row.getBoundingClientRect();
+return {
+  innerWidth: window.innerWidth,
+  scanLines: lineTops.size,
+  controlSpread: Math.max(...controlTops) - Math.min(...controlTops),
+  rowLeft: rowBox.left,
+  rowRight: rowBox.right,
+  scanWhiteSpace: getComputedStyle(scan).whiteSpace,
+  toolbarFlexWrap: getComputedStyle(toolbar).flexWrap,
+};
+"""
+
+
 def _open_connected_panel(driver: Any, browser_name: str, page_server: str, width: int, height: int) -> None:
     """Opens the connected panel in a window sized to the given viewport; returns once the active tab has rendered."""
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
@@ -70,3 +93,17 @@ def test_scan_sort_row_inside_viewport(
     assert geometry["rowLeft"] >= 0 and geometry["rowRight"] <= geometry["innerWidth"], geometry
     assert geometry["sameRow"], geometry
     assert geometry["scanRight"] <= geometry["keyLeft"], geometry
+
+
+def test_scan_page_one_line_and_sort_row_inside_viewport_at_360(
+    browser_name: str, driver: Any, page_server: str
+) -> None:
+    _open_connected_panel(driver, browser_name, page_server, 360, 740)
+    geometry = driver.execute_script(SCAN_PAGE_LINES_SCRIPT)
+    assert geometry is not None, "no .scan-toolbar with .scan-page and a .sort-row with controls on the Scan tab"
+    # Each rule is pinned on its own: at 360 the layout alone does not show a missing nowrap or flex-wrap.
+    assert geometry["scanWhiteSpace"] == "nowrap", geometry
+    assert geometry["toolbarFlexWrap"] == "wrap", geometry
+    assert geometry["scanLines"] == 1, geometry
+    assert geometry["controlSpread"] <= 1, geometry
+    assert geometry["rowLeft"] >= 0 and geometry["rowRight"] <= geometry["innerWidth"], geometry
