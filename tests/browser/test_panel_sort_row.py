@@ -83,6 +83,39 @@ def _open_connected_panel(driver: Any, browser_name: str, page_server: str, widt
         )
 
 
+# Sort controls' computed gap and key padding against the space tokens the compact rule uses: a probe node
+# takes the same token values, so the expected px come from the theme and not from a fixed number.
+SORT_CONTROL_TOKENS_SCRIPT = """
+const toolbar = document.querySelector('.scan-toolbar');
+const control = toolbar && toolbar.querySelector('.sort-control');
+const keySelect = toolbar && toolbar.querySelector('.sort-key');
+if (!control || !keySelect) return null;
+const probe = document.createElement('div');
+document.body.appendChild(probe);
+probe.style.gap = 'var(--space-0-5)';
+probe.style.paddingLeft = 'var(--space-1)';
+const expected = getComputedStyle(probe);
+const result = {
+  gap: getComputedStyle(control).gap,
+  keyPadding: getComputedStyle(keySelect).paddingLeft,
+  expectedGap: expected.gap,
+  expectedPadding: expected.paddingLeft,
+};
+probe.remove();
+return result;
+"""
+
+
+def test_scan_sort_controls_use_compact_tokens_at_390(
+    browser_name: str, driver: Any, page_server: str
+) -> None:
+    _open_connected_panel(driver, browser_name, page_server, 390, 844)
+    geometry = driver.execute_script(SORT_CONTROL_TOKENS_SCRIPT)
+    assert geometry is not None, "no .scan-toolbar with .sort-control and .sort-key on the Scan tab"
+    assert geometry["gap"] == geometry["expectedGap"], geometry
+    assert geometry["keyPadding"] == geometry["expectedPadding"], geometry
+
+
 @pytest.mark.parametrize("width,height", WIDTHS)
 def test_scan_sort_row_inside_viewport(
     browser_name: str, driver: Any, page_server: str, width: int, height: int
