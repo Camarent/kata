@@ -104,9 +104,9 @@ No test was lost, and no test is newly skipped. The diff of tests since the base
 
 Firefox extra time: cause the reset ran its clearing navigations in the tab it handed to the next case, so that tab's history kept earlier origins and each reset loaded them all again (`tab_origins` and `clear_page_origins` in `tests/browser/shared_browser.py`). Fixed by the commit "stop the browser reset revisiting old origins".
 
-Two faults were found by the after runs and fixed before the numbers below. The first after run was red: `test_ui_batch_flow` failed because the reset handed over a blank tab; fixed by the commit "hand the next case the extension panel tab again". The stop-scan race (task-6) let an aborted scan report events when Stop landed during a page read; fixed by the commit "aborted scan reports no events when Stop lands during page read".
+Two faults were found by the after runs and fixed before the numbers below. The first after run was red: `test_ui_batch_flow` failed because the reset handed over a blank tab; fixed by the commit "hand the next case the extension panel tab again". The stop-scan race let an aborted scan report events when Stop landed during a page read; fixed by the commit "aborted scan reports no events when Stop lands during page read".
 
-Browser timings from `scripts/dev/measure_browser_times.py` (measure-3: alone and full run, both exit code 0). Times in seconds; load is the 1-minute load average at the end of the run.
+Browser timings from `scripts/dev/measure_browser_times.py` (the after measurement: alone and full run, both exit code 0). Times in seconds; load is the 1-minute load average at the end of the run.
 
 | Run | Measure | wall s | load after | setup s | call s | tab_origins s | clear_page_origins s |
 |---|---|---|---|---|---|---|---|
@@ -117,12 +117,12 @@ Browser timings from `scripts/dev/measure_browser_times.py` (measure-3: alone an
 
 Target: the Firefox job wall time in the full run is 568 s after the change, against BEFORE 667.8 s (BEFORE job wall, 2-worker run, `docs/test-speed-gates-measure.md`; the table's 1381 s is the full-run BEFORE timing). The target is met, on one run. The after full run also has the new pytest worker cap (`check-all.sh` caps the pytest workers so the live core starts under a full run), so the full-run gain is not from the reset change alone.
 
-Live-core start failure: in run 6 the non-browser pytest job errored at setup with `Failed: live core did not start`. Cause (inferred, not measured): the 10.0 s start deadline passed under CPU oversubscription. The failing case took 15.994 s, against 1.357 s for the first `live_core` case. Fix: the pytest step of the full gate now caps its workers in `check-all.sh`. Recurrence: the measure-3 report holds browser timings only and records exit code 0 for both runs, so it cannot show whether the failure recurred in the after runs.
+Live-core start failure: in run 6 the non-browser pytest job errored at setup with `Failed: live core did not start`. Cause (inferred, not measured): the 10.0 s start deadline passed under CPU oversubscription. The failing case took 15.994 s, against 1.357 s for the first `live_core` case. Fix: the pytest step of the full gate now caps its workers in `check-all.sh`. Recurrence: the after measurement report holds browser timings only and records exit code 0 for both runs, so it cannot show whether the failure recurred in the after runs.
 
 ## Open items
 
 - The goal of two green full runs in a row is not met. Runs 3, 5 and 6 were red, and run 4 was green.
 - The full-run wall time is longer than BEFORE: 1168 to 2472 s against about 680 s. Firefox is the critical path in every run.
-- The Firefox job is faster after the reset fix: 568 s in the full run against BEFORE 667.8 s (measure-3, one run). The cause of the extra Firefox time and its before/after table are in the section "Firefox extra time: cause" above. A count over every Firefox browser case after the viewport fix, with the cases run alone, recorded 0 expired viewport waits (889 waits, 6.4 s in waits). No count was taken in the full run. Decision (2026-12-25, taken by the lead under the owner's instruction to continue without waiting; the owner has not reviewed it): merge with the slower job; the cause is named in the section above.
+- The Firefox job is faster after the reset fix: 568 s in the full run against BEFORE 667.8 s (the after measurement, one run). The cause of the extra Firefox time and its before/after table are in the section "Firefox extra time: cause" above. A count over every Firefox browser case after the viewport fix, with the cases run alone, recorded 0 expired viewport waits (889 waits, 6.4 s in waits). No count was taken in the full run. Decision (2026-12-25, taken under the owner's instruction to continue without waiting; the owner has not reviewed it): merge with the slower job; the cause is named in the section above.
 - One new browser-tier test runs in no gate job: `test_sweep_keeps_dir_that_names_no_owner` (see the count section).
 - The run 4 Firefox summary line was not captured. Its step was green.
