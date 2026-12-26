@@ -8,8 +8,13 @@ the click lands on the live node. No browser is started: the fake page stands in
 
 from __future__ import annotations
 
+import sys
+import types
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import Any
+
+import pytest
 
 from browser.panel_page import (
     _DEEP_COLLECT_JS,
@@ -19,6 +24,65 @@ from browser.panel_page import (
 )
 
 PANEL_BUTTON_SELECTOR = ".pinbtn"
+
+
+class _StaleElementReferenceException(Exception):
+    """Stand-in for selenium's stale-element error; the gate tier has no selenium installed."""
+
+
+_WAIT_ATTEMPTS = 5
+
+
+class _WebDriverWait:
+    """Stand-in for selenium's WebDriverWait: retries the condition past the ignored exceptions, no sleep."""
+
+    def __init__(
+        self, driver: Any, timeout: float, ignored_exceptions: tuple[type, ...] = ()
+    ) -> None:
+        self.driver = driver
+        self.ignored = ignored_exceptions
+
+    def until(self, method: Callable[[Any], Any]) -> Any:
+        for _ in range(_WAIT_ATTEMPTS):
+            try:
+                value = method(self.driver)
+            except self.ignored:
+                continue
+            if value:
+                return value
+        raise AssertionError("fake WebDriverWait: condition not met")
+
+
+@pytest.fixture(autouse=True)
+def _fake_selenium(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Install a minimal selenium stub so the lazy imports resolve in the gate tier.
+
+    monkeypatch reverts the sys.modules entries when the test ends, so nothing leaks to other files.
+    """
+    selenium = types.ModuleType("selenium")
+    common = types.ModuleType("selenium.common")
+    exceptions = types.ModuleType("selenium.common.exceptions")
+    webdriver = types.ModuleType("selenium.webdriver")
+    support = types.ModuleType("selenium.webdriver.support")
+    ui = types.ModuleType("selenium.webdriver.support.ui")
+    setattr(exceptions, "StaleElementReferenceException", _StaleElementReferenceException)
+    setattr(ui, "WebDriverWait", _WebDriverWait)
+    setattr(selenium, "common", common)
+    setattr(common, "exceptions", exceptions)
+    setattr(selenium, "webdriver", webdriver)
+    setattr(webdriver, "support", support)
+    setattr(support, "ui", ui)
+    stubs = {
+        "selenium": selenium,
+        "selenium.common": common,
+        "selenium.common.exceptions": exceptions,
+        "selenium.webdriver": webdriver,
+        "selenium.webdriver.support": support,
+        "selenium.webdriver.support.ui": ui,
+    }
+    for name, module in stubs.items():
+        monkeypatch.setitem(sys.modules, name, module)
+    yield
 
 
 @dataclass(eq=False)
