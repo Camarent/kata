@@ -63,15 +63,20 @@ function attachImageMenu(
     const rect = img.getBoundingClientRect();
     const view = doc.defaultView;
     container.style.position = "absolute";
-    // Top-right corner of the image: a pointer entering from the top-left does not cross the pin.
+    // Top-right corner inside the image: the pin's own width is taken off the image's right edge (the
+    // container has no width of its own, so a transform would not move the pin).
+    const pinWidth = container.firstElementChild?.getBoundingClientRect().width ?? 0;
     container.style.top = `${rect.top + (view?.scrollY ?? 0)}px`;
-    container.style.left = `${rect.right + (view?.scrollX ?? 0)}px`;
-    container.style.transform = "translateX(-100%)";
+    container.style.left = `${rect.right - pinWidth + (view?.scrollX ?? 0)}px`;
     pin = container;
   };
   const leaveImage = (event: Event): void => {
     const next = (event as MouseEvent).relatedTarget;
-    if (!(next instanceof Node && pin?.contains(next))) hidePin();
+    // The pin sits in the overlay shadow root: from the page the pointer's target there is the overlay host.
+    const root = pin?.getRootNode();
+    const host = root instanceof ShadowRoot ? root.host : null;
+    if (next instanceof Node && (pin?.contains(next) || next === host)) return;
+    hidePin();
   };
   img.addEventListener("mouseenter", showPin);
   img.addEventListener("mouseleave", leaveImage);
