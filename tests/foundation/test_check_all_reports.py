@@ -1,4 +1,4 @@
-"""Checks that scripts/dev/check-all.sh runs the coverage and jscpd report steps."""
+"""Checks which check-all.sh modes report coverage, and that the jscpd report step runs."""
 
 import subprocess
 from pathlib import Path
@@ -11,13 +11,11 @@ def _lines_with(text, needle):
     return [line for line in text.splitlines() if needle in line]
 
 
-def test_pytest_step_runs_with_term_coverage_for_core_and_worker():
+def test_pytest_step_takes_the_mode_coverage_arguments():
     text = SCRIPT.read_text(encoding="utf-8")
     lines = _lines_with(text, "step pytest .venv/bin/python -m pytest tests -n auto --maxprocesses")
     assert len(lines) == 1
-    assert "--cov=core" in lines[0]
-    assert "--cov=worker" in lines[0]
-    assert "--cov-report=term" in lines[0]
+    assert '"${PY_COV_ARGS[@]}"' in lines[0]
 
 
 def test_lint_caches_live_under_the_run_scratch_dir():
@@ -26,9 +24,17 @@ def test_lint_caches_live_under_the_run_scratch_dir():
     assert len(_lines_with(text, 'export RUFF_CACHE_DIR="$RUN_TMP/ruff"')) == 1
 
 
-def test_extension_step_runs_coverage_script():
+def test_task_and_merge_gates_run_without_coverage():
     text = SCRIPT.read_text(encoding="utf-8")
-    lines = _lines_with(text, "npm --prefix extension run test:cov")
+    assert "  unit|merge) PY_COV_ARGS=(); JS_TEST_SCRIPT=test ;;" in text
+    assert (
+        "  *) PY_COV_ARGS=(--cov=core --cov=worker --cov-report=term); JS_TEST_SCRIPT=test:cov ;;" in text
+    )
+
+
+def test_extension_step_runs_the_mode_test_script():
+    text = SCRIPT.read_text(encoding="utf-8")
+    lines = _lines_with(text, 'npm --prefix extension run "$JS_TEST_SCRIPT"')
     assert len(lines) == 1
     assert "step extension-test" in lines[0]
     assert not _lines_with(text, "npm --prefix extension test")
@@ -50,12 +56,12 @@ def test_jscpd_report_runs_in_full_mode_and_never_fails_the_gate():
     assert "run_reports" not in py_arm[0]
 
 
-def test_editor_step_runs_build_and_coverage_script():
+def test_editor_step_runs_build_and_the_mode_test_script():
     text = SCRIPT.read_text(encoding="utf-8")
     build = _lines_with(text, "npm --prefix editor run build")
     assert len(build) == 1
     assert "step editor-build" in build[0]
-    tests = _lines_with(text, "npm --prefix editor run test:cov")
+    tests = _lines_with(text, 'npm --prefix editor run "$JS_TEST_SCRIPT"')
     assert len(tests) == 1
     assert "step editor-test" in tests[0]
 
