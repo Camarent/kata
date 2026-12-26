@@ -377,7 +377,7 @@ The real-browser tests in `tests/browser/` use selenium ([requirements-browser.t
 
 ## Browser marker runs in CI and in the extension merge gate (superseded)
 
-Tests marked `browser` ([pyproject.toml](../pyproject.toml), marker `browser`) run in four places: `scripts/dev/check-all.sh --browser`, the full run, the merge gate, and the CI job `browser-chrome` in [.github/workflows/ci.yml](../.github/workflows/ci.yml), which runs `-m 'browser and chrome'` on the GitHub runner, where Chrome ships on the image. Firefox stays local, because its geckodriver download is not yet proven stable.
+Tests marked `browser` ([pyproject.toml](../pyproject.toml), marker `browser`) run in four places: `scripts/dev/check-all.sh --browser`, the full run, the merge gate, and the CI job `browser-chrome` in [.github/workflows/ci.yml](../.github/workflows/ci.yml), which runs `-m 'browser and chrome and not shots'` when no UI file changed and `-m 'browser and chrome'` otherwise, on the GitHub runner, where Chrome ships on the image. Firefox stays local, because its geckodriver download is not yet proven stable.
 
 Superseded 2026-12-17 by the entry below. The merge gate (`--merge`) runs the browser smoke (`-m 'browser and smoke'`, one case per engine) by default. It runs the full browser tier, both engines, only when the diff from `KATA_MERGE_BASE` touches a path in the extension path list (`scripts/dev/extension-paths.txt`, removed). Reason: browser tests need a built extension, so the merge gate runs the full tier only when the extension changes, and a CI runner without Firefox still gets one real browser run. Limit: when git cannot diff the base, the path check exits 2 and the full tier runs, so a broken base never hides extension tests.
 
@@ -389,7 +389,7 @@ Every other mode excludes the marker with `-m 'not browser'`: `--py`, `--unit`, 
 
 ## Screenshot tests run on a UI change and never in the merge gate
 
-The screenshot cases carry the `shots` marker: [tests/conftest.py](../tests/conftest.py) sets it on the `tests/browser/test_shots_*.py` files, except the helper and plan-union files. The `final`, `full` and `--browser` runs select them only when a UI file changed, as decided by [scripts/dev/ui_changed.py](../scripts/dev/ui_changed.py) with the settings in [scripts/dev/ui-paths.toml](../scripts/dev/ui-paths.toml). When the change cannot be decided, they run anyway. The merge gate runs none of them: it runs only the browser smoke, and no shots file carries the smoke marker. Reason: the merge gate keeps one fixed rule, as the entry above says; the screenshots are the audit pictures for the review, and the non-merge gates produce them.
+The screenshot cases carry the `shots` marker: [tests/conftest.py](../tests/conftest.py) sets it on the `tests/browser/test_shots_*.py` files, except the helper and plan-union files. The `final`, `full`, `--browser` runs and the CI job `browser-chrome` select them only when a UI file changed (CI applies the rule `and not shots` when none changed, as above), as decided by [scripts/dev/ui_changed.py](../scripts/dev/ui_changed.py) with the settings in [scripts/dev/ui-paths.toml](../scripts/dev/ui-paths.toml). When the change cannot be decided, they run anyway. The merge gate runs none of them: it runs only the browser smoke, and no shots file carries the smoke marker. Reason: the merge gate keeps one fixed rule, as the entry above says; the screenshots are the audit pictures for the review, and the non-merge gates produce them.
 
 ## Browser tests skip with a message when a browser is missing
 

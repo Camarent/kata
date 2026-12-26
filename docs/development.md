@@ -41,7 +41,7 @@ Each mode of `check-all.sh` runs one part of the chain:
 - `--browser`: the browser tests (`tests/browser`) through selenium, as their own job.
 - `--setup`: creates `.venv`, `extension/node_modules` and `editor/node_modules` when they are missing, and runs no tests.
 
-The screenshot tests run in `final`, `full` and `--browser` only when a UI file changed, and in no other mode; see [Screenshots for an audit](#screenshots-for-an-audit).
+The screenshot tests run in `final`, `full`, `--browser` and the CI job `browser-chrome` only when a UI file changed, and in no other mode; see [Screenshots for an audit](#screenshots-for-an-audit).
 
 ### Output of the full run
 
@@ -59,7 +59,7 @@ The screenshot tests run in `final`, `full` and `--browser` only when a UI file 
 
 CI is [.github/workflows/ci.yml](../.github/workflows/ci.yml). Its jobs:
 
-- `browser-chrome`: the Chrome browser tier only (`-m 'browser and chrome'`), on the runner image's Chrome; Firefox is not installed there. On failure it uploads `tests/browser-failures/` (screenshot, page source and console log per failed case, see [docs/modules/tests.md](modules/tests.md)) as the `browser-failures` artifact.
+- `browser-chrome`: the Chrome browser tier only, on the runner image's Chrome; Firefox is not installed there. It runs `-m 'browser and chrome and not shots'` when no UI file changed and `-m 'browser and chrome'` otherwise (the screenshot tests run only on a UI change, see [docs/decisions.md](decisions.md)). On failure it uploads `tests/browser-failures/` (screenshot, page source and console log per failed case, see [docs/modules/tests.md](modules/tests.md)) as the `browser-failures` artifact; it always uploads `tests/browser-shots/` as the `browser-shots` artifact when the screenshot tests ran.
 - `checks`: installs [pyproject.toml](../pyproject.toml) with uv, then runs ruff (`ruff check .`), mypy (`core` and the
   remaining model smoke scripts in `scripts/smoke/`), pytest (`pytest tests -m 'not flaky and not browser'`, no coverage), the extension build and
   `npm test`, then the editor steps (`npm --prefix editor ci`, `npm --prefix editor run build`,
