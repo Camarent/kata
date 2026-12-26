@@ -144,7 +144,7 @@ describe("ui strings pinned to the screen inventory", () => {
       stop: "Stop scan",
       idle: "Not scanned",
       scanning: "Scanning",
-      chunk: "chunk",
+      chunk: "part",
       of: "of",
       done: "Scan done",
       failed: "Scan failed",

@@ -47,6 +47,23 @@ describe("summary after a scan", () => {
     expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({ type: "panel:requestSummary" }));
   });
 
+  it("the summary card's cross closes the card and runs the collapse the main card cross runs", async () => {
+    const sendMessage = runtimeFake();
+    const onCollapse = vi.fn();
+    const cards = mountCardHost(document, { sendMessage: sendMessage as never }, { onCollapse });
+    cleanup = () => cards.dispose();
+    cards.open();
+    press(".scan");
+    await flush();
+    cards.open();
+    press(".summary");
+    await flush();
+    expect(queryDeep(document, ".card-summary")).not.toBeNull();
+    press(".card-summary .x");
+    expect(queryDeep(document, ".card-summary")).toBeNull();
+    expect(onCollapse).toHaveBeenCalledTimes(1);
+  });
+
   it("before any scan the summary shows the scan-first empty state and requests no summary", async () => {
     const sendMessage = runtimeFake();
     const cards = mountCardHost(document, { sendMessage: sendMessage as never }, {});

@@ -112,3 +112,42 @@ def test_moved_buttons_have_no_second_box(browser_name: str, driver: Any) -> Non
     assert boxes == [["0px"] * 4] * len(MOVED_BUTTON_SELECTORS), boxes
     sign_out_box = driver.execute_script(HOST_BOX_SCRIPT, [SIGN_OUT_SELECTOR])
     assert sign_out_box[0][0] != "0px", sign_out_box
+
+
+# The chip text and the Settings button, read at the page width (script arguments: the chip and
+# Settings selectors). A chip whose scrollWidth is above its clientWidth cuts its text with ellipsis.
+HEADER_FIT_SCRIPT = """
+const chip = document.querySelector(arguments[0]);
+const settings = document.querySelector(arguments[1]);
+return {
+  chipScroll: chip ? chip.scrollWidth : -1,
+  chipClient: chip ? chip.clientWidth : -1,
+  settingsRight: settings ? settings.getBoundingClientRect().right : -1,
+  examPresent: !!document.querySelector(arguments[2]),
+  pageWidth: document.documentElement.clientWidth,
+};
+"""
+EXAM_SWITCH_SELECTOR = ".panel-head wa-switch.exam-mode-switch"
+HEADER_FIT_WIDTHS = [390, 360]
+
+
+@pytest.mark.parametrize("width", HEADER_FIT_WIDTHS)
+def test_connind_text_not_cut_at_narrow_width(browser_name: str, driver: Any, width: int) -> None:
+    webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
+    open_panel(driver, browser_name)
+    set_viewport(driver, width, NARROW_VIEWPORT[1])
+    with stub_core({}) as base_url:
+        _open_connected_panel(driver, browser_name, base_url)
+        wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
+        wait.until(
+            lambda d: d.execute_script(CONNECTED_WAIT_SCRIPT, CONNIND_SELECTOR, CONNECTED_TEXT)
+        )
+        fit = driver.execute_script(
+            HEADER_FIT_SCRIPT, CONNIND_SELECTOR, SETTINGS_TAB_SELECTOR, EXAM_SWITCH_SELECTOR
+        )
+    # A missing element reads -1 and would pass the fit checks below: require each one to exist first.
+    assert fit["chipScroll"] >= 0 and fit["chipClient"] >= 0, fit
+    assert fit["settingsRight"] >= 0, fit
+    assert fit["examPresent"] is True, fit
+    assert fit["chipScroll"] <= fit["chipClient"], fit
+    assert fit["settingsRight"] <= fit["pageWidth"], fit

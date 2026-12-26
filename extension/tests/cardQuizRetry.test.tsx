@@ -76,6 +76,23 @@ describe("card quiz retry", () => {
     }
   });
 
+  it("the quiz card's cross closes the card and runs the collapse the main card cross runs", async () => {
+    const sendMessage = vi.fn(() => Promise.resolve({ ok: true, data: questions }));
+    const onCollapse = vi.fn();
+    const cards = mountCardHost(document, { sendMessage: sendMessage as never }, { onCollapse });
+    try {
+      cards.open();
+      press(".quiz");
+      await flush();
+      expect(queryDeep(document, ".card-quiz")).not.toBeNull();
+      press(".card-quiz .x");
+      expect(queryDeep(document, ".card-quiz")).toBeNull();
+      expect(onCollapse).toHaveBeenCalledTimes(1);
+    } finally {
+      cards.dispose();
+    }
+  });
+
   it("a refused mini quiz reply shows the error line and a Retry button", async () => {
     const sendMessage = vi.fn(() =>
       Promise.resolve({ ok: false, error: "refused" }),

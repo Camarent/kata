@@ -102,6 +102,11 @@ export function emptyScanStrip(message: string): HTMLElement {
   return wrap;
 }
 
+/** The count line of failed parts: the singular form for one, the plural for any other count. */
+function failedCountText(failed: number): string {
+  return `${failed} ${failed === 1 ? STRIP_PENDING_COPY.failedOne : STRIP_PENDING_COPY.failedMany}`;
+}
+
 /** The status copy with its {done} and {total} parts filled in. */
 function progressText(done: number, total: number): string {
   return SCAN_STATUS_COPY.progressDone.replace("{done}", String(done)).replace("{total}", String(total));
@@ -155,7 +160,8 @@ export function renderScanStrip(props: ScanStripProps): HTMLElement {
   if (failed && !partial && props.onRetryScan !== undefined) {
     row.append(button(SCAN_STATUS_COPY.retry, props.onRetryScan, "scan-retry-scan"));
   }
-  if (partial && props.onRetryFailed !== undefined) {
+  // One failed chunk has its own row Retry, so the retry-all button needs two or more.
+  if (partial && failedChunks.length >= 2 && props.onRetryFailed !== undefined) {
     row.append(button(STRIP_PENDING_COPY.retryFailed, props.onRetryFailed, "scan-retry-failed"));
   }
   strip.append(row);
@@ -176,7 +182,7 @@ export function renderScanStrip(props: ScanStripProps): HTMLElement {
   // A graph part row needs its Retry handler; without one the parts get no row.
   const onRetryPart = props.onGraphPartRetry;
   const graphParts = onRetryPart === undefined ? [] : (props.graphPartFailures ?? []);
-  if (partial) wrap.append(el("p", `${failedChunks.length} ${STRIP_PENDING_COPY.failedCount}`, "scan-failed-count"));
+  if (partial) wrap.append(el("p", failedCountText(failedChunks.length), "scan-failed-count"));
   if (partial || graphParts.length > 0) {
     const list = el("ul", undefined, "scan-failed");
     for (const chunk of partial ? failedChunks : []) {
@@ -188,7 +194,7 @@ export function renderScanStrip(props: ScanStripProps): HTMLElement {
       );
       const chunkContext: FailureDetailsContext = chunk.position === undefined ? {} : { chunk: `${chunk.position} ${PIN_TEXT.of} ${chunk.total}` };
       if (chunk.position !== undefined) {
-        item.append(el("span", `${PIN_TEXT.chunk} ${chunk.position} ${PIN_TEXT.of} ${chunk.total}`, "scan-failed-number"));
+        item.append(el("span", `${STRIP_PENDING_COPY.partLabel} ${chunk.position} ${PIN_TEXT.of} ${chunk.total}`, "scan-failed-number"));
       }
       item.append(el("span", message.message, "scan-failed-reason"));
       item.append(button(PIN_TEXT.retry, () => props.onRetryChunk(chunk.chunkId), "scan-retry"));

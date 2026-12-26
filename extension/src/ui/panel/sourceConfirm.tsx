@@ -103,7 +103,7 @@ function SourceConfirm({ props, handlers }: SourceConfirmScreenProps): JSX.Eleme
         </>
       )}
       <wa-button
-        class="btn add-to-track"
+        class="btn primary add-to-track"
         type="button"
         disabled={props.failed}
         onClick={() => handlers.onAddToTrack()}

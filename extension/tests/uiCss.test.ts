@@ -387,6 +387,24 @@ describe("panel and card stylesheets", () => {
     expect(padding(".banner"), ".banner").toContain("var(--gutter)");
   });
 
+  it("draws each banner dot in its banner colour token, never currentColor over the page background, so the ! reads against the dot", () => {
+    const dots = parseRules(SHARED_RULES_CSS).filter(
+      (r) =>
+        r.selectors.some((s) => s.startsWith(".banner") && s.endsWith("::before")) &&
+        r.decls.has("background"),
+    );
+    expect(dots.length).toBeGreaterThan(0);
+    for (const rule of dots) {
+      const background = rule.decls.get("background") ?? "";
+      expect(background, rule.selectors.join(", ")).not.toBe("currentColor");
+      expect(background, rule.selectors.join(", ")).toMatch(/^var\(--color-/);
+      expect(
+        background === "currentColor" && rule.decls.get("color") === "var(--color-bg)",
+        rule.selectors.join(", "),
+      ).toBe(false);
+    }
+  });
+
   it("export the prototype class rules without the dev bar or sample page", () => {
     const css = PANEL_CSS + OVERLAY_CSS + PAGE_RULES_CSS;
     for (const name of PROTOTYPE_CLASSES) {
