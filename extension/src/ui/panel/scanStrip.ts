@@ -155,7 +155,8 @@ export function renderScanStrip(props: ScanStripProps): HTMLElement {
   if (failed && !partial && props.onRetryScan !== undefined) {
     row.append(button(SCAN_STATUS_COPY.retry, props.onRetryScan, "scan-retry-scan"));
   }
-  if (partial && props.onRetryFailed !== undefined) {
+  // One failed chunk has its own row Retry, so the retry-all button needs two or more.
+  if (partial && failedChunks.length >= 2 && props.onRetryFailed !== undefined) {
     row.append(button(STRIP_PENDING_COPY.retryFailed, props.onRetryFailed, "scan-retry-failed"));
   }
   strip.append(row);

@@ -452,12 +452,12 @@ describe("scan strip", () => {
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
   });
 
-  it("a partial failure shows Retry failed chunks and no whole-scan Retry", () => {
+  it("a partial failure of two chunks shows Retry failed chunks and no whole-scan Retry", () => {
     root.append(
       renderScanStrip({
         running: false,
         failed: true,
-        chunks: [chunk(0, "done"), chunk(1, "failed", { failedCode: "no_engine" })],
+        chunks: [chunk(0, "done"), chunk(1, "failed", { failedCode: "no_engine" }), chunk(2, "failed", { failedCode: "no_engine" })],
         onStop: vi.fn(),
         onRetryChunk: vi.fn(),
         onRetryScan: vi.fn(),
