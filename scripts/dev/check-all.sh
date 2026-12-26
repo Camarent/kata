@@ -10,7 +10,7 @@
 #   scripts/dev/check-all.sh --unit   ruff, mypy, pytest -m 'not integration and not e2e and not smoke'
 #   scripts/dev/check-all.sh --py     ruff, mypy, pytest (with coverage) only: the Python part of the
 #                                     full run, without the -m filter
-#   scripts/dev/check-all.sh --merge  ruff, mypy, pytest -m 'not e2e and not browser' (with coverage), extension
+#   scripts/dev/check-all.sh --merge  ruff, mypy, pytest -m 'not e2e and not browser' (no coverage), extension
 #                                     build and test, editor test, and the browser smoke (-m 'browser and
 #                                     smoke', one case per engine), run as concurrent jobs. The browser tier
 #                                     is always the smoke, whatever the diff touches; the full browser tier
@@ -105,6 +105,13 @@ if [ "${#PYTEST_TARGETS[@]}" -gt 0 ] && [ "$MODE_FLAG" != "--py" ]; then
 fi
 MODE="${MODE_FLAG#--}"
 MODE="${MODE:-full}"
+
+# No coverage in the task gate (--unit) and the merge gate (--merge): no floor is enforced and nobody
+# reads the number there. The other modes report it.
+case "$MODE" in
+  unit|merge) PY_COV_ARGS=(); JS_TEST_SCRIPT=test ;;
+  *) PY_COV_ARGS=(--cov=core --cov=worker --cov-report=term); JS_TEST_SCRIPT=test:cov ;;
+esac
 
 export GIT_CONFIG_COUNT="${GIT_CONFIG_COUNT:-1}"
 export GIT_CONFIG_KEY_0="${GIT_CONFIG_KEY_0:-safe.directory}"
@@ -230,7 +237,7 @@ run_lint() {
   step mypy env MYPYPATH=worker:scripts/dev .venv/bin/mypy core worker/kata_worker scripts/smoke/local_model.py scripts/smoke/smoke_core.py
 }
 
-# pytest with coverage, one xdist worker per core (-n auto), capped at the cores minus the browser
+# pytest, one xdist worker per core (-n auto), capped at the cores minus the browser
 # workers (never below 1) so the live core starts under a full run. Each test owns its TMPDIR and scratch
 # database, so workers do not share state. Extra arguments select tests, for example -m 'not flaky'.
 run_tests() {
@@ -238,9 +245,9 @@ run_tests() {
   cap=$(( $(nproc) - BROWSER_MAX_WORKERS ))
   if [ "$cap" -lt 1 ]; then cap=1; fi
   if [ "${#PYTEST_TARGETS[@]}" -gt 0 ]; then
-    step pytest .venv/bin/python -m pytest "${PYTEST_TARGETS[@]}" -n auto --maxprocesses "$cap" --cov=core --cov=worker --cov-report=term "$@" --junitxml="$junit"
+    step pytest .venv/bin/python -m pytest "${PYTEST_TARGETS[@]}" -n auto --maxprocesses "$cap" "${PY_COV_ARGS[@]}" "$@" --junitxml="$junit"
   else
-    step pytest .venv/bin/python -m pytest tests -n auto --maxprocesses "$cap" --cov=core --cov=worker --cov-report=term "$@" --junitxml="$junit"
+    step pytest .venv/bin/python -m pytest tests -n auto --maxprocesses "$cap" "${PY_COV_ARGS[@]}" "$@" --junitxml="$junit"
   fi
   # Called directly, not through run_cmd: qrun would trim the report lines. A failing script
   # only costs the report, never the gate.
@@ -268,7 +275,7 @@ build_extension() {
 }
 
 run_extension_tests() {
-  step extension-test npm --prefix extension run test:cov
+  step extension-test npm --prefix extension run "$JS_TEST_SCRIPT"
   run_js_audit
 }
 
@@ -289,7 +296,7 @@ run_js_audit() {
 
 run_editor() {
   step editor-build npm --prefix editor run build
-  step editor-test npm --prefix editor run test:cov
+  step editor-test npm --prefix editor run "$JS_TEST_SCRIPT"
 }
 
 # Browser tests need Firefox and geckodriver from install-browsers.sh. Without them: print the skip
