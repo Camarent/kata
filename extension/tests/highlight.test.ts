@@ -334,6 +334,31 @@ describe("concept words in body text", () => {
   });
 });
 
+describe("word span state", () => {
+  it("gives each word span the review state of its concept in data-state", () => {
+    const doc = docOf(`<p>${LONG} Generics and Closures here.</p>`);
+    scanBlocks(doc);
+    const learning: ScanConceptItem = { ...concept("Generics", 7), state: "learning" };
+    const known: ScanConceptItem = { ...concept("Closures", 8), state: "known" };
+    applyHighlights(doc, [{ blockId: nthId(doc, 0), topic: TOPIC, known: false, concepts: [learning, known] }]);
+    const states = [...blockEl(doc, nthId(doc, 0)).querySelectorAll<HTMLElement>("span.hl")].map((span) =>
+      span.getAttribute("data-state"),
+    );
+    expect(states).toEqual(["learning", "known"]);
+  });
+
+  it("styles the word spans per state with translucent backgrounds and inherited text colour", () => {
+    const doc = docOf(`<p>${LONG}</p>`);
+    scanBlocks(doc);
+    applyHighlights(doc, [{ blockId: nthId(doc, 0), topic: TOPIC, known: false, concepts: [] }]);
+    const css = madeSheets[0]?.css ?? "";
+    expect(css).toContain(".hl { color: inherit; }");
+    expect(css).toContain('.hl[data-state="known"] { background-color: rgba(46, 160, 67, 0.28); }');
+    expect(css).toContain('.hl[data-state="learning"] { background-color: rgba(210, 153, 34, 0.32); }');
+    expect(css).toContain('.hl[data-state="new"] { background-color: rgba(128, 128, 128, 0.24); }');
+  });
+});
+
 describe("clearHighlights", () => {
   it("restores the DOM innerHTML exactly", () => {
     const doc = pageWithBlocks();

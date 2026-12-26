@@ -63,12 +63,25 @@ function pageTextOf(blocks: ScanResponse["blocks"]): string {
 }
 
 /**
+ * Whether a block counts as known: it has at least one concept and the user knows every one of them.
+ * A block without concepts is not known. Both highlight paths use it, so the block colour agrees.
+ */
+function blockKnown(concepts: ReadonlyArray<{ state: ReviewState }>): boolean {
+  return concepts.length > 0 && concepts.every((concept) => concept.state === "known");
+}
+
+/**
  * Highlight results of the blocks of one chunk for the content script. The scan has no per-block topic
- * answer, so every block gets the scanned topic and is shown as new (`known: false`).
+ * answer, so every block gets the scanned topic; its `known` comes from the states of its concepts.
  */
 function highlightsOf(target: ChunkTarget, blocks: ChunkBlock[]): HighlightResult[] {
   const topic = { id: target.topicId, category: target.area, label: target.topic };
-  return blocks.map((block) => ({ blockId: block.blockId, topic, known: false, concepts: block.concepts }));
+  return blocks.map((block) => ({
+    blockId: block.blockId,
+    topic,
+    known: blockKnown(block.concepts),
+    concepts: block.concepts,
+  }));
 }
 
 /**
@@ -79,11 +92,8 @@ function restoredHighlights(marks: PageMarks, pageBlockIds: ReadonlySet<string>)
   const topic = { id: marks.topic_id, category: marks.area, label: marks.topic };
   return marks.blocks
     .filter((block) => pageBlockIds.has(block.block_hash) && block.concepts.length > 0)
-    .map((block) => ({
-      blockId: block.block_hash,
-      topic,
-      known: false,
-      concepts: block.concepts.map(
+    .map((block) => {
+      const concepts = block.concepts.map(
         (concept): ScanConceptItem => ({
           word: concept.word,
           conceptId: concept.concept_id,
@@ -93,8 +103,9 @@ function restoredHighlights(marks: PageMarks, pageBlockIds: ReadonlySet<string>)
           candidates: [],
           alsoKnownAs: concept.also_known_as.map((merge) => ({ mergeId: merge.merge_id, label: merge.label })),
         }),
-      ),
-    }));
+      );
+      return { blockId: block.block_hash, topic, known: blockKnown(concepts), concepts };
+    });
 }
 
 /** The highlights a scan shows on its tab, by block id. */

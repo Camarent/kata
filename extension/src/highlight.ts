@@ -25,11 +25,27 @@ export const CLASS_HL = "hl";
 const ATTR_CONCEPT = "data-kata-concept";
 /** Marker attribute on every word span this module creates; unwrap touches only marked spans. */
 const ATTR_HL = "data-kata-hl";
+/** Attribute on a word span holding the review state of its concept. */
+const ATTR_STATE = "data-state";
+
+/**
+ * Translucent background of a word span per concept state. Translucent so the page text keeps its
+ * contrast on dark pages; the colour of the text itself is inherited.
+ */
+const WORD_STATE_BACKGROUND = {
+  known: "rgba(46, 160, 67, 0.28)",
+  learning: "rgba(210, 153, 34, 0.32)",
+  new: "rgba(128, 128, 128, 0.24)",
+} as const satisfies Record<ScanConceptItem["state"], string>;
 
 /** Highlight rules; the colours are the fallbacks of the page-level custom properties. */
 const HIGHLIGHT_CSS = `
 .${CLASS_KNOWN} { background-color: var(--kata-hl-known, #e6f4ea); }
 .${CLASS_NEW} { background-color: var(--kata-hl-new, #fff4d6); }
+.${CLASS_HL} { color: inherit; }
+${Object.entries(WORD_STATE_BACKGROUND)
+  .map(([state, colour]) => `.${CLASS_HL}[${ATTR_STATE}="${state}"] { background-color: ${colour}; }`)
+  .join("\n")}
 `;
 
 /** Scan item behind each word span, keyed by the span element. */
@@ -185,6 +201,7 @@ function wrapWords(block: HTMLElement, concepts: ScanConceptItem[]): Set<string>
       span.className = CLASS_HL;
       span.setAttribute(ATTR_HL, "");
       if (range.item.conceptId !== null) span.setAttribute(ATTR_CONCEPT, String(range.item.conceptId));
+      span.setAttribute(ATTR_STATE, range.item.state);
       span.textContent = data.slice(from, to);
       spanItems.set(span, range.item);
       fragment.append(data.slice(last, from), span);

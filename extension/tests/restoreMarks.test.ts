@@ -289,6 +289,28 @@ describe("restore of the marks of a scanned page", () => {
     expect(paths.every((path) => path.includes("/scan/marks"))).toBe(true);
   });
 
+  it("marks a restored block known only when every one of its concepts is known", async () => {
+    const allKnown = {
+      ...STORED_MARKS,
+      blocks: [
+        {
+          block_hash: "h1",
+          concepts: [
+            { word: "handshake", concept_id: 11, label: "TCP handshake", definition: "d", state: "known", also_known_as: [] },
+            { word: "socket", concept_id: 12, label: "Socket", definition: "d", state: "known", also_known_as: [] },
+          ],
+        },
+      ],
+    };
+    const { sent, backend, pages } = fixture({
+      core: vi.fn(async () => json(allKnown)),
+    });
+    await pages.write(pageKeyOf(PAGE_URL), { rejected: [], unseen: [], empty: [] });
+    await backend.pageReady(TAB, PAGE_URL);
+    const messages = highlightsOf(sent);
+    expect(messages[0]?.results).toEqual([expect.objectContaining({ blockId: "h1", known: true })]);
+  });
+
   it("makes no core request for a page that is not in the scanned-page store", async () => {
     const { sent, core, backend } = fixture();
     await backend.pageReady(TAB, PAGE_URL);
