@@ -5,6 +5,20 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.6.13] - 2026-12-26
+
+### Fixed
+
+- run the full Chrome tier when the UI selector fails
+- browser engine and full-arm pins follow the shots selection
+- list settings-cloud-key and settings-transcripts in report expected screens
+
+### Changed
+
+- state ui_changed exit 2 cases exactly
+- name the browser-chrome job in the screenshot-selection line
+- document screenshot selection, review rule and screen ids
+
 ## [0.6.12] - 2026-12-26
 
 ### Fixed

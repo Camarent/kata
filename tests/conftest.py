@@ -19,6 +19,9 @@ TIER_MARKS = {
     "e2e": pytest.mark.e2e,
     "browser": pytest.mark.browser,
 }
+SHOTS_FILE_PREFIX = "test_shots_"
+# Screenshot files of tests/browser that are not shots cases: the helper checks and the plan-union check.
+SHOTS_EXCLUDED_FILES = frozenset({"test_shots_helper.py", "test_shots_plan_union.py"})
 
 
 def _opt_in_pattern(marker: str) -> re.Pattern[str]:
@@ -33,6 +36,20 @@ BROWSER_OPT_IN_PATTERN = _opt_in_pattern("browser")
 # Live-model tests are opt-in: they call a real model, so they run only with -m live_model.
 LIVE_MODEL_OPT_IN_PATTERN = _opt_in_pattern("live_model")
 OPT_IN_PATTERNS = {"browser": BROWSER_OPT_IN_PATTERN, "live_model": LIVE_MODEL_OPT_IN_PATTERN}
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    config.addinivalue_line(
+        "markers", "shots: a browser test that takes screenshots, set by tests/conftest.py"
+    )
+
+
+def _is_shots_file(path: Path) -> bool:
+    return (
+        path.parent == TESTS_DIR / "browser"
+        and path.name.startswith(SHOTS_FILE_PREFIX)
+        and path.name not in SHOTS_EXCLUDED_FILES
+    )
 
 
 def pytest_sessionfinish(session: pytest.Session) -> None:
@@ -55,6 +72,8 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
             mark = TIER_MARKS.get(tier)
             if mark is not None:
                 item.add_marker(mark)
+            if _is_shots_file(path):
+                item.add_marker(pytest.mark.shots)
         opt_in_missing = any(
             item.get_closest_marker(name) is not None and pattern.search(markexpr) is None
             for name, pattern in OPT_IN_PATTERNS.items()

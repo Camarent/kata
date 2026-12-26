@@ -41,6 +41,8 @@ Each mode of `check-all.sh` runs one part of the chain:
 - `--browser`: the browser tests (`tests/browser`) through selenium, as their own job.
 - `--setup`: creates `.venv`, `extension/node_modules` and `editor/node_modules` when they are missing, and runs no tests.
 
+The screenshot tests run in `final`, `full`, `--browser` and the CI job `browser-chrome` only when a UI file changed, and in no other mode; see [Screenshots for an audit](#screenshots-for-an-audit).
+
 ### Output of the full run
 
 - pytest runs with coverage (`--cov=core --cov=worker`): a term table per package is printed into
@@ -57,7 +59,7 @@ Each mode of `check-all.sh` runs one part of the chain:
 
 CI is [.github/workflows/ci.yml](../.github/workflows/ci.yml). Its jobs:
 
-- `browser-chrome`: the Chrome browser tier only (`-m 'browser and chrome'`), on the runner image's Chrome; Firefox is not installed there. On failure it uploads `tests/browser-failures/` (screenshot, page source and console log per failed case, see [docs/modules/tests.md](modules/tests.md)) as the `browser-failures` artifact.
+- `browser-chrome`: the Chrome browser tier only, on the runner image's Chrome; Firefox is not installed there. It runs `-m 'browser and chrome and not shots'` when no UI file changed and `-m 'browser and chrome'` otherwise (the screenshot tests run only on a UI change, see [docs/decisions.md](decisions.md)). On failure it uploads `tests/browser-failures/` (screenshot, page source and console log per failed case, see [docs/modules/tests.md](modules/tests.md)) as the `browser-failures` artifact; it always uploads `tests/browser-shots/` as the `browser-shots` artifact when the screenshot tests ran.
 - `checks`: installs [pyproject.toml](../pyproject.toml) with uv, then runs ruff (`ruff check .`), mypy (`core` and the
   remaining model smoke scripts in `scripts/smoke/`), pytest (`pytest tests -m 'not flaky and not browser'`, no coverage), the extension build and
   `npm test`, then the editor steps (`npm --prefix editor ci`, `npm --prefix editor run build`,
@@ -205,11 +207,24 @@ KATA_BROWSER_SHOTS_DIR=<audit folder> scripts/dev/check-all.sh --browser
 `shots-report.py` prints each PNG it finds and exits 1 when an expected shot is missing (each missing
 name goes to stderr). Shot names are `<screen>-<scheme>-<browser>-<width>.png`.
 
-Task flow `Type: webtest` (for a UI task, `UI: yes`): the task names the screen ids it changes
-from `tests/browser/shot_screens.json`, runs the two commands above into the audit folder, and
-checks all listed screens. The screen ids are `signin`, `home`, `scan-running`, `scan-done`,
-`scan-failed`, `results`, `settings`, `local-model-ok`, `local-model-failed`, `local-model-off`,
-`courses`, `course-detail`, `tracks`, `track-detail`, `exam`, `float-closed`, `float-open`.
+Which runs select the screenshot tests: the cases carry the `shots` marker. `final`, `full` and
+`--browser` call `scripts/dev/ui_changed.py` once before the jobs. It compares the working tree with
+the merge base of `base_ref` in [scripts/dev/ui-paths.toml](../scripts/dev/ui-paths.toml) (`origin/master`).
+`KATA_UI_BASE_REF` overrides `base_ref` for one run. The settings file also lists the UI paths
+(`ui_paths`: the extension build inputs, `tests/browser/`, the browser requirements and the selector
+with its settings) and the shared style paths (`shared_style_paths`).
+
+- A UI file changed: the screenshot tests run.
+- No UI file changed: they are not selected, and the run prints `check-all: screenshot tests not selected: no UI change`.
+- The diff cannot be decided (the base ref does not exist, git fails, HEAD is the merge base with a clean tree, or the settings file cannot be read): they run anyway, and the review file says `scope: all`.
+
+The pictures land in `<shots_dir>/<short HEAD sha>`. `shots_dir` is `~/.local/state/kata/shots` in the settings file. The folder also holds `REVIEW.txt`: `scope: all` when a shared style file changed or the diff cannot be decided; otherwise `scope: changed` followed by the changed UI files. A caller that sets `KATA_BROWSER_SHOTS_DIR` gets its own folder, and the tests run into it without the selection. If the selector cannot run, the tests run and save nothing. The merge gate `--merge` runs none of them.
+
+Review rule: before merge, a reviewer reads the pictures of every changed screen. In the review file, `scope: all` means every screen in the shot plan needs a read.
+
+A new or changed screen goes into the shot plan `tests/browser/shot_screens.json` (its `screens` list) in the same change.
+
+The screen ids in the shot plan are `signin`, `home`, `scan-idle`, `scan-running`, `scan-done`, `scan-done-partial`, `scan-failed`, `scan-failed-noreason`, `scan-failed-no-engine`, `scan-failed-server-down`, `results`, `settings`, `settings-home`, `local-model-ok`, `local-model-failed`, `server-down`, `courses`, `course-detail`, `tracks`, `track-detail`, `exam`, `settings-sites`, `settings-jokes`, `settings-appearance`, `settings-cloud-key`, `settings-transcripts`, `ignored-list`, `signout-confirm`, `pin`, `pin-collapsed`, `card-main`, `page-changed`, `signed-out`, `conn-detail`, `offline-queue`, `settings-connection`, `settings-allowlist`, `scan-results`, `review`, `card-scan`, `card-summary`, `card-scan-done`, `card-summary-filled`, `card-quiz`, `card-assistant`, `card-daily`, `card-explain-back`, `card-study-quiz`, `card-calibrate`, `course-generate`, `course-page`, `list-detail`, `list-edit`, `list-delete`, `course-regenerate`, `quiz-run`, `quiz-run-loading`, `track-create`, `source-add`, `source-confirm-tree`, `exam-result-entry`, `focus-confirm`, `joke-cloud`, `failure-pending`, `hl-hover-menu`, `hl-which-one`, `block-menu`, `image-pin-menu`, `inline-quiz-pin`, `list-picker`, `em-switch`, `em-pin`, `em-result`, `em-proposals`, `em-error`, `em-unreadable`, `em-import`.
 
 ## Postgres for tests
 

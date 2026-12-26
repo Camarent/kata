@@ -151,6 +151,16 @@ def _open_ignored(driver: Any, wait: Any) -> None:
     _open_settings_page(driver, wait, "ignored", ".ignored-list")
 
 
+def _open_cloud_key(driver: Any, wait: Any) -> None:
+    # The home row class is open-<page> with the page name as typed (camelCase), so it is open-cloudKey.
+    _open_settings_page(driver, wait, "cloudKey", "section.cloud-key-settings")
+
+
+def _open_transcripts(driver: Any, wait: Any) -> None:
+    # The transcripts row exists only with a session; the signed-in panel seeds one.
+    _open_settings_page(driver, wait, "transcripts", "section.transcripts")
+
+
 def _open_signout_confirm(driver: Any, wait: Any) -> None:
     _open_settings_page(driver, wait, "connection", "section.settings-connection")
     _click(driver, "section.settings-connection .sign-out")
@@ -167,6 +177,8 @@ _NAVIGATE: dict[str, Callable[[Any, Any], None]] = {
     "settings-jokes": _open_jokes,
     "settings-appearance": _open_appearance,
     "ignored-list": _open_ignored,
+    "settings-cloud-key": _open_cloud_key,
+    "settings-transcripts": _open_transcripts,
     "signout-confirm": _open_signout_confirm,
 }
 _MISSING_SCREENS = sorted(set(_NAVIGATE) - set(PLAN.screens))

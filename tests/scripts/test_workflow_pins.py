@@ -45,7 +45,8 @@ def test_browser_chrome_pytest_step_keeps_its_own_command():
     # Decoy: the browser tier keeps its own worker cap; the checks change must not touch it.
     runs = [r for r in _run_steps("browser-chrome") if "pytest tests/browser" in r]
     assert runs == [
-        ".venv/bin/python -m pytest tests/browser -m 'browser and chrome' -n auto --maxprocesses 2"
+        ".venv/bin/python -m pytest tests/browser -m 'browser and chrome and not shots' -n auto --maxprocesses 2",
+        ".venv/bin/python -m pytest tests/browser -m 'browser and chrome' -n auto --maxprocesses 2",
     ]
 
 

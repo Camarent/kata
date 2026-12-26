@@ -54,6 +54,10 @@ ENGINE_EXPRESSIONS = (
     "browser and smoke",
     "browser and firefox and core",
     "browser and chrome and core",
+    "browser and firefox and not shots",
+    "browser and chrome and not shots",
+    "browser and firefox and (core or shots)",
+    "browser and chrome and (core or shots)",
 )
 
 
@@ -274,11 +278,14 @@ def test_merge_runs_only_the_smoke_whatever_the_diff() -> None:
 
 
 def test_final_runs_the_core_engine_jobs_and_fails_on_a_red_core_job() -> None:
-    # STUB_FAIL on "browser and chrome and core" turns only the final chrome core job red.
+    # STUB_FAIL on "browser and chrome and (core or shots)" turns only the final chrome core job red.
+    # The sandbox has no selector, so select_shots runs the shots and the final job takes them too.
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         _sandbox(root)
-        result = _run_merge_sandbox(root, fail_arg="browser and chrome and core", mode="--final")
+        result = _run_merge_sandbox(
+            root, fail_arg="browser and chrome and (core or shots)", mode="--final"
+        )
     assert result.returncode == 1, result.stdout + result.stderr
     assert "CHECK-ALL FAILED at browser_chrome" in result.stdout
 

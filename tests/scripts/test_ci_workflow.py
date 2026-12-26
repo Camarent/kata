@@ -71,17 +71,80 @@ def test_browser_chrome_job_is_secretless_and_runs_the_chrome_tier():
     assert any("npm --prefix extension run build" in run for run in runs)
 
 
-def test_browser_chrome_uploads_failure_artifacts_only_on_failure():
+def _chrome_steps() -> list[dict[str, Any]]:
     _, doc = _workflow()
-    steps = doc["jobs"]["browser-chrome"]["steps"]
-    uploads = [
+    return doc["jobs"]["browser-chrome"]["steps"]
+
+
+def _named(steps: list[dict[str, Any]], name: str) -> dict[str, Any]:
+    matches = [step for step in steps if step.get("name") == name]
+    assert len(matches) == 1, name
+    return matches[0]
+
+
+def _uploads(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [
         step for step in steps if str(step.get("uses", "")).startswith("actions/upload-artifact@")
     ]
-    assert len(uploads) == 1
-    upload = uploads[0]
+
+
+def test_browser_chrome_uploads_failure_artifacts_only_on_failure():
+    uploads = {step["with"]["name"]: step for step in _uploads(_chrome_steps())}
+    assert set(uploads) == {"browser-failures", "browser-shots"}
+    upload = uploads["browser-failures"]
     assert str(upload.get("if", "")).strip() == "failure()"
     assert upload["with"]["path"] == "tests/browser-failures"
     assert upload["with"]["if-no-files-found"] == "ignore"
+
+
+def test_browser_chrome_checkout_fetches_full_history_for_the_ui_selector():
+    checkout = _chrome_steps()[0]
+    assert str(checkout.get("uses", "")).startswith("actions/checkout@")
+    assert checkout["with"]["fetch-depth"] == 0
+
+
+def test_ui_selector_gets_the_pull_request_base_ref_through_env_only():
+    step = _named(_chrome_steps(), "Select the screenshot tests (exit 10 means no UI file changed)")
+    assert step["id"] == "select"
+    assert "scripts/dev/ui_changed.py" in step["run"]
+    base = str(step["env"]["KATA_UI_BASE_REF"])
+    assert "github.event_name == 'pull_request'" in base
+    assert "format('origin/{0}', github.base_ref)" in base
+    assert "github.base_ref" not in step["run"]
+
+
+def test_only_exit_10_skips_the_screenshot_tests():
+    step = _named(_chrome_steps(), "Select the screenshot tests (exit 10 means no UI file changed)")
+    run = step["run"]
+    assert "-ne 0" not in run
+    assert 'exit "$status"' not in run
+    assert "skip_shots=true" in run
+    assert run.index("skip_shots=true") > run.index("-eq 10")
+    assert run.index("else") > run.index("skip_shots=true")
+    assert run.index("skip_shots=false") > run.index("else")
+    skip_step = _named(_chrome_steps(), "Browser tests without screenshots")
+    assert skip_step["if"] == "steps.select.outputs.skip_shots == 'true'"
+    assert "-m 'browser and chrome and not shots'" in skip_step["run"]
+
+
+def test_screenshot_run_sets_shots_dir_and_uploads_the_pictures():
+    steps = _chrome_steps()
+    shots_step = _named(steps, "Browser tests with screenshots")
+    assert shots_step["if"] == "steps.select.outputs.skip_shots == 'false'"
+    assert shots_step["env"]["KATA_BROWSER_SHOTS_DIR"] == "tests/browser-shots"
+    assert "-m 'browser and chrome'" in shots_step["run"]
+    select = _named(steps, "Select the screenshot tests (exit 10 means no UI file changed)")
+    assert "--review-dir tests/browser-shots" in select["run"]
+    upload = {step["with"]["name"]: step for step in _uploads(steps)}["browser-shots"]
+    assert upload["if"] == "always() && steps.select.outputs.skip_shots == 'false'"
+    assert upload["with"]["path"] == "tests/browser-shots"
+    assert upload["uses"] == _uploads(steps)[0]["uses"]
+
+
+def test_browser_chrome_job_stays_secretless_with_the_selector():
+    text, _ = _workflow()
+    job_text = text[text.index("  browser-chrome:") : text.index("  extension-package:")]
+    assert "secrets." not in job_text
 
 
 def test_every_uses_line_is_sha_pinned():

@@ -78,6 +78,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Python environment
         run: |
@@ -95,13 +97,39 @@ jobs:
         run: |
           command -v google-chrome || command -v chromium || command -v chromium-browser
           command -v chromedriver
-      - run: .venv/bin/python -m pytest tests/browser -m 'browser and chrome' -n auto --maxprocesses 2
+      - name: Select the screenshot tests (exit 10 means no UI file changed)
+        id: select
+        env:
+          KATA_UI_BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+        run: |
+          status=0
+          .venv/bin/python scripts/dev/ui_changed.py --review-dir tests/browser-shots || status=$?
+          if [ "$status" -eq 10 ]; then
+            echo "skip_shots=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip_shots=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Browser tests without screenshots
+        if: steps.select.outputs.skip_shots == 'true'
+        run: .venv/bin/python -m pytest tests/browser -m 'browser and chrome and not shots' -n auto --maxprocesses 2
+      - name: Browser tests with screenshots
+        if: steps.select.outputs.skip_shots == 'false'
+        env:
+          KATA_BROWSER_SHOTS_DIR: tests/browser-shots
+        run: .venv/bin/python -m pytest tests/browser -m 'browser and chrome' -n auto --maxprocesses 2
       - name: Upload browser failure artifacts
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: browser-failures
           path: tests/browser-failures
+          if-no-files-found: ignore
+      - name: Upload browser screenshots
+        if: always() && steps.select.outputs.skip_shots == 'false'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-shots
+          path: tests/browser-shots
           if-no-files-found: ignore
 
   extension-package:

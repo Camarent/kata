@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 from browser.panel_page import panel_url
+from tests.browser.proto_seed import CONCEPT_BY_ID, COURSE_TITLE, COURSE_VERSION
 from tests.browser.proto_shots import assert_group_ids_covered, shoot_widths, signed_in_panel
 from tests.browser.shots import load_shot_plan
 
@@ -34,6 +35,51 @@ COURSE_GENERATE_SELECTOR = "form.course-generate"
 
 # A course list with no courses: the Courses tab still draws its generate button.
 STUB_COURSES = {"items": [], "limit": 5, "total": 0}
+
+# Lists: one named list with two items (the list-detail rows; the list name is its open button).
+LIST_ID = 3
+LIST_NAME = "Week 1"
+STUB_LISTS = [{"id": LIST_ID, "name": LIST_NAME, "item_count": 2}]
+STUB_ITEMS = {
+    "items": [
+        {"concept_id": 1, "label": "Vectors", "topic_label": "Algebra"},
+        {"concept_id": 2, "label": "Matrices", "topic_label": "Algebra"},
+    ]
+}
+
+# One ready course row (the course-detail preview opens from it) and its regenerate preview.
+COURSE_ID = 4
+STUB_COURSE_ROWS = {
+    "items": [
+        {
+            "id": COURSE_ID,
+            "title": COURSE_TITLE,
+            "status": "ready",
+            "version": COURSE_VERSION,
+            "concept_ids": [],
+        }
+    ],
+    "limit": 5,
+    "total": 1,
+}
+COURSE_PREVIEW = {
+    "carried": [{"id": 11, "label": CONCEPT_BY_ID["seq"].label, "state": "known", "mastery": 0.6}],
+    "added": [],
+    "dropped": [],
+}
+
+# Button text of the Courses tab New list button and of the course detail Regenerate button.
+NEW_LIST_TEXT = "New list"
+REGENERATE_TEXT = "Regenerate"
+
+LIST_TITLE_SELECTOR = "section.lists-section button.list-title"
+LIST_DETAIL_SELECTOR = "section.list-detail"
+LIST_DETAIL_DELETE_SELECTOR = "section.list-detail wa-button.delete"
+LIST_EDIT_SELECTOR = "section.list-edit"
+LIST_DELETE_SELECTOR = "section.list-delete"
+COURSE_ROW_SELECTOR = f"{COURSES_SECTION_SELECTOR} li button"
+COURSE_DETAIL_SELECTOR = "section.course-detail"
+COURSE_REGENERATE_SELECTOR = "form.course-regenerate"
 
 
 def _present(selector: str) -> str:
@@ -69,30 +115,71 @@ def _open_course_generate(driver: Any, wait: Any) -> None:
     wait.until(lambda d: d.execute_script(_present(COURSE_GENERATE_SELECTOR)))
 
 
+def _open_courses_tab(driver: Any, wait: Any) -> None:
+    """Show the Courses tab and wait for its section."""
+    _click(driver, COURSES_TAB_SELECTOR)
+    wait.until(lambda d: d.execute_script(_present(COURSES_SECTION_SELECTOR)))
+
+
+def _open_list_detail(driver: Any, wait: Any) -> None:
+    """Courses tab, the list name opens the list detail screen."""
+    _open_courses_tab(driver, wait)
+    wait.until(lambda d: d.execute_script(_present(LIST_TITLE_SELECTOR)))
+    _click(driver, LIST_TITLE_SELECTOR)
+    wait.until(lambda d: d.execute_script(_present(LIST_DETAIL_SELECTOR)))
+
+
+def _open_list_edit(driver: Any, wait: Any) -> None:
+    """Courses tab, the New list button opens the list edit form."""
+    _open_courses_tab(driver, wait)
+    _click_text(driver, f"{COURSES_SECTION_SELECTOR} button", NEW_LIST_TEXT)
+    wait.until(lambda d: d.execute_script(_present(LIST_EDIT_SELECTOR)))
+
+
+def _open_list_delete(driver: Any, wait: Any) -> None:
+    """List detail Delete button opens the delete screen."""
+    _open_list_detail(driver, wait)
+    _click(driver, LIST_DETAIL_DELETE_SELECTOR)
+    wait.until(lambda d: d.execute_script(_present(LIST_DELETE_SELECTOR)))
+
+
+def _open_course_regenerate(driver: Any, wait: Any) -> None:
+    """Courses tab, the course row opens the preview, its Regenerate button opens the regenerate form."""
+    _open_courses_tab(driver, wait)
+    wait.until(lambda d: d.execute_script(_present(COURSE_ROW_SELECTOR)))
+    _click(driver, COURSE_ROW_SELECTOR)
+    wait.until(lambda d: d.execute_script(_present(COURSE_DETAIL_SELECTOR)))
+    _click_text(driver, f"{COURSE_DETAIL_SELECTOR} button", REGENERATE_TEXT)
+    wait.until(lambda d: d.execute_script(_present(COURSE_REGENERATE_SELECTOR)))
+
+
 # Each reachable inventory screen: the function that drives the real panel to it.
 SCREEN_SETUPS: dict[str, Callable[[Any, Any], None]] = {
     "course-generate": _open_course_generate,
+    "list-detail": _open_list_detail,
+    "list-edit": _open_list_edit,
+    "list-delete": _open_list_delete,
+    "course-regenerate": _open_course_regenerate,
+}
+
+# Routes each screen needs on top of the signed-in defaults (the lists and the course preview it opens).
+LIST_ROUTES: dict[str, Any] = {
+    "/v1/lists": STUB_LISTS,
+    f"/v1/lists/{LIST_ID}/items": STUB_ITEMS,
+}
+COURSE_REGENERATE_ROUTES: dict[str, Any] = {
+    "/v1/courses": STUB_COURSE_ROWS,
+    f"/v1/courses/{COURSE_ID}/regenerate-preview": COURSE_PREVIEW,
+}
+SCREEN_ROUTES: dict[str, dict[str, Any]] = {
+    "list-detail": LIST_ROUTES,
+    "list-edit": LIST_ROUTES,
+    "list-delete": LIST_ROUTES,
+    "course-regenerate": COURSE_REGENERATE_ROUTES,
 }
 
 # Screens the panel cannot show in this harness. Each reason names the missing route, handler or load.
-UNREACHABLE: dict[str, str] = {
-    "list-detail": (
-        "no load on a warm panel: the Lists section gets its lists only at sign-in (sidepanelSignIn calls "
-        "loadCourses, which also loads lists); boot, create, regenerate and delete load courses alone, so no "
-        "Open list button exists unless the sign-in form ran first"
-    ),
-    "list-edit": (
-        "no route: the list-detail screen is routed with only onBack (sidepanelCoursesView), so its Rename "
-        "button has no handler that opens listEdit"
-    ),
-    "list-delete": (
-        "no route: nothing in the sidepanel opens listDelete; list-detail gets no onDelete handler"
-    ),
-    "course-regenerate": (
-        "no route: renderCourseDetail and renderCourseRegenerate are called only from the screens registry; "
-        "no sidepanel state opens course-detail, so the Regenerate button is never drawn"
-    ),
-}
+UNREACHABLE: dict[str, str] = {}
 
 
 def test_group_ids_are_covered() -> None:
@@ -107,6 +194,7 @@ def test_proto_lists_shot(browser_name: str, color_scheme: str, screen: str, dri
         "/v1/health/deep": {"status": "ok", "checks": {}},
         "/v1/courses": STUB_COURSES,
     }
+    routes.update(SCREEN_ROUTES.get(screen, {}))
     with signed_in_panel(driver, browser_name, color_scheme, routes) as (_, wait, _):
 
         def prepare() -> None:
