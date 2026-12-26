@@ -1920,7 +1920,7 @@ describe("content script floating UI mount", () => {
       await vi.waitFor(() => expect(scanStatus()).toBe("scanning"));
       progress?.(progressMessage(0));
       progress?.(progressMessage(1));
-      await vi.waitFor(() => expect(deep(".card-scan .status")?.textContent).toBe("Scanning chunk 2 of 5"));
+      await vi.waitFor(() => expect(deep(".card-scan .status")?.textContent).toBe("Scanning part 2 of 5"));
       expect(deep(".card-scan")?.textContent).toContain("local");
       expect(deep(".card-scan")?.textContent).toContain("m1");
       deep<HTMLButtonElement>(".card-scan .stop")?.click();
@@ -1955,7 +1955,7 @@ describe("content script floating UI mount", () => {
       await vi.waitFor(() => expect(scanStatus()).toBe("scanning"));
       progress?.({ type: "scan:progress", chunkId: 0, state: "failed", index: 0, position: 1, total: 2, failedCode: "relay_timeout" });
       progress?.({ type: "scan:progress", chunkId: 1, state: "running", index: 1, position: 2, total: 2 });
-      await vi.waitFor(() => expect(deep(".card-scan .status")?.textContent).toBe("Scanning chunk 2 of 2"));
+      await vi.waitFor(() => expect(deep(".card-scan .status")?.textContent).toBe("Scanning part 2 of 2"));
       expect(scanStatus()).toBe("scanning");
       answerScan?.({
         ok: true,

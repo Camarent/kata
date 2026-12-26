@@ -129,7 +129,7 @@ describe("scan strip", () => {
     );
     const rows = [...root.querySelectorAll("li.scan-failed-chunk")];
     expect(rows).toHaveLength(1);
-    expect(rows[0].querySelector(".scan-failed-number")?.textContent).toBe(`${PIN_TEXT.chunk} 4 ${PIN_TEXT.of} 4`);
+    expect(rows[0].querySelector(".scan-failed-number")?.textContent).toBe("Part 4 of 4");
     expect(rows[0].querySelector(".scan-failed-reason")?.textContent).toBe(
       "The PC worker did not answer in time. It is busy or too slow for this request. Try again in a few minutes.",
     );
@@ -161,7 +161,7 @@ describe("scan strip", () => {
     const row = root.querySelector("li.scan-failed-chunk");
     const details = row?.querySelector<HTMLDetailsElement>("details.scan-failed-details");
     expect(details?.querySelector("summary")?.textContent).toBe(STRIP_PENDING_COPY.details);
-    expect(details?.querySelector("pre")?.textContent).toBe("Error code: relay_timeout\nlocal: timeout\nanthropic: not_configured\nChunk: 1 of 3");
+    expect(details?.querySelector("pre")?.textContent).toBe("Error code: relay_timeout\nlocal: timeout\nanthropic: not_configured\nPart: 1 of 3");
     const reason = row?.querySelector(".scan-failed-reason")?.textContent ?? "";
     expect(reason).toBe(
       "The PC worker did not answer in time. No cloud key was set, so there was no fallback to a cloud model. Add a cloud key in Settings, then try again.",
@@ -243,7 +243,7 @@ describe("scan strip", () => {
         onRetryFailed,
       }),
     );
-    expect(root.querySelector(".scan-failed-count")?.textContent).toBe(`2 ${STRIP_PENDING_COPY.failedCount}`);
+    expect(root.querySelector(".scan-failed-count")?.textContent).toBe("2 parts failed");
     const retryFailed = [...root.querySelectorAll<HTMLButtonElement>(".scan-strip button")].find((b) => b.textContent === STRIP_PENDING_COPY.retryFailed);
     expect(retryFailed).toBeDefined();
     retryFailed!.click();

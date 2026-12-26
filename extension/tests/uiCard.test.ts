@@ -331,7 +331,7 @@ describe("floating card, scan screen", () => {
       actions,
     );
     expect(paragraphs(card)).toEqual([
-      `${PIN_TEXT.scanning} ${PIN_TEXT.chunk} 2 ${PIN_TEXT.of} 5`,
+      "Scanning part 2 of 5",
       `${PIN_TEXT.provider}: ollama ${PIN_TEXT.model}: llama3`,
     ]);
   });

@@ -173,7 +173,7 @@ describe("scan strip buttons: when each one shows", () => {
         onRetryChunk: vi.fn(),
       }),
     );
-    expect(root.querySelector(".scan-failed-count")?.textContent).toBe(`1 ${STRIP_PENDING_COPY.failedCount}`);
+    expect(root.querySelector(".scan-failed-count")?.textContent).toBe("1 part failed");
     expect(root.querySelector(".scan-retry-failed")).toBeNull();
   });
 

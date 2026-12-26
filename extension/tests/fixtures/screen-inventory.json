@@ -276,7 +276,7 @@
       "Stop scan",
       "Not scanned",
       "Scanning",
-      "chunk",
+      "part",
       "of",
       "Scan done",
       "Scan failed",
@@ -3551,7 +3551,7 @@
       "The server has a fault of its own.",
       "Try again in a few minutes.",
       "Scan failed for a reason we cannot show. Try again. If it repeats, copy the details below.",
-      "chunks succeeded"
+      "parts succeeded"
     ],
     "note": "Owner approval pending: wording of FAILURE_PENDING_COPY in src/ui/strings.ts, pinned here until approved."
   }

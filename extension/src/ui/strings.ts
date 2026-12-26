@@ -50,7 +50,7 @@ export const TEXT_PIN = [
   "Stop scan",
   "Not scanned",
   "Scanning",
-  "chunk",
+  "part",
   "of",
   "Scan done",
   "Scan failed",
@@ -418,7 +418,7 @@ export const SCAN_STATUS_COPY = {
   detailLabel: {
     job: "Job",
     time: "Time",
-    chunk: "Chunk",
+    chunk: "Part",
   },
   jobs: {
     source: "Source",
@@ -569,7 +569,7 @@ export const FAILURE_PENDING_COPY = {
   },
   // The no-reason line of SCAN_STATUS_COPY: the unknown failure gives no cause, so it is one plain line.
   unknown: SCAN_STATUS_COPY.noReason,
-  succeededCount: "chunks succeeded",
+  succeededCount: "parts succeeded",
 } as const;
 
 /** Inventory pin of the failure-pending screen: every FAILURE_PENDING_COPY part flattened, verbatim from tests/fixtures/screen-inventory.json. */
@@ -587,8 +587,12 @@ export const TEXT_FAILURE_PENDING: readonly string[] = Object.values(
  */
 export const STRIP_PENDING_COPY = {
   details: "Details",
-  failedCount: "chunks failed",
-  retryFailed: "Retry failed chunks",
+  /** Count line after the strip's failed rows: "1 part failed" for one, "N parts failed" for more. */
+  failedOne: "part failed",
+  failedMany: "parts failed",
+  /** Capitalised label that starts a failed part's row: "Part 2 of 3". */
+  partLabel: "Part",
+  retryFailed: "Retry failed parts",
   /** Label of a failed page-graph part row: "Page graph part {part} of {total}" plus the failure. */
   graphPart: "Page graph part",
   graphPartFailed: "could not be read",
