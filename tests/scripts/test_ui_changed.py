@@ -305,3 +305,20 @@ def test_shots_dir_prints_expanded_home_path(root: Path, repo: Path) -> None:
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stdout == str(root / "home" / ".local" / "state" / "kata" / "shots") + "\n"
+
+
+def test_settings_base_ref_used_when_env_unset(root: Path, repo: Path) -> None:
+    _git(root, "update-ref", "refs/remotes/origin/master", "HEAD")
+    _write(repo, {"core/app.py": "print('changed')\n"})
+
+    result = subprocess.run(
+        [sys.executable, str(repo / "scripts" / "dev" / SELECTOR.name)],
+        cwd=repo,
+        env=_env(root),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == EXIT_NO_UI, result.stdout + result.stderr
+    assert "no UI file changed" in result.stdout
