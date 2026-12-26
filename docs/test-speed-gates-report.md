@@ -39,7 +39,7 @@ Notes on the table:
 
 - For runs 3, 5 and 6 the failed step line prints no time. The job times for those runs come from the pytest summary line of each job.
 - Run 3 and run 4 browser times may be slow because `set_viewport` sat out its 5 s wait. This is a suspected cause: no expired-wait count was taken for those runs. The viewport fix ends the wait once a resize has taken effect. After the fix, Chrome took 409 s (run 5) and 468 s (run 6), against 1295 s in run 4.
-- Firefox did not get faster. It took about 1155 s and 1238 s in the full runs (runs 5 and 6), and 859 s when run alone (376 passed). The cause of the extra time is not identified.
+- Firefox did not get faster. It took about 1155 s and 1238 s in the full runs (runs 5 and 6), and 859 s when run alone (376 passed). The cause of the extra time is named in the section "Firefox extra time: cause" above.
 - One Firefox run of one browser file after the viewport fix (`tests/browser/test_panel_header.py`, 3 tests, `-m "browser and firefox"`): 11 waits, 0 expired, 3.15 s in waits. This is one file and one run.
 - A later count covers every Firefox browser case after the viewport fix (376 passed, `-m "browser and firefox"`, 2 workers): 889 viewport waits, 0 expired, 6.4 s in waits, longest wait 0.087 s. The cases ran alone, in four pytest calls (826 s of pytest time in total), not inside the full check. So expired viewport waits did not add time when the cases ran alone. No count was taken in the full run, so they are not ruled out as a cause of the extra full-run time. `tests/browser/shots.py` is unchanged. The per-process wait logs are local, not tracked: `.work/test-speed-gates/tmp/waitcount/full/`.
 
@@ -100,10 +100,14 @@ No test was lost, and no test is newly skipped. The diff of tests since the base
 - A test proves the teardown order: `test_run_root_teardown_quits_the_shared_browsers_before_removing_the_root` in `tests/scripts/test_shared_browser_kill.py`.
 - The leftover reports of runs 3 to 6 list no TMPDIR entries and no process naming the worktree. Check at the time of writing: no `kata-browser` folders in `/tmp`, and no Firefox, Chrome or driver processes from the tests.
 
+## Firefox extra time: cause
+
+Firefox extra time: cause the reset ran its clearing navigations in the tab it handed to the next case, so that tab's history kept earlier origins and each reset loaded them all again (`tab_origins` and `clear_page_origins` in `tests/browser/shared_browser.py`). Fixed by the commit "stop the browser reset revisiting old origins". The after values (browser_firefox alone and in a full run, wall/load/setup/call/tab_origins/clear_page_origins, before and after) are pending the lead's measure-2 run (`.work/flaky-gates/measure-2/report.txt`), so no after numbers are stated here yet.
+
 ## Open items
 
 - The goal of two green full runs in a row is not met. Runs 3, 5 and 6 were red, and run 4 was green.
 - The full-run wall time is longer than BEFORE: 1168 to 2472 s against about 680 s. Firefox is the critical path in every run.
-- The Firefox job did not get faster. A count over every Firefox browser case after the viewport fix, with the cases run alone, recorded 0 expired viewport waits (889 waits, 6.4 s in waits). No count was taken in the full run. The cause of the extra Firefox time is still not identified. Decision (2026-12-25, taken by the lead under the owner's instruction to continue without waiting; the owner has not reviewed it): merge with the slower job and look for the cause in the follow-up stage that fixes the load-sensitive failures.
+- The Firefox job did not get faster. A count over every Firefox browser case after the viewport fix, with the cases run alone, recorded 0 expired viewport waits (889 waits, 6.4 s in waits). No count was taken in the full run. The cause of the extra Firefox time is named in the section "Firefox extra time: cause" above; the before/after numbers are pending the measure-2 run. Decision (2026-12-25, taken by the lead under the owner's instruction to continue without waiting; the owner has not reviewed it): merge with the slower job and look for the cause in the follow-up stage that fixes the load-sensitive failures.
 - One new browser-tier test runs in no gate job: `test_sweep_keeps_dir_that_names_no_owner` (see the count section).
 - The run 4 Firefox summary line was not captured. Its step was green.
