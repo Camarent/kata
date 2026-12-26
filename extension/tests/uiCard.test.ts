@@ -1270,3 +1270,21 @@ describe("card host open", () => {
     }
   });
 });
+
+describe("card host dispose", () => {
+  it("dispose removes the runtime progress listener and the host element", () => {
+    const addListener = vi.fn();
+    const removeListener = vi.fn();
+    const runtime = {
+      sendMessage: vi.fn(() => Promise.resolve({ ok: true, data: null })),
+      onMessage: { addListener, removeListener },
+    };
+    const cards = mountCardHost(document, runtime as never);
+    expect(addListener).toHaveBeenCalledTimes(1);
+    expect(cards.element.isConnected).toBe(true);
+    const listener = addListener.mock.calls[0]?.[0] as unknown;
+    cards.dispose();
+    expect(removeListener).toHaveBeenCalledWith(listener);
+    expect(cards.element.isConnected).toBe(false);
+  });
+});
