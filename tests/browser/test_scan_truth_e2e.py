@@ -82,7 +82,7 @@ PAGE_CONCEPTS_SCRIPT = (
     DEEP_ALL_JS
     + """
 return [...document.querySelectorAll('[data-kata-block]')].map((block) => {
-  block.dispatchEvent(new MouseEvent('mouseenter'));
+  block.dispatchEvent(new MouseEvent('mouseover'));
   const concepts = found(document, '.kata-block-menu .concept-row', []).map((row) => [
     row.querySelector('.menu-note').textContent,
     row.querySelector('.status-dot').dataset.state,
