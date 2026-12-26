@@ -100,7 +100,7 @@ export const CARD_RULES_CSS = `
 .quiz-mark, .quiz-score { margin: 0; font-size: var(--font-size-small); font-weight: 600; }
 .question { margin: 0 0 var(--space-1); font-weight: 600; }
 .quiz-choices { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-1); }
-.quiz-choice { margin: 0; font-size: var(--font-size-small); color: var(--color-text-muted); }
+.quiz-choice { margin: 0; font-size: var(--font-size-small); color: var(--color-text-muted); display: flex; align-items: center; gap: var(--space-2); }
 .quiz-status { margin: 0; font-size: var(--font-size-small); color: var(--color-text-muted); }
 .kata-quiz-pin { color: var(--color-text); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius); padding: var(--space-2) var(--space-3); }
 .quiz-pin-count { font-size: var(--font-size-small); font-weight: 600; color: var(--color-text); }

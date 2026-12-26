@@ -51,6 +51,7 @@ QUIZ_QUESTIONS = [
     }
 ]
 # The states no test can reach in the built extension, with the caller chain traced for each.
+RIGHT_MARK_MIN_GAP_PX = 4
 UNREACHABLE: dict[str, str] = {
     "quiz-end": (
         "no route: renderQuizEnd has no caller outside screens.ts; closeQuizRun (sidepanelHandlers) returns "
@@ -125,6 +126,36 @@ def test_panel_quiz_shot(browser_name: str, color_scheme: str, stage: str, drive
         prepared = shoot_widths(driver, f"quiz-run-{stage}", color_scheme, browser_name, prepare)
         # Every size of the plan must drive the screen once: a skipped width would leave a shot missing.
         assert len(prepared) == len(PLAN.sizes)
+
+
+@pytest.mark.parametrize("color_scheme", PLAN.schemes, indirect=True)
+def test_card_graded_right_mark_has_gap_from_its_choice(
+    driver: Any, page_server: str, browser_name: str, color_scheme: str
+) -> None:
+    # The card's "Right answer" mark sits beside its choice button: a gap keeps the two readable as items.
+    from selenium.webdriver.support.ui import WebDriverWait
+
+    open_panel(driver, browser_name)
+    with stub_core(mini_quiz_routes(QUIZ_QUESTIONS)) as base_url:
+        seed_session(driver, base_url)
+        grant_host_permission(driver, base_url)
+        wait = WebDriverWait(driver, WAIT_SECONDS)
+        driver.get(f"{page_server}{FLOAT_PATH}")
+        wait.until(lambda d: deep_exists(d, PIN_EXPANDED_SELECTOR))
+        open_main_card(driver)
+        assert deep_click(driver, CARD_QUIZ_BUTTON), (
+            f"Quiz button not clickable: {CARD_QUIZ_BUTTON}"
+        )
+        _drive_quiz(driver, wait, CARD_ROOT, "graded")
+        button = deep_find(driver, f"{CARD_ROOT} .quiz-choice button")
+        mark = deep_find(driver, f"{CARD_ROOT} .quiz-choice .quiz-mark.right")
+        assert button is not None and mark is not None, (
+            "graded choice or its Right answer mark not found"
+        )
+        gap = mark.rect["x"] - (button.rect["x"] + button.rect["width"])
+        assert gap >= RIGHT_MARK_MIN_GAP_PX, (
+            f"Right answer mark {gap}px from its choice, want >= {RIGHT_MARK_MIN_GAP_PX}"
+        )
 
 
 @pytest.mark.parametrize("color_scheme", PLAN.schemes, indirect=True)
