@@ -69,6 +69,19 @@ function quizPinsNear(menu: HTMLElement): HTMLElement[] {
 }
 
 /**
+ * Sets the menu's page-coordinate left so the menu starts at the anchor's viewport left, pulled
+ * left when it would run past the window's right edge, and never past the window's left edge.
+ * The menu is measured at left 0 first: an absolute box near the right edge shrinks to fit.
+ */
+export function setMenuLeft(menu: HTMLElement, anchorLeft: number, win: Window | null): void {
+  menu.style.left = "0px";
+  const menuWidth = menu.getBoundingClientRect().width;
+  const windowWidth = win?.innerWidth ?? menu.ownerDocument.documentElement.clientWidth;
+  const viewportLeft = Math.max(0, Math.min(anchorLeft, windowWidth - menuWidth));
+  menu.style.left = `${viewportLeft + (win?.scrollX ?? 0)}px`;
+}
+
+/**
  * Places the menu under its block, in page coordinates. When the menu would cover a section quiz
  * pin in the same overlay root, the menu moves below that pin; the pin stays where it is.
  */
@@ -78,7 +91,7 @@ export function placeBelow(menu: HTMLElement, block: HTMLElement): void {
   const scrollY = view?.scrollY ?? 0;
   menu.style.position = "absolute";
   menu.style.top = `${rect.bottom + scrollY}px`;
-  menu.style.left = `${rect.left + (view?.scrollX ?? 0)}px`;
+  setMenuLeft(menu, rect.left, view);
   const menuRect = menu.getBoundingClientRect();
   for (const pin of quizPinsNear(menu)) {
     const pinRect = pin.getBoundingClientRect();

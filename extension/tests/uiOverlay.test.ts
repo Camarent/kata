@@ -252,6 +252,22 @@ describe("float placement under a block", () => {
     expect(menu.style.top).toBe("100px");
     host.remove();
   });
+
+  it("pulls the menu left so its right edge stays inside the window: left is window width minus menu width", () => {
+    const { block, menu, host } = setup(rectOf(500, 540));
+    block.getBoundingClientRect = () => ({ ...rectOf(50, 100), left: 900, right: 1000 }) as DOMRect;
+    placeBelow(menu, block);
+    expect(menu.style.left).toBe(`${window.innerWidth - 200}px`);
+    host.remove();
+  });
+
+  it("keeps the menu's left edge at 0 or more when its block starts left of the window", () => {
+    const { block, menu, host } = setup(rectOf(500, 540));
+    block.getBoundingClientRect = () => ({ ...rectOf(50, 100), left: -40, right: 160 }) as DOMRect;
+    placeBelow(menu, block);
+    expect(menu.style.left).toBe("0px");
+    host.remove();
+  });
 });
 
 describe("block menu", () => {

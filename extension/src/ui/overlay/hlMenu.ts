@@ -3,6 +3,7 @@ import { useState } from "preact/hooks";
 import type { CoreClient } from "../../coreClient";
 import type { ScanConceptItem } from "../../coreClientTypes";
 import type { ReviewState } from "../../messages";
+import { setMenuLeft } from "../../overlayActions";
 import { ConceptTooltip } from "../conceptTooltip";
 import { createPopover } from "../popover";
 import { claimMenuSlot, releaseMenuSlot } from "./menuSlot";
@@ -219,7 +220,7 @@ export function attachHlHover(host: HTMLElement, opts: HlMenuOptions): () => voi
     const win = doc.defaultView;
     popover.element.style.position = "absolute";
     popover.element.style.top = `${rect.bottom + HL_MENU_GAP_PX + (win?.scrollY ?? 0)}px`;
-    popover.element.style.left = `${rect.left + (win?.scrollX ?? 0)}px`;
+    setMenuLeft(popover.element, rect.left, win);
     popover.element.setAttribute("data-anchor", "word");
     popover.open();
   };

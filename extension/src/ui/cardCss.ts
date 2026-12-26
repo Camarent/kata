@@ -118,6 +118,8 @@ export const CARD_RULES_CSS = `
 .joke-cloud .joke { flex: 1; min-width: 0; margin: 0; font-size: var(--font-size); color: var(--color-text); }
 .joke-cloud .x { flex: none; min-height: 36px; min-width: 36px; }
 .kata-exam-unreadable { position: fixed; left: var(--space-3); right: var(--space-3); bottom: calc(var(--touch-min) + var(--space-icon-inset) + var(--space-4)); z-index: var(--z-menu); background: var(--color-bg); color: var(--color-text); border: 1px solid var(--color-border); border-radius: var(--radius); padding: var(--space-2) var(--space-3); font-size: var(--font-size-mid); box-shadow: var(--shadow); }
+/* Transparent bridge over the gap between a word and its menu (HL_MENU_GAP_PX, 6px): the pointer stays on the popover. 7px because the pseudo-element box starts at the padding box, one border width inside the popover's top edge. */
+.kata-popover[data-anchor="word"]::after { content: ""; position: absolute; left: 0; right: 0; top: -7px; height: 7px; }
 .kata-popover[data-anchor="word"]::before { content: ""; position: absolute; left: var(--space-3); top: -6px; width: 10px; height: 10px; background: var(--color-bg); border-left: 1px solid var(--color-border); border-top: 1px solid var(--color-border); transform: rotate(45deg); }
 `;
 
