@@ -43,6 +43,13 @@
 #                                     (scripts/dev/relay_changed.py, scripts/dev/relay-paths.txt).
 #   Modes unit and py, and the smoke and pytest steps of full, exclude the browser marker
 #   (-m 'not browser'); only merge, final, full, --browser and --relay run the browser tests.
+#   Screenshot tests (marker shots, the test_shots_*.py files) run only when a UI file changed. Modes
+#   final, full and --browser call scripts/dev/ui_changed.py once before the jobs (select_shots):
+#   exit 10 (no UI change) skips them and prints one "check-all:" line; exit 0 runs them and saves the
+#   pictures to <shots dir>/<short HEAD sha>, with REVIEW.txt (the scope) written there. Any other exit,
+#   or a missing selector or git sha, runs them without a picture folder. A caller that sets
+#   KATA_BROWSER_SHOTS_DIR always runs them into that folder. Modes merge, unit, py, ext, editor and
+#   relay do not change.
 #   Coverage prints term tables into the log. The jscpd report prints a duplicate summary and
 #   never fails the gate: it has no threshold and its exit code is ignored.
 #   scripts/dev/check-all.sh --setup  create .venv and extension/node_modules when missing, run nothing
@@ -321,16 +328,65 @@ run_browser_engine() {
   step "browser_$name" "${timing_env[@]}" .venv/bin/python -m pytest tests/browser -m "$expr" -n auto --maxprocesses "$BROWSER_MAX_WORKERS" "${timing_args[@]}"
 }
 
-run_browser_firefox() { run_browser_engine firefox 'browser and firefox'; }
-run_browser_chrome() { run_browser_engine chrome 'browser and chrome'; }
+# SHOTS_RUN: 1 when the screenshot tests run in this run, 0 when select_shots skips them.
+SHOTS_RUN=1
+
+# select_shots: decide once, before the jobs start, whether the screenshot tests (marker shots) run and
+# where their pictures go. The rule is in the header comment. Sets SHOTS_RUN and exports
+# KATA_BROWSER_SHOTS_DIR when the pictures get a folder.
+select_shots() {
+  local selector="scripts/dev/ui_changed.py" base sha dir code scope
+  SHOTS_RUN=1
+  if [ -n "${KATA_BROWSER_SHOTS_DIR:-}" ]; then
+    echo "check-all: screenshot tests run: pictures to $KATA_BROWSER_SHOTS_DIR (set by the caller)"
+    return 0
+  fi
+  if [ ! -f "$selector" ]; then
+    echo "check-all: screenshot tests run: $selector missing, no picture folder"
+    return 0
+  fi
+  base="$(python3 -I "$selector" --shots-dir 2>/dev/null)" || base=""
+  sha="$(git rev-parse --short HEAD 2>/dev/null)" || sha=""
+  if [ -z "$base" ] || [ -z "$sha" ]; then
+    echo "check-all: screenshot tests run: no picture folder (shots dir or git sha unavailable)"
+    return 0
+  fi
+  dir="$base/$sha"
+  code=0
+  python3 -I "$selector" --review-dir "$dir" || code=$?
+  if [ "$code" -eq 10 ]; then
+    SHOTS_RUN=0
+    echo "check-all: screenshot tests not selected: no UI change"
+    return 0
+  fi
+  if [ "$code" -ne 0 ]; then
+    echo "check-all: screenshot tests run: selector exit $code, no picture folder"
+    return 0
+  fi
+  export KATA_BROWSER_SHOTS_DIR="$dir"
+  IFS= read -r scope < "$dir/REVIEW.txt" || scope="scope unknown"
+  echo "check-all: screenshot tests run: pictures to $dir ($scope)"
+}
+
+# full and --browser: the engine jobs take the shots cases only when select_shots runs them.
+run_browser_firefox() {
+  if [ "$SHOTS_RUN" = 1 ]; then run_browser_engine firefox 'browser and firefox'; else run_browser_engine firefox 'browser and firefox and not shots'; fi
+}
+run_browser_chrome() {
+  if [ "$SHOTS_RUN" = 1 ]; then run_browser_engine chrome 'browser and chrome'; else run_browser_engine chrome 'browser and chrome and not shots'; fi
+}
 # The merge job: only the browser smoke (tests/browser/test_panel_flow.py, marked smoke), in both
 # engines. The other browser files run in the full gate (docs/test-speed-2-gate-fit.md).
 run_browser_smoke() { run_browser_engine smoke 'browser and smoke'; }
 
 # The final-gate browser jobs: the core-marked cases of one engine (tests/browser/conftest.py adds
-# the engine marker and the core marker is set by hand on a case).
-run_final_browser_firefox() { run_browser_engine firefox 'browser and firefox and core'; }
-run_final_browser_chrome() { run_browser_engine chrome 'browser and chrome and core'; }
+# the engine marker and the core marker is set by hand on a case), and the shots cases when they run.
+run_final_browser_firefox() {
+  if [ "$SHOTS_RUN" = 1 ]; then run_browser_engine firefox 'browser and firefox and (core or shots)'; else run_browser_engine firefox 'browser and firefox and core'; fi
+}
+run_final_browser_chrome() {
+  if [ "$SHOTS_RUN" = 1 ]; then run_browser_engine chrome 'browser and chrome and (core or shots)'; else run_browser_engine chrome 'browser and chrome and core'; fi
+}
 
 # The merge jobs after the shared build, plus any extra job passed as label=function (final adds
 # its engine jobs this way). The browser tier of merge is the smoke alone, whatever the diff touches.
@@ -404,11 +460,11 @@ case "$MODE" in
   unit)  run_lint; run_tests -m 'not integration and not e2e and not smoke and not browser' ;;
   py)    start_postgres; run_python ;;
   merge) start_postgres; run_lint; build_extension; prepare_browser; run_merge_jobs ;;
-  final) start_postgres; run_lint; build_extension; prepare_browser; run_merge_jobs browser_firefox=run_final_browser_firefox browser_chrome=run_final_browser_chrome ;;
+  final) select_shots; start_postgres; run_lint; build_extension; prepare_browser; run_merge_jobs browser_firefox=run_final_browser_firefox browser_chrome=run_final_browser_chrome ;;
   ext)   run_extension; run_editor ;;
   editor) run_editor ;;
-  browser) if scripts/dev/install-browsers.sh --status; then start_postgres; build_extension; prepare_browser; run_browser; else run_browser_firefox; fi ;;
+  browser) select_shots; if scripts/dev/install-browsers.sh --status; then start_postgres; build_extension; prepare_browser; run_browser; else run_browser_firefox; fi ;;
   relay) start_postgres; build_extension; prepare_browser; run_relay ;;
-  full)  start_postgres; run_lint; run_smoke; build_extension; prepare_browser; run_parallel pytest=run_full_tests extension=run_extension_tests browser_firefox=run_browser_firefox browser_chrome=run_browser_chrome editor=run_editor; run_reports ;;
+  full)  select_shots; start_postgres; run_lint; run_smoke; build_extension; prepare_browser; run_parallel pytest=run_full_tests extension=run_extension_tests browser_firefox=run_browser_firefox browser_chrome=run_browser_chrome editor=run_editor; run_reports ;;
 esac
 echo "CHECK-ALL OK ($MODE)"

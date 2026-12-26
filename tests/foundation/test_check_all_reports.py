@@ -42,7 +42,7 @@ def test_jscpd_report_runs_in_full_mode_and_never_fails_the_gate():
     assert "step " not in lines[0]
     assert "|| echo" in text
     assert (
-        "full)  start_postgres; run_lint; run_smoke; build_extension; prepare_browser; run_parallel pytest=run_full_tests extension=run_extension_tests browser_firefox=run_browser_firefox browser_chrome=run_browser_chrome editor=run_editor; run_reports ;;"
+        "full)  select_shots; start_postgres; run_lint; run_smoke; build_extension; prepare_browser; run_parallel pytest=run_full_tests extension=run_extension_tests browser_firefox=run_browser_firefox browser_chrome=run_browser_chrome editor=run_editor; run_reports ;;"
         in text
     )
     py_arm = _lines_with(text, "  py)")

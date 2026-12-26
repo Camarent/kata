@@ -52,16 +52,16 @@ GATE_EXPRS = (
     ("final", FINAL_PYTEST_EXPR),
 )
 # The -m expression of each engine job (run_browser_firefox, run_browser_chrome).
-FIREFOX_M_EXPR = _expression(r"run_browser_firefox\(\) \{ run_browser_engine \w+ '([^']*)'")
-CHROME_M_EXPR = _expression(r"run_browser_chrome\(\) \{ run_browser_engine \w+ '([^']*)'")
+FIREFOX_M_EXPR = _expression(r"run_browser_firefox\(\) \{[\s\S]*?run_browser_engine \w+ '([^']*)'")
+CHROME_M_EXPR = _expression(r"run_browser_chrome\(\) \{[\s\S]*?run_browser_engine \w+ '([^']*)'")
 ENGINE_JOBS = (("firefox", FIREFOX_M_EXPR), ("chrome", CHROME_M_EXPR))
 BROWSER_ENGINES = tuple(job for job, _ in ENGINE_JOBS)
 # The -m expression of the merge browser job (run_browser_smoke): the one browser case in --merge.
 MERGE_BROWSER_M_EXPR = _expression(r"run_browser_smoke\(\) \{ run_browser_engine \w+ '([^']*)'")
 # The -m expressions of the final mode's engine jobs (run_final_browser_firefox, run_final_browser_chrome).
 FINAL_ENGINE_M_EXPRS = (
-    _expression(r"run_final_browser_firefox\(\) \{ run_browser_engine \w+ '([^']*)'"),
-    _expression(r"run_final_browser_chrome\(\) \{ run_browser_engine \w+ '([^']*)'"),
+    _expression(r"run_final_browser_firefox\(\) \{[\s\S]*?run_browser_engine \w+ '([^']*)'"),
+    _expression(r"run_final_browser_chrome\(\) \{[\s\S]*?run_browser_engine \w+ '([^']*)'"),
 )
 
 
