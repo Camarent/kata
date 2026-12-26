@@ -47,3 +47,26 @@ export function placeCards(container: HTMLElement, anchor: AnchorRect | null): v
   container.style.left = `${leftOf(anchor, width, viewport.width)}px`;
   container.style.top = `${Math.max(0, Math.min(top, viewport.height - height))}px`;
 }
+
+// A card that grows after placement (a question, a result) is placed again, so it stays off the pin and
+// inside the window. The ResizeObserver covers layout-driven growth; the MutationObserver covers render-driven
+// growth (a component re-renders inside the container) and delivers as a microtask, not only when the browser
+// produces a frame, so headless pages re-place too.
+// The observer callback defers the re-placement to a frame: placing the card sets maxHeight on the observed
+// container, and a size change made inside the observer callback is undelivered (ResizeObserver loop error).
+/**
+ * Calls `replace` whenever `container` changes size or its content changes. Returns a function that disconnects
+ * both observers. A frame pending when the watcher is disconnected still calls `replace`: `replace` must check its own state.
+ */
+export function watchPlacement(container: HTMLElement, replace: () => void): () => void {
+  const resizeObserver =
+    typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => requestAnimationFrame(replace));
+  resizeObserver?.observe(container);
+  const mutationObserver =
+    typeof MutationObserver === "undefined" ? null : new MutationObserver(replace);
+  mutationObserver?.observe(container, { childList: true, subtree: true, characterData: true });
+  return (): void => {
+    resizeObserver?.disconnect();
+    mutationObserver?.disconnect();
+  };
+}

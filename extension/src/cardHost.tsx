@@ -23,7 +23,7 @@ import { PageChanged } from "./ui/overlay/pageChanged";
 import { createShadowHost, setOverlayTheme } from "./ui/overlay/shadowHost";
 import type { RuntimeLike } from "./messages";
 import type { JokeSchedule, Theme } from "./settingsStore";
-import { placeCards, type AnchorRect } from "./cardPlacement";
+import { placeCards, watchPlacement, type AnchorRect } from "./cardPlacement";
 import { createFocus } from "./cardFocus";
 import { createProgress } from "./cardProgress";
 import { createScanRun } from "./cardScanRun";
@@ -556,31 +556,17 @@ export function mountCardHost(
     dispose(): void {
       screen.dispose();
       focus.dispose();
-      resizeObserver?.disconnect();
-      mutationObserver?.disconnect();
+      stopWatchingPlacement();
       runtime.onMessage?.removeListener?.(progress.onProgress);
       shadowHost.host.remove();
     },
   };
-  // A card that grows after placement (a question, a result) is placed again, so it stays off the pin and
-  // inside the window. The ResizeObserver covers layout-driven growth; the MutationObserver covers render-driven
-  // growth (a component re-renders inside the container) and delivers as a microtask, not only when the browser
-  // produces a frame, so headless pages re-place too.
-  // The observer callback defers the re-placement to a frame: placing the card sets maxHeight on the observed
-  // container, and a size change made inside the observer callback is undelivered (ResizeObserver loop error).
   // A frame pending when the host is disposed does nothing.
   const rePlace = (): void => {
     if (screen.isDisposed()) return;
     placeCards(container, anchor);
   };
-  const resizeObserver =
-    typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => requestAnimationFrame(rePlace));
-  resizeObserver?.observe(container);
-  const mutationObserver =
-    typeof MutationObserver === "undefined"
-      ? null
-      : new MutationObserver(rePlace);
-  mutationObserver?.observe(container, { childList: true, subtree: true, characterData: true });
+  const stopWatchingPlacement = watchPlacement(container, rePlace);
   runtime.onMessage?.addListener(progress.onProgress);
   return host;
 }
