@@ -19,7 +19,7 @@ It creates `.venv` from [pyproject.toml](../pyproject.toml) (runtime and `dev` d
 (`-m smoke`, 2 today in [tests/e2e/test_fixtures.py](../tests/e2e/test_fixtures.py); an empty selection is red), pytest with `-m 'not flaky and not browser'`, and the
 extension build and tests, then the editor build and tests (`editor/`). It is safe to run in several checkouts at once: they share one
 Postgres (started under a lock, never stopped by the script; stop it with
-`scripts/dev/pg.sh stop`), and each test runs on its own scratch database, a copy of a migrated template. The pytest step runs with `-n auto` (pytest-xdist, one worker per core), prints the slowest tests, and warns when its wall time is over `KATA_PYTEST_BUDGET_SECONDS` (default 480) without failing the run. Flags:
+`scripts/dev/pg.sh stop`), and each test runs on its own scratch database, a copy of a migrated template. The pytest step runs with `-n auto --maxprocesses N` (pytest-xdist; N is the cores minus `BROWSER_MAX_WORKERS`, never below 1, as `run_tests` in [scripts/dev/check-all.sh](../scripts/dev/check-all.sh) caps it, so the live core starts under a full run), prints the slowest tests, and warns when its wall time is over `KATA_PYTEST_BUDGET_SECONDS` (default 480) without failing the run. Flags:
 `--unit` runs ruff, mypy and pytest with `-m 'not integration and not e2e and not smoke and not browser'`;
 `--py` runs ruff, mypy and pytest only (the Python part of the full run, with `-m 'not browser'`); `--merge`
 runs pytest with `-m 'not e2e and not browser'` plus the extension and editor build and tests; `--ext`
