@@ -44,6 +44,8 @@ EXPECTED_SCREENS = [
     "settings-sites",
     "settings-jokes",
     "settings-appearance",
+    "settings-cloud-key",
+    "settings-transcripts",
     "ignored-list",
     "signout-confirm",
     "pin",
