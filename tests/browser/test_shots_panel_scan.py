@@ -21,7 +21,9 @@ from browser.panel_page import (
     PANEL_WAIT_SECONDS,
     click_retrying_stale,
     force_scheme,
+    new_tab_keeping_scheme,
     open_panel,
+    page_matches_scheme,
     panel_url,
 )
 from browser.signed_in import SEED_SCRIPT, grant_host_permission, seed_session
@@ -53,6 +55,14 @@ OFFLINE_PROBE_TEXT = "Answers: no. local model server is offline"
 ANSWERING_TEXT = f"Answers: yes (model {MODEL_NAME})"
 # The connection detail text of a core that does not answer its health probe (extension/src/ui/strings.ts TEXT_CONN_DETAIL).
 SERVER_DOWN_TEXT = "Server down"
+SCAN_GRAPH_POINT_SELECTOR = "section.scan-results li.graph-point"
+SCAN_FAILED_CHUNK_SELECTOR = ".scan-failed-chunk"
+# The failure copy of a scan job that stored no reason: the no-engine line and the local_unreachable copy
+# (extension/src/ui/strings.ts SCAN_STATUS_COPY.noEngine and FAILURE_PENDING_COPY.local_unreachable).
+NO_ENGINE_MESSAGE = "No model available. Set up a local model or a cloud key in Settings."
+SERVER_DOWN_MESSAGE = "The PC worker could not be reached."
+# The graph view text of a scanned page with no graph point: it must be absent once the graph is drawn.
+NO_GRAPH_TEXT = "Scan a page to see its concepts."
 
 
 def _done_routes(concept_state: str) -> dict[str, Any]:
@@ -91,13 +101,14 @@ STUB_ROUTES_FAILED = {"/jobs": {"id": 1}, "/jobs/1": {"status": "failed"}}
 STUB_ROUTES_KNOWN = _done_routes("known")
 # Failed jobs that differ only in the error the core gives: no reason, no engine, server unreachable.
 STUB_ROUTES_FAILED_NOREASON = {"/jobs": {"id": 1}, "/jobs/1": {"status": "failed", "error": ""}}
+# The stored error code is output.error: JobFailed in conceptScanJobs.ts reads it from the job output.
 STUB_ROUTES_FAILED_NO_ENGINE = {
     "/jobs": {"id": 1},
-    "/jobs/1": {"status": "failed", "error": "no_engine"},
+    "/jobs/1": {"status": "failed", "output": {"error": "no_engine"}},
 }
 STUB_ROUTES_FAILED_SERVER_DOWN = {
     "/jobs": {"id": 1},
-    "/jobs/1": {"status": "failed", "error": "unreachable"},
+    "/jobs/1": {"status": "failed", "output": {"error": "local_unreachable"}},
 }
 # A done scan whose second chunk failed: the 3-chunk page of the quality flow, chunk 1 fails at once.
 PARTIAL_PAGE_PATH = "/scan_quality.html"
@@ -110,7 +121,6 @@ PARTIAL_CLASSIFY = {
     "candidates": [],
     "picks": [0, 1, 2],
 }
-RETRY_FAILED_TEXT = "Retry failed chunks"
 
 
 def _partial_chunk(chunk: int, _attempt: int) -> Any:
@@ -202,7 +212,6 @@ def _scan_screen(
     page_server: str,
     routes: dict[str, Any],
     ready_text: str | None,
-    color_scheme: str | None = None,
     lesson_path: str = LESSON_PATH,
     bodies: list[str] | None = None,
     job_poll: str = "/jobs/1",
@@ -211,14 +220,12 @@ def _scan_screen(
 
     The job poll is the signal that the scan ran: the stub records it. A ready_text waits for that text in
     the page; None waits for the scanning text to clear (the failed job ends the scan without a status line).
-    color_scheme, when given, is forced on the panel tab: Chrome emulation is per tab, and this tab is new.
+    The panel tab keeps the colour scheme of the lesson tab (new_tab_keeping_scheme).
     """
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
     received: list[str] = []
     driver.get(f"{page_server}{lesson_path}")
-    driver.switch_to.new_window("tab")
-    if color_scheme is not None:
-        force_scheme(driver, browser_name, color_scheme)
+    new_tab_keeping_scheme(driver, browser_name)
     open_panel(driver, browser_name)
     with stub_core(routes, received, bodies=bodies) as core_base:
         seed_session(driver, core_base)
@@ -350,30 +357,48 @@ def _scan_failed_noreason(driver: Any, browser_name: str, page_server: str) -> G
 
 @contextmanager
 def _scan_failed_no_engine(driver: Any, browser_name: str, page_server: str) -> Generator[None]:
-    with _scan_screen(driver, browser_name, page_server, STUB_ROUTES_FAILED_NO_ENGINE, None):
+    with _scan_screen(
+        driver, browser_name, page_server, STUB_ROUTES_FAILED_NO_ENGINE, NO_ENGINE_MESSAGE
+    ):
         yield
 
 
 @contextmanager
 def _scan_failed_server_down(driver: Any, browser_name: str, page_server: str) -> Generator[None]:
-    with _scan_screen(driver, browser_name, page_server, STUB_ROUTES_FAILED_SERVER_DOWN, None):
+    with _scan_screen(
+        driver, browser_name, page_server, STUB_ROUTES_FAILED_SERVER_DOWN, SERVER_DOWN_MESSAGE
+    ):
         yield
 
 
 @contextmanager
 def _scan_done_partial(driver: Any, browser_name: str, page_server: str) -> Generator[None]:
     bodies: list[str] = []
-    routes = scan_job_routes(bodies, PARTIAL_CLASSIFY, _partial_chunk)
+    # The panel queues graph parts for the whole page whatever chunks failed, and reads the stored graph.
+    routes = {
+        **scan_job_routes(bodies, PARTIAL_CLASSIFY, _partial_chunk),
+        **graph_routes([], claim_page(GRAPH_CLAIM_SOURCE), 0, {}),
+    }
     with _scan_screen(
         driver,
         browser_name,
         page_server,
         routes,
-        RETRY_FAILED_TEXT,
+        None,
         lesson_path=PARTIAL_PAGE_PATH,
         bodies=bodies,
         job_poll="/jobs/3",
     ):
+        _wait_until(
+            driver,
+            "return !!document.querySelector(arguments[0]) && !!document.querySelector(arguments[1])"
+            " && !document.body.textContent.includes(arguments[2]);",
+            SCAN_FAILED_CHUNK_SELECTOR,
+            SCAN_GRAPH_POINT_SELECTOR,
+            SCANNING_TEXT,
+        )
+        body_text = driver.execute_script("return document.body.textContent;")
+        assert NO_GRAPH_TEXT not in body_text, f"{NO_GRAPH_TEXT!r} shown beside the graph point"
         yield
 
 
@@ -430,6 +455,9 @@ def test_panel_screen_shot(
     force_scheme(driver, browser_name, color_scheme)
     set_viewport(driver, width, height)
     with SCREEN_SETUPS[screen](driver, browser_name, page_server):
+        assert page_matches_scheme(driver, color_scheme), (
+            f"{browser_name} page does not report prefers-color-scheme: {color_scheme}"
+        )
         saved = shoot(driver, f"{screen}-{color_scheme}", browser_name, width)
     if os.environ.get(SHOTS_DIR_ENV):
         assert saved is not None and saved.is_file(), f"no shot written for {screen}-{color_scheme}"
