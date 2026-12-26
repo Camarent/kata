@@ -45,6 +45,8 @@ The screenshot tests run in `final`, `full`, `--browser` and the CI job `browser
 
 ### Output of the full run
 
+No coverage floor is enforced. `--unit` (task gate) and `--merge` (merge gate) run without coverage; the modes below report it.
+
 - pytest runs with coverage (`--cov=core --cov=worker`): a term table per package is printed into
   the log, with a `TOTAL` line at the end.
 - The extension tests run as `npm run test:cov` (vitest with coverage): a table per file, with the
@@ -85,7 +87,7 @@ Which [scripts/dev/check-all.sh](../scripts/dev/check-all.sh) flag runs which ti
   extension build, then pytest, extension tests, editor tests and the `browser_firefox` and `browser_chrome` jobs as concurrent jobs, then the jscpd report. The closest local run to CI, plus the extras.
 - `--unit`: ruff, mypy, pytest without the `integration`, `e2e`, `smoke` and `browser` tiers.
 - `--py`: ruff, mypy, pytest with every test except `browser`, `flaky` included.
-- `--merge`: ruff and mypy, extension build, then pytest `-m 'not e2e and not browser'` with coverage, extension and editor tests, and the `browser_smoke` job (`-m 'browser and smoke'`, one case per engine) as concurrent jobs.
+- `--merge`: ruff and mypy, extension build, then pytest `-m 'not e2e and not browser'`, extension and editor tests, and the `browser_smoke` job (`-m 'browser and smoke'`, one case per engine) as concurrent jobs.
 - `--ext`: extension build and tests, then editor build and tests.
 - `--editor`: editor build and tests only.
 - `--browser`: the `browser` tier only, through selenium, as two jobs: `browser_firefox` (`-m 'browser and firefox'`) then `browser_chrome` (`-m 'browser and chrome'`); in full they run beside the other jobs; `--merge` runs the `browser_smoke` job, `--final` both engine jobs with `core`. It needs [scripts/dev/install-browsers.sh](../scripts/dev/install-browsers.sh);
