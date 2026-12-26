@@ -117,6 +117,8 @@ export function sourceAddHandlers(
     // Left during the read: do not force the confirm screen over the one the user opened.
     if (state.trackScreen !== screen) return;
     state.sourceAddStatus = undefined;
+    // A successful read ends the add-source screen: its paste box closes. A failed read keeps the box and its text.
+    if (!failed) state.sourceAddDraft = undefined;
     state.trackScreen = {
       kind: "source-confirm",
       trackId,
@@ -280,7 +282,10 @@ export function sourceAddHandlers(
   return {
     sourceAdd: {
       // Use a course is not wired yet: it needs a course picker screen. Paste text reveals the box.
-      onPasteText: () => {},
+      onPasteText: () => {
+        state.sourceAddDraft ??= "";
+        draw();
+      },
       onChooseFile: () => {
         void chooseFile();
       },
@@ -288,6 +293,9 @@ export function sourceAddHandlers(
         void usePage();
       },
       onUseCourse: () => {},
+      onDraftInput: (text) => {
+        state.sourceAddDraft = text;
+      },
       onAddSource: (text) => {
         void openSourceConfirm(text);
       },

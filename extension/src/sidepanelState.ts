@@ -253,6 +253,8 @@ export interface PanelState {
   trackSourcesError?: { trackId: number } | undefined;
   /** Add-source send state: "reading" while a pasted source is in flight (a second submit is ignored), "failed" when it was refused or the track has no goal. Cleared when the screen closes. */
   sourceAddStatus?: "idle" | "reading" | "failed" | undefined;
+  /** Paste box of the add-source screen: unset means the box is closed, a string means it is open with that text. Cleared when the screen is left or a read succeeds. */
+  sourceAddDraft?: string | undefined;
   /** Track the create form saved before its goal was refused; a retry sends only the goal. Unset when no save is pending. */
   trackCreated?: { trackId: number } | undefined;
   /** Track screen the Tracks tab opened: one track's detail, or the create form; null or unset shows the list. */

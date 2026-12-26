@@ -348,6 +348,7 @@ describe("background jobs line", () => {
           onChooseFile: vi.fn(),
           onUsePage: vi.fn(),
           onUseCourse: vi.fn(),
+          onDraftInput: vi.fn(),
           onAddSource: vi.fn(),
           onCancel: vi.fn(),
         },

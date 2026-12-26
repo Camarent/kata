@@ -61,7 +61,7 @@ export function renderPanel(root: HTMLElement, state: PanelState, handlers: Pane
   drawPanel(root, state, handlers);
   // A successful save wins on the draw while state.localModel.saved is set: its stored values replace what was typed.
   // The save handler clears the flag after that draw, so later draws keep the typed values.
-  if (state.localModel?.saved !== true) restoreInputs(root, typed);
+  restoreInputs(root, typed, state.localModel?.saved !== true);
 }
 
 /**

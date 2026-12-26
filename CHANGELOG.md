@@ -5,6 +5,30 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.6.12] - 2026-12-26
+
+### Fixed
+
+- clear add-source draft and track screen with the panel session
+- aborted scan reports no events when Stop lands during page read
+- hand the next case the extension panel tab again
+- pin the capped pytest step line in the check-all report test
+- stop the browser reset revisiting old origins
+- refuse a used timing dir and resolve the output path
+- click settings buttons through panel redraws
+- quit the browser when the launch record fails; e2e records timing only
+- skipped probe still records the published link
+- picker row click falls back to WebDriver on a closed root
+
+### Changed
+
+- drop stale maxprocesses 4 literal from module doc
+- name clearPanelSession as a sourceAddDraft clearing path
+- drop internal pipeline names from gates report
+- name the timing script, live_server, worker cap and draft state
+- fix Firefox cause section wording and BEFORE reference
+- name the Firefox extra time cause in the gates report
+
 ## [0.6.11] - 2026-12-25
 
 ### Fixed

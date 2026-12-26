@@ -223,14 +223,17 @@ run_lint() {
   step mypy env MYPYPATH=worker:scripts/dev .venv/bin/mypy core worker/kata_worker scripts/smoke/local_model.py scripts/smoke/smoke_core.py
 }
 
-# pytest with coverage, one xdist worker per core (-n auto). Each test owns its TMPDIR and scratch
+# pytest with coverage, one xdist worker per core (-n auto), capped at the cores minus the browser
+# workers (never below 1) so the live core starts under a full run. Each test owns its TMPDIR and scratch
 # database, so workers do not share state. Extra arguments select tests, for example -m 'not flaky'.
 run_tests() {
-  local start="$SECONDS" junit="$RUN_TMP/pytest-junit.xml"
+  local start="$SECONDS" junit="$RUN_TMP/pytest-junit.xml" cap
+  cap=$(( $(nproc) - BROWSER_MAX_WORKERS ))
+  if [ "$cap" -lt 1 ]; then cap=1; fi
   if [ "${#PYTEST_TARGETS[@]}" -gt 0 ]; then
-    step pytest .venv/bin/python -m pytest "${PYTEST_TARGETS[@]}" -n auto --cov=core --cov=worker --cov-report=term "$@" --junitxml="$junit"
+    step pytest .venv/bin/python -m pytest "${PYTEST_TARGETS[@]}" -n auto --maxprocesses "$cap" --cov=core --cov=worker --cov-report=term "$@" --junitxml="$junit"
   else
-    step pytest .venv/bin/python -m pytest tests -n auto --cov=core --cov=worker --cov-report=term "$@" --junitxml="$junit"
+    step pytest .venv/bin/python -m pytest tests -n auto --maxprocesses "$cap" --cov=core --cov=worker --cov-report=term "$@" --junitxml="$junit"
   fi
   # Called directly, not through run_cmd: qrun would trim the report lines. A failing script
   # only costs the report, never the gate.
@@ -304,9 +307,18 @@ run_browser_engine() {
     echo "check-all: browser tests skipped: firefox or geckodriver missing from $dir; run scripts/dev/install-browsers.sh"
     return 0
   fi
+  # With KATA_BROWSER_TIMING_DIR set, this job's timing files, junit.xml and durations go to
+  # <KATA_BROWSER_TIMING_DIR>/browser_<name>, outside RUN_TMP, so they survive the run. Unset: no extra args.
+  local -a timing_env=() timing_args=()
+  if [ -n "${KATA_BROWSER_TIMING_DIR:-}" ]; then
+    dir="$KATA_BROWSER_TIMING_DIR/browser_$name"
+    mkdir -p "$dir"
+    timing_env=(env "KATA_BROWSER_TIMING_DIR=$dir")
+    timing_args=(--junitxml="$dir/junit.xml" --durations=0)
+  fi
   # One xdist worker per core, at most BROWSER_MAX_WORKERS. Each driver fixture owns its profile dir,
   # driver port and temp dir (tests/browser/conftest.py), so workers do not share browser state.
-  step "browser_$name" .venv/bin/python -m pytest tests/browser -m "$expr" -n auto --maxprocesses "$BROWSER_MAX_WORKERS"
+  step "browser_$name" "${timing_env[@]}" .venv/bin/python -m pytest tests/browser -m "$expr" -n auto --maxprocesses "$BROWSER_MAX_WORKERS" "${timing_args[@]}"
 }
 
 run_browser_firefox() { run_browser_engine firefox 'browser and firefox'; }

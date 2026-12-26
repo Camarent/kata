@@ -42,12 +42,15 @@ function trackScreenNav(
     backFromTrack: () => {
       state.trackScreen = null;
       state.sourceAddStatus = undefined;
+      state.sourceAddDraft = undefined;
       draw();
     },
     openFromDetail: (kind) => {
       const trackId = shownTrackId();
       if (trackId === undefined) return;
       state.trackScreen = { kind, trackId };
+      // Opening add-source from the detail starts with its paste box closed.
+      state.sourceAddDraft = undefined;
       draw();
     },
     backToDetail: () => {
@@ -55,6 +58,7 @@ function trackScreenNav(
       state.trackScreen =
         trackId === undefined ? null : { kind: "detail", trackId };
       state.sourceAddStatus = undefined;
+      state.sourceAddDraft = undefined;
       draw();
     },
   };

@@ -1,4 +1,4 @@
-import { MAX_WAIT_MS, POLL_MS, REQUEST_TIMEOUT_MS, SCAN_JOB_MAX_WAIT_MS } from "./config";
+import { MAX_WAIT_MS, POLL_MS, REQUEST_TIMEOUT_MS, SCAN_CANCELLED, SCAN_JOB_MAX_WAIT_MS } from "./config";
 import { CoreAuthError, CoreClient, CoreHttpError, type BearerSource, type LessonCheckResult } from "./coreClient";
 import { OidcSession, type IdentityArea } from "./oidcAuth";
 import { createExamModeBackend } from "./backgroundBackendExamMode";
@@ -250,6 +250,9 @@ export function createBackend(
   const scanTabPage = async (session: Session, tabId: number, signal?: AbortSignal, options?: { explicit?: boolean }) => {
     const read = await readPage(api, tabId, options);
     if (read.kind === "refused") return refusalError(read.refusal);
+    // Stop landed during the page read: no run reports yet, so the cancel reply names no id for it. Its reporter
+    // would then open a Scanning strip the panel cannot tell from a new scan, so the aborted scan reports nothing.
+    if (signal?.aborted === true) return { error: SCAN_CANCELLED, cancelled: true as const };
     const pageKey = pageKeyOf(read.page.url);
     const report = reportChunks(api, tabId);
     let result: Awaited<ReturnType<typeof scanner.scanBlocks>>;

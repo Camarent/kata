@@ -12,6 +12,7 @@ import pytest
 
 from browser import shared_browser
 from browser.conftest import PAGES_DIR
+from browser.panel_page import panel_url
 
 PROBE = "kata_probe"
 # Same server and port as page_server, another origin: localhost is not 127.0.0.1.
@@ -110,6 +111,60 @@ def test_reset_clears_origin_left_before_a_repeated_url(
     _assert_page_state_empty(driver, PROBE)
     driver.get(f"{first_origin}/sample.html")
     _assert_page_state_empty(driver, PROBE)
+
+
+@pytest.mark.parametrize("browser_name", ["chrome", "firefox"])
+def test_reset_hands_case_one_tab_with_no_origin_history(
+    request: pytest.FixtureRequest, browser_name: str, driver: Any, page_server: str
+) -> None:
+    driver.get(f"{page_server}/sample.html")
+
+    _reset_case_shared(request, browser_name)
+
+    assert len(driver.window_handles) == 1
+    # The fresh tab opens on the extension panel page: its entries hold no http(s) origin to revisit.
+    assert shared_browser._tab_origins(driver, browser_name) == set()
+
+
+@pytest.mark.parametrize("browser_name", ["chrome", "firefox"])
+def test_reset_hands_case_extension_panel_tab_with_no_origin_history(
+    request: pytest.FixtureRequest, browser_name: str, driver: Any, page_server: str
+) -> None:
+    driver.get(f"{page_server}/sample.html")
+
+    _reset_case_shared(request, browser_name)
+
+    assert driver.current_url.startswith(panel_url(browser_name))
+    assert shared_browser._tab_origins(driver, browser_name) == set()
+
+
+@pytest.mark.parametrize("browser_name", ["firefox"])
+def test_firefox_reset_loads_only_origins_the_case_visited(
+    request: pytest.FixtureRequest,
+    browser_name: str,
+    driver: Any,
+    page_server: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    first_origin = page_server
+    port = urllib.parse.urlsplit(page_server).port
+    second_origin = f"http://{LOCALHOST_HOST}:{port}"
+    driver.get(f"{first_origin}/sample.html")
+    _reset_case_shared(request, browser_name)
+    driver.get(f"{second_origin}/sample.html")
+    loaded: list[str] = []
+    real_get = driver.get
+
+    def recording_get(url: str) -> None:
+        loaded.append(url)
+        real_get(url)
+
+    monkeypatch.setattr(driver, "get", recording_get)
+
+    _reset_case_shared(request, browser_name)
+
+    assert any(url.startswith(second_origin) for url in loaded)
+    assert not any(url.startswith(first_origin) for url in loaded)
 
 
 class _UncachedHandler(SimpleHTTPRequestHandler):

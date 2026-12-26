@@ -107,7 +107,7 @@ export function renderTracksView(
   ) {
     return routeScreen(
       "source-add",
-      { status: state.sourceAddStatus ?? "idle", reason: state.trackScreen.reason },
+      { status: state.sourceAddStatus ?? "idle", reason: state.trackScreen.reason, draft: state.sourceAddDraft },
       handlers.sourceAdd,
     );
   }

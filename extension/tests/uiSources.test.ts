@@ -38,6 +38,7 @@ describe("source and exam screens, one test per inventory state", () => {
       onChooseFile: vi.fn(),
       onUsePage: vi.fn(),
       onUseCourse: vi.fn(),
+      onDraftInput: vi.fn(),
       onAddSource: vi.fn(),
       onCancel: vi.fn(),
     });
@@ -49,11 +50,14 @@ describe("source and exam screens, one test per inventory state", () => {
       expect(root.querySelector(".status")).toBeNull();
     });
 
-    it("idle: Paste text shows the paste box under the four options, and no box before it", async () => {
-      root.append(renderSourceAdd({ status: "idle" }, handlers()));
+    it("idle: the paste box shows under the four options once the draft is open, and no box before it", () => {
+      const h = handlers();
+      root.append(renderSourceAdd({ status: "idle" }, h));
       expect(root.querySelector("textarea.paste-text-input")).toBeNull();
       buttonNamed(root, PASTE).click();
-      await vi.waitFor(() => expect(root.querySelector("textarea.paste-text-input")).not.toBeNull());
+      expect(h.onPasteText).toHaveBeenCalledTimes(1);
+      expect(root.querySelector("textarea.paste-text-input")).toBeNull();
+      root.replaceChildren(renderSourceAdd({ status: "idle", draft: "" }, h));
       expect(root.querySelector("textarea.paste-text-input")?.getAttribute("aria-label")).toBe(PASTE);
     });
 
@@ -75,22 +79,19 @@ describe("source and exam screens, one test per inventory state", () => {
       expect(h.onCancel).toHaveBeenCalledTimes(1);
     });
 
-    it("paste text: submit with blank text does not call onAddSource; typed text reaches it", async () => {
+    it("paste text: submit with blank text does not call onAddSource; typed text reaches it", () => {
       const h = handlers();
-      root.append(renderSourceAdd({ status: "idle" }, h));
-      buttonNamed(root, PASTE).click();
-      // Preact renders the paste box after the click; let that render run.
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      root.append(renderSourceAdd({ status: "idle", draft: "" }, h));
       const box = root.querySelector<HTMLTextAreaElement>("textarea.paste-text-input");
       if (box === null) throw new Error("no paste box");
       box.value = "   ";
       box.dispatchEvent(new Event("input"));
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(h.onDraftInput).toHaveBeenLastCalledWith("   ");
       buttonNamed(root, SUBMIT).click();
       expect(h.onAddSource).not.toHaveBeenCalled();
       box.value = "Chapter 1 text";
       box.dispatchEvent(new Event("input"));
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(h.onDraftInput).toHaveBeenLastCalledWith("Chapter 1 text");
       buttonNamed(root, SUBMIT).click();
       expect(h.onAddSource).toHaveBeenCalledWith("Chapter 1 text");
     });

@@ -13,7 +13,7 @@ def _lines_with(text, needle):
 
 def test_pytest_step_runs_with_term_coverage_for_core_and_worker():
     text = SCRIPT.read_text(encoding="utf-8")
-    lines = _lines_with(text, "step pytest .venv/bin/python -m pytest tests -n auto --cov=core")
+    lines = _lines_with(text, "step pytest .venv/bin/python -m pytest tests -n auto --maxprocesses")
     assert len(lines) == 1
     assert "--cov=core" in lines[0]
     assert "--cov=worker" in lines[0]

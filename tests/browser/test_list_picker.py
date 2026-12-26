@@ -34,7 +34,9 @@ ADD_ALL_SELECTOR = ".kata-block-menu .block-add-list"
 # The picker has its own shadow root (listPicker.ts), apart from the block menu's: no ancestor in the selector.
 PICKER_SELECTOR = ".list-picker"
 PICKER_ROW_SELECTOR = ".list-picker .list-row"
-PICKER_ADD_SELECTOR = ".list-picker .list-picker-add"
+PICKER_ADD_ENABLED_SELECTOR = ".list-picker .list-picker-add:not([disabled])"
+PICKER_RADIO_SELECTOR = ".list-picker .list-row input"
+_ROW_TEXT_JS = "return arguments[0].closest('.list-row').textContent"
 CONCEPT_ID = 7
 LIST_ID = 1
 LIST_NAMES = ["Networking basics", "Reading"]
@@ -65,24 +67,19 @@ def _picker_texts(driver: Any) -> list[str]:
 def _pick_list(driver: Any, row_text: str) -> bool:
     """Choose the radio row whose text is row_text, then press Add; False while either is not ready.
 
-    The picker re-renders on every state change, so an element found here can go stale before the
-    click; a stale hit returns False and the caller's wait re-finds fresh elements.
+    The picker re-renders on every state change. Each step is one deep_click,
+    so no found element can go stale before its click; a step not ready returns False and the caller's wait
+    tries again. The Add button is clicked only while enabled (no disabled attribute, as listPicker.ts renders it).
     """
-    from selenium.common.exceptions import StaleElementReferenceException
-
-    try:
-        for row in deep_find_all(driver, PICKER_ROW_SELECTOR):
-            if driver.execute_script("return arguments[0].textContent", row) != row_text:
-                continue
-            driver.execute_script("arguments[0].querySelector('input').click()", row)
-            add = deep_find(driver, PICKER_ADD_SELECTOR)
-            if add is None or not add.is_enabled():
-                return False
-            driver.execute_script("arguments[0].click()", add)
-            return True
-    except StaleElementReferenceException:
+    checked = deep_click(
+        driver,
+        PICKER_RADIO_SELECTOR,
+        f"candidate.closest('.list-row').textContent === {json.dumps(row_text)}",
+        lambda radio: driver.execute_script(_ROW_TEXT_JS, radio) == row_text,
+    )
+    if not checked:
         return False
-    return False
+    return deep_click(driver, PICKER_ADD_ENABLED_SELECTOR)
 
 
 def open_card(driver: Any, pin_selector: str) -> bool:

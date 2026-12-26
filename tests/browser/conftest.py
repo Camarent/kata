@@ -36,6 +36,7 @@ from browser.shared_browser import (
     _shareable,
     close_shared_browsers,
 )
+from browser.timing import record_seconds, timed
 
 TESTS_BROWSER = Path(__file__).resolve().parent
 REPO = TESTS_BROWSER.parents[1]
@@ -233,6 +234,7 @@ def pytest_runtest_makereport(
     Runs at the end of the call phase, before a shared driver is reset for the next case.
     """
     report = yield
+    record_seconds(item.nodeid, report.when, report.duration)
     return record_if_failed(item, call, report, FAILURE_ARTIFACT_ROOT)
 
 
@@ -284,13 +286,18 @@ def _open_firefox(color_scheme: str, run_root: Path) -> Generator[Any]:
             FIREFOX_SCHEME_OVERRIDE[color_scheme],
         )
         service = FirefoxService(executable_path=str(geckodriver), port=0)
-        drv = webdriver.Firefox(service=service, options=options)
+        drv: Any = None
         try:
+            with timed("launch"):
+                drv = webdriver.Firefox(service=service, options=options)
             # Firefox loads the built manifest: its default origins already cover loopback.
             drv.install_web_extension(str(extension), permanent=False)
             yield drv
         finally:
-            drv.quit()
+            # A failed launch record raises with the browser already started: still quit it.
+            if drv is not None:
+                with timed("quit"):
+                    drv.quit()
 
 
 @contextmanager
@@ -317,8 +324,10 @@ def _open_chrome(loopback_grant: bool, granted_hosts: list[str], run_root: Path)
             port=0,
             env={**os.environ, "TMPDIR": chrome_tmp},
         )
-        drv = webdriver.Chrome(service=service, options=options)
+        drv: Any = None
         try:
+            with timed("launch"):
+                drv = webdriver.Chrome(service=service, options=options)
             granted = _extension_with_loopback_grant(
                 extension, Path(chrome_tmp) / "extension", loopback_grant, granted_hosts
             )
@@ -334,4 +343,7 @@ def _open_chrome(loopback_grant: bool, granted_hosts: list[str], run_root: Path)
                 else:
                     os.environ[CHROME_LOADED_PATH_ENV] = previous_path
         finally:
-            drv.quit()
+            # As in _open_firefox: quit even when the launch record failed.
+            if drv is not None:
+                with timed("quit"):
+                    drv.quit()

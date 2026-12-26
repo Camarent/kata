@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 
-from browser.panel_page import panel_url
+from browser.panel_page import panel_url, wait_for_signed_in_panel
 from browser.stub_core import source_read_routes
 from tests.browser.proto_shots import signed_in_panel
 from tests.browser.shots import load_shot_plan
@@ -173,6 +173,7 @@ def _labels(driver: Any, selector: str) -> list[str]:
 
 def _paste_source_to_confirm(driver: Any, wait: Any) -> None:
     """Open the track's add-source screen, paste SOURCE_TEXT and submit it: the confirm screen opens."""
+    wait_for_signed_in_panel(driver)
     _click(driver, TAB_TRACKS)
     wait.until(lambda d: d.execute_script(_present(TRACK_ROW)))
     _click(driver, TRACK_ROW)

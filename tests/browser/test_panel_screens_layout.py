@@ -20,6 +20,7 @@ from browser.panel_page import (
     force_scheme,
     open_panel,
     panel_url,
+    run_on_first_match,
     wait_for_signed_in_panel,
 )
 from browser.shots import set_viewport
@@ -67,7 +68,7 @@ return out;
 """
 # Text colour of the button's base part, and the first non-transparent background from the button up.
 CONTRAST_COLORS_JS = """
-const button = arguments[0];
+const button = el;
 const base = button.shadowRoot ? button.shadowRoot.querySelector('[part="base"]') : null;
 const text = getComputedStyle(base || button).color;
 let background = null;
@@ -198,7 +199,7 @@ def test_sign_out_confirm_danger_button_has_contrast_at_390(
         wait_until(driver, WAIT_SECONDS, lambda d: deep_find(d, ".sign-out") is not None)
         assert deep_click(driver, ".sign-out"), "no Sign out button on the connection page"
         wait_until(driver, WAIT_SECONDS, lambda d: deep_find(d, ".confirm-sign-out") is not None)
-        button = deep_find(driver, ".confirm-sign-out")
-        colours = driver.execute_script(CONTRAST_COLORS_JS, button)
+        colours = run_on_first_match(driver, ".confirm-sign-out", CONTRAST_COLORS_JS)
+        assert colours is not None, f"{color_scheme}: no confirm sign-out button"
         ratio = _contrast(_rgb(colours["text"]), _rgb(colours["background"]))
         assert ratio >= MIN_CONTRAST, f"{color_scheme}: confirm {colours} contrast {ratio:.2f}"

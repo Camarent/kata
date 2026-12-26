@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from browser.panel_page import deep_exists, deep_find
+from browser.panel_page import deep_click, deep_exists, deep_find
 from tests.browser.test_float_real_input import (
     DRAG_HANDLE_SELECTOR,
     DRAG_VIEWPORT,
@@ -66,7 +66,7 @@ def _open_card(driver: Any) -> None:
     # Imported here: the driver fixture skips first when selenium is missing.
     from selenium.webdriver.support.ui import WebDriverWait
 
-    driver.execute_script("arguments[0].click();", deep_find(driver, MASCOT_SELECTOR))
+    assert deep_click(driver, MASCOT_SELECTOR), "no mascot to open the card"
     WebDriverWait(driver, WAIT_SECONDS).until(lambda d: deep_exists(d, CARD_SELECTOR))
 
 

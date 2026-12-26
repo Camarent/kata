@@ -18,6 +18,8 @@ from typing import Any
 
 import pytest
 
+from browser.timing import timed
+
 LOOPBACK_HOST_PATTERN = "http://127.0.0.1/*"
 CDP_TIMEOUT_SECONDS = 20
 DEFAULT_COLOR_SCHEME = "dark"
@@ -303,15 +305,35 @@ def _reset_shared(shared: _SharedBrowser, browser_name: str) -> None:
     """
     drv = shared.driver
     old_handles = drv.window_handles
-    drv.switch_to.new_window("tab")
-    fresh_handle = drv.current_window_handle
+    with timed("new_tab"):
+        drv.switch_to.new_window("tab")
+        scratch_handle = drv.current_window_handle
     for handle in old_handles:
         drv.switch_to.window(handle)
-        shared.origins.update(_tab_origins(drv, browser_name))
+        with timed("tab_origins"):
+            shared.origins.update(_tab_origins(drv, browser_name))
+        with timed("close_tabs"):
+            drv.close()
+    drv.switch_to.window(scratch_handle)
+    with timed("close_side_panel"):
+        _close_side_panel(drv, browser_name)
+    with timed("clear_page_origins"):
+        _clear_page_origins(drv, browser_name, shared.origins)
+    shared.origins.clear()
+    with timed("clear_extension_storage"):
+        _clear_extension_storage(drv, browser_name)
+    # The clearing navigations stay in the scratch tab, which closes here: a tab's session history would
+    # otherwise reach the next reset's _tab_origins and load every origin again. The fresh tab opens on the
+    # extension panel page (no http(s) origin in its history), as the case's seed_session expects.
+    from browser.panel_page import panel_url
+
+    with timed("new_tab"):
+        drv.switch_to.new_window("tab")
+        fresh_handle = drv.current_window_handle
+        drv.get(panel_url(browser_name))
+    drv.switch_to.window(scratch_handle)
+    with timed("close_tabs"):
         drv.close()
     drv.switch_to.window(fresh_handle)
-    _close_side_panel(drv, browser_name)
-    drv.set_window_size(*shared.window_size)
-    _clear_page_origins(drv, browser_name, shared.origins)
-    shared.origins.clear()
-    _clear_extension_storage(drv, browser_name)
+    with timed("set_window_size"):
+        drv.set_window_size(*shared.window_size)
