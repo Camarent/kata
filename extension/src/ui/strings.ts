@@ -233,6 +233,7 @@ export const IMAGE_PIN_MENU_TEXT = {
  */
 export const IMAGE_PIN_PENDING_COPY = {
   allInImage: "All in this image",
+  notRead: "Concepts are not read from images yet.",
 } as const;
 
 export const TEXT_INLINE_QUIZ_PIN = ["Quiz this section", "Up to 5 questions"] as const;

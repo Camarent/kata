@@ -18,7 +18,14 @@ import { SETTINGS_KEYS } from "../src/settingsStore";
 import type { StorageArea } from "../src/tokenStore";
 import { type ImageMenuActions, renderImageMenu } from "../src/ui/overlay/imageMenu";
 import { renderListPicker } from "../src/ui/overlay/listPicker";
-import { TEXT_BLOCK_MENU, TEXT_IMAGE_PIN_MENU, TEXT_LIST_PICKER, TEXT_PIN, TEXT_REVIEW } from "../src/ui/strings";
+import {
+  IMAGE_PIN_PENDING_COPY,
+  TEXT_BLOCK_MENU,
+  TEXT_IMAGE_PIN_MENU,
+  TEXT_LIST_PICKER,
+  TEXT_PIN,
+  TEXT_REVIEW,
+} from "../src/ui/strings";
 import type { Clock } from "../src/ui/undo";
 
 const STATES = ["empty", "loading", "error", "offline"] as const;
@@ -319,7 +326,11 @@ describe("image pin menu", () => {
 
   it.each(STATES.filter((s) => s !== "loading"))("%s state shows its line", (state) => {
     const menu = renderImageMenu(document, state, [], actions());
-    const expected = { empty: TEXT_REVIEW[19], error: TEXT_IMAGE_PIN_MENU[10], offline: TEXT_PIN[4] }[state];
+    const expected = {
+      empty: IMAGE_PIN_PENDING_COPY.notRead,
+      error: TEXT_IMAGE_PIN_MENU[10],
+      offline: TEXT_PIN[4],
+    }[state];
     expect(statusText(menu)).toBe(expected);
   });
 
