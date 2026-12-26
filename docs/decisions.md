@@ -387,6 +387,10 @@ Owner ruling 2026-12-17. `--merge` always runs the browser smoke (`-m 'browser a
 
 Every other mode excludes the marker with `-m 'not browser'`: `--py`, `--unit`, and the smoke and pytest steps of the full run. Reason: a browser test in those steps would need a browser the step does not install, so it would fail or skip for a reason that is not a code fault. The marker keeps the browser tier out of those steps without deleting its tests.
 
+## Screenshot tests run on a UI change and never in the merge gate
+
+The screenshot cases carry the `shots` marker: [tests/conftest.py](../tests/conftest.py) sets it on the `tests/browser/test_shots_*.py` files, except the helper and plan-union files. The `final`, `full` and `--browser` runs select them only when a UI file changed, as decided by [scripts/dev/ui_changed.py](../scripts/dev/ui_changed.py) with the settings in [scripts/dev/ui-paths.toml](../scripts/dev/ui-paths.toml). When the change cannot be decided, they run anyway. The merge gate runs none of them: it runs only the browser smoke, and no shots file carries the smoke marker. Reason: the merge gate keeps one fixed rule, as the entry above says; the screenshots are the audit pictures for the review, and the non-merge gates produce them.
+
 ## Browser tests skip with a message when a browser is missing
 
 With no Firefox or geckodriver from the install, `check-all.sh --browser` prints `check-all: browser tests skipped: ...` and exits 0. Each browser case also skips with a reason from [tests/browser/conftest.py](../tests/browser/conftest.py) (`pytest.skip`) when its binary is missing. A missing built extension is a failure, not a skip: the case says to run `npm run build`. Reason: a developer without browsers keeps a green run, and a broken build still shows red.
