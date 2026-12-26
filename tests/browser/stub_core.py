@@ -30,11 +30,14 @@ class HeldReply:
     """A route's answer that waits on `event` (up to `timeout_seconds`) before `reply` is sent.
 
     The wait runs outside the core's record lock, so a held request never blocks other requests.
+    `answered` (optional) is set once the stub has finished the held request: its answer is written, or the
+    write failed because the client already went away (a Stop aborts the panel's request).
     """
 
     event: threading.Event
     timeout_seconds: float
     reply: Any
+    answered: threading.Event | None = None
 
 
 # An extract_output answer of scan_job_routes: the job fails at once (no 30 s wait for a timeout).
@@ -390,6 +393,12 @@ def source_read_routes(track_id: int, rows: list[Any]) -> dict[str, Any]:
     }
 
 
+def _mark_answered(held: HeldReply | None) -> None:
+    """Sets the held answer's `answered` event once the held request is finished, also when its write failed."""
+    if held is not None and held.answered is not None:
+        held.answered.set()
+
+
 def _handler_for(
     routes: Mapping[str, Any],
     received: list[str] | None,
@@ -458,6 +467,12 @@ def _handler_for(
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
+            try:
+                self._send_answer(answer)
+            finally:
+                _mark_answered(held)
+
+        def _send_answer(self, answer: Any) -> None:
             if answer is NO_CONTENT:
                 self.send_response(NO_CONTENT_STATUS)
                 self.send_header("Content-Length", "0")
