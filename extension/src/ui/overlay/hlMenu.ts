@@ -5,6 +5,7 @@ import type { ScanConceptItem } from "../../coreClientTypes";
 import type { ReviewState } from "../../messages";
 import { ConceptTooltip } from "../conceptTooltip";
 import { createPopover } from "../popover";
+import { claimMenuSlot, releaseMenuSlot } from "./menuSlot";
 import { renderStateMenu } from "../stateMenu";
 import { HL_HOVER_MENU_TEXT, REVIEW_TEXT } from "../strings";
 import { userMessage } from "../userMessage";
@@ -213,6 +214,7 @@ export function attachHlHover(host: HTMLElement, opts: HlMenuOptions): () => voi
   const inMenu = (next: Node): boolean => popover.element.contains(next) || next === overlay.host;
 
   const openAt = (): void => {
+    claimMenuSlot(doc, closeWord);
     const rect = host.getBoundingClientRect();
     const win = doc.defaultView;
     popover.element.style.position = "absolute";
@@ -225,7 +227,11 @@ export function attachHlHover(host: HTMLElement, opts: HlMenuOptions): () => voi
   const leave = (event: MouseEvent, isOther: (next: Node) => boolean): void => {
     const next = event.relatedTarget;
     if (next instanceof Node && isOther(next)) return;
+    closeWord();
+  };
+  const closeWord = (): void => {
     popover.close();
+    releaseMenuSlot(doc, closeWord);
   };
   const onHostLeave = (event: MouseEvent): void => leave(event, inMenu);
   const onMenuLeave = (event: MouseEvent): void => leave(event, (next) => host.contains(next));
@@ -238,7 +244,7 @@ export function attachHlHover(host: HTMLElement, opts: HlMenuOptions): () => voi
   const onFocusOut = (event: FocusEvent): void => {
     const next = event.relatedTarget;
     if (next instanceof Node && (host.contains(next) || inMenu(next))) return;
-    popover.close();
+    closeWord();
   };
   host.addEventListener("focusout", onFocusOut);
   popover.element.addEventListener("focusout", onFocusOut);

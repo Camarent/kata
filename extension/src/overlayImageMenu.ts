@@ -4,6 +4,7 @@ import { IMAGE_PIN_MENU_TEXT } from "./ui/strings";
 import { createLastActionStore, type LastActionStore } from "./ui/undo";
 import { placeBelow, setConcepts } from "./overlayActions";
 import { openListPicker } from "./overlayBlockMenu";
+import { claimMenuSlot, releaseMenuSlot } from "./ui/overlay/menuSlot";
 
 /**
  * Image pin: a small pin button shown over a page image while the pointer is on the image; hovering
@@ -25,10 +26,12 @@ function attachImageMenu(
   const closeMenu = (): void => {
     menu?.remove();
     menu = null;
+    releaseMenuSlot(doc, closeMenu);
   };
   const openMenu = (): void => {
     hidePin();
     if (menu !== null) return;
+    claimMenuSlot(doc, closeMenu);
     // Image concepts need a vision model (D33): no image has concepts yet, so the menu shows its empty state.
     const concepts: ImageConcept[] = [];
     const actions: ImageMenuActions = {

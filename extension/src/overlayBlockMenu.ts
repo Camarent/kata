@@ -1,4 +1,5 @@
-import type { HighlightResult } from "./highlight";
+import { CLASS_HL, type HighlightResult } from "./highlight";
+import { claimMenuSlot, releaseMenuSlot } from "./ui/overlay/menuSlot";
 import type { NamedList } from "./coreClientTypes";
 import type { PanelReply, ReviewState, RuntimeLike } from "./messages";
 import {
@@ -166,15 +167,20 @@ export function attachBlockMenu(
   const close = (): void => {
     menu?.remove();
     menu = null;
+    releaseMenuSlot(doc, close);
   };
   // Leaving the block or the menu closes it, unless the pointer or focus moves to the other one.
+  // The page sees a pointer on the menu as on the overlay host (relatedTarget), so the host counts as the menu.
+  const isInside = (next: Node): boolean =>
+    block.contains(next) || (menu?.contains(next) ?? false) || next === overlayRoot(doc).host;
   const leave = (event: Event): void => {
     const next = (event as MouseEvent | FocusEvent).relatedTarget;
-    if (next instanceof Node && (block.contains(next) || (menu?.contains(next) ?? false))) return;
+    if (next instanceof Node && isInside(next)) return;
     close();
   };
   const open = (): void => {
     if (menu !== null) return;
+    claimMenuSlot(doc, close);
     menu = blockMenuCard(doc, runtime, store, result, close);
     menu.addEventListener("mouseleave", leave);
     menu.addEventListener("focusout", leave);
@@ -182,12 +188,18 @@ export function attachBlockMenu(
     overlayRoot(doc).shadow.append(menu);
     placeBelow(menu, block);
   };
-  block.addEventListener("mouseenter", open);
+  // A marked word in the block belongs to its word menu: the block menu opens only on the rest of the block.
+  const onPointerOver = (event: Event): void => {
+    const hl = event.target instanceof Element ? event.target.closest(`.${CLASS_HL}`) : null;
+    if (hl !== null && block.contains(hl)) return;
+    open();
+  };
+  block.addEventListener("mouseover", onPointerOver);
   block.addEventListener("focusin", open);
   block.addEventListener("mouseleave", leave);
   block.addEventListener("focusout", leave);
   return () => {
-    block.removeEventListener("mouseenter", open);
+    block.removeEventListener("mouseover", onPointerOver);
     block.removeEventListener("focusin", open);
     block.removeEventListener("mouseleave", leave);
     block.removeEventListener("focusout", leave);
