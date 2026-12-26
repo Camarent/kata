@@ -52,6 +52,12 @@ chrome.storage.local.set({ [arguments[0]]: arguments[1] })
 QUEUE_KEY = "kata.markQueue"
 QUEUED_MARK = {"kind": "topic", "id": 1, "state": "known"}
 CONN_SHOW_QUEUE_SELECTOR = ".conn-detail .show-queue"
+# The allowlist page loads GET /quiz/sources (listAllowedSources): one trusted and one pending host.
+ALLOWLIST_PATH = "/quiz/sources"
+STUB_ALLOWLIST = [
+    {"id": 1, "host": "docs.example.test", "tier": 1, "status": "trusted"},
+    {"id": 2, "host": "wiki.example.test", "tier": 2, "status": "pending"},
+]
 # The ids the prototype inventory lists for the account screens (extension/src/ui/panel/screens.ts SCREENS).
 GROUP_IDS = frozenset(
     {"signed-out", "conn-detail", "offline-queue", "settings-connection", "settings-allowlist"}
@@ -116,6 +122,12 @@ def _settings_connection(driver: Any, wait: Any, browser_name: str, received: li
     _open_settings_page(driver, wait, "connection", "section.settings-connection")
 
 
+def _settings_allowlist(driver: Any, wait: Any, browser_name: str, received: list[str]) -> None:
+    """Settings home, then the allowlist row: the page loads the stub's source list and shows its rows."""
+    _open_settings_page(driver, wait, "allowlist", "section.settings-allowlist")
+    _wait_present(wait, "section.settings-allowlist .allowlist-trusted")
+
+
 def _offline_queue(driver: Any, wait: Any, browser_name: str, received: list[str]) -> None:
     """Connection detail with one queued mark: its show-queue button opens the offline-queue section.
 
@@ -137,15 +149,10 @@ SCREEN_SETUPS: dict[str, Callable[[Any, Any, str, list[str]], None]] = {
     "conn-detail": _conn_detail,
     "offline-queue": _offline_queue,
     "settings-connection": _settings_connection,
+    "settings-allowlist": _settings_allowlist,
 }
 # An id with no setup: the reason names the missing route or handler, traced from the screen's caller chain.
-UNREACHABLE: dict[str, str] = {
-    # The settings home lists an allowlist row, but sidepanelSettingsView settingsSubpage switches only on
-    # connection, sites, jokes and appearance (default null): the allowlist page never opens.
-    "settings-allowlist": (
-        "no route: sidepanelSettingsView settingsSubpage has no allowlist case (default null, no backend yet)"
-    ),
-}
+UNREACHABLE: dict[str, str] = {}
 
 assert not (set(SCREEN_SETUPS) & set(UNREACHABLE)), "an id is both reachable and unreachable"
 assert set(SCREEN_SETUPS) | set(UNREACHABLE) == GROUP_IDS, (
@@ -167,6 +174,8 @@ def test_proto_account_shot(browser_name: str, color_scheme: str, screen: str, d
         # Server down: the link probe sets state.link.serverUp false, so the conn-detail block renders its
         # own `.conn-note` child, which the setup waits on.
         routes[HEALTH_PATH] = HEALTH_DOWN
+    elif screen == "settings-allowlist":
+        routes[ALLOWLIST_PATH] = STUB_ALLOWLIST
     prepared: list[str] = []
     with signed_in_panel(driver, browser_name, color_scheme, routes) as (base_url, wait, received):
 
