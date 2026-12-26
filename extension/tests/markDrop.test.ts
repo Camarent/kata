@@ -5,7 +5,9 @@ import { createPageMarks } from "../src/pageMarks";
 import { scanBlocks, BLOCK_ATTR } from "../src/scanner";
 import type { HighlightResult } from "../src/highlight";
 import type { ScanConceptItem } from "../src/coreClientTypes";
-import type { ContentMessage, PanelMessage, PanelReply } from "../src/messages";
+import type { ContentMessage, PanelMessage, PanelReply, RuntimeLike } from "../src/messages";
+import { createOverlayHost } from "../src/overlayHost";
+import { createLastActionStore } from "../src/ui/undo";
 
 const LONG = "This paragraph has plenty of readable words in it.";
 const TOPIC = { id: 1, category: "ts", label: "Generics" };
@@ -146,5 +148,22 @@ describe("mark:drop redraws the page without the dropped concept", () => {
     handleContentMessage({ type: "highlight", results: [resultFor(blockId, [concept("Generics", 7)])] }, doc, undefined, OPEN, marks);
     handleContentMessage({ type: "mark:drop", conceptId: 7 }, doc, undefined, CLOSED, marks);
     expect(spansOf(doc, 7)).toBeGreaterThan(0);
+  });
+});
+
+describe("a redraw keeps the states the user set on the page", () => {
+  it("keeps a set word known after another concept is dropped", () => {
+    const { doc, blockId } = docWithConcept();
+    const marks = createPageMarks();
+    const store = createLastActionStore();
+    const runtime: RuntimeLike = { onMessage: { addListener: () => undefined }, sendMessage: async () => ({ ok: true }) };
+    const overlay = createOverlayHost(runtime, undefined, () => false, store);
+    const gate: ContentGate = { highlightAllowed: () => true, overlayAllowed: () => true, jokeAllowed: () => false, quizPinAllowed: () => false };
+    const results = [resultFor(blockId, [concept("Generics", 7), concept("words", 3)])];
+    store.seed(7, "known");
+    handleContentMessage({ type: "highlight", results }, doc, overlay, gate, marks, store);
+    handleContentMessage({ type: "mark:drop", conceptId: 3 }, doc, overlay, gate, marks, store);
+    expect(doc.querySelector(`[data-kata-concept="7"]`)?.getAttribute("data-state")).toBe("known");
+    expect(store.stateOf(7)).toBe("known");
   });
 });
