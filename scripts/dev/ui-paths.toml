@@ -1,0 +1,35 @@
+# Settings for scripts/dev/ui_changed.py. Paths are repo-relative.
+# An entry ending in "/" covers every file under that folder, an entry with "*" is a glob
+# (fnmatch: "*" also crosses folders), any other entry names one file.
+
+# Ref the working tree is compared with (through the merge base). KATA_UI_BASE_REF overrides it.
+base_ref = "origin/master"
+
+# Where screenshots are saved; "~" expands to the home folder.
+shots_dir = "~/.local/state/kata/shots"
+
+# Every input of the extension build, the screen inventory fixture, the browser tests and the
+# browser requirements, plus this selector and its settings.
+ui_paths = [
+    "extension/build/",
+    "extension/src/",
+    "extension/chrome-key.pub",
+    "extension/sidepanel.html",
+    "extension/manifest.base.json",
+    "extension/package.json",
+    "extension/package-lock.json",
+    "extension/tsconfig.json",
+    "extension/tsconfig.test.json",
+    "extension/tests/fixtures/screen-inventory.json",
+    "tests/browser/",
+    "requirements-browser.txt",
+    "scripts/dev/ui-paths.toml",
+    "scripts/dev/ui_changed.py",
+]
+
+# A change here can alter the look of every screen, so the review covers all screens.
+shared_style_paths = [
+    "extension/src/ui/*Css.ts",
+    "extension/src/ui/tokens.ts",
+    "extension/src/ui/jsx/",
+]
