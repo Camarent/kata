@@ -102,7 +102,8 @@ export const CARD_RULES_CSS = `
 .quiz-choices { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-1); }
 .quiz-choice { margin: 0; font-size: var(--font-size-small); color: var(--color-text-muted); }
 .quiz-status { margin: 0; font-size: var(--font-size-small); color: var(--color-text-muted); }
-.quiz-pin-count { font-size: var(--font-size-small); font-weight: 600; }
+.kata-quiz-pin { color: var(--color-text); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius); padding: var(--space-2) var(--space-3); }
+.quiz-pin-count { font-size: var(--font-size-small); font-weight: 600; color: var(--color-text); }
 .quiz-view, .quiz-session, .quiz-finished, .quiz-limit { display: flex; flex-direction: column; gap: var(--space-2); }
 .quiz-results { margin: 0; color: var(--color-text-muted); }
 .quiz-limit .quiz-check, .quiz-limit .quiz-next { align-self: flex-start; }

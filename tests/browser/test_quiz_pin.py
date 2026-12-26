@@ -13,9 +13,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from browser.panel_page import deep_exists, deep_find, deep_find_all, open_panel
+from browser.panel_page import deep_exists, deep_find, deep_find_all, force_scheme, open_panel
 from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import stub_core
+from tests.browser.test_float_real_input import MIN_RATIO, _contrast_ratio, _rgb
 
 SAMPLE_PATH = "/hover.html"
 WAIT_SECONDS = 10
@@ -25,12 +26,29 @@ SCAN_BUTTON_SELECTOR = "button.scan"
 HL_SELECTOR = "span.hl"
 QUIZ_PIN_SELECTOR = ".kata-quiz-pin"
 QUIZ_PIN_BUTTON_SELECTOR = ".kata-quiz-pin button"
+QUIZ_PIN_COUNT_SELECTOR = ".kata-quiz-pin .quiz-pin-count"
 QUIZ_PIN_LABEL = "Quiz this section"
 MINI_QUIZ_REQUEST = "GET /quiz/mini"
 CONCEPT_ID = 7
 # The core answers the chunk index as the block id; hover.html's one paragraph is chunk 0.
 BLOCK_IDS = [0]
 EXISTS_SCRIPT = "return !!document.querySelector(arguments[0])"
+# Text colour of the element, and the background of the first ancestor (through shadow hosts) that
+# paints one; the page canvas when none does, read through a probe.
+COUNT_COLORS_SCRIPT = """
+const el = arguments[0];
+const probe = document.createElement('div');
+probe.style.backgroundColor = 'Canvas';
+document.body.append(probe);
+let bg = getComputedStyle(probe).backgroundColor;
+probe.remove();
+for (let n = el; n; ) {
+  const c = getComputedStyle(n).backgroundColor;
+  if (c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') { bg = c; break; }
+  n = n.parentElement || (n.getRootNode() && n.getRootNode().host) || null;
+}
+return { color: getComputedStyle(el).color, bg: bg };
+"""
 
 
 def _click_deep(driver: Any, css: str) -> bool:
@@ -106,34 +124,71 @@ def _stub_routes() -> dict[str, Any]:
     }
 
 
+def _show_quiz_pin(driver: Any, base_url: str, page_server: str) -> None:
+    """Seed the session, scan the sample page, and wait until the section quiz pin shows."""
+    # Imported here: the driver fixture skips first when selenium is missing.
+    from selenium.webdriver.support.ui import WebDriverWait
+
+    seed_session(driver, base_url)
+    grant_host_permission(driver, base_url)
+    driver.get(f"{page_server}{SAMPLE_PATH}")
+    wait = WebDriverWait(driver, WAIT_SECONDS)
+    # The collapsed pin icon opens the main card, then its Scan button starts the scan.
+    wait.until(lambda d: open_card(d))
+    wait.until(lambda d: _click_deep(d, SCAN_BUTTON_SELECTOR))
+    wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, HL_SELECTOR))
+    # The section end is in view on the short page, so the pin shows. The pin sits in the overlay
+    # shadow root, so deep_find reaches it.
+    wait.until(lambda d: deep_find(d, QUIZ_PIN_SELECTOR))
+
+
+def _wait_for_count(driver: Any) -> Any:
+    """The pin's count element once it renders; None when it never does within WAIT_SECONDS."""
+    from selenium.common.exceptions import TimeoutException
+    from selenium.webdriver.support.ui import WebDriverWait
+
+    try:
+        return WebDriverWait(driver, WAIT_SECONDS).until(
+            lambda d: deep_find(d, QUIZ_PIN_COUNT_SELECTOR)
+        )
+    except TimeoutException:
+        return None
+
+
 def test_quiz_pin_shows_and_its_action_requests_mini_quiz(
     browser_name: str, driver: Any, page_server: str
 ) -> None:
-    # The driver fixture skips first when selenium is missing, so these imports are reached only with it.
-    from selenium.webdriver.support.ui import WebDriverWait
-
     # The extension APIs (chrome.storage) exist only on an extension page: open the panel first, as
     # test_block_menu.py does, then seed the session from it.
     open_panel(driver, browser_name)
     received: list[str] = []
     with stub_core(_stub_routes(), received) as base_url:
-        seed_session(driver, base_url)
-        grant_host_permission(driver, base_url)
-        driver.get(f"{page_server}{SAMPLE_PATH}")
-        wait = WebDriverWait(driver, WAIT_SECONDS)
-        # The collapsed pin icon opens the main card, then its Scan button starts the scan.
-        wait.until(lambda d: open_card(d))
-        wait.until(lambda d: _click_deep(d, SCAN_BUTTON_SELECTOR))
-        wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, HL_SELECTOR))
+        _show_quiz_pin(driver, base_url, page_server)
 
-        # The section end is in view on the short page, so the pin shows. The pin renders its label
-        # ("Quiz this section") and count, not question text, so the check is on the label.
-        # The quiz pin lives in the overlay shadow root, so it is found with deep_find.
-        wait.until(lambda d: deep_find(d, QUIZ_PIN_SELECTOR))
+        # The pin renders its label ("Quiz this section") and count, not question text: check the label.
         quiz_pin = deep_find(driver, QUIZ_PIN_SELECTOR)
         assert quiz_pin is not None
         assert QUIZ_PIN_LABEL in quiz_pin.text
 
         # The pin's action asks the background for the mini quiz; the stub core gets the request.
+        from selenium.webdriver.support.ui import WebDriverWait
+
+        wait = WebDriverWait(driver, WAIT_SECONDS)
         wait.until(lambda d: _click_deep(d, QUIZ_PIN_BUTTON_SELECTOR))
         wait.until(lambda d: MINI_QUIZ_REQUEST in received)
+
+
+def test_quiz_pin_count_is_readable_on_white_page_in_dark_theme(
+    browser_name: str, driver: Any, page_server: str
+) -> None:
+    # The sample page is white and the scheme is forced dark: the pin must still read on that page.
+    open_panel(driver, browser_name)
+    force_scheme(driver, browser_name, "dark")
+    with stub_core(_stub_routes(), []) as base_url:
+        _show_quiz_pin(driver, base_url, page_server)
+
+        count = _wait_for_count(driver)
+        assert count is not None
+        colors = driver.execute_script(COUNT_COLORS_SCRIPT, count)
+        ratio = _contrast_ratio(_rgb(colors["color"]), _rgb(colors["bg"]))
+        assert ratio >= MIN_RATIO, f"quiz pin count: contrast {ratio:.2f} ({colors})"
