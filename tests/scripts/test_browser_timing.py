@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import sys
 from contextlib import ExitStack
 from pathlib import Path
 from types import ModuleType
@@ -174,6 +175,7 @@ class FakeFirefoxDriver:
 def test_reset_records_each_step_under_its_own_name(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    _install_fake_selenium(monkeypatch)
     monkeypatch.syspath_prepend(str(TESTS_DIR))
     from browser.shared_browser import _reset_shared, _SharedBrowser
 
@@ -223,11 +225,67 @@ class FakeLaunchedDriver:
         self.quit_count += 1
 
 
+class FakeWebDriverException(Exception):
+    """The selenium base error that the browser harness catches around a dead driver."""
+
+
+class FakeFirefoxOptions:
+    """The firefox Options fields _open_firefox sets: binary_location, arguments and preferences."""
+
+    def __init__(self) -> None:
+        self.binary_location = ""
+        self.arguments: list[str] = []
+        self.preferences: dict[str, Any] = {}
+
+    def add_argument(self, argument: str) -> None:
+        self.arguments.append(argument)
+
+    def set_preference(self, name: str, value: Any) -> None:
+        self.preferences[name] = value
+
+
+class FakeFirefoxService:
+    """The firefox Service that _open_firefox builds from the geckodriver path."""
+
+    def __init__(self, executable_path: str, port: int) -> None:
+        self.executable_path = executable_path
+        self.port = port
+
+
+def _fake_module(name: str, **attributes: Any) -> ModuleType:
+    module = ModuleType(name)
+    vars(module).update(attributes)
+    return module
+
+
+def _install_fake_selenium(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+    """Put a minimal selenium package in sys.modules: the gate tier installs no selenium.
+
+    monkeypatch removes each entry when the test ends. Returns the fake webdriver module,
+    whose Firefox is a placeholder the test patches.
+    """
+    exceptions = _fake_module(
+        "selenium.common.exceptions", WebDriverException=FakeWebDriverException
+    )
+    common = _fake_module("selenium.common", exceptions=exceptions)
+    firefox_options = _fake_module("selenium.webdriver.firefox.options", Options=FakeFirefoxOptions)
+    firefox_service = _fake_module("selenium.webdriver.firefox.service", Service=FakeFirefoxService)
+    firefox = _fake_module(
+        "selenium.webdriver.firefox", options=firefox_options, service=firefox_service
+    )
+    webdriver = _fake_module("selenium.webdriver", Firefox=None, firefox=firefox)
+    selenium = _fake_module("selenium", webdriver=webdriver, common=common)
+    modules = (selenium, webdriver, firefox, firefox_options, firefox_service, common, exceptions)
+    for module in modules:
+        monkeypatch.setitem(sys.modules, module.__name__, module)
+    return webdriver
+
+
 def _fake_firefox_launch(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> tuple[ModuleType, FakeLaunchedDriver]:
     """The browser conftest with the binaries, the built extension and webdriver.Firefox faked."""
-    from selenium import webdriver
+    webdriver = _install_fake_selenium(monkeypatch)
 
     monkeypatch.syspath_prepend(str(TESTS_DIR))
     conftest = _load_browser_conftest()
