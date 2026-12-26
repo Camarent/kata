@@ -984,7 +984,7 @@ describe("card host anchor", () => {
     size.width = 300;
     size.height = 200;
     const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(() => size.width);
-    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => size.height);
+    const height = vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => size.height);
     restoreSizes = [() => width.mockRestore(), () => height.mockRestore()];
   });
 
@@ -1031,15 +1031,121 @@ describe("card host anchor", () => {
     }
   });
 
-  it("stays inside the viewport when flipped below does not fit either", () => {
+  it("stays inside the viewport when neither side fits: the larger side, capped to its free space", () => {
     const cards = mountCardHost(document, { sendMessage: vi.fn(() => Promise.resolve({ ok: true, data: null })) });
     try {
       cards.anchorTo({ left: 900, top: 10, right: 936, bottom: 800 });
       cards.open();
-      expect(boxOf(".card-main")?.style.top).toBe("600px");
+      expect(boxOf(".card-main")?.style.top).toBe("0px");
+      expect(boxOf(".card-main")?.style.maxHeight).toBe("2px");
     } finally {
       cards.dispose();
     }
+  });
+
+  it("neither side fits and below has more room: the card sits below the pin, capped to the room below", () => {
+    size.height = 1000;
+    const cards = mountCardHost(document, { sendMessage: vi.fn(() => Promise.resolve({ ok: true, data: null })) });
+    try {
+      cards.anchorTo({ left: 900, top: 300, right: 936, bottom: 400 });
+      cards.open();
+      expect(boxOf(".card-main")?.style.top).toBe("408px");
+      expect(boxOf(".card-main")?.style.maxHeight).toBe("392px");
+      expect(boxOf(".card-main")?.style.overflowY).toBe("auto");
+    } finally {
+      cards.dispose();
+    }
+  });
+
+  it("a card that fits above is capped to the room above and does not overlap the pin", () => {
+    const cards = mountCardHost(document, { sendMessage: vi.fn(() => Promise.resolve({ ok: true, data: null })) });
+    try {
+      cards.anchorTo(pinBox);
+      cards.open();
+      const top = Number.parseFloat(boxOf(".card-main")?.style.top ?? "NaN");
+      expect(boxOf(".card-main")?.style.maxHeight).toBe("692px");
+      expect(top + size.height).toBeLessThanOrEqual(pinBox.top);
+    } finally {
+      cards.dispose();
+    }
+  });
+
+  it("places the cards again when their content grows, and disconnects the observer on dispose", () => {
+    const observers: FakeResizeObserver[] = [];
+    class FakeResizeObserver {
+      readonly callback: () => void;
+      readonly observed: Element[] = [];
+      disconnected = false;
+      constructor(callback: () => void) {
+        this.callback = callback;
+        observers.push(this);
+      }
+      observe(target: Element): void {
+        this.observed.push(target);
+      }
+      disconnect(): void {
+        this.disconnected = true;
+      }
+    }
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));
+    const cards = mountCardHost(document, { sendMessage: vi.fn(() => Promise.resolve({ ok: true, data: null })) });
+    try {
+      cards.anchorTo(pinBox);
+      cards.open();
+      expect(boxOf(".card-main")?.style.top).toBe("492px");
+      size.height = 100;
+      observers[0]?.callback();
+      expect(boxOf(".card-main")?.style.top).toBe("492px");
+      frames.splice(0).forEach((frame) => frame(0));
+      expect(boxOf(".card-main")?.style.top).toBe("592px");
+      expect(observers[0]?.observed.length).toBe(1);
+      const mainBox = boxOf(".card-main");
+      size.height = 200;
+      observers[0]?.callback();
+      cards.dispose();
+      frames.splice(0).forEach((frame) => frame(0));
+      expect(mainBox?.style.top).toBe("592px");
+    } finally {
+      cards.dispose();
+      vi.unstubAllGlobals();
+    }
+    expect(observers[0]?.disconnected).toBe(true);
+  });
+
+  it("places the cards again when the container content mutates, and disconnects the observer on dispose", () => {
+    const observers: FakeMutationObserver[] = [];
+    class FakeMutationObserver {
+      readonly callback: () => void;
+      readonly observed: Element[] = [];
+      disconnected = false;
+      constructor(callback: () => void) {
+        this.callback = callback;
+        observers.push(this);
+      }
+      observe(target: Element): void {
+        this.observed.push(target);
+      }
+      disconnect(): void {
+        this.disconnected = true;
+      }
+    }
+    vi.stubGlobal("MutationObserver", FakeMutationObserver);
+    const cards = mountCardHost(document, { sendMessage: vi.fn(() => Promise.resolve({ ok: true, data: null })) });
+    try {
+      cards.anchorTo(pinBox);
+      cards.open();
+      expect(boxOf(".card-main")?.style.top).toBe("492px");
+      size.height = 100;
+      observers[0]?.callback();
+      expect(boxOf(".card-main")?.style.top).toBe("592px");
+      expect(observers[0]?.observed.length).toBe(1);
+    } finally {
+      cards.dispose();
+      vi.unstubAllGlobals();
+    }
+    expect(observers[0]?.disconnected).toBe(true);
   });
 
   it("measures the cards again when their content changes size", () => {
