@@ -103,6 +103,7 @@ EXPECTED_SCREENS = [
     "em-error",
     "em-unreadable",
     "em-import",
+    "em-import-preview",
 ]
 
 
