@@ -55,9 +55,24 @@ export function drawInScope<T>(root: HTMLElement, screen: string, draw: () => T)
   }
 }
 
+/** The root element a mountPreactRoot caller moved out of its host, per host. */
+const movedRoots = new WeakMap<HTMLElement, HTMLElement>();
+
+/** Records `root` as the element a caller moved out of `host`, so the host stays unmounted-eligible only while the root is gone. */
+export function noteMovedRoot(host: HTMLElement, root: HTMLElement): void {
+  movedRoots.set(host, root);
+}
+
+/** The root element a caller moved out of `host`, if any. */
+export function movedRootOf(host: HTMLElement): HTMLElement | undefined {
+  return movedRoots.get(host);
+}
+
 /**
  * Unmounts the hosts of the last draw that this draw did not reuse: their DOM nodes are gone, and without
  * the unmount Preact would keep the components alive, so their effects (polls, timers) would never stop.
+ * A host still connected is a mount made from a ref or effect callback (or one whose root the caller
+ * moved out while it stayed in the document); it is kept alive across panel redraws.
  */
 function unmountDropped(last: LastDraw | undefined, used: HostsByComponent): void {
   if (last === undefined) return;
@@ -67,7 +82,7 @@ function unmountDropped(last: LastDraw | undefined, used: HostsByComponent): voi
   }
   for (const list of last.hosts.values()) {
     for (const host of list) {
-      if (!drawn.has(host)) render(null, host);
+      if (!drawn.has(host) && !host.isConnected && !movedRootOf(host)?.isConnected) render(null, host);
     }
   }
 }

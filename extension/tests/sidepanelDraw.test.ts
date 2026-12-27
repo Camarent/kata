@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPanel, type PanelHandlers, type PanelState } from "../src/sidepanel";
+import { drawInScope, syncChildren } from "../src/ui/jsx/keptHosts";
+import { renderQuizEnd, type QuizEndActions } from "../src/ui/panel/quizEnd";
 
 const session = { baseUrl: "http://localhost:8000", token: "t" };
 
@@ -200,5 +202,59 @@ describe("transcript screen across a panel redraw", () => {
     await settle();
 
     expect(root.querySelector(".transcript-offer strong")?.textContent).toBe("Photosynthesis");
+  });
+});
+
+describe("ref-mounted review controls across panel redraws", () => {
+  let root: HTMLElement;
+
+  beforeEach(() => {
+    root = document.createElement("main");
+    document.body.append(root);
+  });
+
+  afterEach(() => {
+    root.remove();
+  });
+
+  it("keeps the review state menu and the sort control after three redraws", async () => {
+    const state = stateFor("review");
+    for (let draw = 0; draw < 3; draw += 1) {
+      renderPanel(root, state, handlers());
+      await settle();
+
+      expect(root.querySelector(".review-menu .state-button"), `review menu after draw ${draw + 1}`).not.toBeNull();
+      expect(root.querySelector(".sort-row select"), `sort control after draw ${draw + 1}`).not.toBeNull();
+    }
+  });
+});
+
+describe("ref-mounted quiz end controls across panel redraws", () => {
+  let root: HTMLElement;
+
+  beforeEach(() => {
+    root = document.createElement("main");
+    document.body.append(root);
+  });
+
+  afterEach(() => {
+    root.remove();
+  });
+
+  // No PanelState leads to the quiz end screen, so this draws it through the two calls renderPanel makes.
+  it("keeps the concept state menu after three redraws", async () => {
+    const actions: QuizEndActions = {
+      onSet: vi.fn(async () => {}),
+      onAddToList: vi.fn(),
+      onSummary: vi.fn(),
+      onDone: vi.fn(),
+    };
+    const concepts = [{ id: 1, label: "Recursion", synced: true }];
+    for (let draw = 0; draw < 3; draw += 1) {
+      drawInScope(root, "quiz-end", () => syncChildren(root, [renderQuizEnd({ concepts }, actions)]));
+      await settle();
+
+      expect(root.querySelector(".states .state-button"), `state menu after draw ${draw + 1}`).not.toBeNull();
+    }
   });
 });
