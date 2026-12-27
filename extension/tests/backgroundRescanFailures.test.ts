@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ScanChunkEvent } from "../src/conceptScan";
+import { SCAN_EXTRACT_WINDOW, type ScanChunkEvent } from "../src/conceptScan";
 import { fakeCoreClient } from "./helpers/coreMocks";
 import { scanPageOf } from "./helpers/scanPageOf";
 import { createConceptScanner } from "../src/backgroundRescan";
@@ -83,6 +83,8 @@ function failingPage(initial: { id: string; text: string }[]) {
     api,
     scanner,
     faults,
+    /** Extract jobs queued so far. */
+    extracts: () => jobs,
     setPage(next: { id: string; text: string }[]) {
       blocks = next;
     },
@@ -211,6 +213,36 @@ describe("rescan keeps the blocks of failed chunks", () => {
     const event = await page.scanner.retryChunk(SESSION, 2, () => () => undefined);
     expect(event).toMatchObject({ chunkId: 2, state: "done" });
     expect(blockIdsOf(page.scanner)).toEqual(["b0", "b1", "b2", "b3"]);
+    page.scanner.stopRescan();
+  });
+});
+
+describe("a rescan stops on a fatal extract failure", () => {
+  const SIX = Array.from({ length: 6 }, (_, index) => ({ id: `b${index}`, text: `Block ${index} has a fact.` }));
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("a rescan queues no extract job after a fatal failure, and every chunk ends failed with its code", async () => {
+    const page = failingPage(SIX);
+    const first = await scanPageOf(page.api, page.scanner, SESSION, TAB, PAGE_URL);
+    if ("error" in first) throw new Error(first.error);
+    page.scanner.startRescan(TAB, PAGE_URL, first);
+    const before = page.extracts();
+    const changed = SIX.map((block) => ({ id: block.id, text: `${block.text} Changed.` }));
+    page.setPage(changed);
+    for (const block of changed) page.faults.texts.add(block.text);
+    page.faults.failure = { error: "no_credit", detail: [] };
+    await rescanAfterChange(page.scanner);
+    expect(page.extracts() - before).toBe(SCAN_EXTRACT_WINDOW);
+    expect(page.scanner.current()?.result.chunks.map((chunk) => [chunk.state, chunk.code])).toEqual(
+      SIX.map(() => ["failed", "no_credit"]),
+    );
     page.scanner.stopRescan();
   });
 });

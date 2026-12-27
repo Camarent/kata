@@ -9,6 +9,7 @@ import type {
   ScanTopicCandidate,
 } from "./coreClient";
 import { cancelOpenJobs, JobFailed, jobFailureFields, runJob } from "./conceptScanJobs";
+import { isFatalReason } from "./fatalReason";
 import {
   NO_MEMORY,
   NOT_PICKED_SKIP_REASON,
@@ -307,11 +308,19 @@ function blockIdsSkipped(skipped: { block: ConceptScanPage["blocks"][number]; re
   return skipped.filter((item) => item.reason === reason).map((item) => item.block.id);
 }
 
+/** The stored failure of an extract job when its code is fatal (`isFatalReason`); undefined otherwise. */
+function fatalFailureOf(error: unknown): (Pick<ScanChunkStatus, "detail"> & { code: string }) | undefined {
+  const { code, detail } = jobFailureFields(error);
+  if (code === undefined || !isFatalReason(code)) return undefined;
+  return detail === undefined ? { code } : { code, detail };
+}
+
 /**
  * Scan one page: classify it by heads (or reuse the stored classification), then extract the
  * concepts of the picked chunks, up to `SCAN_EXTRACT_WINDOW` jobs in flight and `SCAN_CHUNK_CAP` chunks. A failed or timed-out
- * chunk is reported as `failed` and the scan goes on; an abort ends the scan. Never throws:
- * a failing classify step or an abort returns `{ error }`.
+ * chunk is reported as `failed` and the scan goes on; an extract that fails with a fatal code stops the scan: no
+ * further job is queued, the open jobs are cancelled, and every chunk not yet done ends `failed` with that code.
+ * An abort ends the scan. Never throws: a failing classify step or an abort returns `{ error }`.
  */
 export async function runConceptScan(
   client: ConceptScanClient,
@@ -337,6 +346,8 @@ export async function runConceptScan(
   // What the scan keeps for the page; set once the plan's empty blocks are known. Before that, the store already
   // holds what the scan learned (the classifier's choice), so an end there keeps nothing more.
   let kept: { rejected: ReadonlySet<string>; unseen: ReadonlySet<string>; empty: Set<string> } | undefined;
+  // The fatal failure that ends the extracts, set by the first extract that fails with a fatal code.
+  const stop: { fatal: (Pick<ScanChunkStatus, "detail"> & { code: string }) | undefined } = { fatal: undefined };
   try {
     const remembered = await readMemory(opts.pages, page.pageKey);
     const classified = await classifyPage(client, page, opts, openJobs);
@@ -395,6 +406,10 @@ export async function runConceptScan(
         .then((outcome) => {
           outcomes.set(position, outcome);
           inFlight.delete(position);
+          // A Stop is never read as a fatal code: the abort path reports it as cancelled.
+          if (!outcome.ok && opts.signal?.aborted !== true && stop.fatal === undefined) {
+            stop.fatal = fatalFailureOf(outcome.error);
+          }
           return position;
         });
     const reportChunk = (outcome: ChunkOutcome): void => {
@@ -413,8 +428,8 @@ export async function runConceptScan(
       }
     };
     let reported = 0;
-    while (reported < plan.run.length) {
-      while (inFlight.size < SCAN_EXTRACT_WINDOW) {
+    while (reported < plan.run.length && stop.fatal === undefined) {
+      while (stop.fatal === undefined && inFlight.size < SCAN_EXTRACT_WINDOW) {
         const next = entries.next();
         if (next.done) break;
         const [position, { index, block }] = next.value;
@@ -429,6 +444,25 @@ export async function runConceptScan(
         reportChunk(ready);
         reported += 1;
         ready = outcomes.get(reported);
+      }
+    }
+    const fatal = stop.fatal;
+    if (fatal !== undefined) {
+      // Cancel the jobs still open, then let the in-flight extracts settle; each one that did not finish is reported
+      // below with the fatal code, and a part that finished keeps its blocks.
+      await cancelOpenJobs(client, openJobs);
+      await Promise.allSettled(inFlight.values());
+      // A Stop during this wait still ends the scan as cancelled.
+      if (opts.signal?.aborted) throw new Error(SCAN_CANCELLED);
+      for (const [position, { index }] of plan.run.entries()) {
+        if (position < reported) continue;
+        const outcome = outcomes.get(position);
+        // A part that failed with its own code keeps it; only a part with no outcome or a code-less cancel gets the fatal code.
+        if (outcome?.ok === true || (outcome?.ok === false && jobFailureFields(outcome.error).code !== undefined)) {
+          reportChunk(outcome);
+        } else {
+          emit(index, "failed", { ...fatal, reason: fatal.code });
+        }
       }
     }
 
