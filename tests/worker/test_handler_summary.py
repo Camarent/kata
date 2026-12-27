@@ -8,8 +8,8 @@ from typing import Any, cast
 
 import pytest
 from fakes.fake_provider import FakeProvider, fake_router
+from kata_core.config import EXAMPLE_PATH, load_config
 from kata_core.summary.service import TEXT_BEGIN, TEXT_END, summary_payload
-from kata_worker.config import worker_config
 from kata_worker.core_client import CoreClient, CoreError, Job
 from kata_worker.handlers import load_handlers
 from kata_worker.handlers import summary as summary_handler
@@ -114,7 +114,7 @@ def test_core_error_propagates_and_does_not_fail_job() -> None:
     assert client.outputs == []
 
 
-CAP = int(worker_config().get("relay", "max_chunk_bytes"))
+CAP = int(load_config(EXAMPLE_PATH, env={}).get("relay", "max_chunk_bytes"))
 LONG_TEXT = "ж" * 9000
 
 
