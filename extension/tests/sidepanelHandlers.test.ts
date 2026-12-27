@@ -18,6 +18,7 @@ import type { PanelState } from "../src/sidepanel";
 import type { PanelChromeLike } from "../src/sidepanelBoot";
 import type { ExamModeWiring } from "../src/sidepanelExamMode";
 import { SETTINGS_KEYS } from "../src/settingsStore";
+import { coursePoll } from "../src/coursePoll";
 import type { SettingsPageHandlers } from "../src/types";
 import type { SettingsPage } from "../src/ui/panel/settingsHome";
 import type { TokenStore } from "../src/tokenStore";
@@ -1543,5 +1544,43 @@ describe("match merges on the scan tab", () => {
 
     expect(seen).toContain("POST /v1/graph/merges/7/undo");
     expect(state.mergeReasons).toEqual([{ ...MERGE, undone: true }]);
+  });
+});
+
+describe("Courses tab poll", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("starts one course poll timer when the Courses tab loads a queued course", async () => {
+    vi.useFakeTimers();
+    const queued = { id: 7, title: "Queued", version: 1, state: "queued", concept_ids: [] };
+    const api = {
+      runtime: {
+        sendMessage: vi.fn((message: PanelMessage) =>
+          Promise.resolve(
+            message.type === "panel:courses" ? { ok: true, data: { items: [queued] } } : { ok: true, data: [] },
+          ),
+        ),
+      },
+    } as unknown as PanelChromeLike;
+    const state: PanelState = { session: null, status: { kind: "idle" } };
+    const poll = coursePoll({ state, reload: () => Promise.resolve(), draw: () => undefined });
+    const handlers = buildPanelHandlers({
+      api,
+      state,
+      tokens: {} as unknown as TokenStore,
+      draw: () => undefined,
+      send: <T>(message: PanelMessage) => panelSend<T>(api, message),
+      examMode: {
+        handlers: {},
+        loadExamMode: () => Promise.resolve(),
+        endInFlight: () => false,
+      } as unknown as ExamModeWiring,
+      startCoursePoll: () => poll.start(),
+    });
+    await handlers.onTab("courses");
+    expect(vi.getTimerCount()).toBe(1);
+    poll.stop();
   });
 });

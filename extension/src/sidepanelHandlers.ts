@@ -119,6 +119,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
   const loadCourses = async (): Promise<void> => {
     try {
       await loadPanelCourses(api, state);
+      startCoursePoll?.();
     } finally {
       await loadPanelLists(api, state);
     }
@@ -319,6 +320,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       // The Courses tab counts come from the core: a page change may have moved them, so both lists reload.
       if (tab === "courses") {
         await loadPanelCourses(api, state);
+        startCoursePoll?.();
         await loadPanelLists(api, state);
       }
       if (tab === "scan") void matchHandlers.loadMatchQuestions();
