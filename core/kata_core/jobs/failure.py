@@ -10,6 +10,18 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+# The seven provider error reasons shared with the add-on (extension/src/providerReasons.ts). A fixed set.
+ProviderReason = Literal[
+    "no_credit",
+    "key_rejected",
+    "model_not_found",
+    "too_large",
+    "secret_blocked",
+    "offline",
+    "permission_missing",
+]
+
+# Every value of ProviderReason is listed here once; the proof test reads this source text.
 FailureCode = Literal[
     "relay_offline",
     "relay_timeout",
@@ -24,6 +36,12 @@ FailureCode = Literal[
     "local_busy",
     "cloud_error",
     "all_failed",
+    "no_credit",
+    "key_rejected",
+    "model_not_found",
+    "too_large",
+    "offline",
+    "permission_missing",
 ]
 
 # Why one provider in the worker's chain was passed over or failed. A fixed set: no free text.
@@ -40,6 +58,12 @@ FailureOutcome = Literal[
     "unavailable",
     "no_engine",
     "secret_blocked",
+    "no_credit",
+    "key_rejected",
+    "model_not_found",
+    "too_large",
+    "offline",
+    "permission_missing",
 ]
 
 # Which secret kind the worker's scan blocked. A fixed set: no free text.

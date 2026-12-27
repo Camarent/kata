@@ -2186,7 +2186,13 @@
           "local_timeout",
           "local_busy",
           "cloud_error",
-          "all_failed"
+          "all_failed",
+          "no_credit",
+          "key_rejected",
+          "model_not_found",
+          "too_large",
+          "offline",
+          "permission_missing"
         ],
         "title": "FailureReason",
         "type": "string"
@@ -2905,7 +2911,13 @@
                   "local_timeout",
                   "local_busy",
                   "cloud_error",
-                  "all_failed"
+                  "all_failed",
+                  "no_credit",
+                  "key_rejected",
+                  "model_not_found",
+                  "too_large",
+                  "offline",
+                  "permission_missing"
                 ],
                 "type": "string"
               },
@@ -4264,7 +4276,13 @@
               "no_cloud_key",
               "unavailable",
               "no_engine",
-              "secret_blocked"
+              "secret_blocked",
+              "no_credit",
+              "key_rejected",
+              "model_not_found",
+              "too_large",
+              "offline",
+              "permission_missing"
             ],
             "title": "Outcome",
             "type": "string"

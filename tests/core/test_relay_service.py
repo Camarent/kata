@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, get_args
 
 import psycopg
 import pytest
 from kata_core.config import Config
+from kata_core.jobs.failure import ProviderReason
 from kata_core.jobs.queue import Job
 from kata_core.relay import service as relay_service
 from kata_core.relay.contract import NeutralResult, NeutralUsage
@@ -168,6 +169,41 @@ def test_failure_stores_only_the_reason_code(db: ScratchDatabase) -> None:
         assert job is not None
         assert job.status == "failed"
         assert job.output == {"reason": "timeout"}
+
+
+def test_failure_reason_set_covers_every_provider_reason() -> None:
+    provider_values = set(get_args(ProviderReason))
+    reason_values = {member.value for member in FailureReason}
+    assert provider_values <= reason_values, f"missing {sorted(provider_values - reason_values)}"
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "no_credit",
+        "key_rejected",
+        "model_not_found",
+        "too_large",
+        "offline",
+        "permission_missing",
+        "auth",
+    ],
+)
+def test_new_and_old_failure_reasons_are_stored_and_read_back(
+    db: ScratchDatabase, reason: str
+) -> None:
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        job_id = enqueue_call(conn, alice, "hi", cfg=CFG)
+        leased = take_next(conn, alice, T0, cfg=CFG)
+        assert leased is not None
+
+        assert post_failure(conn, job_id, alice, FailureReason(reason), _lease(leased)) is True
+
+        job = poll(conn, job_id, alice)
+        assert job is not None
+        assert job.status == "failed"
+        assert job.output == {"reason": reason}
 
 
 def test_request_at_cap_is_queued_and_one_byte_over_is_refused(db: ScratchDatabase) -> None:

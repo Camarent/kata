@@ -67,7 +67,7 @@ export interface Schemas {
   ExplainResultOut: { covered?: number[]; follow_up?: Schemas["FollowUpOut"] | null; job_id: number; missed?: number[]; status: "pending" | "answered" | "failed"; wrong?: Schemas["WrongOut"][]; };
   ExtensionSettingsOut: { client_id: string; issuer: string; };
   FailRequest: { attempts?: Schemas["Attempt"][] | null; found_in?: "system" | "user" | null; reason: Schemas["FailureReason"]; rule?: "aws_access_key" | "github_token" | "private_key" | "password_assignment" | "high_entropy" | null; };
-  FailureReason: "model_error" | "timeout" | "refused" | "no_key" | "auth" | "model_rejected" | "no_engine" | "secret_blocked" | "local_unreachable" | "local_timeout" | "local_busy" | "cloud_error" | "all_failed";
+  FailureReason: "model_error" | "timeout" | "refused" | "no_key" | "auth" | "model_rejected" | "no_engine" | "secret_blocked" | "local_unreachable" | "local_timeout" | "local_busy" | "cloud_error" | "all_failed" | "no_credit" | "key_rejected" | "model_not_found" | "too_large" | "offline" | "permission_missing";
   FollowUpOut: { point_id: number; question: string; };
   GoalListOut: { id: number; item_count: number; name: string; };
   GoalsBatchOut: { goals: { [key: string]: Schemas["kata_core__api__routes__track_goals__GoalOut"][]; }; };
@@ -91,7 +91,7 @@ export interface Schemas {
   ImportResponse: { created_topics: number; marked: number; };
   ItemIn: { action?: string; label?: string | null; minutes?: number | null; module_id?: number | null; };
   ItemOut: { action: string; label: string; minutes: number; module_id: number | null; position: number; };
-  JobFailRequest: { detail?: Schemas["ProviderOutcome"][] | null; error?: "relay_offline" | "relay_timeout" | "model_error" | "parse_error" | "provider_unavailable" | "no_cloud_key" | "no_engine" | "secret_blocked" | "local_unreachable" | "local_timeout" | "local_busy" | "cloud_error" | "all_failed" | null; };
+  JobFailRequest: { detail?: Schemas["ProviderOutcome"][] | null; error?: "relay_offline" | "relay_timeout" | "model_error" | "parse_error" | "provider_unavailable" | "no_cloud_key" | "no_engine" | "secret_blocked" | "local_unreachable" | "local_timeout" | "local_busy" | "cloud_error" | "all_failed" | "no_credit" | "key_rejected" | "model_not_found" | "too_large" | "offline" | "permission_missing" | null; };
   JobStatusResponse: { known: boolean | null; output?: { [key: string]: unknown; } | null; status: string; topic: Schemas["TopicRef"] | null; };
   JobUsageIn: { micro_usd: number; };
   JokeOut: { attribution: string; licence_name: string; licence_url: string; source_id: string; text: string; };
@@ -134,7 +134,7 @@ export interface Schemas {
   ProgressPutOut: { evidence_written: number; revision: number; skipped_items: number; };
   ProgressRevisionConflictOut: { doc: { [key: string]: unknown; } | null; revision: number; };
   ProposalOut: { concept_id: number | null; decision: Schemas["DecisionOut"] | null; key: string; name: string | null; target: string; topic_id: number | null; };
-  ProviderOutcome: { found_in?: "system" | "user" | null; message?: string | null; outcome: "not_configured" | "class_not_allowed" | "skipped" | "no_vision" | "timeout" | "unreachable" | "model_error" | "parse_error" | "no_cloud_key" | "unavailable" | "no_engine" | "secret_blocked"; provider: string; rule?: "aws_access_key" | "github_token" | "private_key" | "password_assignment" | "high_entropy" | null; };
+  ProviderOutcome: { found_in?: "system" | "user" | null; message?: string | null; outcome: "not_configured" | "class_not_allowed" | "skipped" | "no_vision" | "timeout" | "unreachable" | "model_error" | "parse_error" | "no_cloud_key" | "unavailable" | "no_engine" | "secret_blocked" | "no_credit" | "key_rejected" | "model_not_found" | "too_large" | "offline" | "permission_missing"; provider: string; rule?: "aws_access_key" | "github_token" | "private_key" | "password_assignment" | "high_entropy" | null; };
   QuestionDecisionOut: { id: number; state: "accepted" | "rejected"; };
   QuestionOut: { choices: string[]; id: number; licence: string; question: string; source_url: string; tier: number; };
   QuizItemOut: { attempt_id: number | null; point_id: number; pos: number; qtype: string; question_text: string; };
