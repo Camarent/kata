@@ -33,7 +33,6 @@ MAX_NAMES: Final = 20
 OUTCOMES: Final = ("likely_right", "likely_wrong", "unsure")
 UNSURE: Final = "unsure"
 _LAST_WORD: Final = re.compile(r"\s\S*$")
-_TRAILING_JUNK: Final = re.compile(r"[\W_]+$")
 
 
 class ExamAnalysisError(ValueError):
@@ -64,6 +63,14 @@ def _text(value: object, field: str) -> str:
     return value.strip()
 
 
+def _strip_trailing_junk(text: str) -> str:
+    """Return `text` without its trailing non-alphanumeric characters, in linear time."""
+    end = len(text)
+    while end and not text[end - 1].isalnum():
+        end -= 1
+    return text[:end]
+
+
 def short_name(text: str, limit: int) -> str:
     """Return `text` cut to at most `limit` characters, for a topic or concept name.
 
@@ -76,7 +83,7 @@ def short_name(text: str, limit: int) -> str:
     head = text[:limit]
     if not text[limit].isspace():
         head = _LAST_WORD.sub("", head)
-    return _TRAILING_JUNK.sub("", head)
+    return _strip_trailing_junk(head)
 
 
 def parse_analysis(reply_obj: object, cfg: Config) -> Analysis:

@@ -8,6 +8,7 @@ from typing import Any
 import psycopg
 import pytest
 from kata_core.config import EXAMPLE_PATH, Config, load_config
+from kata_core.exam_mode import matching
 from kata_core.exam_mode.matching import (
     ExamAnalysisError,
     match_analysis,
@@ -102,6 +103,23 @@ def test_parse_dedupes_names_after_shortening(example_cfg: Config) -> None:
     ],
 )
 def test_short_name_cuts_at_a_word_boundary(text: str, limit: int, expected: str) -> None:
+    assert short_name(text, limit) == expected
+
+
+def test_short_name_strips_junk_without_a_regex() -> None:
+    # An end-anchored junk regex is quadratic on a long junk run (CodeQL py/polynomial-redos).
+    assert not hasattr(matching, "_TRAILING_JUNK")
+
+
+@pytest.mark.parametrize(
+    ("text", "limit", "expected"),
+    [
+        pytest.param("word!_ \u2014\nxxxxxxxx", 9, "word", id="punctuation-underscore-newline"),
+        pytest.param("caf\u00e9\u00b2!!!!", 6, "caf\u00e9\u00b2", id="keeps-unicode-alphanumerics"),
+        pytest.param("ab cd\nxyz", 6, "ab", id="newline-before-the-cut"),
+    ],
+)
+def test_short_name_strips_the_cut_end(text: str, limit: int, expected: str) -> None:
     assert short_name(text, limit) == expected
 
 
