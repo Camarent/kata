@@ -70,6 +70,18 @@ def test_payload_of_a_text_that_fits_has_one_prompt() -> None:
     assert "prompts" not in data
 
 
+def test_payload_keeps_a_password_value_in_the_prompt_that_holds_its_key() -> None:
+    text = "".join(f"Paragraph {index} has some words.\n\n" for index in range(40))
+    text += "password:\nSECRETVALUE9\n" + "Closing words after the secret.\n" * 300
+
+    data = json.loads(_payload(text=text))
+
+    prompts = data["prompts"]
+    assert len(prompts) > 1
+    assert any("password:" in prompt for prompt in prompts)
+    assert all("SECRETVALUE9" in prompt for prompt in prompts if "password:" in prompt)
+
+
 def test_payload_of_a_long_text_splits_into_prompts_in_page_order() -> None:
     text = "".join(f"Paragraph {index} has some words.\n\n" for index in range(400))
 

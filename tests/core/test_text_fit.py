@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from kata_core.egress.scanner import scan
 from kata_core.text_fit import cut_text, json_bytes, split_text
 
 
@@ -89,3 +90,24 @@ def test_cut_text_returns_the_first_part_of_split_text() -> None:
 
 def test_cut_text_returns_empty_when_nothing_fits() -> None:
     assert cut_text("abc", 1) == ""
+
+
+BOUNDARY_SECRET_TEXT = "aa\npassword:\nSECRETVALUE9\nzzzzzzzzzzzz\nyyyyyyyyyyyy\n"
+BOUNDARY_SECRET_BUDGET = 28
+
+
+def test_split_text_keeps_a_password_value_in_the_part_that_holds_its_key() -> None:
+    parts = split_text(BOUNDARY_SECRET_TEXT, BOUNDARY_SECRET_BUDGET)
+    assert "".join(parts) == BOUNDARY_SECRET_TEXT
+    assert any("password:\nSECRETVALUE9" in part for part in parts)
+    assert any(scan(part) for part in parts)
+
+
+def test_split_text_of_a_secret_too_big_for_the_budget_raises() -> None:
+    with pytest.raises(ValueError, match="holds no character"):
+        split_text(BOUNDARY_SECRET_TEXT, 20)
+
+
+def test_cut_text_does_not_end_a_part_inside_a_password_match() -> None:
+    first = cut_text(BOUNDARY_SECRET_TEXT, BOUNDARY_SECRET_BUDGET)
+    assert first == "aa\n"
