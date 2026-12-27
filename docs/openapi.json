@@ -4503,6 +4503,20 @@
         "title": "RegeneratePreviewOut",
         "type": "object"
       },
+      "RenewResponse": {
+        "properties": {
+          "lease_expires_at": {
+            "format": "date-time",
+            "title": "Lease Expires At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lease_expires_at"
+        ],
+        "title": "RenewResponse",
+        "type": "object"
+      },
       "ReportIn": {
         "properties": {
           "entity": {
@@ -7575,6 +7589,64 @@
         "x-kata-auth": "user-or-machine:exam.analysis.output"
       }
     },
+    "/exam-mode/analysis/{ticket}/renew": {
+      "post": {
+        "description": "Restart the lease of a question the caller leased, between the parts of a multi-part read.\n\n404 when the lease already expired: the item was re-queued or dropped, and the worker stops.",
+        "operationId": "post_renew_exam_mode_analysis__ticket__renew_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket",
+            "required": true,
+            "schema": {
+              "title": "Ticket",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "unknown ticket, a ticket leased to another user, or an expired lease"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post Renew",
+        "x-kata-auth": "user-or-machine:exam.analysis.fail"
+      }
+    },
     "/exam-mode/analysis/{ticket}/usage": {
       "get": {
         "description": "The question owner's spend and call count for today (UTC), for a question the caller leased.",
@@ -9338,6 +9410,88 @@
         ],
         "summary": "Report Failure",
         "x-kata-auth": "user-or-machine:jobs.fail"
+      }
+    },
+    "/jobs/{job_id}/lease": {
+      "post": {
+        "description": "Restart the lease of a job the caller leased, for a multi-part job between its parts.\n\nReturns the new `lease_expires_at`, which the worker echoes on its next call. 404 when the job is\nnot the caller's, not leased, or its lease already expired (the job then goes to the next claim).",
+        "operationId": "renew_lease_jobs__job_id__lease_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lease_expires_at",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lease Expires At"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "job not found, not leased by the caller, or its lease expired"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Renew Lease",
+        "x-kata-auth": "user-or-machine:jobs.result"
       }
     },
     "/jobs/{job_id}/output": {

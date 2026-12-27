@@ -141,6 +141,7 @@ export interface Schemas {
   QuizOut: { id: number; items: Schemas["QuizItemOut"][]; };
   ReassignIn: { from_concept_id: number; to_concept_id: number; topic_id: number; word: string; };
   RegeneratePreviewOut: { added: Schemas["CarriedConceptOut"][]; carried: Schemas["CarriedConceptOut"][]; dropped: Schemas["CarriedConceptOut"][]; };
+  RenewResponse: { lease_expires_at: string; };
   ReportIn: { entity: "concept" | "point"; entity_id: number; note?: string; };
   ReportOut: { created_at: string; entity: "concept" | "point"; entity_id: number; id: number; note: string; prior_trust: string | null; reviewed_at: string | null; status: "open" | "accepted" | "rejected"; };
   ResultIn: { passed: boolean; picked_topic_ids: number[]; result_date: string; score: string; };
@@ -294,6 +295,7 @@ export interface Routes {
   "POST /concepts/{concept_id}/viewed": { path: { concept_id: number; }; query: Record<string, never>; body: never; response: void; status: 204; };
   "POST /exam-mode/analysis/{ticket}/fail": { path: { ticket: number; }; query: Record<string, never>; body: never; response: void; status: 204; };
   "POST /exam-mode/analysis/{ticket}/output": { path: { ticket: number; }; query: Record<string, never>; body: unknown; response: void; status: 204; };
+  "POST /exam-mode/analysis/{ticket}/renew": { path: { ticket: number; }; query: Record<string, never>; body: never; response: void; status: 204; };
   "POST /exam-mode/analysis/{ticket}/usage": { path: { ticket: number; }; query: Record<string, never>; body: Schemas["JobUsageIn"]; response: void; status: 204; };
   "POST /exam-mode/import": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["ImportPendingOut"]; status: 202; };
   "POST /exam-mode/import/{ticket}/confirm": { path: { ticket: number; }; query: Record<string, never>; body: Schemas["kata_core__api__routes__exam_mode_import__ConfirmIn"]; response: Schemas["ImportConfirmedOut"]; status: 200; };
@@ -311,6 +313,7 @@ export interface Routes {
   "POST /jobs": { path: Record<string, never>; query: Record<string, never>; body: Schemas["EnqueueRequest"]; response: Schemas["EnqueueResponse"]; status: 200; };
   "POST /jobs/{job_id}/cancel": { path: { job_id: number; }; query: Record<string, never>; body: never; response: void; status: 204; };
   "POST /jobs/{job_id}/fail": { path: { job_id: number; }; query: { lease_expires_at?: string | null; }; body: Schemas["JobFailRequest"] | null; response: void; status: 204; };
+  "POST /jobs/{job_id}/lease": { path: { job_id: number; }; query: { lease_expires_at?: string | null; }; body: never; response: Schemas["RenewResponse"]; status: 200; };
   "POST /jobs/{job_id}/output": { path: { job_id: number; }; query: { lease_expires_at?: string | null; }; body: Schemas["OutputRequest"]; response: void; status: 204; };
   "POST /jobs/{job_id}/result": { path: { job_id: number; }; query: { lease_expires_at?: string | null; }; body: Schemas["ResultRequest"]; response: void; status: 204; };
   "POST /jobs/{job_id}/usage": { path: { job_id: number; }; query: { lease_expires_at?: string | null; }; body: Schemas["JobUsageIn"]; response: void; status: 204; };
