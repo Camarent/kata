@@ -21,7 +21,6 @@ import type { ScanStripChunk } from "./ui/panel/scanStrip";
 import type { SettingsPage } from "./ui/panel/settingsHome";
 import type { ThemeChoice } from "./ui/panel/settingsPages";
 import type { ChoiceRun } from "./ui/choiceQuizRun";
-import type { ListEditError } from "./ui/panel/listEdit";
 import type { TrackDetailView } from "./ui/panel/trackDetail";
 import type { TracksTabProps } from "./ui/panel/tracksTab";
 import type { SortKey, SortOrder } from "./ui/sortControl";

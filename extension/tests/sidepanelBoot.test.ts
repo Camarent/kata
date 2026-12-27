@@ -937,7 +937,7 @@ describe("bootPanel", () => {
     expect(root.querySelector("button.scan-page")).not.toBeNull();
   });
 
-  const courses = [{ id: 4, title: "Algebra" }];
+  const courses = [{ id: 4, title: "Algebra", state: "ready" }];
   const courseList = { items: courses, limit: 5, total: 1 };
 
   it("loads the ready courses at boot and draws one Open course button on the Courses tab", async () => {
@@ -945,6 +945,7 @@ describe("bootPanel", () => {
     await bootPanel(mountPoint(), api);
     expect(sendMessage).toHaveBeenCalledWith({ type: "panel:courses" });
     openTab("courses");
+    await vi.waitFor(() => expect(root.querySelector("section.courses-tab li button")).not.toBeNull());
     expect(root.querySelector("section.courses-tab li span")?.textContent).toBe("Algebra");
     expect(root.querySelector("section.courses-tab li button")?.textContent).toBe(TEXT_COURSES_TAB[5]);
   });
@@ -953,6 +954,7 @@ describe("bootPanel", () => {
     const { api } = fakeChrome({ ok: false, error: "core down" }, signedIn);
     await bootPanel(mountPoint(), api);
     openTab("courses");
+    await vi.waitFor(() => expect(root.querySelector("section.courses-tab p.error")).not.toBeNull());
     expect(root.querySelector("section.courses-tab p.error")?.textContent).toBe(TEXT_COURSES_TAB[23]);
   });
 
@@ -962,6 +964,7 @@ describe("bootPanel", () => {
     await bootPanel(mountPoint(), api);
     expect(sendMessage).toHaveBeenCalledWith({ type: "panel:lists" });
     openTab("courses");
+    await vi.waitFor(() => expect(root.querySelector(".lists-list .list-count")).not.toBeNull());
     expect(root.querySelector(".lists-list .list-count")?.textContent).toBe("3");
   });
 
@@ -989,15 +992,17 @@ describe("bootPanel", () => {
     const { api, sendMessage } = courseChrome(() => ({ ok: true }));
     await bootPanel(mountPoint(), api);
     openTab("courses");
+    await vi.waitFor(() => expect(root.querySelector("section.courses-tab li button")).not.toBeNull());
     root.querySelector<HTMLButtonElement>("section.courses-tab li button")!.click();
     await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({ type: "panel:courseConcepts", courseId: 4 }));
   });
 
   it("Open course shows the course preview with its version label, and Back returns to the list", async () => {
-    const versioned = { items: [{ id: 4, title: "Algebra", status: "ready", version: 2 }], limit: 5, total: 1 };
+    const versioned = { items: [{ id: 4, title: "Algebra", state: "ready", version: 2 }], limit: 5, total: 1 };
     const { api } = courseChrome(() => ({ ok: true }), () => versioned);
     await bootPanel(mountPoint(), api);
     openTab("courses");
+    await vi.waitFor(() => expect(root.querySelector("section.courses-tab li button")).not.toBeNull());
     root.querySelector<HTMLButtonElement>("section.courses-tab li button")!.click();
     await vi.waitFor(() => expect(root.querySelector("section.course-detail")).not.toBeNull());
     expect(root.querySelector("section.course-detail h3")?.textContent).toBe("Algebra");
@@ -1017,6 +1022,7 @@ describe("bootPanel", () => {
     );
     await bootPanel(mountPoint(), api);
     openTab("courses");
+    await vi.waitFor(() => expect(root.querySelector("section.courses-tab li button")).not.toBeNull());
     root.querySelector<HTMLButtonElement>("section.courses-tab li button")!.click();
     await vi.waitFor(() => expect(root.querySelector("section.course-detail p.error")?.textContent).toBe(TEXT_COURSE_DETAIL[8]));
     expect(root.querySelector("section.course-detail li")).toBeNull();
@@ -1033,6 +1039,7 @@ describe("bootPanel", () => {
     const { api, sendMessage } = courseChrome(() => ({ ok: true }));
     await bootPanel(mountPoint(), api);
     openTab("courses");
+    await vi.waitFor(() => expect(root.querySelector("section.courses-tab li button")).not.toBeNull());
     root.querySelector<HTMLButtonElement>("section.courses-tab li button")!.click();
     await vi.waitFor(() => expect(root.querySelector("section.course-detail")).not.toBeNull());
     expect([...root.querySelectorAll("section.course-detail button")].map((b) => b.textContent)).not.toContain(TEXT_COURSES_TAB[25]);
@@ -1054,7 +1061,8 @@ describe("bootPanel", () => {
     openTab("courses");
     await captured.handlers!.onCreateCourse("Rust basics");
     expect(sendMessage).toHaveBeenCalledWith({ type: "panel:createCourse", title: "Rust basics" });
-    expect(sendMessage.mock.calls.filter(([message]) => message.type === "panel:courses")).toHaveLength(2);
+    // Boot, the Courses tab open, then the reload after the create.
+    expect(sendMessage.mock.calls.filter(([message]) => message.type === "panel:courses")).toHaveLength(3);
     expect(root.querySelectorAll("section.courses-tab li")).toHaveLength(2);
   });
 
