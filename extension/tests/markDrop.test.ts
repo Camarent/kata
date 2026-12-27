@@ -1,33 +1,69 @@
 import { describe, expect, it } from "vitest";
-import { broadcastMarkDrop, type MarkDropTabs } from "../src/backgroundMarkDrop";
-import { handleContentMessage, registerContentScript, type ContentGate } from "../src/content";
+import {
+  broadcastMarkDrop,
+  type MarkDropTabs,
+} from "../src/backgroundMarkDrop";
+import {
+  handleContentMessage,
+  registerContentScript,
+  type ContentGate,
+} from "../src/content";
 import { setConcepts } from "../src/overlayActions";
 import { createPageMarks } from "../src/pageMarks";
 import { scanBlocks, BLOCK_ATTR } from "../src/scanner";
 import type { HighlightResult } from "../src/highlight";
 import type { ScanConceptItem } from "../src/coreClientTypes";
-import type { ContentMessage, PanelMessage, PanelReply, RuntimeLike } from "../src/messages";
-import { createOverlayHost } from "../src/overlayHost";
+import type {
+  ContentMessage,
+  PanelMessage,
+  PanelReply,
+  RuntimeLike,
+} from "../src/messages";
+import { createOverlayHost, type OverlayHost } from "../src/overlayHost";
 import { createLastActionStore } from "../src/ui/undo";
 
 const LONG = "This paragraph has plenty of readable words in it.";
 const TOPIC = { id: 1, category: "ts", label: "Generics" };
-const OPEN: ContentGate = { highlightAllowed: () => true, overlayAllowed: () => false, jokeAllowed: () => false, quizPinAllowed: () => false };
-const CLOSED: ContentGate = { highlightAllowed: () => false, overlayAllowed: () => false, jokeAllowed: () => false, quizPinAllowed: () => false };
+const OPEN: ContentGate = {
+  highlightAllowed: () => true,
+  overlayAllowed: () => false,
+  jokeAllowed: () => false,
+  quizPinAllowed: () => false,
+};
+const CLOSED: ContentGate = {
+  highlightAllowed: () => false,
+  overlayAllowed: () => false,
+  jokeAllowed: () => false,
+  quizPinAllowed: () => false,
+};
 
 function concept(word: string, conceptId: number | null): ScanConceptItem {
-  return { word, conceptId, label: word, definition: "", state: "new", candidates: [] };
+  return {
+    word,
+    conceptId,
+    label: word,
+    definition: "",
+    state: "new",
+    candidates: [],
+  };
 }
 
 /** One block with the given concepts; the result stays on the block the scanner marked first. */
-function resultFor(blockId: string, concepts: ScanConceptItem[]): HighlightResult {
+function resultFor(
+  blockId: string,
+  concepts: ScanConceptItem[],
+): HighlightResult {
   return { blockId, topic: TOPIC, known: true, concepts };
 }
 
 function docWithConcept(): { doc: Document; blockId: string } {
-  const doc = new DOMParser().parseFromString(`<p>${LONG} Generics help here.</p>`, "text/html");
+  const doc = new DOMParser().parseFromString(
+    `<p>${LONG} Generics help here.</p>`,
+    "text/html",
+  );
   scanBlocks(doc);
-  const blockId = doc.querySelector(`[${BLOCK_ATTR}]`)?.getAttribute(BLOCK_ATTR) ?? "";
+  const blockId =
+    doc.querySelector(`[${BLOCK_ATTR}]`)?.getAttribute(BLOCK_ATTR) ?? "";
   return { doc, blockId };
 }
 
@@ -40,7 +76,9 @@ describe("page marks keep the last results and the dropped concepts", () => {
     const marks = createPageMarks();
     marks.set([resultFor("b1", [concept("Generics", 7), concept("words", 3)])]);
     marks.drop(7);
-    expect(marks.current()[0]?.concepts?.map((item) => item.conceptId)).toEqual([3]);
+    expect(marks.current()[0]?.concepts?.map((item) => item.conceptId)).toEqual(
+      [3],
+    );
   });
 
   it("does not bring a dropped concept back when a later highlight lists it", () => {
@@ -55,7 +93,9 @@ describe("page marks keep the last results and the dropped concepts", () => {
     marks.set([resultFor("b1", [concept("Generics", 7)])]);
     marks.drop(7);
     marks.allow(7);
-    expect(marks.current()[0]?.concepts?.map((item) => item.conceptId)).toEqual([7]);
+    expect(marks.current()[0]?.concepts?.map((item) => item.conceptId)).toEqual(
+      [7],
+    );
   });
 
   it("empties the kept results on clear", () => {
@@ -67,7 +107,10 @@ describe("page marks keep the last results and the dropped concepts", () => {
 });
 
 /** A tabs fake that records every message sent to a tab. */
-function fakeTabs(tabIds: number[]): { tabs: MarkDropTabs; sent: { tabId: number; message: ContentMessage }[] } {
+function fakeTabs(tabIds: number[]): {
+  tabs: MarkDropTabs;
+  sent: { tabId: number; message: ContentMessage }[];
+} {
   const sent: { tabId: number; message: ContentMessage }[] = [];
   const tabs: MarkDropTabs = {
     query: async () => tabIds.map((id) => ({ id })),
@@ -83,7 +126,11 @@ const OK: PanelReply = { ok: true };
 describe("a successful concept action tells every open tab", () => {
   it("sends mark:drop to every tab after an ignore", async () => {
     const { tabs, sent } = fakeTabs([1, 2]);
-    await broadcastMarkDrop(tabs, { type: "panel:ignoreConcept", conceptId: 7 }, OK);
+    await broadcastMarkDrop(
+      tabs,
+      { type: "panel:ignoreConcept", conceptId: 7 },
+      OK,
+    );
     expect(sent).toEqual([
       { tabId: 1, message: { type: "mark:drop", conceptId: 7 } },
       { tabId: 2, message: { type: "mark:drop", conceptId: 7 } },
@@ -92,20 +139,36 @@ describe("a successful concept action tells every open tab", () => {
 
   it("sends mark:drop after a delete", async () => {
     const { tabs, sent } = fakeTabs([4]);
-    await broadcastMarkDrop(tabs, { type: "panel:deleteConcept", conceptId: 9 }, OK);
-    expect(sent).toEqual([{ tabId: 4, message: { type: "mark:drop", conceptId: 9 } }]);
+    await broadcastMarkDrop(
+      tabs,
+      { type: "panel:deleteConcept", conceptId: 9 },
+      OK,
+    );
+    expect(sent).toEqual([
+      { tabId: 4, message: { type: "mark:drop", conceptId: 9 } },
+    ]);
   });
 
   it("sends mark:allow after an unignore", async () => {
     const { tabs, sent } = fakeTabs([5]);
-    await broadcastMarkDrop(tabs, { type: "panel:unignoreConcept", conceptId: 7 }, OK);
-    expect(sent).toEqual([{ tabId: 5, message: { type: "mark:allow", conceptId: 7 } }]);
+    await broadcastMarkDrop(
+      tabs,
+      { type: "panel:unignoreConcept", conceptId: 7 },
+      OK,
+    );
+    expect(sent).toEqual([
+      { tabId: 5, message: { type: "mark:allow", conceptId: 7 } },
+    ]);
   });
 
   it("sends nothing when the core refused the action", async () => {
     const { tabs, sent } = fakeTabs([1]);
     const refused: PanelReply = { ok: false, error: "core down" };
-    await broadcastMarkDrop(tabs, { type: "panel:ignoreConcept", conceptId: 7 }, refused);
+    await broadcastMarkDrop(
+      tabs,
+      { type: "panel:ignoreConcept", conceptId: 7 },
+      refused,
+    );
     expect(sent).toEqual([]);
   });
 
@@ -121,10 +184,24 @@ describe("mark:drop redraws the page without the dropped concept", () => {
   it("removes the concept spans from the page and keeps the other concepts", () => {
     const { doc, blockId } = docWithConcept();
     const marks = createPageMarks();
-    const results = [resultFor(blockId, [concept("Generics", 7), concept("words", 3)])];
-    handleContentMessage({ type: "highlight", results }, doc, undefined, OPEN, marks);
+    const results = [
+      resultFor(blockId, [concept("Generics", 7), concept("words", 3)]),
+    ];
+    handleContentMessage(
+      { type: "highlight", results },
+      doc,
+      undefined,
+      OPEN,
+      marks,
+    );
     expect(spansOf(doc, 7)).toBeGreaterThan(0);
-    handleContentMessage({ type: "mark:drop", conceptId: 7 }, doc, undefined, OPEN, marks);
+    handleContentMessage(
+      { type: "mark:drop", conceptId: 7 },
+      doc,
+      undefined,
+      OPEN,
+      marks,
+    );
     expect(spansOf(doc, 7)).toBe(0);
     expect(spansOf(doc, 3)).toBeGreaterThan(0);
   });
@@ -132,9 +209,18 @@ describe("mark:drop redraws the page without the dropped concept", () => {
   it("does not bring the concept back when a later highlight lists it", () => {
     const { doc, blockId } = docWithConcept();
     const marks = createPageMarks();
-    handleContentMessage({ type: "mark:drop", conceptId: 7 }, doc, undefined, OPEN, marks);
     handleContentMessage(
-      { type: "highlight", results: [resultFor(blockId, [concept("Generics", 7)])] },
+      { type: "mark:drop", conceptId: 7 },
+      doc,
+      undefined,
+      OPEN,
+      marks,
+    );
+    handleContentMessage(
+      {
+        type: "highlight",
+        results: [resultFor(blockId, [concept("Generics", 7)])],
+      },
       doc,
       undefined,
       OPEN,
@@ -146,9 +232,65 @@ describe("mark:drop redraws the page without the dropped concept", () => {
   it("leaves the page alone when exam mode is on", () => {
     const { doc, blockId } = docWithConcept();
     const marks = createPageMarks();
-    handleContentMessage({ type: "highlight", results: [resultFor(blockId, [concept("Generics", 7)])] }, doc, undefined, OPEN, marks);
-    handleContentMessage({ type: "mark:drop", conceptId: 7 }, doc, undefined, CLOSED, marks);
+    handleContentMessage(
+      {
+        type: "highlight",
+        results: [resultFor(blockId, [concept("Generics", 7)])],
+      },
+      doc,
+      undefined,
+      OPEN,
+      marks,
+    );
+    handleContentMessage(
+      { type: "mark:drop", conceptId: 7 },
+      doc,
+      undefined,
+      CLOSED,
+      marks,
+    );
     expect(spansOf(doc, 7)).toBeGreaterThan(0);
+  });
+
+  it("re-attaches the overlay after mark:drop, with the dropped concept left out", () => {
+    const { doc, blockId } = docWithConcept();
+    const marks = createPageMarks();
+    const attached: HighlightResult[][] = [];
+    const overlay: OverlayHost = {
+      attach: (_doc, results) => {
+        attached.push(results);
+      },
+      clear: () => undefined,
+    };
+    const gate: ContentGate = {
+      highlightAllowed: () => true,
+      overlayAllowed: () => true,
+      jokeAllowed: () => false,
+      quizPinAllowed: () => false,
+    };
+    handleContentMessage(
+      {
+        type: "highlight",
+        results: [
+          resultFor(blockId, [concept("Generics", 7), concept("words", 3)]),
+        ],
+      },
+      doc,
+      overlay,
+      gate,
+      marks,
+    );
+    handleContentMessage(
+      { type: "mark:drop", conceptId: 7 },
+      doc,
+      overlay,
+      gate,
+      marks,
+    );
+    expect(attached).toHaveLength(2);
+    expect(attached[1]?.[0]?.concepts?.map((item) => item.conceptId)).toEqual([
+      3,
+    ]);
   });
 });
 
@@ -157,16 +299,42 @@ describe("a redraw keeps the states the user set on the page", () => {
     const { doc, blockId } = docWithConcept();
     const marks = createPageMarks();
     const store = createLastActionStore();
-    const runtime: RuntimeLike = { onMessage: { addListener: () => undefined }, sendMessage: async () => ({ ok: true }) };
+    const runtime: RuntimeLike = {
+      onMessage: { addListener: () => undefined },
+      sendMessage: async () => ({ ok: true }),
+    };
     const overlay = createOverlayHost(runtime, undefined, () => false, store);
-    const gate: ContentGate = { highlightAllowed: () => true, overlayAllowed: () => true, jokeAllowed: () => false, quizPinAllowed: () => false };
-    const results = [resultFor(blockId, [concept("Generics", 7), concept("words", 3)])];
+    const gate: ContentGate = {
+      highlightAllowed: () => true,
+      overlayAllowed: () => true,
+      jokeAllowed: () => false,
+      quizPinAllowed: () => false,
+    };
+    const results = [
+      resultFor(blockId, [concept("Generics", 7), concept("words", 3)]),
+    ];
     // Wired as registerContentScript wires it: a menu change reaches the marks through the user-state channel.
     store.onUserState((conceptId, state) => marks.setState(conceptId, state));
     store.seed(7, "known");
-    handleContentMessage({ type: "highlight", results }, doc, overlay, gate, marks, store);
-    handleContentMessage({ type: "mark:drop", conceptId: 3 }, doc, overlay, gate, marks, store);
-    expect(doc.querySelector(`[data-kata-concept="7"]`)?.getAttribute("data-state")).toBe("known");
+    handleContentMessage(
+      { type: "highlight", results },
+      doc,
+      overlay,
+      gate,
+      marks,
+      store,
+    );
+    handleContentMessage(
+      { type: "mark:drop", conceptId: 3 },
+      doc,
+      overlay,
+      gate,
+      marks,
+      store,
+    );
+    expect(
+      doc.querySelector(`[data-kata-concept="7"]`)?.getAttribute("data-state"),
+    ).toBe("known");
     expect(store.stateOf(7)).toBe("known");
   });
 
@@ -174,20 +342,54 @@ describe("a redraw keeps the states the user set on the page", () => {
     const { doc, blockId } = docWithConcept();
     const marks = createPageMarks();
     const store = createLastActionStore();
-    const runtime: RuntimeLike = { onMessage: { addListener: () => undefined }, sendMessage: async () => ({ ok: true }) };
+    const runtime: RuntimeLike = {
+      onMessage: { addListener: () => undefined },
+      sendMessage: async () => ({ ok: true }),
+    };
     const overlay = createOverlayHost(runtime, undefined, () => false, store);
-    const gate: ContentGate = { highlightAllowed: () => true, overlayAllowed: () => true, jokeAllowed: () => false, quizPinAllowed: () => false };
-    const first = [resultFor(blockId, [{ ...concept("Generics", 7), state: "new" }])];
-    const second = [resultFor(blockId, [{ ...concept("Generics", 7), state: "known" }])];
-    handleContentMessage({ type: "highlight", results: first }, doc, overlay, gate, marks, store);
-    handleContentMessage({ type: "highlight", results: second }, doc, overlay, gate, marks, store);
-    expect(doc.querySelector(`[data-kata-concept="7"]`)?.getAttribute("data-state")).toBe("known");
+    const gate: ContentGate = {
+      highlightAllowed: () => true,
+      overlayAllowed: () => true,
+      jokeAllowed: () => false,
+      quizPinAllowed: () => false,
+    };
+    const first = [
+      resultFor(blockId, [{ ...concept("Generics", 7), state: "new" }]),
+    ];
+    const second = [
+      resultFor(blockId, [{ ...concept("Generics", 7), state: "known" }]),
+    ];
+    handleContentMessage(
+      { type: "highlight", results: first },
+      doc,
+      overlay,
+      gate,
+      marks,
+      store,
+    );
+    handleContentMessage(
+      { type: "highlight", results: second },
+      doc,
+      overlay,
+      gate,
+      marks,
+      store,
+    );
+    expect(
+      doc.querySelector(`[data-kata-concept="7"]`)?.getAttribute("data-state"),
+    ).toBe("known");
   });
 
   it("a menu state reaches the marks through the real registerContentScript wiring", () => {
     const { doc, blockId } = docWithConcept();
     const store = createLastActionStore();
-    let listener: ((message: unknown, sender: unknown, respond: (value: unknown) => void) => boolean | void) | undefined;
+    let listener:
+      | ((
+          message: unknown,
+          sender: unknown,
+          respond: (value: unknown) => void,
+        ) => boolean | void)
+      | undefined;
     const runtime: RuntimeLike = {
       onMessage: {
         addListener(l) {
@@ -196,10 +398,26 @@ describe("a redraw keeps the states the user set on the page", () => {
       },
       sendMessage: async () => ({ ok: true }),
     };
-    const gate: ContentGate = { highlightAllowed: () => true, overlayAllowed: () => true, jokeAllowed: () => false, quizPinAllowed: () => false };
+    const gate: ContentGate = {
+      highlightAllowed: () => true,
+      overlayAllowed: () => true,
+      jokeAllowed: () => false,
+      quizPinAllowed: () => false,
+    };
     registerContentScript(runtime, doc, undefined, gate, store);
     setConcepts(runtime, store, [7], "known");
-    listener?.({ type: "highlight", results: [resultFor(blockId, [{ ...concept("Generics", 7), state: "new" }])] }, {}, () => undefined);
-    expect(doc.querySelector(`[data-kata-concept="7"]`)?.getAttribute("data-state")).toBe("known");
+    listener?.(
+      {
+        type: "highlight",
+        results: [
+          resultFor(blockId, [{ ...concept("Generics", 7), state: "new" }]),
+        ],
+      },
+      {},
+      () => undefined,
+    );
+    expect(
+      doc.querySelector(`[data-kata-concept="7"]`)?.getAttribute("data-state"),
+    ).toBe("known");
   });
 });
