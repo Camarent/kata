@@ -27,7 +27,7 @@ export interface ProviderOutcome {
 }
 
 /** A button the banner can show under the message. Each value names the Settings page it opens. */
-export type FailureAction = "cloudKey" | "models";
+export type FailureAction = "cloudKey" | "connection" | "models";
 
 /** Three-part copy of one failure: what happened, the cause, and the next step. action is set when the next step is in Settings. */
 interface FailureCopy {

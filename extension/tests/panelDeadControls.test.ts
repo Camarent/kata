@@ -21,7 +21,7 @@ const SETTINGS_FAILURES: ReadonlyArray<{ code: string; detail: ScanFailure["deta
   { code: "permission_refused", detail: [], page: "models" },
   { code: "probe_failed", detail: [], page: "models" },
   { code: "no_engine", detail: [], page: "models" },
-  { code: "http_404", detail: [], page: "models" },
+  { code: "http_404", detail: [], page: "connection" },
   { code: "relay_timeout_no_cloud_key", detail: [], page: "cloudKey" },
 ];
 

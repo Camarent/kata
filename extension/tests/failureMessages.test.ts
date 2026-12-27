@@ -49,7 +49,7 @@ const SETTINGS_PAGE_BY_CODE: Readonly<Record<string, string>> = {
   bad_key: "cloudKey",
   permission_refused: "models",
   probe_failed: "models",
-  http_404: "models",
+  http_404: "connection",
 };
 const SETTINGS_ACTION_CODES: ReadonlyArray<string> = Object.keys(SETTINGS_PAGE_BY_CODE);
 
@@ -127,6 +127,10 @@ describe("failureMessage", () => {
   it("gives the models page to a local model failure", () => {
     expect(failureMessage("model_error").action).toBe("models");
     expect(failureMessage("probe_failed").action).toBe("models");
+  });
+
+  it("gives the connection page to a server 404, where the server address lives", () => {
+    expect(failureMessage("http_404").action).toBe("connection");
   });
 
   it.each(TABLE_CODES)("%s carries a settings action in the table exactly when it is a Settings code", (code) => {

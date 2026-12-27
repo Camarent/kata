@@ -561,7 +561,7 @@ export const FAILURE_PENDING_COPY = {
     cause:
       "The server address is out of date or the server is an older version.",
     next: "Update the extension or check the server address in Settings.",
-    action: "models",
+    action: "connection",
   },
   http_5xx: {
     happened: "The server failed while it handled the request.",
