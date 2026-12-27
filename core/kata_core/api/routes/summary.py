@@ -66,7 +66,9 @@ def request_summary(body: PageIn, ctx: Caller, conn: Conn, cfg: Cfg) -> JSONResp
     if cached is not None:
         return JSONResponse(status_code=200, content={"status": "done", "summary": cached})
     try:
-        payload = summary_payload(body.url, text_hash, body.text)
+        payload = summary_payload(
+            body.url, text_hash, body.text, cfg.get("relay", "max_chunk_bytes")
+        )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     job_id = enqueue(conn, ctx.user_id, payload, kind=PAGE_SUMMARY_KIND)
