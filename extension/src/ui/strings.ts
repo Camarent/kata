@@ -1,3 +1,6 @@
+import type { FailureAction } from "./failureMessages";
+import type { ProviderReason } from "../providerReasons";
+
 /** UI text of every inventory screen, verbatim from tests/fixtures/screen-inventory.json. One const per screen id: TEXT_<ID>, id upper-cased with - as _. */
 
 export const TEXT_SIGNIN = [
@@ -445,6 +448,59 @@ export const EXAM_MODE_COPY = {
   cause: "Scanning is off while exam mode is on.",
   next: "Turn exam mode off to scan.",
 } as const;
+
+/**
+ * Copy of each provider error reason the add-on shows: what happened, the cause, and the next step.
+ * secret_blocked is not here: its copy is its FAILURE_PENDING_COPY entry. Kept apart from
+ * FAILURE_PENDING_COPY so the screen inventory pin stays exact. Wording pending owner approval.
+ */
+export const PROVIDER_REASON_COPY = {
+  no_credit: {
+    happened:
+      "The cloud provider refused the request because the account has no credit.",
+    cause: "The balance of this key is used up.",
+    next: "Add credit at the provider, then try again.",
+    action: "cloudKey",
+  },
+  key_rejected: {
+    happened: "The cloud provider rejected the key.",
+    cause: "The key is wrong, expired or revoked.",
+    next: "Check the key in Settings and save it again.",
+    action: "cloudKey",
+  },
+  model_not_found: {
+    happened: "The cloud provider does not know the model.",
+    cause: "The model name is wrong or this key cannot use it.",
+    next: "Check the provider and the model in Settings.",
+    action: "cloudKey",
+  },
+  too_large: {
+    happened: "The text is too large for one request.",
+    cause: "The model or the server accepts less text at once.",
+    next: "Select a shorter part, or choose another model in Settings.",
+    action: "models",
+  },
+  offline: {
+    happened: "The cloud provider could not be reached.",
+    cause: "Your connection is down or the provider address is wrong.",
+    next: "Check your connection, then try again.",
+  },
+  permission_missing: {
+    happened:
+      "The browser does not allow access to the address of the cloud provider.",
+    cause: "Access to that address was not granted.",
+    next: "Open the cloud key page in Settings and press Test key to allow it.",
+    action: "cloudKey",
+  },
+} as const satisfies Record<
+  Exclude<ProviderReason, "secret_blocked">,
+  {
+    readonly happened: string;
+    readonly cause: string;
+    readonly next: string;
+    readonly action?: FailureAction;
+  }
+>;
 
 /**
  * Failure copy for failureMessage, keyed by failure code (server code or client error). Each code entry
