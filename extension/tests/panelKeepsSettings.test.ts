@@ -361,11 +361,11 @@ describe("settings and models screens survive a redraw", () => {
   });
 
   it("keeps the exam import keep checkbox's node, changed state and focus across a redraw", () => {
-    const view: ExamImportConfirmProps = {
+    const view: Extract<ExamImportConfirmProps, { kind: "ready" }> = {
       kind: "ready",
       title: "Exam import",
       questions: [
-        { position: 1, question: "Question one", choices: ["a", "b"], answer: "a", correct: true, kept: true },
+        { position: 1, question: "Question one", choices: ["a", "b"], answer: "a", picked: "a", correct: true, kept: true },
       ],
       concepts: [],
     };
