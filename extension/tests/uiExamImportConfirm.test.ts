@@ -216,6 +216,7 @@ describe("exam import wiring", () => {
   function setup(
     previewReply: () => unknown = () => READY_REPLY,
     confirmReply: () => unknown = () => ({ session_id: 9 }),
+    proposalsReply: () => unknown = () => [],
   ) {
     const state: PanelState = {
       session: null,
@@ -225,6 +226,7 @@ describe("exam import wiring", () => {
       if (message.type === "panel:examMode:importStart") return { ticket: 7 };
       if (message.type === "panel:examMode:importPreview") return previewReply();
       if (message.type === "panel:examMode:importConfirm") return confirmReply();
+      if (message.type === "panel:examMode:proposals") return proposalsReply();
       return { session_id: 9 };
     });
     const draw = vi.fn();
@@ -295,6 +297,18 @@ describe("exam import wiring", () => {
     expect(state.examScreen.view.error).not.toBe(EXAM_MODE_TEXT.importFailed);
   });
 
+  it("after a successful Confirm shows the proposals screen of the imported session", async () => {
+    const { state, send, wiring } = setup();
+    wiring.handlers.examModeImport?.onFile(
+      new File(["What is TCP?"], "exam.txt", { type: "text/plain" }),
+    );
+    await vi.advanceTimersByTimeAsync(1000);
+    wiring.handlers.examModeImport?.onConfirm();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(send.mock.calls.map(([m]) => m.type)).toContain("panel:examMode:proposals");
+    expect(state.examScreen).toMatchObject({ kind: "em-proposals", rows: [] });
+  });
+
   it("sends the kept positions on Confirm only", async () => {
     const { send, wiring } = setup();
     wiring.handlers.examModeImport?.onFile(
@@ -304,7 +318,7 @@ describe("exam import wiring", () => {
     wiring.handlers.examModeImport?.onKeep(1);
     wiring.handlers.examModeImport?.onConfirm();
     await vi.advanceTimersByTimeAsync(0);
-    expect(send).toHaveBeenLastCalledWith({
+    expect(send).toHaveBeenCalledWith({
       type: "panel:examMode:importConfirm",
       ticket: 7,
       positions: [0],

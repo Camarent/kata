@@ -310,8 +310,7 @@ export function examModeWiring(deps: ExamModeDeps): ExamModeWiring {
       return;
     }
     importTicket = null;
-    state.examScreen = null;
-    draw();
+    await showExamModeProposals();
   };
   /** Toggles one question's untick state on the ready preview; other views are left as they are. */
   const toggleView = (update: (view: ReadyImport) => ReadyImport): void => {

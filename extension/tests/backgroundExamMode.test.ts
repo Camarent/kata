@@ -52,6 +52,7 @@ const START_ROUTE = "POST /exam-mode/sessions";
 const RULES_ROUTE = "GET /exam-mode/rules";
 const END_ROUTE = "POST /exam-mode/sessions/{session_id}/end";
 const PROPOSALS_ROUTE = "GET /exam-mode/sessions/{session_id}/proposals";
+const IMPORT_CONFIRM_ROUTE = "POST /exam-mode/import/{ticket}/confirm";
 
 /** Fake core: starts session 7; `endStatus` is the answer to any end call, `rulesReply` to the rules route. */
 function coreFetch(endStatus = 200, rulesReply: () => Response = () => coreReply(RULES_ROUTE, RULES_FILE)): CoreFetch {
@@ -220,5 +221,18 @@ describe("background exam mode", () => {
     await expect(backend.examModeProposals()).resolves.toEqual([]);
 
     expect(urlsCalled(fetchImpl)).toContain(`${BASE_URL}/exam-mode/sessions/7/proposals`);
+  });
+
+  it("proposals after an import confirm read the imported session the confirm returned", async () => {
+    const fetchImpl = fakeCoreFetch({
+      [IMPORT_CONFIRM_ROUTE]: () => coreReply(IMPORT_CONFIRM_ROUTE, { session_id: 9 }),
+      [PROPOSALS_ROUTE]: () => coreReply(PROPOSALS_ROUTE, []),
+    });
+    const { backend } = backendWith(fetchImpl);
+
+    await expect(backend.examModeImportConfirm(3, [0])).resolves.toEqual({ session_id: 9 });
+    await expect(backend.examModeProposals()).resolves.toEqual([]);
+
+    expect(urlsCalled(fetchImpl)).toContain(`${BASE_URL}/exam-mode/sessions/9/proposals`);
   });
 });

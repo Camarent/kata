@@ -149,7 +149,10 @@ export function createExamModeBackend({ examClient, examFlag, storage, stopResca
     },
 
     async examModeImportConfirm(ticket, positions) {
-      return examApi.confirmImport(await examClient(), ticket, positions);
+      // The imported exam is now the last session: its proposals, confirm and dismiss calls read it.
+      const confirmed = await examApi.confirmImport(await examClient(), ticket, positions);
+      lastExamSessionId = confirmed.session_id;
+      return confirmed;
     },
   };
 }

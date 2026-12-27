@@ -36,6 +36,7 @@ IMPORT_FILE_SELECTOR = ".em-import-choose input[type=file]"
 IMPORT_TITLE_SELECTOR = "h3.em-import-title"
 IMPORT_QUESTION_SELECTOR = "li.em-import-question"
 IMPORT_CONFIRM_SELECTOR = ".em-import-confirm"
+PROPOSALS_SECTION_SELECTOR = "section.em-proposals"
 IMPORT_TITLE = "stub exam"
 IMPORT_QUESTION = "stub question"
 EXAM_FILE_TEXT = f"{IMPORT_QUESTION}\n"
@@ -137,6 +138,8 @@ def test_exam_import_confirm_saves_the_kept_questions(
                 )
             )
         )
+        # A saved confirm opens the proposals of the imported session.
+        wait.until(lambda d: d.find_elements(By.CSS_SELECTOR, PROPOSALS_SECTION_SELECTOR))
         # Confirm saved the session; read it back from the core.
         saved = _wait_for_saved_session(live_core, token, saved_id)
     assert saved["end_reason"] == END_REASON_BUTTON, saved
