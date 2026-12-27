@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderReview } from "../src/ui/panel/review";
+import { drawInScope } from "../src/ui/jsx/keptHosts";
 import type { ReviewHandlers } from "../src/types";
 import type { ReviewRow } from "../src/messages";
 import { failureMessage } from "../src/ui/failureMessages";
@@ -215,6 +216,14 @@ describe("renderReview", () => {
     byText(root.querySelector(".review-tree") as Element, "Known").click();
     await flush();
     expect(rows[0]?.state).toBe("new");
+  });
+
+  it("a redraw with changed rows shows the new pressed state", () => {
+    const draw = (rows: ReviewRow[]): void => drawInScope(root, "review", () => renderReview(root, rows, handlers()));
+    draw([row(1, "a", "new")]);
+    expect(pressed(root.querySelector("li") as Element)).toEqual(["true", "false", "false"]);
+    draw([row(1, "a", "known")]);
+    expect(pressed(root.querySelector("li") as Element)).toEqual(["false", "false", "true"]);
   });
 
   it("a failed keyboard save shows the error in the row note and reverts", async () => {

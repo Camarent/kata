@@ -108,12 +108,18 @@ function ReviewRowItem({
     }
   };
 
-  // Ref callbacks run on every render; the menu is appended only the first time.
+  // Ref callbacks run on every render. The menu's own host is made once and then redrawn in place on
+  // every render, so the pressed button follows the current state and focus stays on the same button.
   const attachMenu = (host: HTMLElement | null): void => {
-    if (host === null || host.childElementCount > 0) return;
-    const menu = renderStateMenu(state, choose, "wa-button");
+    if (host === null) return;
+    current.current = state;
+    let menuHost = host.firstElementChild;
+    if (!(menuHost instanceof HTMLElement)) {
+      menuHost = document.createElement("div");
+      host.append(menuHost);
+    }
+    const menu = renderStateMenu(state, choose, "wa-button", false, menuHost);
     menu.setAttribute("aria-label", `State of ${row.label}`);
-    host.append(menu);
   };
 
   const onKeyDown = (event: KeyboardEvent): void => {
@@ -158,18 +164,15 @@ function ReviewView({ rows, handlers, sort, serverDown }: ReviewViewProps): JSX.
   const [openAreas, setOpenAreas] = useState<ReadonlySet<string>>(new Set());
   // Rows saved since the last filter change stay listed, so a row does not vanish under the keyboard focus.
   const [pinned, setPinned] = useState<ReadonlySet<number>>(new Set());
-  // Current states live here, so a redraw keeps saved changes without mutating the caller's rows.
-  const [states, setStates] = useState<ReadonlyMap<number, ReviewState | null>>(
-    () =>
-      new Map<number, ReviewState | null>(
-        rows.map((row) => [row.conceptId, row.state] as const),
-      ),
+  // States saved here override the caller's rows; every other state follows the rows on each redraw.
+  const [saved, setSaved] = useState<ReadonlyMap<number, ReviewState>>(
+    () => new Map(),
   );
 
   if (rows.length === 0) return h("p", null, NO_CONCEPTS);
 
   const stateOf = (row: ReviewRow): ReviewState | null =>
-    states.get(row.conceptId) ?? null;
+    saved.get(row.conceptId) ?? row.state ?? null;
   const matches = (row: ReviewRow): boolean => {
     if (pinned.has(row.conceptId)) return true;
     const state = stateOf(row);
@@ -216,7 +219,7 @@ function ReviewView({ rows, handlers, sort, serverDown }: ReviewViewProps): JSX.
     );
   };
   const onSaved = (conceptId: number, state: ReviewState): void => {
-    setStates((previous) => new Map(previous).set(conceptId, state));
+    setSaved((previous) => new Map(previous).set(conceptId, state));
     setPinned((previous) => new Set(previous).add(conceptId));
   };
 

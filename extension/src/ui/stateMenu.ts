@@ -75,8 +75,10 @@ export function renderStateMenu(
   onChoose: (state: ReviewState) => void | Promise<void>,
   tag: StateButtonTag = "button",
   disabled = false,
+  host?: HTMLElement,
 ): HTMLElement {
-  const menu = mountPreact(StateMenu, { current, onChoose, tag, disabled });
+  // A caller passes the host it drew the menu into before, so the menu is redrawn in place.
+  const menu = mountPreact(StateMenu, { current, onChoose, tag, disabled }, host);
   menu.className = "state-menu";
   menu.setAttribute("role", "group");
   return menu;
