@@ -4,7 +4,7 @@ import type { ScanGraphInput } from "../../coreClientGraph";
 import type { EngineMissing } from "../../engineStatus";
 import type { ScanLeftOut } from "../../sidepanelState";
 import { button, el } from "../dom";
-import { type FailureAction, failureMessage, type LeftOutKind, leftOutText, providerOutcomes } from "../failureMessages";
+import { type FailureAction, type FailureMessage, failureMessage, type LeftOutKind, leftOutText, providerOutcomes } from "../failureMessages";
 import { PIN_TEXT, SCAN_STATUS_COPY, STRIP_PENDING_COPY } from "../strings";
 import { type FailureDetailsContext, renderFailureDetails } from "./failureDetails";
 
@@ -66,6 +66,13 @@ interface ScanStripProps {
   graphPartFailures?: readonly ScanGraphInput[];
   /** Queues one failed graph part again by its index; the Retry of a graph part row. */
   onGraphPartRetry?: (partIndex: number) => void;
+  /** The fatal reason that stopped the scan; a failed part with this code has no row of its own, the banner names it. */
+  fatalCode?: string;
+}
+
+/** Message, details and action of one failed part, as its row and the banner read them. */
+function chunkFailureMessage(chunk: ScanStripChunk, engineMissing: EngineMissing | null | undefined): FailureMessage {
+  return failureMessage(chunk.failedCode ?? UNKNOWN_FAILURE_CODE, providerOutcomes(chunk.failedDetail ?? []), engineMissing ?? null);
 }
 
 /** One failed graph part's row: its number of the page's parts, the failure text and Retry for that part only. */
@@ -172,10 +179,14 @@ export function renderScanStrip(props: ScanStripProps): HTMLElement {
     strip.append(bar);
   }
   wrap.append(strip);
-  if (failed && props.errorText !== undefined) {
-    const error = errorBanner(props.errorText);
+  // With no part done and no error of its own, the banner names the first failed part's reason and its next step.
+  const firstFailed = failedChunks[0];
+  const firstFailedMessage = firstFailed !== undefined && succeeded === 0 ? chunkFailureMessage(firstFailed, props.engineMissing) : undefined;
+  const banner = props.errorText !== undefined ? { message: props.errorText, action: props.errorAction } : firstFailedMessage;
+  if (failed && banner !== undefined) {
+    const error = errorBanner(banner.message);
     const openSettings = props.onOpenSettings;
-    const settingsPage = props.errorAction;
+    const settingsPage = banner.action;
     if (settingsPage !== undefined && openSettings !== undefined) {
       error.append(button(SCAN_STATUS_COPY.openSettings, () => openSettings(settingsPage), "scan-open-settings"));
     }
@@ -185,15 +196,13 @@ export function renderScanStrip(props: ScanStripProps): HTMLElement {
   const onRetryPart = props.onGraphPartRetry;
   const graphParts = onRetryPart === undefined ? [] : (props.graphPartFailures ?? []);
   if (partial) wrap.append(el("p", failedCountText(failedChunks.length), "scan-failed-count"));
+  // Parts that failed with the fatal reason are named by the banner, so they get no row of their own.
+  const rowChunks = failedChunks.filter((chunk) => props.fatalCode === undefined || chunk.failedCode !== props.fatalCode);
   if (partial || graphParts.length > 0) {
     const list = el("ul", undefined, "scan-failed");
-    for (const chunk of partial ? failedChunks : []) {
+    for (const chunk of partial ? rowChunks : []) {
       const item = el("li", undefined, "scan-failed-chunk");
-      const message = failureMessage(
-        chunk.failedCode ?? UNKNOWN_FAILURE_CODE,
-        providerOutcomes(chunk.failedDetail ?? []),
-        props.engineMissing ?? null,
-      );
+      const message = chunkFailureMessage(chunk, props.engineMissing);
       const chunkContext: FailureDetailsContext = chunk.position === undefined ? {} : { chunk: `${chunk.position} ${PIN_TEXT.of} ${chunk.total}` };
       if (chunk.position !== undefined) {
         item.append(el("span", `${STRIP_PENDING_COPY.partLabel} ${chunk.position} ${PIN_TEXT.of} ${chunk.total}`, "scan-failed-number"));
