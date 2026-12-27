@@ -12,6 +12,7 @@ import type { GraphPageOut, GraphTopicOut } from "./coreClient";
 import { renderGraphView, type GraphViewData } from "./ui/panel/graphView";
 import { MatchSection } from "./ui/panel/matchQuestion";
 import { mountPreact } from "./ui/jsx/mount";
+import { keptElement, syncChildren } from "./ui/jsx/keptHosts";
 import type { ReportSend } from "./ui/reportWrong";
 import { renderSortControl, type SortKey, type SortOrder } from "./ui/sortControl";
 import type { FailureDetailsContext } from "./ui/panel/failureDetails";
@@ -122,7 +123,8 @@ function matchBlockOf(state: PanelState, handlers: PanelHandlers): HTMLElement[]
  * strip owns the caption.
  */
 export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLElement {
-  const tab = el("div", undefined, "scan-tab");
+  // The tab, the results section and the status slot are kept across draws, so a kept host inside them (graph, note field) is not moved.
+  const tab = keptElement("scan-tab", () => el("div", undefined, "scan-tab"));
   const scanning = state.status.kind === "scanning";
   const failure = state.status.kind === "error" ? scanFailure(state.status) : null;
   const failedScan = state.status.kind === "error" && state.status.reason === "failed";
@@ -130,7 +132,7 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
   const stripShowsError = failedScan && state.scan !== undefined;
   // A server down disables the Scan page button with its hint. A scan in flight does not: the jobs line shows it, and the boot script ignores a second call.
   const serverDown = state.link?.serverUp === false;
-  const screen = el("section", undefined, "scan-results");
+  const screen = keptElement("scan-results", () => el("section", undefined, "scan-results"));
   const toolbar = el("div", undefined, "scan-toolbar");
   toolbar.append(button(TEXT_SCAN_RESULTS[1], () => void handlers.onScan(), "primary scan-page", serverDown));
   const sortRow = el("div", undefined, "sort-row");
@@ -143,23 +145,24 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
     }),
   );
   toolbar.append(sortRow);
-  screen.append(toolbar);
-  if (serverDown) screen.append(el("span", SCAN_STATUS_COPY.scanPageDisabledHint, "scan-page-hint"));
+  const screenNodes: HTMLElement[] = [toolbar];
+  if (serverDown) screenNodes.push(el("span", SCAN_STATUS_COPY.scanPageDisabledHint, "scan-page-hint"));
   // A loaded page graph stays on the tab under a failed scan's banner.
-  if (state.graph != null) screen.append(renderGraphView(graphViewDataOf(state.graph, state.graphTopics ?? [], state.graphSortOrder, handlers.onReportWrong)));
-  screen.append(...matchBlockOf(state, handlers));
+  if (state.graph != null) screenNodes.push(renderGraphView(graphViewDataOf(state.graph, state.graphTopics ?? [], state.graphSortOrder, handlers.onReportWrong)));
+  screenNodes.push(...matchBlockOf(state, handlers));
   // The usage line appears once the scan has finished: no line while a scan runs or before its first end.
-  if (state.scanUsage !== undefined) screen.append(el("p", scanUsageText(state.scanUsage), "scan-usage"));
+  if (state.scanUsage !== undefined) screenNodes.push(el("p", scanUsageText(state.scanUsage), "scan-usage"));
   if (failure !== null && !stripShowsError) {
-    screen.append(el("p", failure.message, failure.status === "offline" ? "banner warn" : "banner err"));
+    screenNodes.push(el("p", failure.message, failure.status === "offline" ? "banner warn" : "banner err"));
   } else if (state.graph == null && !scanning && state.status.kind === "idle") {
-    screen.append(el("p", state.graphLoading === true ? SCAN_STATE_STRINGS.loadingConcepts : TEXT_SCAN_RESULTS[27], "empty"));
+    screenNodes.push(el("p", state.graphLoading === true ? SCAN_STATE_STRINGS.loadingConcepts : TEXT_SCAN_RESULTS[27], "empty"));
   }
-  tab.append(screen);
+  syncChildren(screen, screenNodes);
   // The one status slot: the scan strip while a scan has chunks, and the server-unreachable banner. It is the first child, above the Scan page button.
-  const slot = el("div", undefined, "scan-status-slot");
+  const slot = keptElement("scan-status-slot", () => el("div", undefined, "scan-status-slot"));
+  const slotNodes: HTMLElement[] = [];
   if (state.scan !== undefined) {
-    slot.append(renderScanStrip({
+    slotNodes.push(renderScanStrip({
       running: state.scan.running,
       stopped: state.scan.stopped === true,
       failed: failure !== null,
@@ -184,12 +187,15 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
       onGraphPartRetry: (partIndex) => void handlers.onGraphPartRetry?.(partIndex),
     }));
   }
-  if (serverDown) slot.append(errorBanner(SCAN_STATUS_COPY.serverUnreachable));
-  if (slot.childElementCount > 0) tab.prepend(slot);
+  if (serverDown) slotNodes.push(errorBanner(SCAN_STATUS_COPY.serverUnreachable));
+  syncChildren(slot, slotNodes);
+  const tabNodes: HTMLElement[] = [screen];
   // A stored engine note means no engine ran for the last call: matching is paused, and the note names why.
   const missing = state.storedEngineMissing ?? null;
-  if (missing !== null) tab.append(el("p", `${SCAN_STATE_STRINGS.matchPaused} ${ENGINE_MISSING_TEXT[missing]}`, "match-paused"));
+  if (missing !== null) tabNodes.push(el("p", `${SCAN_STATE_STRINGS.matchPaused} ${ENGINE_MISSING_TEXT[missing]}`, "match-paused"));
   // The status line is the strip's job while a strip exists; without one, the line keeps the state word.
-  if (failure === null && state.scan === undefined) tab.append(el("p", statusText(state.status), "status"));
+  if (failure === null && state.scan === undefined) tabNodes.push(el("p", statusText(state.status), "status"));
+  // The status slot is the first child, above the Scan page button, and only when it has a node.
+  syncChildren(tab, slot.childElementCount > 0 ? [slot, ...tabNodes] : tabNodes);
   return tab;
 }
