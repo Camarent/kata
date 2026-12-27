@@ -48,6 +48,7 @@ type ExamModeBackend = Pick<
   | "examModeState"
   | "examModeSaveResult"
   | "examModeProposals"
+  | "examModeProposalsWhy"
   | "examModeConfirm"
   | "examModeDismiss"
   | "examModeSignal"
@@ -122,6 +123,10 @@ export function createExamModeBackend({ examClient, examFlag, storage, stopResca
 
     async examModeProposals() {
       return examApi.listProposals(await examClient(), await requireExamSession());
+    },
+
+    async examModeProposalsWhy() {
+      return examApi.proposalsWhy(await examClient(), await requireExamSession());
     },
 
     async examModeConfirm(key, topicId) {

@@ -313,6 +313,7 @@ export type PanelMessage =
   | { type: "panel:examMode:state" }
   | { type: "panel:examMode:saveResult"; input: ExamModeResultIn }
   | { type: "panel:examMode:proposals" }
+  | { type: "panel:examMode:proposalsWhy" }
   | { type: "panel:examMode:confirm"; key: string; topicId?: number }
   | { type: "panel:examMode:dismiss"; key: string }
   | { type: "panel:examMode:importStart"; text: string }

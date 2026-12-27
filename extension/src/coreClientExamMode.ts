@@ -70,6 +70,11 @@ export interface ExamModeProposalDecision {
   concept_id: number | null;
 }
 
+/** Why a session has no proposals (`WhyOut`); `reason` is null when it has some. */
+export interface ExamModeProposalsWhy {
+  reason: "no_questions" | "pending" | "not_analysed" | "no_concepts" | null;
+}
+
 /** `POST /exam-mode/sessions`: the caller's open session, or a new one. */
 export function startSession(client: CoreClient, siteHost?: string): Promise<ExamModeSession> {
   const body = siteHost === undefined ? {} : { site_host: siteHost };
@@ -129,6 +134,11 @@ export function postPage(
 /** `GET /exam-mode/sessions/{id}/proposals`: the topic proposals of a closed session. */
 export function listProposals(client: CoreClient, sessionId: number): Promise<ExamModeProposal[]> {
   return client.request("GET /exam-mode/sessions/{session_id}/proposals", { path: { session_id: sessionId } });
+}
+
+/** `GET /exam-mode/sessions/{id}/proposals/why`: why the session has no proposals (`WhyOut`); null when it has some. */
+export function proposalsWhy(client: CoreClient, sessionId: number): Promise<ExamModeProposalsWhy> {
+  return client.request("GET /exam-mode/sessions/{session_id}/proposals/why", { path: { session_id: sessionId } });
 }
 
 /** `POST /exam-mode/sessions/{id}/proposals/confirm`: confirm a proposal; `topicId` is needed for a name proposal. */

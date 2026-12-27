@@ -188,6 +188,7 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
   "panel:examMode:state": (backend) => refusable(() => backend.examModeState()),
   "panel:examMode:saveResult": (backend, message) => refusable(() => backend.examModeSaveResult(message.input)),
   "panel:examMode:proposals": (backend) => refusable(() => backend.examModeProposals()),
+  "panel:examMode:proposalsWhy": (backend) => refusable(() => backend.examModeProposalsWhy()),
   "panel:examMode:confirm": (backend, message) =>
     refusable(() => backend.examModeConfirm(message.key, message.topicId)),
   "panel:examMode:dismiss": (backend, message) => refusable(() => backend.examModeDismiss(message.key)),

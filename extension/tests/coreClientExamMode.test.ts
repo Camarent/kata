@@ -11,6 +11,7 @@ import {
   listProposals,
   postImport,
   postSignal,
+  proposalsWhy,
   saveResult,
   startSession,
 } from "../src/coreClientExamMode";
@@ -175,6 +176,16 @@ describe("proposal calls", () => {
     const got = await listProposals(clientWith(fetchImpl), 7);
     expect(seen(fetchImpl.calls)).toEqual([{ url: `${BASE}/exam-mode/sessions/7/proposals`, method: "GET", body: undefined }]);
     expect(got).toEqual(rows);
+  });
+
+  it("proposalsWhy GETs the why path of the session", async () => {
+    const fetchImpl = fakeCoreFetch({
+      "GET /exam-mode/sessions/{session_id}/proposals/why": () =>
+        coreReply("GET /exam-mode/sessions/{session_id}/proposals/why", { reason: "no_questions" }),
+    });
+    const got = await proposalsWhy(clientWith(fetchImpl), 7);
+    expect(seen(fetchImpl.calls)).toEqual([{ url: `${BASE}/exam-mode/sessions/7/proposals/why`, method: "GET", body: undefined }]);
+    expect(got).toEqual({ reason: "no_questions" });
   });
 
   it("confirmProposal POSTs key and topic id", async () => {
