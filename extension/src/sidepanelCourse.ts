@@ -19,11 +19,16 @@ export async function loadPanelLists(api: Pick<PanelChromeLike, "runtime">, stat
   state.lists = Array.isArray(lists) ? (lists as NamedList[]) : [];
 }
 
-/** Ready courses for the Courses tab; a refused list leaves it empty and marks the load as failed. */
+/**
+ * Ready courses for the Courses tab. A refused reply keeps the list already shown (so a refused reload does not
+ * blank the tab or stop the course poll) and marks the load as failed.
+ */
 export async function loadPanelCourses(api: Pick<PanelChromeLike, "runtime">, state: PanelState): Promise<void> {
   const reply = await api.runtime.sendMessage({ type: "panel:courses" });
-  const list = reply.ok ? (reply.data as CourseList | undefined) : undefined;
-  state.courses = list && Array.isArray(list.items) ? list.items : [];
+  if (reply.ok) {
+    const list = reply.data as CourseList | undefined;
+    state.courses = list && Array.isArray(list.items) ? list.items : [];
+  }
   state.coursesFailed = !reply.ok;
 }
 

@@ -87,6 +87,21 @@ describe("coursePoll", () => {
     poll.stop();
   });
 
+  it("a refused reload keeps the listed course, shows the load error and keeps the timer running", async () => {
+    const state = panelState({ courses: [queued] });
+    const sendMessage = vi.fn(async (): Promise<PanelReply> => ({ ok: false, error: "background did not answer" }));
+    const api = { runtime: { sendMessage } };
+    const draw = vi.fn();
+    const poll = coursePoll({ state, reload: () => loadPanelCourses(api, state), draw });
+    poll.start();
+    await vi.advanceTimersByTimeAsync(COURSE_POLL_INTERVAL_MS);
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+    expect(state.courses).toEqual([queued]);
+    expect(state.coursesFailed).toBe(true);
+    expect(vi.getTimerCount()).toBe(1);
+    poll.stop();
+  });
+
   it("a regenerate moves an open preview to the new version and its concepts", async () => {
     const state = panelState({
       courses: [ready],
