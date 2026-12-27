@@ -11,7 +11,12 @@ import {
 import { setConcepts } from "../src/overlayActions";
 import { createPageMarks } from "../src/pageMarks";
 import { scanBlocks, BLOCK_ATTR } from "../src/scanner";
-import type { HighlightResult } from "../src/highlight";
+import {
+  clearHighlights,
+  STYLE_ID,
+  type HighlightResult,
+} from "../src/highlight";
+import { queryAllDeep, queryDeep } from "./helpers/shadow";
 import type { ScanConceptItem } from "../src/coreClientTypes";
 import type {
   ContentMessage,
@@ -292,6 +297,79 @@ describe("mark:drop redraws the page without the dropped concept", () => {
       3,
     ]);
   });
+
+  it("redraws the block menu row and the quiz pin without the dropped concept", () => {
+    document.body.innerHTML = `<p>${LONG} Generics help here.</p>`;
+    scanBlocks(document);
+    const block = document.querySelector<HTMLElement>(`[${BLOCK_ATTR}]`);
+    if (block === null) throw new Error("block missing");
+    const blockId = block.getAttribute(BLOCK_ATTR) ?? "";
+    const marks = createPageMarks();
+    const runtime: RuntimeLike = {
+      onMessage: { addListener: () => undefined },
+      sendMessage: async () => ({ ok: true }),
+    };
+    const overlay = createOverlayHost(runtime);
+    const gate: ContentGate = {
+      highlightAllowed: () => true,
+      overlayAllowed: () => true,
+      jokeAllowed: () => false,
+      quizPinAllowed: () => true,
+    };
+    const rowLabels = (): (string | null)[] => {
+      block.dispatchEvent(new MouseEvent("mouseover"));
+      const menu = queryDeep(document, "#kata-block-menu-host") as Element | null;
+      return Array.from(
+        menu?.shadowRoot?.querySelectorAll(".concept-row .menu-note") ?? [],
+        (note) => note.textContent,
+      );
+    };
+    const pins = (): number =>
+      queryAllDeep(document, ".kata-quiz-pin").length;
+    try {
+      // Two new concepts is the pin minimum: dropping one must take the pin away.
+      handleContentMessage(
+        {
+          type: "highlight",
+          results: [
+            resultFor(blockId, [concept("Generics", 7), concept("words", 3)]),
+          ],
+        },
+        document,
+        overlay,
+        gate,
+        marks,
+      );
+      expect(rowLabels()).toEqual(["Generics", "words"]);
+      expect(pins()).toBe(1);
+      handleContentMessage(
+        { type: "mark:drop", conceptId: 7 },
+        document,
+        overlay,
+        gate,
+        marks,
+      );
+      expect(rowLabels()).toEqual(["words"]);
+      expect(pins()).toBe(0);
+    } finally {
+      overlay.clear();
+      clearHighlights(document);
+      document.body.innerHTML = "";
+    }
+  });
+
+  it("adds no highlight styles when mark:drop reaches a tab with no results", () => {
+    const { doc } = docWithConcept();
+    handleContentMessage(
+      { type: "mark:drop", conceptId: 7 },
+      doc,
+      undefined,
+      OPEN,
+      createPageMarks(),
+    );
+    expect(doc.getElementById(STYLE_ID)).toBeNull();
+    expect(doc.adoptedStyleSheets ?? []).toHaveLength(0);
+  });
 });
 
 describe("a redraw keeps the states the user set on the page", () => {
@@ -322,7 +400,6 @@ describe("a redraw keeps the states the user set on the page", () => {
       overlay,
       gate,
       marks,
-      store,
     );
     handleContentMessage(
       { type: "mark:drop", conceptId: 3 },
@@ -330,7 +407,6 @@ describe("a redraw keeps the states the user set on the page", () => {
       overlay,
       gate,
       marks,
-      store,
     );
     expect(
       doc.querySelector(`[data-kata-concept="7"]`)?.getAttribute("data-state"),
@@ -365,7 +441,6 @@ describe("a redraw keeps the states the user set on the page", () => {
       overlay,
       gate,
       marks,
-      store,
     );
     handleContentMessage(
       { type: "highlight", results: second },
@@ -373,7 +448,6 @@ describe("a redraw keeps the states the user set on the page", () => {
       overlay,
       gate,
       marks,
-      store,
     );
     expect(
       doc.querySelector(`[data-kata-concept="7"]`)?.getAttribute("data-state"),

@@ -194,8 +194,6 @@ export function handleContentMessage(
   overlay?: OverlayHost,
   gate: ContentGate = OPEN_GATE,
   marks: PageMarks = createPageMarks(),
-  // Unused by the draw path (marks alone decide the drawn state); kept so callers still pass the page's store.
-  lastAction: LastActionStore = createLastActionStore(),
 ): ScanResponse | undefined {
   switch (message.type) {
     case "scan": {
@@ -236,7 +234,8 @@ export function handleContentMessage(
       // The kept results stay; only the drawn marks change. Exam mode on: nothing is drawn, so nothing changes.
       if (message.type === "mark:drop") marks.drop(message.conceptId);
       else marks.allow(message.conceptId);
-      if (!gate.highlightAllowed()) return undefined;
+      // A tab with no results has nothing drawn: drawing would only add the highlight styles.
+      if (!gate.highlightAllowed() || marks.current().length === 0) return undefined;
       ownWrite(() => {
         overlay?.clear();
         clearHighlights(doc);
@@ -297,7 +296,7 @@ export function registerContentScript(
       sendResponse(undefined);
       return false;
     }
-    sendResponse(handleContentMessage(message, doc, overlay, gate, marks, lastAction));
+    sendResponse(handleContentMessage(message, doc, overlay, gate, marks));
     return false;
   });
 }
