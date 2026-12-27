@@ -227,6 +227,8 @@ async function attemptCloud(
     };
   // Checked when the gate hands over the turn, not earlier: a call that waited for the cloud lane may no longer fit the budget.
   // Checked when the gate hands over the turn, not earlier: a call that waited for the cloud lane may no longer fit the budget.
+  // False when the budget ran out before the send: that timeout is the engine's own, not a cloud answer.
+  let sent = false;
   const send = (): ReturnType<
     (typeof adaptersByKind)[typeof key.kind]["call"]
   > => {
@@ -234,6 +236,7 @@ async function attemptCloud(
     if (elapsed + CLOUD_CALL_TIMEOUT_MS > RELAY_ANSWER_BUDGET_MS) {
       return Promise.resolve({ kind: "failure", reason: "timeout" });
     }
+    sent = true;
     return adaptersByKind[key.kind].call(
       request,
       { baseUrl: key.baseUrl, model: key.model, key: key.apiKey },
@@ -245,7 +248,10 @@ async function attemptCloud(
   if (posted.kind === "failure")
     return {
       kind: "ran",
-      outcome: { kind: "failure", reason: relayReasonOf(posted) },
+      outcome: {
+        kind: "failure",
+        reason: sent ? relayReasonOf(posted) : posted.reason,
+      },
     };
   return { kind: "ran", outcome: toOutcome("cloud", posted) };
 }
@@ -293,7 +299,8 @@ export async function runEngine(
 ): Promise<EngineOutcome> {
   // Read before the first await: the answer budget starts at the lease, not after the storage reads.
   const startedAt = deps.clock.now();
-  if (call?.route !== undefined) return runRouted(call, request, deps, startedAt);
+  if (call?.route !== undefined)
+    return runRouted(call, request, deps, startedAt);
   const order = await loadEngineOrder(deps.storage);
   const ctx: EngineContext = {
     settings: await loadLocalModelSettings(deps.storage),
