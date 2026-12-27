@@ -916,13 +916,15 @@ export const TEXT_SOURCE_ADD = [
   "Paste text",
   "Choose file",
   "Use current page",
-  "Use a course",
   "Add source",
   "Cancel",
   "Reading the source...",
   "Could not read this source.",
   "Nothing here looks like teaching content.",
 ] as const;
+
+/** Reason line on the add-source screen when the track has no goal yet: no source is sent. */
+export const SOURCE_ADD_NO_GOAL = "This track has no goal yet. Set a goal before you add a source.";
 
 export const TEXT_SOURCE_CONFIRM_TREE = [
   "Confirm new topics",

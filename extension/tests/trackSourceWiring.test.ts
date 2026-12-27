@@ -6,6 +6,7 @@ import type { PickedTextFile } from "../src/sourcePickers";
 import type { TrackTreeInput } from "../src/trackTree";
 import { renderTracksView } from "../src/trackViews";
 import { leftOutText, refusalText } from "../src/ui/failureMessages";
+import { SOURCE_ADD_NO_GOAL } from "../src/ui/strings";
 
 const rows: TrackTreeInput[] = [{ id: 1, label: "Ownership", topic: "Memory", area: "Rust" }];
 const page = { url: "https://example.org/notes/borrow?utm=1#top", text: "Borrowing is lending." };
@@ -174,8 +175,16 @@ describe("add-source file and page wiring", () => {
     state.sourceAddStatus = undefined;
     handlers.sourceAdd?.onAddSource("pasted text");
     await vi.waitFor(() => expect(state.sourceAddStatus).toBe("failed"));
-    expect(state.trackScreen).toEqual({ kind: "source-add", trackId: 1 });
-    expect(state.trackScreen).not.toHaveProperty("reason");
+    expect(state.trackScreen).toEqual({ kind: "source-add", trackId: 1, reason: SOURCE_ADD_NO_GOAL });
+    expect(added()).toHaveLength(0);
+  });
+
+  it("adding a source on a track with no goal shows the no-goal reason line and sends nothing", async () => {
+    const { state, handlers, added, screenText } = setup(() => Promise.resolve({}));
+    state.trackGoalIds = {};
+    handlers.sourceAdd?.onAddSource("pasted text");
+    await vi.waitFor(() => expect(state.sourceAddStatus).toBe("failed"));
+    expect(screenText()).toContain(SOURCE_ADD_NO_GOAL);
     expect(added()).toHaveLength(0);
   });
 

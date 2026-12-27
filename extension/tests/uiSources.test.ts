@@ -32,25 +32,25 @@ describe("source and exam screens, one test per inventory state", () => {
   });
 
   describe("add source", () => {
-    const [TITLE, PASTE, CHOOSE_FILE, USE_PAGE, USE_COURSE, SUBMIT, CANCEL, READING, FAILED, NOT_TEACHING] = TEXT_SOURCE_ADD;
+    const [TITLE, PASTE, CHOOSE_FILE, USE_PAGE, SUBMIT, CANCEL, READING, FAILED, NOT_TEACHING] = TEXT_SOURCE_ADD;
     const handlers = (): SourceAddHandlers => ({
       onPasteText: vi.fn(),
       onChooseFile: vi.fn(),
       onUsePage: vi.fn(),
-      onUseCourse: vi.fn(),
       onDraftInput: vi.fn(),
       onAddSource: vi.fn(),
       onCancel: vi.fn(),
     });
 
-    it("idle: title, the four ways to give a source, Add source and Cancel", () => {
+    it("idle: title, the three ways to give a source, Add source and Cancel", () => {
       root.append(renderSourceAdd({ status: "idle" }, handlers()));
       expect(textsOf(root, "h2")).toEqual([TITLE]);
-      expect(textsOf(root, "wa-button")).toEqual([PASTE, CHOOSE_FILE, USE_PAGE, USE_COURSE, SUBMIT, CANCEL]);
+      expect(textsOf(root, "wa-button")).toEqual([PASTE, CHOOSE_FILE, USE_PAGE, SUBMIT, CANCEL]);
       expect(root.querySelector(".status")).toBeNull();
+      expect(root.querySelector(".use-course")).toBeNull();
     });
 
-    it("idle: the paste box shows under the four options once the draft is open, and no box before it", () => {
+    it("idle: the paste box shows under the three options once the draft is open, and no box before it", () => {
       const h = handlers();
       root.append(renderSourceAdd({ status: "idle" }, h));
       expect(root.querySelector("textarea.paste-text-input")).toBeNull();
@@ -67,13 +67,11 @@ describe("source and exam screens, one test per inventory state", () => {
       buttonNamed(root, PASTE).click();
       buttonNamed(root, CHOOSE_FILE).click();
       buttonNamed(root, USE_PAGE).click();
-      buttonNamed(root, USE_COURSE).click();
       buttonNamed(root, SUBMIT).click();
       buttonNamed(root, CANCEL).click();
       expect(h.onPasteText).toHaveBeenCalledTimes(1);
       expect(h.onChooseFile).toHaveBeenCalledTimes(1);
       expect(h.onUsePage).toHaveBeenCalledTimes(1);
-      expect(h.onUseCourse).toHaveBeenCalledTimes(1);
       // No text typed: submit sends nothing.
       expect(h.onAddSource).not.toHaveBeenCalled();
       expect(h.onCancel).toHaveBeenCalledTimes(1);

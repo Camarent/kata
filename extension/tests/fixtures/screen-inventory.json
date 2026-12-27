@@ -2591,11 +2591,6 @@
         "target": "none"
       },
       {
-        "label": "Use a course",
-        "action": "pick a course as a source",
-        "target": "none"
-      },
-      {
         "label": "Add source",
         "action": "read the source and find topics",
         "target": "source-confirm-tree"
@@ -2626,7 +2621,6 @@
       "Paste text",
       "Choose file",
       "Use current page",
-      "Use a course",
       "Add source",
       "Cancel",
       "Reading the source...",

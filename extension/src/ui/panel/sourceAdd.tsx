@@ -4,7 +4,7 @@ import { mountPreact } from "../jsx/mount";
 import "../jsx/webAwesomeTags";
 import { TEXT_SOURCE_ADD } from "../strings";
 
-const [TITLE, PASTE, CHOOSE_FILE, USE_PAGE, USE_COURSE, SUBMIT, CANCEL, READING, FAILED, NOT_TEACHING] = TEXT_SOURCE_ADD;
+const [TITLE, PASTE, CHOOSE_FILE, USE_PAGE, SUBMIT, CANCEL, READING, FAILED, NOT_TEACHING] = TEXT_SOURCE_ADD;
 
 /** Where the add-source screen stands: idle, reading the chosen source, or a read that failed or found no teaching content. */
 type SourceAddStatus = "idle" | "reading" | "failed" | "not-teaching";
@@ -24,7 +24,6 @@ export interface SourceAddHandlers {
   onPasteText: () => void;
   onChooseFile: () => void;
   onUsePage: () => void;
-  onUseCourse: () => void;
   /** Stores each typed change of the paste box; does not redraw. */
   onDraftInput: (text: string) => void;
   /** Submits the pasted text; never called with empty or blank text. */
@@ -37,7 +36,7 @@ interface SourceAddScreenProps {
   readonly handlers: SourceAddHandlers;
 }
 
-/** Add-source screen body: the four source options, the paste box once Paste text is chosen, the status line for the read, and Add source and Cancel. */
+/** Add-source screen body: the three source options, the paste box once Paste text is chosen, the status line for the read, and Add source and Cancel. */
 function SourceAdd({ props, handlers }: SourceAddScreenProps): JSX.Element {
   const reading = props.status === "reading";
   const draft = props.draft;
@@ -54,9 +53,6 @@ function SourceAdd({ props, handlers }: SourceAddScreenProps): JSX.Element {
       </wa-button>
       <wa-button class="btn use-page" type="button" onClick={() => handlers.onUsePage()}>
         {USE_PAGE}
-      </wa-button>
-      <wa-button class="btn use-course" type="button" onClick={() => handlers.onUseCourse()}>
-        {USE_COURSE}
       </wa-button>
       {draft !== undefined && (
         <textarea
@@ -86,8 +82,8 @@ function SourceAdd({ props, handlers }: SourceAddScreenProps): JSX.Element {
 }
 
 /**
- * Add-source screen: the four ways to give a source (Paste text, Choose file, Use current page,
- * Use a course), the Add source submit and Cancel. While a read runs the screen shows "Reading the
+ * Add-source screen: the three ways to give a source (Paste text, Choose file, Use current page),
+ * the Add source submit and Cancel. While a read runs the screen shows "Reading the
  * source..." and every control stays enabled; a second submit is ignored. A failed read shows "Could not read this source.", and a
  * source with no teaching content shows "Nothing here looks like teaching content.".
  */
