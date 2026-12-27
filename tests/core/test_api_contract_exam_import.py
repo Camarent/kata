@@ -31,6 +31,7 @@ QUESTION_KEYS = {
     "question",
     "choices",
     "answer",
+    "picked",
     "correct",
     "topic_id",
     "proposed_topic",
@@ -51,7 +52,13 @@ def _output() -> dict[str, Any]:
     return {
         "title": "Biology",
         "questions": [
-            {"question": f"Q{n}?", "choices": ["x", "y"], "answer": "x", "correct": True}
+            {
+                "question": f"Q{n}?",
+                "choices": ["x", "y"],
+                "answer": "x",
+                "picked": "x",
+                "correct": True,
+            }
             for n in range(3)
         ],
     }
