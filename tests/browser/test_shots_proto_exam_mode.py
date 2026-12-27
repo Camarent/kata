@@ -248,9 +248,13 @@ def _setup_import(ctx: ShotContext) -> None:
 
 
 def _assert_inside_width(driver: Any, selector: str) -> None:
-    """Assert every element matching selector lies inside the window width (left and right edges)."""
+    """Assert every element matching selector lies inside the window width (left and right edges).
+
+    Checks every match and only the width: assert_selector_inside_window checks just the first match and
+    also the height, so it is not used here. Also used for the empty proposal list (p.em-prop-empty).
+    """
     edges = driver.execute_script(EDGES_SCRIPT, selector)
-    assert edges, f"no {selector} in the import preview"
+    assert edges, f"no element matches {selector}"
     inner_width = driver.execute_script("return window.innerWidth")
     for left, right in edges:
         assert left >= 0 and right <= inner_width, (
