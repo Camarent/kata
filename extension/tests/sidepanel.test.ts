@@ -1163,7 +1163,7 @@ describe("renderPanel", () => {
     ).toBe("127.0.0.1");
   });
 
-  it("does not restore typed text into a labelled input outside the local model sections", () => {
+  it("keeps typed text in the review search field when the panel is drawn again", () => {
     const state: PanelState = {
       session,
       status: { kind: "idle" },
@@ -1178,7 +1178,7 @@ describe("renderPanel", () => {
 
     expect(
       root.querySelector<HTMLInputElement>("input.review-search")?.value,
-    ).toBe("");
+    ).toBe("ser");
   });
 
   const courses = [

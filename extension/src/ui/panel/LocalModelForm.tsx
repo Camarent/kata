@@ -50,13 +50,33 @@ function localModelStatusClass(probe: ProbeResult | null): string {
   return probe.ok ? "local-model-status ok" : "local-model-status err";
 }
 
+/** The input key of each settings object. Newly loaded settings and every draw that shows a save get a new key, which remounts the inputs. */
+const inputKeys = new WeakMap<LocalModelSettings, number>();
+let inputKeyCount = 0;
+
+/**
+ * The key of the form's inputs for view. Views that carry the same settings object (a probe or notice change)
+ * keep its key, so typed text survives a redraw; a draw that shows a successful save, or settings the form
+ * has not drawn before, gets a new key and shows the stored values.
+ */
+function viewKey(view: LocalModelView | undefined): string {
+  if (view === undefined) return "none";
+  if (view.saved === true || !inputKeys.has(view.settings)) {
+    inputKeyCount += 1;
+    inputKeys.set(view.settings, inputKeyCount);
+  }
+  return String(inputKeys.get(view.settings));
+}
+
 /**
  * Local model section of the Settings tab: address, port, the answer line, a check button and the
  * settings form (host and port; the model table is not edited here). Save asks for the host permission first (sidepanelLocalModel.ts).
- * The inputs stay uncontrolled, so typed values survive a redraw through the panel's input snapshot.
+ * The inputs stay uncontrolled, so typed values survive a redraw. A draw that shows a save remounts them
+ * (the key changes), so they show the stored values instead of the typed ones.
  */
 function LocalModelForm({ view, handlers }: { view: LocalModelView | undefined; handlers: LocalModelHandlers }): JSX.Element {
   const settings = view?.settings ?? DEFAULT_LOCAL_MODEL_SETTINGS;
+  const inputsKey = viewKey(view);
   // The warning follows the typed host, not the stored one, so it shows before the form is saved.
   // Typing sets this state; Preact redraws the warning on the next tick. A panel redraw starts again from the stored host.
   const [warningHost, setWarningHost] = useState(settings.host);
@@ -95,6 +115,7 @@ function LocalModelForm({ view, handlers }: { view: LocalModelView | undefined; 
         <label class="local-model-field">
           Host
           <input
+            key={inputsKey}
             type="text"
             defaultValue={settings.host}
             aria-label="Host"
@@ -104,7 +125,7 @@ function LocalModelForm({ view, handlers }: { view: LocalModelView | undefined; 
         </label>
         <label class="local-model-field">
           Port number
-          <input type="number" defaultValue={String(settings.port)} aria-label="Port number" class="local-model-port-input" />
+          <input key={inputsKey} type="number" defaultValue={String(settings.port)} aria-label="Port number" class="local-model-port-input" />
         </label>
         <button type="submit" class="btn primary local-model-save">
           Save settings

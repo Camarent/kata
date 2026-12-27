@@ -57,7 +57,9 @@ export function renderReview(
   sort: ReviewSortChoice = DEFAULT_REVIEW_SORT,
   serverDown = false,
 ): void {
-  root.replaceChildren(mountPreact(ReviewView, { rows, handlers, sort, serverDown }));
+  const host = mountPreact(ReviewView, { rows, handlers, sort, serverDown });
+  // A kept host already in place is not detached and re-appended, so it keeps its focus.
+  if (root.firstElementChild !== host) root.replaceChildren(host);
 }
 
 /** Move focus to the first button of the neighbouring row. */

@@ -63,7 +63,8 @@ function SourceAdd({ props, handlers }: SourceAddScreenProps): JSX.Element {
           ref={boxRef}
           class="paste-text-input"
           aria-label={PASTE}
-          value={draft}
+          // Uncontrolled: Preact re-applies a value prop on re-render, which would wipe typed text.
+          defaultValue={draft}
           onInput={(event) => handlers.onDraftInput(event.currentTarget.value)}
         />
       )}

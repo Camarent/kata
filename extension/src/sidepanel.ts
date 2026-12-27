@@ -6,10 +6,10 @@ import { renderJobsLine } from "./ui/panel/jobsLine";
 import { routeScreen } from "./ui/panel/router";
 import { TabBar } from "./ui/panel/TabBar";
 import { mountPreact } from "./ui/jsx/mount";
+import { drawInScope, syncChildren } from "./ui/jsx/keptHosts";
 import { EXAM_MODE_TEXT } from "./ui/strings";
 import type { PanelHandlers, PanelTab } from "./types";
 import type { PanelState } from "./sidepanelState";
-import { restoreInputs, snapshotInputs } from "./sidepanelInputs";
 import { renderCoursesView } from "./sidepanelCoursesView";
 import { renderReviewQuiz } from "./sidepanelReviewView";
 import { renderScanTab } from "./sidepanelViews";
@@ -45,63 +45,67 @@ function importEntryButton(onOpenImport: () => void): HTMLElement {
  * the error line shows on every tab when exam mode has an error.
  * Settings holds no exam control. The exam result entry button is on the track detail.
  */
-function drawExamControls(root: HTMLElement, state: PanelState, onOpenImport: (() => void) | undefined, scoped: boolean): void {
+function drawExamControls(out: HTMLElement[], state: PanelState, onOpenImport: (() => void) | undefined, scoped: boolean): void {
   if (scoped && state.examMode === true) {
-    root.append(el("p", EXAM_MODE_TEXT.switchEffect, "em-switch-effect"));
-    if (onOpenImport !== undefined) root.append(importEntryButton(onOpenImport));
+    out.push(el("p", EXAM_MODE_TEXT.switchEffect, "em-switch-effect"));
+    if (onOpenImport !== undefined) out.push(importEntryButton(onOpenImport));
   }
   // Exam mode errors (core unreachable, idle end) show under the header.
   const status = state.status;
-  if (isExamModeError(status)) root.append(el("p", statusText(status), "status"));
+  if (isExamModeError(status)) out.push(el("p", statusText(status), "status"));
+}
+
+/**
+ * The screen identity of a draw: a change of it drops the kept hosts, so typed text and state of the old screen
+ * never show on the new one (for example track detail A then B).
+ */
+function screenKey(state: PanelState): string {
+  const trackScreen = state.trackScreen;
+  const trackId = trackScreen !== null && trackScreen !== undefined && "trackId" in trackScreen ? trackScreen.trackId : null;
+  return JSON.stringify([
+    state.session === null,
+    state.changing === true,
+    currentTab(state),
+    state.settingsPage ?? null,
+    state.examScreen?.kind ?? null,
+    trackScreen?.kind ?? null,
+    trackId,
+    state.coursePreview?.courseId ?? null,
+    state.courseGenerate === true,
+    state.listCreate != null,
+    state.listScreen?.name ?? null,
+    state.coursePage != null,
+    state.queue != null,
+  ]);
 }
 
 /** Draws the panel into root: sign-in form when signed out, else the tab bar and the current tab's screen. */
 export function renderPanel(root: HTMLElement, state: PanelState, handlers: PanelHandlers): void {
-  const typed = snapshotInputs(root);
-  drawPanel(root, state, handlers);
-  // A successful save wins on the draw while state.localModel.saved is set: its stored values replace what was typed.
-  // The save handler clears the flag after that draw, so later draws keep the typed values.
-  restoreInputs(root, typed, state.localModel?.saved !== true);
+  drawInScope(root, screenKey(state), () => {
+    syncChildren(root, drawPanel(state, handlers));
+  });
 }
 
-/**
- * The sign-in or signed-out host drawn last into each panel root, with its screen id. A redraw of the
- * same screen renders into that host, so the form keeps its typed URL, error and busy state. Any other draw drops the entry.
- */
-const signInHosts = new WeakMap<HTMLElement, { screen: "signin" | "signed-out"; host: HTMLElement }>();
-
-/** The kept host of `screen` in `root`, or undefined when the last draw showed another screen. */
-function keptHost(root: HTMLElement, screen: "signin" | "signed-out"): HTMLElement | undefined {
-  const kept = signInHosts.get(root);
-  return kept?.screen === screen ? kept.host : undefined;
-}
-
-function drawPanel(root: HTMLElement, state: PanelState, handlers: PanelHandlers): void {
-  const signInKept = keptHost(root, "signin");
-  const signedOutKept = keptHost(root, "signed-out");
-  signInHosts.delete(root);
-  root.replaceChildren();
+/** The nodes of the panel for state, in order; the caller places them in the panel root. */
+function drawPanel(state: PanelState, handlers: PanelHandlers): HTMLElement[] {
+  const out: HTMLElement[] = [];
   if (state.session === null || state.changing) {
     const prefill = state.pendingUrl ?? state.session?.baseUrl ?? "";
     // Signed out after an error shows the signed-out notice; a first run shows the sign-in form.
     if (state.session === null && state.status.kind === "error") {
-      const host = routeScreen("signed-out", { prefill, host: signedOutKept }, handlers);
-      signInHosts.set(root, { screen: "signed-out", host });
-      root.append(host);
+      out.push(routeScreen("signed-out", { prefill }, handlers));
     } else {
       const connected = state.session !== null && state.link?.serverUp === true;
-      const host = routeScreen("signin", { prefill, canCancel: state.session !== null, connected, host: signInKept }, handlers);
-      signInHosts.set(root, { screen: "signin", host });
-      root.append(host);
+      out.push(routeScreen("signin", { prefill, canCancel: state.session !== null, connected }, handlers));
     }
     if (state.status.kind === "error" || state.status.kind === "notice") {
-      root.append(el("p", statusText(state.status), "status"));
+      out.push(el("p", statusText(state.status), "status"));
     }
-    return;
+    return out;
   }
   if (state.queue != null) {
-    root.append(routeScreen("offline-queue", { marks: state.queue }, handlers));
-    return;
+    out.push(routeScreen("offline-queue", { marks: state.queue }, handlers));
+    return out;
   }
   const tab = currentTab(state);
   const focusToggle = handlers.onFocusToggle === undefined ? undefined : {
@@ -112,19 +116,19 @@ function drawPanel(root: HTMLElement, state: PanelState, handlers: PanelHandlers
   const examScoped = tab === "scan" || (tab === "tracks" && state.trackScreen?.kind === "detail");
   const onExamModeToggle = handlers.onExamModeToggle;
   const examToggle = !examScoped || onExamModeToggle === undefined ? undefined : { on: state.examMode === true, onToggle: onExamModeToggle };
-  root.append(renderConnection(state.link, () => void handlers.onTab("settings"), focusToggle, examToggle));
-  if (state.link !== undefined) root.append(routeScreen("conn-detail", state.link, handlers));
-  drawExamControls(root, state, handlers.onOpenExamImport, examScoped);
-  root.append(mountPreact(TabBar, { current: tab, onTab: handlers.onTab }));
+  out.push(renderConnection(state.link, () => void handlers.onTab("settings"), focusToggle, examToggle));
+  if (state.link !== undefined) out.push(routeScreen("conn-detail", state.link, handlers));
+  drawExamControls(out, state, handlers.onOpenExamImport, examScoped);
+  out.push(mountPreact(TabBar, { current: tab, onTab: handlers.onTab }));
   // The jobs line sits under the tab bar on every other tab, so a running job stays visible and reachable.
   const jobs = renderJobsLine(state, handlers, tab);
-  if (jobs !== null) root.append(jobs);
+  if (jobs !== null) out.push(jobs);
   if (tab === "review") {
     const serverDown = state.link?.serverUp === false;
     if (state.reviewQuiz != null && handlers.quizRun !== undefined) {
-      root.append(renderReviewQuiz(state.reviewQuiz, handlers.quizRun));
+      out.push(renderReviewQuiz(state.reviewQuiz, handlers.quizRun));
     } else {
-      root.append(
+      out.push(
         routeScreen(
           "review",
           { rows: state.review ?? [], sort: state.reviewSort ?? DEFAULT_REVIEW_SORT, serverDown },
@@ -133,12 +137,13 @@ function drawPanel(root: HTMLElement, state: PanelState, handlers: PanelHandlers
       );
     }
   } else if (tab === "courses") {
-    root.append(renderCoursesView(state, handlers));
+    out.push(renderCoursesView(state, handlers));
   } else if (tab === "tracks") {
-    root.append(renderTracksView(state, handlers));
+    out.push(renderTracksView(state, handlers));
   } else if (tab === "settings") {
-    root.append(renderSettingsView(state, handlers));
+    out.push(renderSettingsView(state, handlers));
   } else {
-    root.append(renderScanTab(state, handlers));
+    out.push(renderScanTab(state, handlers));
   }
+  return out;
 }
