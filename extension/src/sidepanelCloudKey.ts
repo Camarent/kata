@@ -38,7 +38,8 @@ import { userMessage } from "./ui/userMessage";
 /** Notice text for each key test result. */
 const TEST_NOTICE: Record<CloudKeyTest, string> = {
   ok: TEXT_CLOUD_KEY.testOk,
-  auth: failureMessage("bad_key").message,
+  auth: failureMessage("key_rejected").message,
+  no_credit: failureMessage("no_credit").message,
   model: TEXT_CLOUD_KEY.testModel,
   unreachable: failureMessage("network").message,
 };
@@ -192,6 +193,20 @@ export function cloudKeyHandlers(deps: CloudKeyDeps): CloudKeyHandlers {
     },
 
     async onTest() {
+      const view = currentView();
+      if (view.masked === null) {
+        showNotice(TEXT_CLOUD_KEY.noKeyToTest);
+        return;
+      }
+      // requestHostPermission is called before any await: the browser needs the click gesture on its call stack.
+      const settings = originSettings(view.settings.baseUrl);
+      if (settings !== null) {
+        const granted = await requestHostPermission(permissions, settings).catch(() => false);
+        if (!granted) {
+          showNotice(failureMessage("permission_missing").message);
+          return;
+        }
+      }
       const stored = await loadCloudKey(area);
       if (stored === null) {
         showNotice(TEXT_CLOUD_KEY.noKeyToTest);

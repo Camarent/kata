@@ -167,7 +167,91 @@ describe("cloudKeyHandlers clear and test", () => {
     });
     await handlers.onSave(draftOf(RAW_KEY));
     await handlers.onTest();
-    expect(state.cloudKey?.notice).toBe(failureMessage("bad_key").message);
+    expect(state.cloudKey?.notice).toBe(failureMessage("key_rejected").message);
+  });
+
+  it("test shows the no-credit text when Anthropic answers 402", async () => {
+    const area = memoryArea();
+    const state = panelState();
+    const handlers = cloudKeyHandlers({
+      area,
+      fetchFn: answeringStatus(402),
+      permissions: permissionsApi(true),
+      state,
+      draw: () => {},
+      loadUsage: () => Promise.resolve([]),
+    });
+    await handlers.onSave(draftOf(RAW_KEY));
+    await handlers.onTest();
+    expect(state.cloudKey?.notice).toBe(failureMessage("no_credit").message);
+  });
+
+  it("test asks for the host permission of the shown address and sends no request when refused", async () => {
+    const area = memoryArea();
+    const state = panelState();
+    const permissions = permissionsApi(true);
+    const fetchFn = vi.fn(answeringStatus(200));
+    const handlers = cloudKeyHandlers({
+      area,
+      fetchFn,
+      permissions,
+      state,
+      draw: () => {},
+      loadUsage: () => Promise.resolve([]),
+    });
+    await handlers.onSave(draftOf(RAW_KEY));
+    fetchFn.mockClear();
+    permissions.request.mockClear();
+    permissions.request.mockResolvedValueOnce(false);
+    await handlers.onTest();
+    expect(permissions.request).toHaveBeenCalledWith({
+      origins: [`${ANTHROPIC_BASE_URL}/*`],
+    });
+    expect(fetchFn).not.toHaveBeenCalled();
+    expect(state.cloudKey?.notice).toBe(failureMessage("permission_missing").message);
+  });
+
+  it("test runs the key test after the host permission is granted", async () => {
+    const area = memoryArea();
+    const state = panelState();
+    const permissions = permissionsApi(true);
+    const fetchFn = vi.fn(answeringStatus(200));
+    const handlers = cloudKeyHandlers({
+      area,
+      fetchFn,
+      permissions,
+      state,
+      draw: () => {},
+      loadUsage: () => Promise.resolve([]),
+    });
+    await handlers.onSave(draftOf(RAW_KEY));
+    fetchFn.mockClear();
+    permissions.request.mockClear();
+    await handlers.onTest();
+    expect(permissions.request).toHaveBeenCalledWith({
+      origins: [`${ANTHROPIC_BASE_URL}/*`],
+    });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(state.cloudKey?.notice).not.toBe(failureMessage("permission_missing").message);
+  });
+
+  it("test with no stored key asks for no permission", async () => {
+    const { permissions, state, handlers } = setup(true);
+    await handlers.onTest();
+    expect(permissions.request).not.toHaveBeenCalled();
+    expect(state.cloudKey?.notice).toBe(TEXT_CLOUD_KEY.noKeyToTest);
+  });
+
+  it("test says no key when the view still shows one that storage no longer holds", async () => {
+    const { area, permissions, state, handlers } = setup(true);
+    await handlers.onSave(draftOf(RAW_KEY));
+    await area.remove("cloudKey");
+    permissions.request.mockClear();
+    await handlers.onTest();
+    expect(permissions.request).toHaveBeenCalledWith({
+      origins: [`${ANTHROPIC_BASE_URL}/*`],
+    });
+    expect(state.cloudKey?.notice).toBe(TEXT_CLOUD_KEY.noKeyToTest);
   });
 
   it("test shows the network text when the test request cannot reach Anthropic", async () => {

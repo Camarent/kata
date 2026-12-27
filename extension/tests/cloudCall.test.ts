@@ -295,6 +295,11 @@ describe("testCloudKey", () => {
     expect(await testCloudKey(fetchFn, stored)).toBe("model");
   });
 
+  it("returns no_credit for a 402 so the key test names the missing credit", async () => {
+    const { fetchFn } = fakeFetch(() => new Response("{}", { status: 402 }));
+    expect(await testCloudKey(fetchFn, stored)).toBe("no_credit");
+  });
+
   it("returns auth for 401 and 403", async () => {
     for (const status of [401, 403]) {
       const { fetchFn } = fakeFetch(() => new Response("{}", { status }));
