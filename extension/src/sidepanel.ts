@@ -48,8 +48,9 @@ function importEntryButton(onOpenImport: () => void): HTMLElement {
 function drawExamControls(out: HTMLElement[], state: PanelState, onOpenImport: (() => void) | undefined, scoped: boolean): void {
   if (scoped && state.examMode === true) {
     out.push(el("p", EXAM_MODE_TEXT.switchEffect, "em-switch-effect"));
-    if (onOpenImport !== undefined) out.push(importEntryButton(onOpenImport));
   }
+  // The import works with exam mode off; an open session makes confirm answer 409, so the button hides while exam mode is on.
+  if (scoped && state.examMode !== true && onOpenImport !== undefined) out.push(importEntryButton(onOpenImport));
   // Exam mode errors (core unreachable, idle end) show under the header.
   const status = state.status;
   if (isExamModeError(status)) out.push(el("p", statusText(status), "status"));

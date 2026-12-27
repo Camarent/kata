@@ -225,8 +225,8 @@ def _setup_unreadable(ctx: ShotContext) -> None:
 
 
 def _setup_import(ctx: ShotContext) -> None:
-    # The import entry button shows on the Scan tab while exam mode is on (sidepanel drawExamControls).
-    _set_exam_mode(ctx, on=True)
+    # The import works with exam mode off: the entry button shows on the Scan tab (sidepanel drawExamControls).
+    _open_panel(ctx)
     _wait_present(ctx, IMPORT_OPEN_SELECTOR)
     ctx.driver.execute_script("document.querySelector(arguments[0]).click()", IMPORT_OPEN_SELECTOR)
     _wait_present(ctx, IMPORT_CHOOSE_SELECTOR)
@@ -253,7 +253,6 @@ def _setup_import_preview(ctx: ShotContext) -> None:
     # Fresh panel load each time: the preview of an earlier width must not stay on screen.
     from selenium.webdriver.common.by import By
 
-    _set_exam_mode(ctx, on=True)
     _open_panel(ctx)
     _wait_present(ctx, IMPORT_OPEN_SELECTOR)
     ctx.driver.execute_script("document.querySelector(arguments[0]).click()", IMPORT_OPEN_SELECTOR)

@@ -383,7 +383,38 @@ describe("exam import wiring", () => {
 });
 
 describe("exam import entry on the exam-mode panel", () => {
-  it("opens the choose view from the Import exam control while exam mode is on", async () => {
+  it("draws the Import exam control on track detail while exam mode is off", () => {
+    const root = document.createElement("main");
+    document.body.append(root);
+    onTestFinished(() => root.remove());
+    const state: PanelState = {
+      session: { baseUrl: "http://localhost:8000", token: "t" },
+      status: { kind: "idle" },
+      tab: "tracks",
+      trackScreen: { kind: "detail", trackId: 1 },
+    };
+    const draw = (): void => renderPanel(root, state, panel);
+    const wiring = examModeWiring({
+      state,
+      send: vi.fn(async () => undefined),
+      sendMessage: vi.fn(),
+      draw,
+    });
+    const api = { runtime: { sendMessage: vi.fn() } } as unknown as PanelChromeLike;
+    const panel: PanelHandlers = buildPanelHandlers({
+      api,
+      state,
+      tokens: {} as unknown as TokenStore,
+      draw,
+      send: <T>(message: PanelMessage) => panelSend<T>(api, message),
+      examMode: wiring,
+    });
+    draw();
+    expect(root.querySelector(".em-import-open")).not.toBeNull();
+    expect(root.querySelector(".em-switch-effect")).toBeNull();
+  });
+
+  it("hides the Import exam control while exam mode is on", () => {
     const root = document.createElement("main");
     document.body.append(root);
     onTestFinished(() => root.remove());
@@ -392,6 +423,37 @@ describe("exam import entry on the exam-mode panel", () => {
       status: { kind: "idle" },
       tab: "scan",
       examMode: true,
+    };
+    const draw = (): void => renderPanel(root, state, panel);
+    const wiring = examModeWiring({
+      state,
+      send: vi.fn(async () => undefined),
+      sendMessage: vi.fn(),
+      draw,
+    });
+    const api = { runtime: { sendMessage: vi.fn() } } as unknown as PanelChromeLike;
+    const panel: PanelHandlers = buildPanelHandlers({
+      api,
+      state,
+      tokens: {} as unknown as TokenStore,
+      draw,
+      send: <T>(message: PanelMessage) => panelSend<T>(api, message),
+      examMode: wiring,
+    });
+    draw();
+    expect(root.querySelector(".em-import-open")).toBeNull();
+    expect(root.querySelector(".em-switch-effect")).not.toBeNull();
+  });
+
+  it("opens the choose view from the Import exam control while exam mode is off", async () => {
+    const root = document.createElement("main");
+    document.body.append(root);
+    onTestFinished(() => root.remove());
+    const state: PanelState = {
+      session: { baseUrl: "http://localhost:8000", token: "t" },
+      status: { kind: "idle" },
+      tab: "scan",
+      examMode: false,
     };
     const draw = (): void => renderPanel(root, state, panel);
     const wiring = examModeWiring({
