@@ -4,6 +4,7 @@ import { renderReview } from "../src/ui/panel/review";
 import { drawInScope } from "../src/ui/jsx/keptHosts";
 import type { ReviewHandlers } from "../src/types";
 import type { ReviewRow } from "../src/messages";
+import type { ReviewSortChoice } from "../src/coreClientTypes";
 import { failureMessage } from "../src/ui/failureMessages";
 
 function handlers(overrides: Partial<ReviewHandlers> = {}): ReviewHandlers {
@@ -289,6 +290,32 @@ describe("renderReview", () => {
       "false",
       "true",
     ]);
+  });
+
+  it("a redraw with a changed sort updates the sort control and its handler", () => {
+    const onSort = vi.fn();
+    const draw = (sort: ReviewSortChoice): void =>
+      drawInScope(root, "review", () =>
+        renderReview(root, [row(1, "a")], handlers({ onSort }), sort),
+      );
+    draw({ sort: "name", order: "asc" });
+    draw({ sort: "name", order: "desc" });
+    const order = root.querySelector<HTMLSelectElement>(".sort-order");
+    expect(order?.getAttribute("data-order")).toBe("inverse");
+    const keySelect = root.querySelector<HTMLSelectElement>(".sort-key");
+    keySelect!.value = "added";
+    keySelect!.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(onSort).toHaveBeenCalledWith({ sort: "added", order: "desc" });
+  });
+
+  it("a redraw with a changed sort keeps one sort control", () => {
+    const draw = (): void =>
+      drawInScope(root, "review", () =>
+        renderReview(root, [row(1, "a")], handlers()),
+      );
+    draw();
+    draw();
+    expect(root.querySelectorAll(".sort-control")).toHaveLength(1);
   });
 
   it("a redraw with changed rows drops a state saved before it", async () => {

@@ -116,7 +116,8 @@ function drawPanel(state: PanelState, handlers: PanelHandlers): HTMLElement[] {
   const examScoped = tab === "scan" || (tab === "tracks" && state.trackScreen?.kind === "detail");
   const onExamModeToggle = handlers.onExamModeToggle;
   const examToggle = !examScoped || onExamModeToggle === undefined ? undefined : { on: state.examMode === true, onToggle: onExamModeToggle };
-  out.push(renderConnection(state.link, () => void handlers.onTab("settings"), focusToggle, examToggle));
+  const onSettingsHome = tab === "settings" && state.settingsPage == null;
+  out.push(renderConnection(state.link, () => void handlers.onTab("settings"), focusToggle, examToggle, onSettingsHome));
   if (state.link !== undefined) out.push(routeScreen("conn-detail", state.link, handlers));
   drawExamControls(out, state, handlers.onOpenExamImport, examScoped);
   out.push(mountPreact(TabBar, { current: tab, onTab: handlers.onTab }));

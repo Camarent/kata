@@ -4,7 +4,7 @@
 import { h, type JSX } from "preact";
 import { useRef, useState } from "preact/hooks";
 import { mountPreact } from "../jsx/mount";
-import { renderSortControl, type SortOrder } from "../sortControl";
+import { SortControl, type SortOrder } from "../sortControl";
 import { STATE_ORDER, renderStateMenu } from "../stateMenu";
 import { QUIZ_RUN_TEXT, REVIEW_PENDING_COPY, REVIEW_TEXT } from "../strings";
 import type { ReviewRow, ReviewState } from "../../messages";
@@ -219,16 +219,18 @@ function ReviewView({
       return next;
     });
   };
-  // The sort control is drawn once into its host; a sort change reloads the rows, which redraws this view.
+  // Ref callbacks run on every render: the sort control is redrawn in place, so it shows the current sort.
   const attachSort = (host: HTMLElement | null): void => {
-    if (host === null || host.childElementCount > 0) return;
-    host.append(
-      renderSortControl({
+    if (host === null) return;
+    mountPreact(
+      SortControl<ReviewSortChoice["sort"]>,
+      {
         sort: sort.sort,
         order: toSortOrder(sort.order),
         onChange: (key, order) =>
           void handlers.onSort?.({ sort: key, order: toReviewOrder(order) }),
-      }),
+      },
+      host,
     );
   };
   const onSaved = (conceptId: number, state: ReviewState): void => {
