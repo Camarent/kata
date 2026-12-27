@@ -23,8 +23,8 @@ OUTCOME_LINE = "OUTCOME"
 SYSTEM_PROMPT = (
     "You analyse one answered exam question for a student. The user message is JSON with question, "
     "choices and picked (the index of the choice the student picked, or null). Reply with one line "
-    "TOPIC: <text or null> for the subject the question tests, then one CONCEPT: <text> line per idea "
-    "a student must know to answer it, then one OUTCOME: <likely_right, likely_wrong or unsure> line "
+    "TOPIC: <text or null> for the subject the question tests, then one CONCEPT: <short term of at most "
+    "five words, never a sentence> line per idea a student must know to answer it, then one OUTCOME: <likely_right, likely_wrong or unsure> line "
     "for the picked choice. Reply with these lines only: no prose, no code fence."
 )
 

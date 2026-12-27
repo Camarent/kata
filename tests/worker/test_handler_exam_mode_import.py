@@ -30,6 +30,7 @@ PREVIEW = {
             "question": "Which protocol is faster?",
             "choices": ["UDP", "TCP"],
             "answer": "UDP",
+            "picked": "UDP",
             "correct": True,
         }
     ],
@@ -41,6 +42,7 @@ REPLY = "\n".join(
         "CHOICE: UDP",
         "CHOICE: TCP",
         "ANSWER: UDP",
+        "PICKED: UDP",
     ]
 )
 GOOD_QUESTION_LINES = [
@@ -48,11 +50,13 @@ GOOD_QUESTION_LINES = [
     "CHOICE: UDP",
     "CHOICE: TCP",
     "ANSWER: UDP",
+    "PICKED: UDP",
 ]
 UNMARKED_QUESTION = {
     "question": "Which port is HTTP?",
     "choices": ["80", "443"],
     "answer": "",
+    "picked": "",
     "correct": False,
 }
 
@@ -124,8 +128,19 @@ def test_system_prompt_asks_for_title_question_choice_and_answer_lines() -> None
     _run(router, FakeClient())
 
     _, system, _ = router.seen[0]
-    for marker in ("TITLE: <text or null>", "Q: <question>", "CHOICE: <text>", "ANSWER: <text"):
+    markers = ("TITLE: <text or null>", "Q: <question>", "CHOICE: <text>", "ANSWER: <text", "PICKED: <text")
+    for marker in markers:
         assert marker in system
+
+
+def test_system_prompt_asks_for_the_picked_choice_without_guessing_from_the_answer() -> None:
+    router = FakeRouter()
+
+    _run(router, FakeClient())
+
+    _, system, _ = router.seen[0]
+    assert "never guess it from the marked answer" in system
+    assert "repeat the choice text verbatim" in system
 
 
 def test_injection_sentence_in_the_file_does_not_change_the_handling() -> None:
@@ -179,6 +194,50 @@ def test_two_answer_lines_drop_the_question() -> None:
     _run(FakeRouter(reply=reply), client)
 
     assert client.previews == [(12, PREVIEW)]
+
+
+def test_two_picked_lines_drop_the_question() -> None:
+    client = FakeClient()
+    two_picks = ["Q: Which is TCP?", "CHOICE: TCP", "ANSWER: TCP", "PICKED: TCP", "PICKED: UDP"]
+    reply = "\n".join(["TITLE: Networks quiz", *GOOD_QUESTION_LINES, *two_picks])
+
+    _run(FakeRouter(reply=reply), client)
+
+    assert client.previews == [(12, PREVIEW)]
+
+
+@pytest.mark.parametrize(
+    ("pick_lines", "picked", "correct"),
+    [
+        pytest.param(["PICKED: TCP"], "TCP", False, id="pick_differs_from_answer"),
+        pytest.param(
+            ["PICKED: udp  "], "udp", True, id="pick_matches_ignoring_case_and_outer_spaces"
+        ),
+        pytest.param(["PICKED: null"], "", False, id="null_pick"),
+        pytest.param([], "", False, id="no_pick_line"),
+    ],
+)
+def test_pick_is_read_and_correct_only_when_it_matches_the_answer(
+    pick_lines: list[str], picked: str, correct: bool
+) -> None:
+    reply = "\n".join(
+        ["Q: Which protocol is faster?", "CHOICE: UDP", "CHOICE: TCP", "ANSWER: UDP", *pick_lines]
+    )
+
+    [question] = handler.parse_import_reply(reply)["questions"]
+
+    assert question["picked"] == picked
+    assert question["correct"] is correct
+
+
+def test_pick_without_answer_is_not_correct() -> None:
+    reply = "\n".join(
+        ["Q: Which port is HTTP?", "CHOICE: 80", "CHOICE: 443", "ANSWER: null", "PICKED: 80"]
+    )
+
+    [question] = handler.parse_import_reply(reply)["questions"]
+
+    assert question == {**UNMARKED_QUESTION, "picked": "80"}
 
 
 def test_dropped_question_text_never_reaches_the_log(caplog: pytest.LogCaptureFixture) -> None:

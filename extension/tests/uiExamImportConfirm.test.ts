@@ -16,6 +16,7 @@ import type { PanelMessage } from "../src/messages";
 import type { PanelChromeLike } from "../src/sidepanelBoot";
 import { buildPanelHandlers, panelSend } from "../src/sidepanelHandlers";
 import type { TokenStore } from "../src/tokenStore";
+import { CoreHttpError } from "../src/coreClientErrors";
 import { EXAM_MODE_TEXT, TEXT_EM_IMPORT } from "../src/ui/strings";
 
 /** The approved screen inventory: em-import must carry exactly the import texts. */
@@ -34,6 +35,7 @@ const READY_PREVIEW = {
       question: "What is TCP?",
       choices: ["A protocol", "A cable"],
       answer: "A protocol",
+      picked: "A protocol",
       correct: true,
       concept_ids: [4],
       proposed_names: [],
@@ -43,6 +45,7 @@ const READY_PREVIEW = {
       question: "What is ARP?",
       choices: ["x", "y"],
       answer: "y",
+      picked: "x",
       correct: false,
       concept_ids: [],
       proposed_names: ["ARP"],
@@ -68,6 +71,7 @@ function readyProps(): ExamImportConfirmProps {
       question: q.question,
       choices: q.choices,
       answer: q.answer,
+      picked: q.picked,
       correct: q.correct,
       kept: true,
     })),
@@ -92,6 +96,7 @@ describe("exam import confirmation screen", () => {
           question: hostile,
           choices: [hostile],
           answer: hostile,
+          picked: hostile,
           correct: true,
           kept: true,
         },
@@ -120,6 +125,7 @@ describe("exam import confirmation screen", () => {
           question: "What is ARP?",
           choices: ["x", "y"],
           answer: "",
+          picked: "",
           correct: false,
           kept: true,
         },
@@ -131,6 +137,53 @@ describe("exam import confirmation screen", () => {
     expect(mark?.textContent).toBe(EXAM_MODE_TEXT.importUnknown);
     expect(el.textContent).not.toContain(EXAM_MODE_TEXT.importRight);
     expect(el.textContent).not.toContain(EXAM_MODE_TEXT.importWrong);
+  });
+
+  it("shows the picked answer in the question row when there is one", () => {
+    const props: ExamImportConfirmProps = {
+      kind: "ready",
+      title: "t",
+      questions: [
+        {
+          position: 0,
+          question: "What is TCP?",
+          choices: ["A protocol", "A cable"],
+          answer: "A protocol",
+          picked: "A cable",
+          correct: false,
+          kept: true,
+        },
+      ],
+      concepts: [],
+    };
+    const el = renderExamImportConfirm(props, handlers());
+    const picked = el.querySelectorAll(".em-import-picked");
+    expect(picked).toHaveLength(1);
+    expect(picked[0]?.textContent).toBe("A cable");
+  });
+
+  it("marks a question with no picked answer Unsure, never Right", () => {
+    const props: ExamImportConfirmProps = {
+      kind: "ready",
+      title: "t",
+      questions: [
+        {
+          position: 0,
+          question: "What is TCP?",
+          choices: ["A protocol", "A cable"],
+          answer: "A protocol",
+          picked: "",
+          correct: true,
+          kept: true,
+        },
+      ],
+      concepts: [],
+    };
+    const el = renderExamImportConfirm(props, handlers());
+    expect(el.querySelector(".em-import-unsure")?.textContent).toBe(EXAM_MODE_TEXT.importUnsure);
+    expect(el.querySelector(".em-import-right")).toBeNull();
+    expect(el.querySelector(".em-import-picked")).toBeNull();
+    expect(el.textContent).not.toContain(EXAM_MODE_TEXT.importRight);
   });
 
   it("lists the new concepts as text with no untick control", () => {
@@ -163,6 +216,7 @@ describe("exam import wiring", () => {
   function setup(
     previewReply: () => unknown = () => READY_REPLY,
     confirmReply: () => unknown = () => ({ session_id: 9 }),
+    proposalsReply: () => unknown = () => [],
   ) {
     const state: PanelState = {
       session: null,
@@ -172,6 +226,7 @@ describe("exam import wiring", () => {
       if (message.type === "panel:examMode:importStart") return { ticket: 7 };
       if (message.type === "panel:examMode:importPreview") return previewReply();
       if (message.type === "panel:examMode:importConfirm") return confirmReply();
+      if (message.type === "panel:examMode:proposals") return proposalsReply();
       return { session_id: 9 };
     });
     const draw = vi.fn();
@@ -222,6 +277,38 @@ describe("exam import wiring", () => {
     expect(confirms[1][0]).toMatchObject({ ticket: 7 });
   });
 
+  it("shows the end-exam-mode text and keeps the preview when Confirm is refused with 409", async () => {
+    const { state, wiring } = setup(
+      () => READY_REPLY,
+      () => {
+        throw new CoreHttpError(409, "exam_mode_on");
+      },
+    );
+    wiring.handlers.examModeImport?.onFile(
+      new File(["What is TCP?"], "exam.txt", { type: "text/plain" }),
+    );
+    await vi.advanceTimersByTimeAsync(1000);
+    wiring.handlers.examModeImport?.onConfirm();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.examScreen).toMatchObject({
+      kind: "em-import",
+      view: { kind: "ready", error: EXAM_MODE_TEXT.importEndExamFirst },
+    });
+    expect(state.examScreen.view.error).not.toBe(EXAM_MODE_TEXT.importFailed);
+  });
+
+  it("after a successful Confirm shows the proposals screen of the imported session", async () => {
+    const { state, send, wiring } = setup();
+    wiring.handlers.examModeImport?.onFile(
+      new File(["What is TCP?"], "exam.txt", { type: "text/plain" }),
+    );
+    await vi.advanceTimersByTimeAsync(1000);
+    wiring.handlers.examModeImport?.onConfirm();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(send.mock.calls.map(([m]) => m.type)).toContain("panel:examMode:proposals");
+    expect(state.examScreen).toMatchObject({ kind: "em-proposals", rows: [] });
+  });
+
   it("sends the kept positions on Confirm only", async () => {
     const { send, wiring } = setup();
     wiring.handlers.examModeImport?.onFile(
@@ -231,7 +318,7 @@ describe("exam import wiring", () => {
     wiring.handlers.examModeImport?.onKeep(1);
     wiring.handlers.examModeImport?.onConfirm();
     await vi.advanceTimersByTimeAsync(0);
-    expect(send).toHaveBeenLastCalledWith({
+    expect(send).toHaveBeenCalledWith({
       type: "panel:examMode:importConfirm",
       ticket: 7,
       positions: [0],
@@ -331,7 +418,38 @@ describe("exam import wiring", () => {
 });
 
 describe("exam import entry on the exam-mode panel", () => {
-  it("opens the choose view from the Import exam control while exam mode is on", async () => {
+  it("draws the Import exam control on track detail while exam mode is off", () => {
+    const root = document.createElement("main");
+    document.body.append(root);
+    onTestFinished(() => root.remove());
+    const state: PanelState = {
+      session: { baseUrl: "http://localhost:8000", token: "t" },
+      status: { kind: "idle" },
+      tab: "tracks",
+      trackScreen: { kind: "detail", trackId: 1 },
+    };
+    const draw = (): void => renderPanel(root, state, panel);
+    const wiring = examModeWiring({
+      state,
+      send: vi.fn(async () => undefined),
+      sendMessage: vi.fn(),
+      draw,
+    });
+    const api = { runtime: { sendMessage: vi.fn() } } as unknown as PanelChromeLike;
+    const panel: PanelHandlers = buildPanelHandlers({
+      api,
+      state,
+      tokens: {} as unknown as TokenStore,
+      draw,
+      send: <T>(message: PanelMessage) => panelSend<T>(api, message),
+      examMode: wiring,
+    });
+    draw();
+    expect(root.querySelector(".em-import-open")).not.toBeNull();
+    expect(root.querySelector(".em-switch-effect")).toBeNull();
+  });
+
+  it("hides the Import exam control while exam mode is on", () => {
     const root = document.createElement("main");
     document.body.append(root);
     onTestFinished(() => root.remove());
@@ -340,6 +458,37 @@ describe("exam import entry on the exam-mode panel", () => {
       status: { kind: "idle" },
       tab: "scan",
       examMode: true,
+    };
+    const draw = (): void => renderPanel(root, state, panel);
+    const wiring = examModeWiring({
+      state,
+      send: vi.fn(async () => undefined),
+      sendMessage: vi.fn(),
+      draw,
+    });
+    const api = { runtime: { sendMessage: vi.fn() } } as unknown as PanelChromeLike;
+    const panel: PanelHandlers = buildPanelHandlers({
+      api,
+      state,
+      tokens: {} as unknown as TokenStore,
+      draw,
+      send: <T>(message: PanelMessage) => panelSend<T>(api, message),
+      examMode: wiring,
+    });
+    draw();
+    expect(root.querySelector(".em-import-open")).toBeNull();
+    expect(root.querySelector(".em-switch-effect")).not.toBeNull();
+  });
+
+  it("opens the choose view from the Import exam control while exam mode is off", async () => {
+    const root = document.createElement("main");
+    document.body.append(root);
+    onTestFinished(() => root.remove());
+    const state: PanelState = {
+      session: { baseUrl: "http://localhost:8000", token: "t" },
+      status: { kind: "idle" },
+      tab: "scan",
+      examMode: false,
     };
     const draw = (): void => renderPanel(root, state, panel);
     const wiring = examModeWiring({

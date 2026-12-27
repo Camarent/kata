@@ -49,16 +49,31 @@ def _open_connected_panel(driver: Any, browser_name: str, page_server: str) -> N
         )
 
 
+def _select_tab(driver: Any, tab_selector: str) -> None:
+    """Clicks a tab and returns once the panel has re-rendered with it as the active tab."""
+    webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
+    driver.execute_script("document.querySelector(arguments[0]).click();", tab_selector)
+    wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
+    wait.until(
+        lambda d: d.execute_script(
+            "const active = document.querySelector(arguments[0]);"
+            " return !!active && active.matches(arguments[1]);",
+            ACTIVE_TAB_SELECTOR,
+            tab_selector,
+        )
+    )
+
+
 def test_exam_controls_only_on_scan_tab(
     browser_name: str, driver: Any, page_server: str
 ) -> None:
     _open_connected_panel(driver, browser_name, page_server)
-    driver.execute_script("document.querySelector(arguments[0]).click();", SCAN_TAB_SELECTOR)
+    _select_tab(driver, SCAN_TAB_SELECTOR)
     scan_top = driver.execute_script(TAB_BAR_TOP_SCRIPT, TAB_BAR_SELECTOR)
     scan_switches = driver.execute_script(EXAM_SWITCH_COUNT_SCRIPT, EXAM_SWITCH_SELECTOR)
     assert scan_switches == 1, scan_switches
 
-    driver.execute_script("document.querySelector(arguments[0]).click();", COURSES_TAB_SELECTOR)
+    _select_tab(driver, COURSES_TAB_SELECTOR)
     courses_top = driver.execute_script(TAB_BAR_TOP_SCRIPT, TAB_BAR_SELECTOR)
     courses_switches = driver.execute_script(EXAM_SWITCH_COUNT_SCRIPT, EXAM_SWITCH_SELECTOR)
     assert courses_switches == 0, courses_switches

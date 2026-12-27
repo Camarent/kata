@@ -31,19 +31,12 @@ LOCAL_ENABLED_ENV = "KATA_MODELS_LOCAL_ENABLED"
 
 USER = "learner"
 ADD_ON_LABEL = "e2e-add-on"
-SITE_HOST = "exam.example.test"
-EXAM_FLAG_KEY = "kata.examMode"
-IDLE_TIMEOUT_SECONDS = 3600
-SEED_FLAG_SCRIPT = """
-const done = arguments[arguments.length - 1];
-chrome.storage.local.set({ [arguments[0]]: arguments[1] })
-  .then(() => done({ ok: true }), (err) => done({ error: String(err) }));
-"""
 IMPORT_OPEN_SELECTOR = "button.em-import-open"
 IMPORT_FILE_SELECTOR = ".em-import-choose input[type=file]"
 IMPORT_TITLE_SELECTOR = "h3.em-import-title"
 IMPORT_QUESTION_SELECTOR = "li.em-import-question"
 IMPORT_CONFIRM_SELECTOR = ".em-import-confirm"
+PROPOSALS_SECTION_SELECTOR = "section.em-proposals"
 IMPORT_TITLE = "stub exam"
 IMPORT_QUESTION = "stub question"
 EXAM_FILE_TEXT = f"{IMPORT_QUESTION}\n"
@@ -101,32 +94,11 @@ def test_exam_import_confirm_saves_the_kept_questions(
     from selenium.webdriver.support.ui import WebDriverWait
 
     token = enrolled(USER, ADD_ON_LABEL)
+    # Exam mode is never turned on: the import works with it off. The scratch database is fresh per
+    # test, so the session the confirm saves is id 1.
+    saved_id = 1
     with stub_ollama() as stub:
         open_add_on_on_stub(driver, browser_name, live_core, token, stub)
-        started = httpx.post(
-            f"{live_core}/exam-mode/sessions",
-            json={"site_host": SITE_HOST},
-            headers=_auth(token),
-            timeout=HTTP_TIMEOUT_SECONDS,
-        )
-        assert started.status_code == 200, started.text
-        started_id = int(started.json()["id"])
-        ended = httpx.post(
-            f"{live_core}/exam-mode/sessions/{started_id}/end",
-            headers=_auth(token),
-            timeout=HTTP_TIMEOUT_SECONDS,
-        )
-        assert ended.status_code == 200, ended.text
-        now_ms = int(time.time() * 1000)
-        flag = {
-            "sessionId": str(started_id),
-            "startedAt": now_ms,
-            "lastActivityAt": now_ms,
-            "idleTimeoutSeconds": IDLE_TIMEOUT_SECONDS,
-        }
-        seeded = driver.execute_async_script(SEED_FLAG_SCRIPT, EXAM_FLAG_KEY, flag)
-        assert seeded == {"ok": True}, seeded
-
         driver.get(panel_url(browser_name))
         wait = WebDriverWait(driver, WAIT_SECONDS)
         wait.until(
@@ -151,7 +123,7 @@ def test_exam_import_confirm_saves_the_kept_questions(
             IMPORT_QUESTION in driver.find_element(By.CSS_SELECTOR, IMPORT_QUESTION_SELECTOR).text
         )
         before = httpx.get(
-            f"{live_core}/exam-mode/sessions/{started_id + 1}",
+            f"{live_core}/exam-mode/sessions/{saved_id}",
             headers=_auth(token),
             timeout=HTTP_TIMEOUT_SECONDS,
         )
@@ -166,8 +138,10 @@ def test_exam_import_confirm_saves_the_kept_questions(
                 )
             )
         )
-        # Confirm wrote the session after the one the test ended; read it back from the core.
-        saved = _wait_for_saved_session(live_core, token, started_id + 1)
+        # A saved confirm opens the proposals of the imported session.
+        wait.until(lambda d: d.find_elements(By.CSS_SELECTOR, PROPOSALS_SECTION_SELECTOR))
+        # Confirm saved the session; read it back from the core.
+        saved = _wait_for_saved_session(live_core, token, saved_id)
     assert saved["end_reason"] == END_REASON_BUTTON, saved
 
 
@@ -187,30 +161,7 @@ def test_exam_import_unmarked_question_shows_unknown_in_the_preview(
     token = enrolled(USER, ADD_ON_LABEL)
     with stub_ollama() as stub:
         open_add_on_on_stub(driver, browser_name, live_core, token, stub)
-        started = httpx.post(
-            f"{live_core}/exam-mode/sessions",
-            json={"site_host": SITE_HOST},
-            headers=_auth(token),
-            timeout=HTTP_TIMEOUT_SECONDS,
-        )
-        assert started.status_code == 200, started.text
-        started_id = int(started.json()["id"])
-        ended = httpx.post(
-            f"{live_core}/exam-mode/sessions/{started_id}/end",
-            headers=_auth(token),
-            timeout=HTTP_TIMEOUT_SECONDS,
-        )
-        assert ended.status_code == 200, ended.text
-        now_ms = int(time.time() * 1000)
-        flag = {
-            "sessionId": str(started_id),
-            "startedAt": now_ms,
-            "lastActivityAt": now_ms,
-            "idleTimeoutSeconds": IDLE_TIMEOUT_SECONDS,
-        }
-        seeded = driver.execute_async_script(SEED_FLAG_SCRIPT, EXAM_FLAG_KEY, flag)
-        assert seeded == {"ok": True}, seeded
-
+        # Exam mode stays off: the import works without it.
         driver.get(panel_url(browser_name))
         wait = WebDriverWait(driver, WAIT_SECONDS)
         wait.until(

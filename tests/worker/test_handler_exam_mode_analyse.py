@@ -76,6 +76,11 @@ def test_router_gets_exam_analyse_class_and_the_question_as_json() -> None:
     }
 
 
+def test_system_prompt_asks_for_short_concept_terms() -> None:
+    assert "at most five words" in handler.SYSTEM_PROMPT
+    assert "never a sentence" in handler.SYSTEM_PROMPT
+
+
 def test_fenced_reply_is_accepted() -> None:
     client = FakeClient()
     _run(FakeRouter(reply=f"```\n{REPLY}\n```"), client)

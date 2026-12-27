@@ -1,6 +1,18 @@
 import type { JSX } from "preact";
+import type { Schemas } from "../../generated/coreApi";
 import { mountPreact } from "../jsx/mount";
 import { EXAM_MODE_TEXT, PROPOSAL_ALSO_KNOWN_AS } from "../strings";
+
+/** Why an exam has no proposals; the core's reason, null or absent when it gives none. */
+export type ProposalEmptyReason = NonNullable<Schemas["WhyOut"]["reason"]>;
+
+/** The empty-list sentence for each reason; an absent reason draws the generic one. */
+const EMPTY_SENTENCE: Record<ProposalEmptyReason, string> = {
+  no_questions: EXAM_MODE_TEXT.propEmptyNoQuestions,
+  pending: EXAM_MODE_TEXT.propEmptyPending,
+  not_analysed: EXAM_MODE_TEXT.propEmptyNotAnalysed,
+  no_concepts: EXAM_MODE_TEXT.propEmptyNoConcepts,
+};
 
 /**
  * One exam-mode proposal row: its key, its concept name, the state a confirm sets, the concept's aliases
@@ -55,14 +67,23 @@ function ProposalRow({ row, onConfirm, onDismiss }: ProposalRowProps): JSX.Eleme
   );
 }
 
-function ExamModeProposals({ rows, onConfirm, onDismiss }: ExamModeProposalsHandlers & { rows: ExamModeProposalRow[] }): JSX.Element {
+function ExamModeProposals({
+  rows,
+  emptyText,
+  onConfirm,
+  onDismiss,
+}: ExamModeProposalsHandlers & { rows: ExamModeProposalRow[]; emptyText: string }): JSX.Element {
   return (
     <section class="em-proposals">
-      <ul class="em-proposal-list">
-        {rows.map((row) => (
-          <ProposalRow key={row.key} row={row} onConfirm={onConfirm} onDismiss={onDismiss} />
-        ))}
-      </ul>
+      {rows.length === 0 ? (
+        <p class="em-prop-empty">{emptyText}</p>
+      ) : (
+        <ul class="em-proposal-list">
+          {rows.map((row) => (
+            <ProposalRow key={row.key} row={row} onConfirm={onConfirm} onDismiss={onDismiss} />
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
@@ -71,7 +92,18 @@ function ExamModeProposals({ rows, onConfirm, onDismiss }: ExamModeProposalsHand
  * Exam-mode proposals: one row per proposal with its name and its target label (Known or Needs
  * practice), then Confirm and Dismiss. A row with a decision shows the decision and no buttons; core treats a
  * repeat call as a no-op, so a decided row is never sent again from here.
+ * With no rows, the reason picks the empty-list sentence (generic when the reason is absent or null).
  */
-export function renderExamModeProposals(rows: ExamModeProposalRow[], handlers: ExamModeProposalsHandlers): HTMLElement {
-  return mountPreact(ExamModeProposals, { rows, onConfirm: handlers.onConfirm, onDismiss: handlers.onDismiss });
+export function renderExamModeProposals(
+  rows: ExamModeProposalRow[],
+  handlers: ExamModeProposalsHandlers,
+  reason?: ProposalEmptyReason | null,
+): HTMLElement {
+  const emptyText = reason ? EMPTY_SENTENCE[reason] : EXAM_MODE_TEXT.propEmptyGeneric;
+  return mountPreact(ExamModeProposals, {
+    rows,
+    emptyText,
+    onConfirm: handlers.onConfirm,
+    onDismiss: handlers.onDismiss,
+  });
 }

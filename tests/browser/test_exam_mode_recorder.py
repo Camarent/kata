@@ -314,7 +314,7 @@ def test_exam_mode_import_preview_before_confirm(browser_name: str, driver: Any)
         seed_session(driver, base_url)
         grant_host_permission(driver, base_url)
         wait = WebDriverWait(driver, WAIT_SECONDS)
-        _set_exam_mode(driver, browser_name, wait, switch_on=True, received=received)
+        # Exam mode stays off: the import works without it.
         driver.get(panel_url(browser_name))
         wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, IMPORT_OPEN_SELECTOR))
         driver.find_element(By.CSS_SELECTOR, IMPORT_OPEN_SELECTOR).click()
@@ -327,8 +327,8 @@ def test_exam_mode_import_preview_before_confirm(browser_name: str, driver: Any)
         assert (
             IMPORT_QUESTION in driver.find_element(By.CSS_SELECTOR, IMPORT_QUESTION_SELECTOR).text
         )
-        # No session exists before Confirm: the only session-start request is the exam-mode switch's own.
-        assert [r for r in received if r == START_REQUEST] == [START_REQUEST]
+        # No session exists before Confirm: no session start request and no confirm request yet.
+        assert START_REQUEST not in received
         assert IMPORT_CONFIRM_REQUEST not in received
 
         driver.find_element(By.CSS_SELECTOR, IMPORT_CONFIRM_SELECTOR).click()

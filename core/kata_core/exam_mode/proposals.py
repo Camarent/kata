@@ -14,7 +14,7 @@ Nothing here reads the clock. The session must be closed before its proposals ar
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 import psycopg
 
@@ -34,11 +34,15 @@ from kata_core.storage.taxonomy import topic_visible
 WEAK_OUTCOMES = ("likely_wrong", "unsure")
 RIGHT_OUTCOME = "likely_right"
 ANALYSED = "analysed"
+PENDING = "pending"
 CONFIRMED = "confirmed"
 DISMISSED = "dismissed"
 KNOWN = "known"
 LEARNING = "learning"
 MARK_SOURCE = "user"
+
+
+EmptyReason = Literal["no_questions", "pending", "not_analysed", "no_concepts"]
 
 
 class ProposalError(ValueError):
@@ -115,6 +119,27 @@ def list_proposals(conn: psycopg.Connection[Any], user_id: int, session_id: int)
             )
         )
     return proposals
+
+
+def empty_reason(
+    conn: psycopg.Connection[Any], user_id: int, session_id: int
+) -> EmptyReason | None:
+    """Why the closed session has no proposals, or None when it has some. Raises while it is open.
+
+    no_questions: no signal at all; pending: none analysed yet and some pending; not_analysed: none
+    analysed and none pending; no_concepts: analysed signals, but none yields a proposal.
+    """
+    _closed_session(conn, user_id, session_id)
+    if _candidates(conn, session_id):
+        return None
+    statuses = {signal.status for signal in list_signals(conn, session_id)}
+    if not statuses:
+        return "no_questions"
+    if ANALYSED in statuses:
+        return "no_concepts"
+    if PENDING in statuses:
+        return "pending"
+    return "not_analysed"
 
 
 def _find(conn: psycopg.Connection[Any], session_id: int, key: str) -> Proposal:

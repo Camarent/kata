@@ -1,7 +1,8 @@
 // @ts-nocheck
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { examModeWiring } from "../src/sidepanelExamMode";
 import { renderExamModeProposals, type ExamModeProposalRow } from "../src/ui/panel/examModeProposals";
 import { SCREENS } from "../src/ui/panel/screens";
 import { EXAM_MODE_TEXT, PROPOSAL_ALSO_KNOWN_AS, TEXT_EM_PROPOSALS } from "../src/ui/strings";
@@ -146,5 +147,180 @@ describe("exam mode proposals screen", () => {
     expect(actions?.querySelector(".em-prop-confirm")).not.toBeNull();
     expect(actions?.querySelector(".em-prop-dismiss")).not.toBeNull();
     expect(EM_CSS).toMatch(/\.em-proposal \.em-prop-actions \{[^}]*flex-wrap: wrap;/);
+  });
+
+  it("with no rows and reason no_questions draws the no-questions sentence in p.em-prop-empty", () => {
+    const box = renderExamModeProposals([], handlers(), "no_questions");
+    expect(box.querySelector(".em-prop-empty")?.textContent).toBe(EXAM_MODE_TEXT.propEmptyNoQuestions);
+  });
+
+  it("with no rows and reason pending draws the pending sentence in p.em-prop-empty", () => {
+    const box = renderExamModeProposals([], handlers(), "pending");
+    expect(box.querySelector(".em-prop-empty")?.textContent).toBe(EXAM_MODE_TEXT.propEmptyPending);
+  });
+
+  it("with no rows and reason not_analysed draws the not-analysed sentence in p.em-prop-empty", () => {
+    const box = renderExamModeProposals([], handlers(), "not_analysed");
+    expect(box.querySelector(".em-prop-empty")?.textContent).toBe(EXAM_MODE_TEXT.propEmptyNotAnalysed);
+  });
+
+  it("with no rows and reason no_concepts draws the no-concepts sentence in p.em-prop-empty", () => {
+    const box = renderExamModeProposals([], handlers(), "no_concepts");
+    expect(box.querySelector(".em-prop-empty")?.textContent).toBe(EXAM_MODE_TEXT.propEmptyNoConcepts);
+  });
+
+  it("with no rows and a null or absent reason draws the generic sentence", () => {
+    const absent = renderExamModeProposals([], handlers());
+    const nulled = renderExamModeProposals([], handlers(), null);
+    expect(absent.querySelector(".em-prop-empty")?.textContent).toBe(EXAM_MODE_TEXT.propEmptyGeneric);
+    expect(nulled.querySelector(".em-prop-empty")?.textContent).toBe(EXAM_MODE_TEXT.propEmptyGeneric);
+  });
+
+  it("the four reason sentences and the generic one are all different", () => {
+    const sentences = [
+      EXAM_MODE_TEXT.propEmptyGeneric,
+      EXAM_MODE_TEXT.propEmptyNoQuestions,
+      EXAM_MODE_TEXT.propEmptyPending,
+      EXAM_MODE_TEXT.propEmptyNotAnalysed,
+      EXAM_MODE_TEXT.propEmptyNoConcepts,
+    ];
+    expect(new Set(sentences).size).toBe(5);
+  });
+
+  it("with rows draws no p.em-prop-empty, whatever the reason", () => {
+    const box = renderExamModeProposals(ROWS, handlers(), "pending");
+    expect(box.querySelector(".em-prop-empty")).toBeNull();
+  });
+});
+
+describe("proposals wiring: the reason for an empty list", () => {
+  const READY_PREVIEW = {
+    title: "Networks",
+    questions: [
+      {
+        position: 0,
+        question: "What is TCP?",
+        choices: ["A protocol", "A cable"],
+        answer: "A protocol",
+        picked: "A protocol",
+        correct: true,
+        concept_ids: [4],
+        proposed_names: [],
+      },
+    ],
+  };
+
+  /** Wiring over a fake send; the proposals list and the reason call answer with the given replies. */
+  function wiringWith(
+    proposalsReply: () => unknown,
+    whyReply: () => unknown,
+    confirmReply: () => unknown = () => ({ session_id: 9 }),
+  ) {
+    const state = { session: null, status: { kind: "idle" } };
+    const send = vi.fn(async (message: { type: string }) => {
+      if (message.type === "panel:examMode:proposals") return proposalsReply();
+      if (message.type === "panel:examMode:proposalsWhy") return whyReply();
+      if (message.type === "panel:examMode:importStart") return { ticket: 7 };
+      if (message.type === "panel:examMode:importPreview") {
+        return { status: 200, body: { ticket: 7, status: "ready", preview: READY_PREVIEW } };
+      }
+      if (message.type === "panel:examMode:importConfirm") return confirmReply();
+      return {};
+    });
+    const wiring = examModeWiring({ state, send, sendMessage: vi.fn(), draw: vi.fn() });
+    return { state, send, wiring };
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("after a saved result, an empty list asks for the reason and shows it", async () => {
+    const { state, send, wiring } = wiringWith(() => [], () => ({ reason: "pending" }));
+    await wiring.handlers.examModeResult.onSave({});
+    expect(send.mock.calls.map(([m]) => m.type)).toContain("panel:examMode:proposalsWhy");
+    expect(state.examScreen).toMatchObject({ kind: "em-proposals", rows: [], reason: "pending" });
+  });
+
+  it("after a saved result, a failed reason call still shows the screen with no reason", async () => {
+    const { state, wiring } = wiringWith(
+      () => [],
+      () => {
+        throw new Error("503");
+      },
+    );
+    await wiring.handlers.examModeResult.onSave({});
+    expect(state.examScreen).toMatchObject({ kind: "em-proposals", rows: [], reason: null });
+  });
+
+  it("after a saved result, a list with rows does not ask for the reason", async () => {
+    const row = { key: "k1", concept_id: 4, name: "TCP", target: "known", aliases: [] };
+    const { state, send, wiring } = wiringWith(() => [row], () => ({ reason: null }));
+    await wiring.handlers.examModeResult.onSave({});
+    expect(send.mock.calls.map(([m]) => m.type)).not.toContain("panel:examMode:proposalsWhy");
+    expect(state.examScreen).toMatchObject({ kind: "em-proposals" });
+    expect(state.examScreen.reason).toBeUndefined();
+  });
+
+  it("after an import confirm, an empty list asks for the reason and shows it", async () => {
+    const { state, send, wiring } = wiringWith(() => [], () => ({ reason: "no_concepts" }));
+    wiring.handlers.examModeImport?.onFile(new File(["What is TCP?"], "exam.txt", { type: "text/plain" }));
+    await vi.advanceTimersByTimeAsync(1000);
+    wiring.handlers.examModeImport?.onConfirm();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(send.mock.calls.map(([m]) => m.type)).toContain("panel:examMode:proposalsWhy");
+    expect(state.examScreen).toMatchObject({ kind: "em-proposals", rows: [], reason: "no_concepts" });
+  });
+
+  /** A reply the test settles by hand, to act while the call is in flight. */
+  function deferred() {
+    let resolve: (value: unknown) => void = () => {};
+    let reject: (reason: unknown) => void = () => {};
+    const promise = new Promise((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  }
+
+  async function confirmImportedFile(wiring) {
+    wiring.handlers.examModeImport?.onFile(new File(["What is TCP?"], "exam.txt", { type: "text/plain" }));
+    await vi.advanceTimersByTimeAsync(1000);
+    wiring.handlers.examModeImport?.onConfirm();
+    await vi.advanceTimersByTimeAsync(0);
+  }
+
+  it("a Cancel while the confirm is in flight keeps the screen closed", async () => {
+    const confirm = deferred();
+    const { state, wiring } = wiringWith(() => [], () => ({ reason: null }), () => confirm.promise);
+    await confirmImportedFile(wiring);
+    wiring.handlers.examModeImport?.onCancel();
+    confirm.resolve({ session_id: 9 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.examScreen).toBeNull();
+  });
+
+  it("a Cancel while the proposals load after a confirm keeps the screen closed", async () => {
+    const proposals = deferred();
+    const { state, wiring } = wiringWith(() => proposals.promise, () => ({ reason: null }));
+    await confirmImportedFile(wiring);
+    wiring.handlers.examModeImport?.onCancel();
+    proposals.resolve([]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.examScreen).toBeNull();
+  });
+
+  it("a failed proposals load does not close an import reopened after Cancel", async () => {
+    const proposals = deferred();
+    const { state, wiring } = wiringWith(() => proposals.promise, () => ({ reason: null }));
+    await confirmImportedFile(wiring);
+    wiring.handlers.examModeImport?.onCancel();
+    wiring.openImport();
+    proposals.reject(new Error("503"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.examScreen).toMatchObject({ kind: "em-import", view: { kind: "choose" } });
   });
 });

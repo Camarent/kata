@@ -30,8 +30,13 @@ async function proposalRowsAfterSave(
 ): Promise<ExamModeProposalRow[]> {
   const state: PanelState = { session: null, status: { kind: "idle" } };
   const send = <T>(message: PanelMessage): Promise<T> => {
-    // The fake answers the proposals read with PROPOSALS and every other write with nothing.
-    const reply: unknown = message.type === "panel:examMode:proposals" ? PROPOSALS : undefined;
+    // The fake answers the proposals read with PROPOSALS, its why read with no reason, and every other write with nothing.
+    const reply: unknown =
+      message.type === "panel:examMode:proposals"
+        ? PROPOSALS
+        : message.type === "panel:examMode:proposalsWhy"
+          ? { reason: null }
+          : undefined;
     return Promise.resolve(reply as T);
   };
   const wiring = examModeWiring({

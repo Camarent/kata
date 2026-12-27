@@ -5,13 +5,14 @@ import type {
   ExamImportPreviewBody,
   ExamModeProposal,
   ExamModeProposalDecision,
+  ExamModeProposalsWhy,
   ExamModeResultIn,
 } from "./coreClientExamMode";
 import type { ExamImportConfirmProps } from "./ui/panel/examImportConfirm";
 import type { PanelHandlers } from "./types";
 import type { PanelState } from "./sidepanelState";
 import type { ConceptAlias } from "./coreClientTypes";
-import type { ExamModeProposalRow } from "./ui/panel/examModeProposals";
+import type { ExamModeProposalRow, ProposalEmptyReason } from "./ui/panel/examModeProposals";
 import type { ExamModeResultProps } from "./ui/panel/examModeResult";
 import { EXAM_MODE_TEXT } from "./ui/strings";
 
@@ -65,6 +66,8 @@ const IMPORT_POLL_TRIES = 60;
 /** HTTP statuses of the preview poll: 202 pending, 200 ready. */
 const HTTP_OK = 200;
 const HTTP_ACCEPTED = 202;
+/** HTTP status the core answers while exam mode is still on (import refused until it ends). */
+const HTTP_CONFLICT = 409;
 
 /** A file is text when its MIME type is text/* or its name ends in .txt or .md. */
 function isTextFile(file: File): boolean {
@@ -103,6 +106,7 @@ function readyView(preview: ExamImportPreview): ReadyImport {
       question: question.question,
       choices: question.choices,
       answer: question.answer,
+      picked: question.picked,
       correct: question.correct,
       kept: true,
     })),
@@ -191,16 +195,32 @@ export function examModeWiring(deps: ExamModeDeps): ExamModeWiring {
     if (expired && !userEnded) state.status = { kind: "notice", text: EXAM_MODE_TEXT.errorIdle };
   };
 
+  /** Why the session has no proposals; a failed call gives null, so the screen draws the generic sentence. */
+  const proposalsReason = async (): Promise<ProposalEmptyReason | null> => {
+    try {
+      const why = await send<ExamModeProposalsWhy>({ type: "panel:examMode:proposalsWhy" });
+      return why.reason;
+    } catch {
+      return null;
+    }
+  };
+
   /**
    * Proposals after a saved result; core answers 409 while the session is still open, and that
    * (or any refusal) shows nothing. One fetch per saved result: no retry loop.
+   * The reason is asked only when the list is empty.
+   * A list or failure that arrives after an import was opened, cancelled or failed is dropped.
    */
   const showExamModeProposals = async (): Promise<void> => {
+    const gen = importGen;
     try {
       const proposals = await send<ExamModeProposal[]>({ type: "panel:examMode:proposals" });
       const rows = await Promise.all(proposals.map((proposal) => proposalRow(proposal, listConceptAliases)));
-      state.examScreen = { kind: "em-proposals", rows };
+      const reason = rows.length === 0 ? await proposalsReason() : undefined;
+      if (gen !== importGen) return;
+      state.examScreen = { kind: "em-proposals", rows, reason };
     } catch {
+      if (gen !== importGen) return;
       state.examScreen = null;
     }
     draw();
@@ -219,13 +239,13 @@ export function examModeWiring(deps: ExamModeDeps): ExamModeWiring {
     }
     if (state.examScreen?.kind !== "em-proposals") return;
     const rows = state.examScreen.rows.map((row) => (row.key === key ? { ...row, decision } : row));
-    state.examScreen = { kind: "em-proposals", rows };
+    state.examScreen = { kind: "em-proposals", rows, reason: state.examScreen.reason };
     draw();
   };
 
   /** Import state: the ticket of the file being previewed, or null when no import is open. */
   let importTicket: number | null = null;
-  /** Bumped by open, cancel and failure: a start that resolves after one of them is stale and dropped. */
+  /** Bumped by open, cancel and failure: a start, confirm or proposals load that resolves after one of them is stale and dropped. */
   let importGen = 0;
   /** Shows the import screen with its file chooser. */
   const openImport = (): void => {
@@ -297,18 +317,22 @@ export function examModeWiring(deps: ExamModeDeps): ExamModeWiring {
     const ticket = importTicket;
     if (ticket === null || state.examScreen?.kind !== "em-import" || state.examScreen.view.kind !== "ready") return;
     const positions = state.examScreen.view.questions.filter((row) => row.kept).map((row) => row.position);
+    const gen = importGen;
     try {
       await send<{ session_id: number }>({ type: "panel:examMode:importConfirm", ticket, positions });
-    } catch {
+    } catch (err) {
       // A failed confirm keeps the ticket and the ready view: the user can retry or cancel without re-uploading.
       if (importTicket !== ticket || state.examScreen?.kind !== "em-import" || state.examScreen.view.kind !== "ready") return;
-      state.examScreen = { kind: "em-import", view: { ...state.examScreen.view, error: EXAM_MODE_TEXT.importFailed } };
+      // A 409 means exam mode is still on: the user must end it before the import can be confirmed.
+      const error = err instanceof CoreHttpError && err.status === HTTP_CONFLICT ? EXAM_MODE_TEXT.importEndExamFirst : EXAM_MODE_TEXT.importFailed;
+      state.examScreen = { kind: "em-import", view: { ...state.examScreen.view, error } };
       draw();
       return;
     }
+    // The user cancelled or reopened the import while the confirm was pending: leave their screen alone.
+    if (gen !== importGen) return;
     importTicket = null;
-    state.examScreen = null;
-    draw();
+    await showExamModeProposals();
   };
   /** Toggles one question's untick state on the ready preview; other views are left as they are. */
   const toggleView = (update: (view: ReadyImport) => ReadyImport): void => {

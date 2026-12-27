@@ -19,10 +19,12 @@ from kata_core.auth.service import UserContext
 from kata_core.config import Config
 from kata_core.exam_mode.errors import SessionOpenError
 from kata_core.exam_mode.proposals import (
+    EmptyReason,
     ProposalError,
     SessionNotFoundError,
     confirm,
     dismiss,
+    empty_reason,
     list_proposals,
 )
 from kata_core.exam_mode.sessions import read_session
@@ -57,6 +59,10 @@ class ProposalOut(BaseModel):
     name: str | None
     target: str
     decision: DecisionOut | None
+
+
+class WhyOut(BaseModel):
+    reason: EmptyReason | None
 
 
 def _now() -> datetime:
@@ -105,6 +111,26 @@ def proposals(session_id: int, ctx: Caller, conn: Conn, cfg: Cfg) -> list[Propos
         )
         for item in found
     ]
+
+
+@router.get(
+    "/sessions/{session_id}/proposals/why",
+    response_model=WhyOut,
+    responses={
+        404: {"description": "another user's session id, or an unknown id"},
+        409: {"description": "session still open; a lazily idle session ends first"},
+    },
+)
+def proposals_why(session_id: int, ctx: Caller, conn: Conn, cfg: Cfg) -> WhyOut:
+    """Why the closed session has no proposals; null reason when it has some. 409 while open."""
+    _settle(conn, ctx, cfg, session_id)
+    try:
+        reason = empty_reason(conn, ctx.user_id, session_id)
+    except SessionOpenError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except SessionNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="session not found") from exc
+    return WhyOut(reason=reason)
 
 
 @router.post(

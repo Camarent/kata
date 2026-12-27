@@ -14,7 +14,7 @@ from typing import Any
 import psycopg
 
 from kata_core.config import Config
-from kata_core.exam_mode.matching import UNSURE, Analysis, match_analysis
+from kata_core.exam_mode.matching import UNSURE, Analysis, match_analysis, short_name
 from kata_core.exam_mode.errors import SessionOpenError
 from kata_core.exam_mode.proposals import ANALYSED, RIGHT_OUTCOME
 from kata_core.exam_mode.sessions import END_REASON_BUTTON
@@ -141,20 +141,25 @@ def store_from_config(cfg: Config) -> PreviewStore:
     )
 
 
-def _text(value: object, field: str, limit: int, *, required: bool) -> str:
+def _text(value: object, field: str, limit: int | None, *, required: bool) -> str:
+    """A string within `limit` characters; `limit` None means no cap."""
     if not isinstance(value, str):
         raise ImportFileError(f"{field} must be a string")
     if required and not value.strip():
         raise ImportFileError(f"{field} must not be empty")
-    if len(value) > limit:
+    if limit is not None and len(value) > limit:
         raise ImportFileError(f"{field} over {limit} characters")
     return value
 
 
 def validate_output(raw: object, cfg: Config) -> dict[str, Any]:
-    """Check the worker output `{title, questions: [{question, choices, answer, correct}]}` against the caps.
+    """Check the worker output `{title, questions: [{question, choices, answer, picked, correct}]}`.
 
-    Returns the checked copy: each question gets its `position` (0-based index). Raises ImportFileError.
+    `picked` is optional (missing or null means ""). `correct` must be a boolean but is overwritten
+    by the answer check: true only when answer and picked match. The title is shortened to
+    `max_name_chars`; the answer keeps its full text and is shortened only where it names a concept.
+    Returns the checked copy: each question gets its `position` (0-based index), and `name_limit`
+    carries the name cap for build_preview. Raises ImportFileError.
     """
     if not isinstance(raw, dict):
         raise ImportFileError("output must be an object")
@@ -163,7 +168,9 @@ def validate_output(raw: object, cfg: Config) -> dict[str, Any]:
     max_questions = int(cfg.get("exam_mode", "max_import_questions"))
     max_choices = int(cfg.get("exam_mode", "max_choices_per_question"))
     raw_title = raw.get("title")
-    title = _text("" if raw_title is None else raw_title, "title", max_name, required=False)
+    title = short_name(
+        _text("" if raw_title is None else raw_title, "title", None, required=False), max_name
+    )
     raw_questions = raw.get("questions")
     if not isinstance(raw_questions, list) or not raw_questions:
         raise ImportFileError("questions must be a non-empty list")
@@ -176,27 +183,33 @@ def validate_output(raw: object, cfg: Config) -> dict[str, Any]:
         choices = item.get("choices")
         if not isinstance(choices, list) or len(choices) > max_choices:
             raise ImportFileError(f"choices must be a list of at most {max_choices}")
-        correct = item.get("correct")
-        if not isinstance(correct, bool):
+        if not isinstance(item.get("correct"), bool):
             raise ImportFileError("correct must be a boolean")
-        questions.append(
-            {
-                "position": position,
-                "question": _text(item.get("question"), "question", max_question, required=True),
-                "choices": [_text(choice, "choice", max_name, required=True) for choice in choices],
-                "answer": _text(item.get("answer"), "answer", max_name, required=correct),
-                "correct": correct,
-            }
-        )
-    return {"title": title, "questions": questions}
+        raw_picked = item.get("picked")
+        checked_question: dict[str, Any] = {
+            "position": position,
+            "question": _text(item.get("question"), "question", max_question, required=True),
+            "choices": [_text(choice, "choice", max_question, required=True) for choice in choices],
+            "answer": _text(item.get("answer"), "answer", max_question, required=False).strip(),
+            "picked": _text(
+                "" if raw_picked is None else raw_picked, "picked", max_question, required=False
+            ).strip(),
+        }
+        # The file's own correct flag is only checked for type; the answer decides.
+        checked_question["correct"] = question_outcome(checked_question) == RIGHT_OUTCOME
+        questions.append(checked_question)
+    return {"title": title, "name_limit": max_name, "questions": questions}
 
 
 def question_outcome(item: dict[str, Any]) -> str:
-    """Give a checked question its outcome: right if correct, unsure if unanswered, else wrong."""
-    if item["correct"]:
-        return RIGHT_OUTCOME
-    if not item["answer"]:
+    """Give a checked question its outcome from its answer and picked text.
+
+    Right when both are set and equal ignoring case; unsure when either is empty; else wrong.
+    """
+    if not item["answer"] or not item["picked"]:
         return UNSURE
+    if item["answer"].casefold() == item["picked"].casefold():
+        return RIGHT_OUTCOME
     return OUTCOME_WRONG
 
 
@@ -210,9 +223,10 @@ def build_preview(
     """
     questions: list[dict[str, Any]] = []
     for item in checked["questions"]:
+        concept = short_name(item["answer"], checked["name_limit"]) if item["answer"] else ""
         parsed: Analysis = {
             "topic": checked["title"] or None,
-            "concepts": [item["answer"]] if item["answer"] else [],
+            "concepts": [concept] if concept else [],
             "outcome": question_outcome(item),
         }
         found = match_analysis(conn, user_id, parsed)

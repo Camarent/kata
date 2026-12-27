@@ -9,6 +9,7 @@ import type {
   ExamImportTicket,
   ExamModeProposal,
   ExamModeProposalDecision,
+  ExamModeProposalsWhy,
   ExamModeResultIn,
   ExamModeSignalIn,
   ExamModeSignalOutcome,
@@ -160,6 +161,8 @@ export interface Backend {
   examModeState(): Promise<ExamSessionReply | null>;
   examModeSaveResult(input: ExamModeResultIn): Promise<void>;
   examModeProposals(): Promise<ExamModeProposal[]>;
+  /** Why the exam session has no proposals; `reason` is null when it has some. */
+  examModeProposalsWhy(): Promise<ExamModeProposalsWhy>;
   /** Confirms a topic proposal; `topicId` is needed for a name proposal. */
   examModeConfirm(key: string, topicId?: number): Promise<ExamModeProposalDecision>;
   examModeDismiss(key: string): Promise<ExamModeProposalDecision>;

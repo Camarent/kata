@@ -1275,6 +1275,11 @@ export const TEXT_EM_PROPOSALS = [
   "Dismiss",
   "Needs practice",
   "Known",
+  "No proposals for this exam.",
+  "This exam had no questions to check.",
+  "Proposals are still being worked out. Check again later.",
+  "This exam has not been analysed yet.",
+  "No concepts matched this exam.",
 ] as const;
 
 export const TEXT_EM_ERROR = [
@@ -1298,6 +1303,8 @@ export const TEXT_EM_IMPORT = [
   "Cancel",
   "The file could not be read.",
   "Unknown",
+  "Unsure",
+  "End exam mode, then confirm the import again.",
 ] as const;
 
 /** Named exam-mode strings: read these by key, not by TEXT_EM_<ID> position. Each value is one entry of the named TEXT_EM_ array. */
@@ -1322,6 +1329,11 @@ export const EXAM_MODE_TEXT = {
   propDismiss: TEXT_EM_PROPOSALS[1],
   propNeedsPractice: TEXT_EM_PROPOSALS[2],
   propKnown: TEXT_EM_PROPOSALS[3],
+  propEmptyGeneric: TEXT_EM_PROPOSALS[4],
+  propEmptyNoQuestions: TEXT_EM_PROPOSALS[5],
+  propEmptyPending: TEXT_EM_PROPOSALS[6],
+  propEmptyNotAnalysed: TEXT_EM_PROPOSALS[7],
+  propEmptyNoConcepts: TEXT_EM_PROPOSALS[8],
   errorCore: TEXT_EM_ERROR[0],
   errorIdle: TEXT_EM_ERROR[1],
   importChoose: TEXT_EM_IMPORT[0],
@@ -1338,6 +1350,8 @@ export const EXAM_MODE_TEXT = {
   importCancel: TEXT_EM_IMPORT[11],
   importFailed: TEXT_EM_IMPORT[12],
   importUnknown: TEXT_EM_IMPORT[13],
+  importUnsure: TEXT_EM_IMPORT[14],
+  importEndExamFirst: TEXT_EM_IMPORT[15],
   importOpen: TEXT_EM_SWITCH[2],
 } as const;
 

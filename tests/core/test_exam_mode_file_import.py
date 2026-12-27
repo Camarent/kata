@@ -27,6 +27,7 @@ from kata_core.exam_mode.file_import import (
     PreviewStore,
     build_preview,
     complete_import,
+    question_outcome,
     store_from_config,
     validate_output,
 )
@@ -38,6 +39,7 @@ from kata_core.exam_mode.lane import (
     AnalysisLane,
     LaneItem,
 )
+from kata_core.exam_mode.matching import short_name
 from support.oidc import FakeOidcValidator, bearer_for
 from support.scratch_db import ScratchDatabase
 
@@ -458,10 +460,141 @@ def test_a_confirmed_unmarked_question_is_stored_as_unsure_not_wrong(
     assert outcome == ("unsure",)
 
 
-def test_a_marked_question_with_no_answer_text_is_refused(cfg: Config) -> None:
+def test_a_marked_question_with_no_answer_text_is_kept_as_not_correct(cfg: Config) -> None:
     marked = {"question": "Which port is HTTP?", "choices": ["80"], "answer": "", "correct": True}
-    with pytest.raises(ImportFileError):
-        validate_output({"title": "", "questions": [marked]}, cfg)
+    checked = validate_output({"title": "", "questions": [marked]}, cfg)
+    assert checked["questions"][0]["correct"] is False
+
+
+def test_a_picked_answer_matching_the_answer_ignoring_case_and_spaces_is_correct(
+    cfg: Config,
+) -> None:
+    item = {
+        "question": "2+2?",
+        "choices": ["3", "4"],
+        "answer": "4",
+        "picked": " 4 ",
+        "correct": False,
+    }
+    checked = validate_output({"title": "", "questions": [item]}, cfg)
+    assert checked["questions"][0]["correct"] is True
+    assert checked["questions"][0]["picked"] == "4"
+
+
+def test_a_worker_correct_flag_is_overwritten_when_picked_differs(cfg: Config) -> None:
+    item = {
+        "question": "2+2?",
+        "choices": ["3", "4"],
+        "answer": "4",
+        "picked": "3",
+        "correct": True,
+    }
+    checked = validate_output({"title": "", "questions": [item]}, cfg)
+    assert checked["questions"][0]["correct"] is False
+
+
+def test_a_missing_picked_field_is_read_as_empty(cfg: Config) -> None:
+    item = {"question": "2+2?", "choices": ["4"], "answer": "4", "correct": True}
+    checked = validate_output({"title": "", "questions": [item]}, cfg)
+    assert checked["questions"][0]["picked"] == ""
+    assert checked["questions"][0]["correct"] is False
+
+
+@pytest.mark.parametrize(
+    ("answer", "picked", "outcome"),
+    [
+        pytest.param("4", "4", "likely_right", id="matching-answers-are-right"),
+        pytest.param("4", "3", "likely_wrong", id="different-answers-are-wrong"),
+        pytest.param("4", "", "unsure", id="no-pick-is-unsure"),
+        pytest.param("", "4", "unsure", id="no-answer-is-unsure"),
+    ],
+)
+def test_question_outcome_follows_answer_and_picked(answer: str, picked: str, outcome: str) -> None:
+    item = {"answer": answer, "picked": picked, "correct": True}
+    assert question_outcome(item) == outcome
+
+
+def test_a_confirmed_question_with_correct_true_and_no_pick_is_stored_as_unsure(
+    http: TestClient,
+    db: ScratchDatabase,
+    cfg: Config,
+    store: PreviewStore,
+    clock: dict[str, datetime],
+) -> None:
+    alice = bearer_for(db, "alice")
+    ticket = _post_file(http, alice, _file_text()).json()["ticket"]
+    no_pick = {
+        "question": "Which port is HTTP?",
+        "choices": ["80"],
+        "answer": "80",
+        "correct": True,
+    }
+    with db.connect() as conn:
+        complete_import(
+            conn,
+            store,
+            cfg,
+            ticket,
+            _user_id(db, "alice"),
+            {"title": "", "questions": [no_pick]},
+            clock["now"].timestamp(),
+        )
+    confirmed = http.post(f"{IMPORT_URL}/{ticket}/confirm", json={"positions": [0]}, headers=alice)
+    assert confirmed.status_code == 200
+    session_id = confirmed.json()["session_id"]
+    with db.connect() as conn:
+        outcome = conn.execute(
+            "SELECT outcome FROM exam_mode_signal WHERE session_id = %s AND position = 0",
+            (session_id,),
+        ).fetchone()
+    assert outcome == ("unsure",)
+    proposals = http.get(f"/exam-mode/sessions/{session_id}/proposals", headers=alice)
+    assert proposals.status_code == 200
+    targets = {row["name"]: row["target"] for row in proposals.json()}
+    assert targets == {"80": "learning"}
+    assert "known" not in [row["target"] for row in proposals.json()]
+
+
+def test_an_answer_over_max_name_chars_is_kept_and_the_concept_name_is_shortened(
+    db: ScratchDatabase, cfg: Config
+) -> None:
+    max_name = int(cfg.get("exam_mode", "max_name_chars"))
+    max_question = int(cfg.get("exam_mode", "max_question_chars"))
+    long_answer = ("word " * (max_name // 5 + 2)).strip()
+    assert max_name < len(long_answer) <= max_question
+    short = short_name(long_answer, max_name)
+    bearer_for(db, "alice")
+    with db.connect() as conn:
+        topic_id = int(
+            conn.execute(
+                "INSERT INTO topics (category_id, label) VALUES (%s, 'Decorators') RETURNING id",
+                (ensure_category(conn, "music"),),
+            ).fetchone()[0]
+        )
+        concept_id = create_concept(conn, topic_id, short)
+    item = {
+        "question": "Q?",
+        "choices": [long_answer],
+        "answer": long_answer,
+        "picked": long_answer,
+        "correct": True,
+    }
+    checked = validate_output({"title": "Decorators", "questions": [item]}, cfg)
+    assert checked["questions"][0]["answer"] == long_answer
+    assert checked["name_limit"] == max_name
+    with db.connect() as conn:
+        preview = build_preview(conn, _user_id(db, "alice"), checked)
+    question = preview["questions"][0]
+    assert question["concept_ids"] == [concept_id]
+    assert question["proposed_names"] == []
+
+
+def test_a_title_over_max_name_chars_is_kept_shortened_not_refused(cfg: Config) -> None:
+    max_name = int(cfg.get("exam_mode", "max_name_chars"))
+    long_title = "topic " * max_name
+    checked = validate_output({"title": long_title, "questions": _output(1)["questions"]}, cfg)
+    assert len(checked["title"]) <= max_name
+    assert checked["title"]
 
 
 def test_preview_matches_a_seeded_concept_and_confirm_shows_it_in_proposals(

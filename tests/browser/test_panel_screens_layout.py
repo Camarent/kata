@@ -16,7 +16,6 @@ import pytest
 from browser.panel_page import (
     deep_click,
     deep_find,
-    deep_find_all,
     force_scheme,
     open_panel,
     panel_url,
@@ -174,8 +173,16 @@ def test_courses_tab_sort_control_uses_only_its_two_selects_at_390(
         _open_signed_in(driver, browser_name, base_url)
         _click_tab(driver, "courses")
         wait_until(driver, WAIT_SECONDS, lambda d: deep_find(d, ".sort-control") is not None)
-        selects = deep_find_all(driver, "select")
-        assert sorted(el.get_attribute("class") for el in selects) == ["sort-key", "sort-order"], (
+        # One page call: a redraw between finding the selects and reading them staled the elements.
+        classes: list[str] = []
+
+        def read_select_classes(d: Any) -> bool:
+            names = run_on_first_match(d, "select", "return found.map((s) => s.className);")
+            classes[:] = names or []
+            return bool(classes)
+
+        wait_until(driver, WAIT_SECONDS, read_select_classes)
+        assert sorted(classes) == ["sort-key", "sort-order"], (
             f"{color_scheme}: courses tab selects are not the sort control pair"
         )
         assert all(

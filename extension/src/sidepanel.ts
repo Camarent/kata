@@ -41,15 +41,17 @@ function importEntryButton(onOpenImport: () => void): HTMLElement {
 
 /**
  * Exam mode helper line and error line, under the header. The switch itself is in the header row (renderConnection);
- * the helper line and the import button show only while exam mode is on and the scoped flag is set (Scan tab and track detail);
+ * the helper line shows while exam mode is on and the import button shows while it is off,
+ * both only when the scoped flag is set (Scan tab and track detail);
  * the error line shows on every tab when exam mode has an error.
  * Settings holds no exam control. The exam result entry button is on the track detail.
  */
 function drawExamControls(out: HTMLElement[], state: PanelState, onOpenImport: (() => void) | undefined, scoped: boolean): void {
   if (scoped && state.examMode === true) {
     out.push(el("p", EXAM_MODE_TEXT.switchEffect, "em-switch-effect"));
-    if (onOpenImport !== undefined) out.push(importEntryButton(onOpenImport));
   }
+  // The import works with exam mode off; an open session makes confirm answer 409, so the button hides while exam mode is on.
+  if (scoped && state.examMode !== true && onOpenImport !== undefined) out.push(importEntryButton(onOpenImport));
   // Exam mode errors (core unreachable, idle end) show under the header.
   const status = state.status;
   if (isExamModeError(status)) out.push(el("p", statusText(status), "status"));

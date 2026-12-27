@@ -48,6 +48,7 @@ type ExamModeBackend = Pick<
   | "examModeState"
   | "examModeSaveResult"
   | "examModeProposals"
+  | "examModeProposalsWhy"
   | "examModeConfirm"
   | "examModeDismiss"
   | "examModeSignal"
@@ -124,6 +125,10 @@ export function createExamModeBackend({ examClient, examFlag, storage, stopResca
       return examApi.listProposals(await examClient(), await requireExamSession());
     },
 
+    async examModeProposalsWhy() {
+      return examApi.proposalsWhy(await examClient(), await requireExamSession());
+    },
+
     async examModeConfirm(key, topicId) {
       return examApi.confirmProposal(await examClient(), await requireExamSession(), key, topicId);
     },
@@ -149,7 +154,10 @@ export function createExamModeBackend({ examClient, examFlag, storage, stopResca
     },
 
     async examModeImportConfirm(ticket, positions) {
-      return examApi.confirmImport(await examClient(), ticket, positions);
+      // The imported exam is now the last session: its proposals, confirm and dismiss calls read it.
+      const confirmed = await examApi.confirmImport(await examClient(), ticket, positions);
+      lastExamSessionId = confirmed.session_id;
+      return confirmed;
     },
   };
 }

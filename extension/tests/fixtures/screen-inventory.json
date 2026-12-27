@@ -3431,7 +3431,12 @@
       "Confirm",
       "Dismiss",
       "Needs practice",
-      "Known"
+      "Known",
+      "No proposals for this exam.",
+      "This exam had no questions to check.",
+      "Proposals are still being worked out. Check again later.",
+      "This exam has not been analysed yet.",
+      "No concepts matched this exam."
     ]
   },
   {
@@ -3459,7 +3464,9 @@
       "Confirm import",
       "Cancel",
       "The file could not be read.",
-      "Unknown"
+      "Unknown",
+      "Unsure",
+      "End exam mode, then confirm the import again."
     ]
   },
   {

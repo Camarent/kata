@@ -175,6 +175,7 @@ export interface Schemas {
   UsageOut: { calls: number; day: string; micro_usd: number; };
   UsageReadOut: { addon?: Schemas["AddonModelUsageOut"][]; calls: number; day: string; micro_usd: number; };
   ValidationError: { ctx?: Record<string, unknown>; input?: unknown; loc: (string | number)[]; msg: string; type: string; };
+  WhyOut: { reason: "no_questions" | "pending" | "not_analysed" | "no_concepts" | null; };
   WrongOut: { detail: string; point_id: number; };
   kata_core__api__routes__exam_mode__PageIn: { text: string; };
   kata_core__api__routes__exam_mode__StartIn: { site_host?: string; };
@@ -225,6 +226,7 @@ export interface Routes {
   "GET /exam-mode/rules": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["RulesOut"]; status: 200; };
   "GET /exam-mode/sessions/{session_id}": { path: { session_id: number; }; query: Record<string, never>; body: never; response: Schemas["SessionOut"]; status: 200; };
   "GET /exam-mode/sessions/{session_id}/proposals": { path: { session_id: number; }; query: Record<string, never>; body: never; response: Schemas["ProposalOut"][]; status: 200; };
+  "GET /exam-mode/sessions/{session_id}/proposals/why": { path: { session_id: number; }; query: Record<string, never>; body: never; response: Schemas["WhyOut"]; status: 200; };
   "GET /jobs/next": { path: Record<string, never>; query: { kind?: string[] | null; }; body: never; response: Schemas["ClaimResponse"]; status: 200 | 204; };
   "GET /jobs/{job_id}": { path: { job_id: number; }; query: Record<string, never>; body: never; response: Schemas["JobStatusResponse"]; status: 200; };
   "GET /jobs/{job_id}/document/file": { path: { job_id: number; }; query: { lease_expires_at?: string | null; }; body: never; response: unknown; status: 200; };

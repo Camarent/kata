@@ -70,6 +70,11 @@ export interface ExamModeProposalDecision {
   concept_id: number | null;
 }
 
+/** Why a session has no proposals (`WhyOut`); `reason` is null when it has some. */
+export interface ExamModeProposalsWhy {
+  reason: "no_questions" | "pending" | "not_analysed" | "no_concepts" | null;
+}
+
 /** `POST /exam-mode/sessions`: the caller's open session, or a new one. */
 export function startSession(client: CoreClient, siteHost?: string): Promise<ExamModeSession> {
   const body = siteHost === undefined ? {} : { site_host: siteHost };
@@ -131,6 +136,11 @@ export function listProposals(client: CoreClient, sessionId: number): Promise<Ex
   return client.request("GET /exam-mode/sessions/{session_id}/proposals", { path: { session_id: sessionId } });
 }
 
+/** `GET /exam-mode/sessions/{id}/proposals/why`: why the session has no proposals (`WhyOut`); null when it has some. */
+export function proposalsWhy(client: CoreClient, sessionId: number): Promise<ExamModeProposalsWhy> {
+  return client.request("GET /exam-mode/sessions/{session_id}/proposals/why", { path: { session_id: sessionId } });
+}
+
 /** `POST /exam-mode/sessions/{id}/proposals/confirm`: confirm a proposal; `topicId` is needed for a name proposal. */
 export function confirmProposal(
   client: CoreClient,
@@ -147,12 +157,13 @@ export function dismissProposal(client: CoreClient, sessionId: number, key: stri
   return client.request("POST /exam-mode/sessions/{session_id}/proposals/dismiss", { path: { session_id: sessionId }, body: { key } });
 }
 
-/** One parsed question of an import preview: its text, choices, answer and right or wrong mark, with the matched concepts. */
+/** One parsed question of an import preview: its text, choices, marked answer, picked answer (empty when none) and right or wrong mark, with the matched concepts. */
 interface ExamImportQuestion {
   position: number;
   question: string;
   choices: string[];
   answer: string;
+  picked: string;
   correct: boolean;
   concept_ids: number[];
   proposed_names: string[];
