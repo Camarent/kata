@@ -22,7 +22,7 @@ Relay contract v2 (`?target=` with `format=2`):
 
 - `NeutralRequest` names no model, provider or URL, and an extra key is refused. Its fields are in the schema.
 - `NeutralResult` carries the engine (`local` or `cloud`), the text and an advisory usage record, or none. Usage is recorded for the call owner's day (UTC) at result time, in the same transaction as the stored result, so a refused post records nothing.
-- A failed call names its reason with `POST /relay/{job_id}/fail`; `no_engine` and `secret_blocked` are the reasons a v2 call can end with.
+- A failed call names its reason with `POST /relay/{job_id}/fail`. The reasons a v2 call can end with are `no_engine`, `secret_blocked` and the seven shared provider reasons (`no_credit`, `key_rejected`, `model_not_found`, `too_large`, `offline`, `permission_missing`, plus `secret_blocked`), the `ProviderReason` list of [core/kata_core/jobs/failure.py](../core/kata_core/jobs/failure.py), mirrored by the add-on's `PROVIDER_REASONS`.
 - The fail route takes a reason from a fixed list, plus two optional fields from fixed vocabularies: the secret rule name and the prompt part (`system` or `user`) where the finding sits. The rule names are `aws_access_key`, `github_token`, `private_key`, `password_assignment` and `high_entropy`. Neither field carries matched text, and an extra field is a 422. A stored rule and found-in value reach the owner's job `Details` beside the reason.
 - The server holds no model key. Job outputs carry `engine` (`local` or `cloud`), never a provider or model name.
 
