@@ -66,6 +66,8 @@ const IMPORT_POLL_TRIES = 60;
 /** HTTP statuses of the preview poll: 202 pending, 200 ready. */
 const HTTP_OK = 200;
 const HTTP_ACCEPTED = 202;
+/** HTTP status the core answers while exam mode is still on (import refused until it ends). */
+const HTTP_CONFLICT = 409;
 
 /** A file is text when its MIME type is text/* or its name ends in .txt or .md. */
 function isTextFile(file: File): boolean {
@@ -317,7 +319,7 @@ export function examModeWiring(deps: ExamModeDeps): ExamModeWiring {
       // A failed confirm keeps the ticket and the ready view: the user can retry or cancel without re-uploading.
       if (importTicket !== ticket || state.examScreen?.kind !== "em-import" || state.examScreen.view.kind !== "ready") return;
       // A 409 means exam mode is still on: the user must end it before the import can be confirmed.
-      const error = err instanceof CoreHttpError && err.status === 409 ? EXAM_MODE_TEXT.importEndExamFirst : EXAM_MODE_TEXT.importFailed;
+      const error = err instanceof CoreHttpError && err.status === HTTP_CONFLICT ? EXAM_MODE_TEXT.importEndExamFirst : EXAM_MODE_TEXT.importFailed;
       state.examScreen = { kind: "em-import", view: { ...state.examScreen.view, error } };
       draw();
       return;
