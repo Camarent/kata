@@ -24,10 +24,14 @@ from browser.panel_page import (
     panel_url,
 )
 from browser.signed_in import grant_host_permission, seed_session
-from browser.stub_core import GRAPH_CLAIM_SOURCE, claim_page, graph_routes, stub_core
+from browser.stub_core import GRAPH_CLAIM_SOURCE, StatusReply, claim_page, graph_routes, stub_core
 from browser.waits import wait_until
 from tests.browser.proto_seed import AREAS, CONCEPT_BY_ID
-from tests.browser.proto_shots import assert_group_ids_covered, shoot_widths
+from tests.browser.proto_shots import (
+    assert_group_ids_covered,
+    assert_selector_inside_window,
+    shoot_widths,
+)
 from tests.browser.shots import load_shot_plan, set_viewport
 
 LESSON_PATH = "/lesson.html"
@@ -43,6 +47,7 @@ GROUP_IDS = frozenset(
         "card-summary",
         "card-scan-done",
         "card-summary-filled",
+        "card-summary-failed",
     }
 )
 
@@ -123,6 +128,16 @@ SUMMARY_ROUTES: dict[str, Any] = {
     "/summary": {"summary": "A short summary of the sample page."},
 }
 RUNNING_ROUTES: dict[str, Any] = {"/jobs": {"id": 1}, "/jobs/1": {"status": "running"}}
+# The summary request is refused with 413 too_large: the card's summary shows the failure text in .card-summary .error.
+SUMMARY_FAILED_ROUTES: dict[str, Any] = {
+    **DONE_ROUTES,
+    "/summary": StatusReply(413, {"detail": {"code": "too_large"}}),
+}
+CARD_SUMMARY_ERROR_SELECTOR = ".card-summary .error"
+# Per screen: the failure message and the card's button that must lie inside the window at every shot size.
+INSIDE_WINDOW: dict[str, tuple[str, ...]] = {
+    "card-summary-failed": (CARD_SUMMARY_ERROR_SELECTOR, ".card-summary .open-in-panel"),
+}
 # The review tab loads the concept marks (one sample concept), checks them against the lesson and orders them
 # through the review concept list (backend.review always sends the sort choice); without the marks the tab does
 # not switch, and without a check result no review row (and no toolbar) is drawn.
@@ -267,6 +282,15 @@ def _card_summary(driver: Any, browser_name: str, page_server: str) -> Generator
 
 
 @contextmanager
+def _card_summary_failed(driver: Any, browser_name: str, page_server: str) -> Generator[None]:
+    """The floating card's summary screen after the summary request fails: the core refuses the text as too large."""
+    with _float_card(driver, browser_name, page_server, SUMMARY_FAILED_ROUTES):
+        _click(driver, CARD_SUMMARY_BUTTON_SELECTOR)
+        _wait_for(driver, CARD_SUMMARY_ERROR_SELECTOR)
+        yield
+
+
+@contextmanager
 def _card_summary_filled(driver: Any, browser_name: str, page_server: str) -> Generator[None]:
     """The floating card's summary screen with the topics of a finished scan."""
     with _scanned_card(driver, browser_name, page_server, SUMMARY_ROUTES):
@@ -285,6 +309,7 @@ SCREEN_SETUPS: dict[str, Any] = {
     "card-scan-done": _card_scan_done,
     "card-summary": _card_summary,
     "card-summary-filled": _card_summary_filled,
+    "card-summary-failed": _card_summary_failed,
 }
 # Inventory ids the built extension cannot reach, with the caller chain traced. The reason names the gap.
 UNREACHABLE: dict[str, str] = {
@@ -314,9 +339,15 @@ def test_proto_scan_shot(
     width, height = PLAN.sizes[-1]
     set_viewport(driver, width, height)
     prepared: list[str] = []
+
+    def prepare() -> None:
+        prepared.append(screen)
+        for inside in INSIDE_WINDOW.get(screen, ()):
+            assert_selector_inside_window(driver, inside)
+
     with SCREEN_SETUPS[screen](driver, browser_name, page_server):
         assert page_matches_scheme(driver, color_scheme), (
             f"{browser_name} page does not report prefers-color-scheme: {color_scheme}"
         )
-        shoot_widths(driver, screen, color_scheme, browser_name, lambda: prepared.append(screen))
+        shoot_widths(driver, screen, color_scheme, browser_name, prepare)
     assert prepared == [screen] * len(PLAN.sizes), f"{screen}: shot {len(prepared)} sizes"

@@ -23,6 +23,7 @@ from tests.browser import (
     test_shots_proto_scan,
     test_shots_proto_study,
     test_shots_proto_tracks,
+    test_shots_states_scan,
 )
 from tests.browser.proto_shots import INVENTORY_ALIASES
 from tests.browser.shots import SHOT_PLAN_PATH, SHOTS_DIR_ENV, load_shot_plan, set_viewport, shoot
@@ -114,7 +115,11 @@ def test_every_panel_screen_in_plan_has_a_shot_setup() -> None:
         for screen in load_shot_plan().screens
         if screen not in test_shots_float.FLOAT_SCREENS
     ]
-    covered = set(test_shots_panel_scan.SCREEN_SETUPS) | set(test_shots_panel_learn._NAVIGATE)
+    covered = (
+        set(test_shots_panel_scan.SCREEN_SETUPS)
+        | set(test_shots_panel_learn._NAVIGATE)
+        | set(test_shots_states_scan.SCAN_CASES)
+    )
     for module in PROTO_MODULES:
         covered |= set(module.SCREEN_SETUPS)
     without_setup = [screen for screen in panel_screens if screen not in covered]

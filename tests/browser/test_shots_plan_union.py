@@ -1,4 +1,4 @@
-"""Union check: every panel screen in shot_screens.json has a setup in the scan or the learn panel shot file.
+"""Union check: every panel screen in shot_screens.json has a setup in the scan, scan-states or learn panel shot file.
 
 A panel screen with no setup is shot nowhere and no other test fails for it. The float screens belong to
 test_shots_float and the prototype screens to the test_shots_proto_* files; the rest must come from
@@ -19,6 +19,7 @@ from tests.browser import (
     test_shots_proto_scan,
     test_shots_proto_study,
     test_shots_proto_tracks,
+    test_shots_states_scan,
 )
 from tests.browser.shots import load_shot_plan
 
@@ -47,8 +48,13 @@ def _panel_plan_screens() -> set[str]:
 
 def test_every_planned_panel_screen_has_a_setup() -> None:
     # The union is read at call time, so a setup removed from either module shows up here.
-    setups = set(test_shots_panel_scan.SCREEN_SETUPS) | set(test_shots_panel_learn._NAVIGATE)
     planned = _panel_plan_screens()
+    # SCAN_CASES also holds state pictures that the shot plan does not list, so only its planned ids count.
+    setups = (
+        set(test_shots_panel_scan.SCREEN_SETUPS)
+        | set(test_shots_panel_learn._NAVIGATE)
+        | (set(test_shots_states_scan.SCAN_CASES) & planned)
+    )
     without_setup = sorted(planned - setups)
     not_planned = sorted(setups - planned)
     assert without_setup == [], f"planned panel screens with no setup: {', '.join(without_setup)}"
