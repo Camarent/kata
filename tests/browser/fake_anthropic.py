@@ -41,6 +41,8 @@ TRANSCRIPT_MARKER = "Read the transcript below as a tutor"
 ASSISTANT_MARKER = "You are the tutor for the page below"
 EARLIER_REPLY_PREFIX = "Earlier kata turn: "
 POINT_LINE = re.compile(r"^(\d+): ", re.MULTILINE)
+# A parsed Messages body to the (HTTP status, error body) that fails it; None answers the body normally.
+FailureFor = Callable[[dict[str, Any]], tuple[int, dict[str, Any]] | None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -175,14 +177,24 @@ def _handler_for(
     requests: list[RecordedRequest],
     status: int = OK,
     answer_for: Callable[[dict[str, Any]], str] | None = None,
+    failure_for: FailureFor | None = None,
 ) -> type[BaseHTTPRequestHandler]:
     """A request handler class that records each request and answers the Messages path.
 
     With `status` other than 200 the Messages path answers that status with an Anthropic error body.
     `answer_for` maps the parsed request body to the reply text; None answers ANSWER_TEXT.
+    `failure_for` maps the parsed request body to a (status, error body) reply, or None to answer normally.
     """
 
     class _FakeAnthropicHandler(BaseHTTPRequestHandler):
+        def _reply(self, reply_status: int, payload: dict[str, Any]) -> None:
+            encoded = json.dumps(payload).encode("utf-8")
+            self.send_response(reply_status)
+            self.send_header("Content-Type", JSON_TYPE)
+            self.send_header("Content-Length", str(len(encoded)))
+            self.end_headers()
+            self.wfile.write(encoded)
+
         def do_POST(self) -> None:
             path = self.path.split("?", 1)[0]
             length = int(self.headers.get("Content-Length") or 0)
@@ -195,22 +207,16 @@ def _handler_for(
                 self.end_headers()
                 return
             if status != OK:
-                error = json.dumps({"type": "error", "error": {"type": "authentication_error"}})
-                failed = error.encode("utf-8")
-                self.send_response(status)
-                self.send_header("Content-Type", JSON_TYPE)
-                self.send_header("Content-Length", str(len(failed)))
-                self.end_headers()
-                self.wfile.write(failed)
+                self._reply(status, {"type": "error", "error": {"type": "authentication_error"}})
                 return
             parsed = json.loads(raw) if raw else {}
+            if failure_for is not None:
+                failure = failure_for(parsed)
+                if failure is not None:
+                    self._reply(*failure)
+                    return
             text = answer_for(parsed) if answer_for is not None else ANSWER_TEXT
-            body = json.dumps(_answer_for(parsed.get("model"), text)).encode("utf-8")
-            self.send_response(OK)
-            self.send_header("Content-Type", JSON_TYPE)
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+            self._reply(OK, _answer_for(parsed.get("model"), text))
 
         def log_message(self, format: str, *args: Any) -> None:
             return
@@ -223,13 +229,17 @@ def fake_anthropic(
     requests: list[RecordedRequest],
     status: int = OK,
     answer_for: Callable[[dict[str, Any]], str] | None = None,
+    failure_for: FailureFor | None = None,
 ) -> Generator[str]:
     """Serve the fake Anthropic API for the with-block; yield its base URL (http://127.0.0.1:<port>).
 
     Each request is appended to `requests` in arrival order, so a test reads the headers and body the
     add-on sent. `answer_for` maps a parsed request body to the reply text (see line_reply).
+    `failure_for` maps a parsed request body to (status, error body) to fail that request, or None to
+    answer it as `answer_for` does; without it every request is answered as before.
     """
-    server = ThreadingHTTPServer((FAKE_HOST, 0), _handler_for(requests, status, answer_for))
+    handler = _handler_for(requests, status, answer_for, failure_for)
+    server = ThreadingHTTPServer((FAKE_HOST, 0), handler)
     thread = threading.Thread(target=server.serve_forever, name="fake-anthropic", daemon=True)
     thread.start()
     try:
