@@ -370,11 +370,12 @@ describe("CoreClient course create, delete and limits", () => {
     version: 1,
   };
 
-  it("listCoursesMeta returns ready items plus limit and total", async () => {
-    const items = [ready, { ...ready, id: 1, status: "building" }];
+  it("listCoursesMeta returns courses of every status plus limit and total", async () => {
+    const building = { ...ready, id: 1, status: "building" };
+    const items = [ready, building];
     const { fn, calls } = fakeRoute("GET /v1/courses", { items, next_before_id: null, limit: 10, total: 2 });
     const client = new CoreClient({ baseUrl: BASE, auth: fakeAuth(["t"]), timeoutMs: 500, fetchImpl: fn });
-    expect(await client.courses.listCoursesMeta()).toEqual({ items: [ready], limit: 10, next_before_id: null, total: 2 });
+    expect(await client.courses.listCoursesMeta()).toEqual({ items, limit: 10, next_before_id: null, total: 2 });
     expect(calls[0].method).toBe("GET");
     expect(calls[0].url).toBe(`${BASE}/v1/courses`);
   });

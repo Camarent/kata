@@ -683,6 +683,14 @@ export const COURSES_TAB_TEXT = {
  */
 export const COURSE_VERSION_LABEL = "Version";
 
+/** Build-state label of a course card, one per CourseState. */
+export const COURSE_STATE_TEXT = {
+  queued: "Queued",
+  running: "Building",
+  ready: "Ready",
+  failed: "Failed",
+} as const;
+
 export const TEXT_LIST_DETAIL = [
   "List",
   "This list is a draft. It is not a course.",

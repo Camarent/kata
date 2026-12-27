@@ -44,11 +44,11 @@ export async function listCourses(client: CoreClient): Promise<CourseSummary[]> 
   return res.items.filter((course) => course.status === "ready");
 }
 
-/** As listCourses, plus the course limit and total count (for "n of limit"). */
+/** Every course of the caller in the first page, whatever its status, plus the course limit and total count (for "n of limit"). */
 export async function listCoursesMeta(client: CoreClient): Promise<CourseListMeta> {
   const res = await client.request("GET /v1/courses", {});
   return {
-    items: res.items.filter((course) => course.status === "ready"),
+    items: res.items,
     limit: res.limit,
     next_before_id: res.next_before_id,
     total: res.total,

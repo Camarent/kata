@@ -1,6 +1,7 @@
 import type { CoreClient } from "./coreClient";
+import type { CourseSummary } from "./coreClientTypes";
 import type { Backend } from "./backgroundBackendTypes";
-import type { ChromeLike } from "./messages";
+import type { ChromeLike, CourseState } from "./messages";
 import type { Session } from "./types";
 import { COURSES_TAB_TEXT } from "./ui/strings";
 
@@ -28,6 +29,8 @@ export function createPublishBackend({ api, requireSession, clientFor }: Publish
           id: course.id,
           title: course.title,
           version: course.version,
+          state: courseState(course),
+          error: course.error,
           created_at: course.created_at,
           concept_ids: course.concept_ids,
         })),
@@ -68,6 +71,18 @@ export function createPublishBackend({ api, requireSession, clientFor }: Publish
       return [...preview.carried, ...preview.dropped].filter((concept) => concept.state !== "missing");
     },
   };
+}
+
+/**
+ * The panel's build state of a course from the core's `status` and `publish_state`: failed wins, then queued,
+ * then running (being built or published); everything else is ready.
+ */
+function courseState(course: Pick<CourseSummary, "status" | "publish_state">): CourseState {
+  if (course.status === "failed" || course.publish_state === "failed") return "failed";
+  if (course.status === "queued") return "queued";
+  if (course.status === "generating" || course.status === "building") return "running";
+  if (course.publish_state === "queued" || course.publish_state === "building") return "running";
+  return "ready";
 }
 
 /** True when `url` parses and uses http or https. The core sends the course link, so its origin is not checked. */

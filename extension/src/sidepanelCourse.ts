@@ -28,14 +28,16 @@ export async function loadPanelCourses(api: Pick<PanelChromeLike, "runtime">, st
 }
 
 /**
- * The first listed course whose concept_ids include one of the given concept ids, in list order;
- * undefined when no listed course covers any of them.
+ * The first listed ready course whose concept_ids include one of the given concept ids, in list order;
+ * undefined when no listed ready course covers any of them.
  */
 export function courseForConcepts(
   courses: readonly CourseLink[] | undefined,
   conceptIds: readonly number[],
 ): CourseLink | undefined {
-  return courses?.find((course) => (course.concept_ids ?? []).some((id) => conceptIds.includes(id)));
+  return courses?.find(
+    (course) => course.state === "ready" && (course.concept_ids ?? []).some((id) => conceptIds.includes(id)),
+  );
 }
 
 /**

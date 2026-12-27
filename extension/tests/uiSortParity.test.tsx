@@ -133,7 +133,7 @@ describe("one sort control everywhere, same markup as renderSortControl", () => 
   it("courses tab mounts the same control in the shared sort row", () => {
     root = document.createElement("div");
     document.body.append(root);
-    root.append(renderCoursesTab(handlers(), { courses: [course], loadFailed: false, serverDown: false, onGenerate: vi.fn() }));
+    root.append(renderCoursesTab(handlers(), { courses: [{ ...course, state: "ready" }], loadFailed: false, serverDown: false, onGenerate: vi.fn() }));
     expectParity(root, { sort: "name", order: "direct", hidden: ["added", "viewed", "relevance"] });
   });
 

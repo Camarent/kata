@@ -810,6 +810,7 @@ describe("examResult onOpenItems", () => {
     id,
     title: `Course ${id}`,
     version: 1,
+    state: "ready",
     concept_ids,
   });
 
