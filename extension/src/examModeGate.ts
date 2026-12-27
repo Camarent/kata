@@ -1,8 +1,8 @@
-import type { Backend } from "./backgroundBackend";
+import type { Backend, SummaryAnswer } from "./backgroundBackend";
 import type { ConceptScanError } from "./conceptScan";
 import type { ScanResult } from "./scanSession";
 import type { CourseConcept } from "./coreClientCourses";
-import type { TopicOverview, Joke, JokeSource, MiniQuestion, SummaryReply } from "./coreClientTypes";
+import type { TopicOverview, Joke, JokeSource, MiniQuestion } from "./coreClientTypes";
 import type { ModelhostResult } from "./messages";
 import type { StudyConceptMatch } from "./studyConcept";
 import type { MiniQuizAnswerOut, MiniQuizScope } from "./coreClientTracks";
@@ -94,7 +94,7 @@ export function gateBackend(backend: Backend, flag: ExamFlagLike): Backend {
       if (flag.isOn()) throw new CoreHttpError(EXAM_MODE_STATUS, EXAM_MODE_CODE);
       return backend.addQuizSource(url);
     },
-    async requestSummary(url: string, text: string): Promise<SummaryReply> {
+    async requestSummary(url: string, text: string): Promise<SummaryAnswer> {
       return flag.isOn() ? { status: "done", summary: "" } : backend.requestSummary(url, text);
     },
     async cachedSummary(url: string, textSha256: string): Promise<string | null> {

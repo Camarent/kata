@@ -7,6 +7,7 @@ import {
 } from "../src/ui/card/cardMain";
 import type { ConceptScanResult } from "../src/conceptScan";
 import { CARD_RULES_CSS } from "../src/ui/cardCss";
+import { failureMessage } from "../src/ui/failureMessages";
 import {
   CardScan,
   type CardScanActions,
@@ -439,9 +440,9 @@ describe("floating card, summary screen", () => {
     ]);
   });
 
-  it("a queued job shows the loading text (the queued copy is not in the approved inventory)", () => {
-    expect(paragraphs(renderCardSummary({ kind: "queued" }, actions))).toEqual([
-      TEXT_CARD_SUMMARY[4],
+  it("an error with a failure code shows that code's message", () => {
+    expect(paragraphs(renderCardSummary({ kind: "error", code: "too_large" }, actions))).toEqual([
+      failureMessage("too_large").message,
     ]);
   });
 

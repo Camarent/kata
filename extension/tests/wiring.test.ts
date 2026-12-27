@@ -22,6 +22,7 @@ import { coreReply, fakeCoreFetch, type CoreCall, type CoreFetch, type CoreHandl
 import type * as PinModule from "../src/ui/card/pin";
 import { queryDeep } from "./helpers/shadow";
 import { SCREENS } from "../src/ui/panel/screens";
+import { failureMessage } from "../src/ui/failureMessages";
 
 // mountPin passes through to the real one; the scan-status test swaps it once to run a scan mid-mount.
 vi.mock("../src/ui/card/pin", async (importOriginal) => {
@@ -1668,12 +1669,15 @@ describe("content script floating UI mount", () => {
     }
   });
 
-  it("a queued summary job shows the queued text, not the loading text", async () => {
-    const ui = await mountScannedCard(async () => ({ ok: true, data: { id: 3 } }));
+  it("a summary failure with a code shows that code's message in the summary card", async () => {
+    const ui = await mountScannedCard(async () => ({
+      ok: true,
+      data: { failed: true, reason: "too_large", detail: [] },
+    }));
     try {
       deep<HTMLButtonElement>(".card-main .summary")?.click();
-      await vi.waitFor(() => expect(deep(".card-summary .queued")).not.toBeNull());
-      expect(deep(".card-summary .loading")).toBeNull();
+      await vi.waitFor(() => expect(deep(".card-summary .error")).not.toBeNull());
+      expect(deep(".card-summary .error")?.textContent).toBe(failureMessage("too_large").message);
     } finally {
       ui.dispose();
     }

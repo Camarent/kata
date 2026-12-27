@@ -23,7 +23,7 @@ import { TokenStore, type StorageArea } from "./tokenStore";
 import { webOriginOf } from "./webOrigin";
 import type { Session } from "./types";
 
-export type { Backend, ServerSignIn } from "./backgroundBackendTypes";
+export type { Backend, ServerSignIn, SummaryAnswer } from "./backgroundBackendTypes";
 
 /** Identity stand-in for a browser without chrome.identity: every sign-in fails with a clear message. */
 const NO_IDENTITY: IdentityArea = {

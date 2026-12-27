@@ -7,16 +7,19 @@ import type { JSX } from "preact";
 import { Btn } from "../jsx/Btn";
 import { CardHead } from "./cardHead";
 import { TOPIC_LIST_HEADING } from "../summaryText";
+import { failureMessage } from "../failureMessages";
 
 const [TITLE, PAGE_TEXT, , NEEDS_SCAN, LOADING, ERROR, OPEN_IN_PANEL, BACK] =
   TEXT_CARD_SUMMARY;
 
-/** Where the summary stands. `ready` carries the page text summary and the topics found. */
+/**
+ * Where the summary stands. `ready` carries the page text summary and the topics found. `error` carries the
+ * failure code when the core or the request gave one; without it the card shows the plain error text.
+ */
 export type SummaryStatus =
   | { kind: "needsScan" }
   | { kind: "loading" }
-  | { kind: "queued" }
-  | { kind: "error" }
+  | { kind: "error"; code?: string }
   | { kind: "ready"; text: string; topics: string[] };
 
 /** Callbacks of the summary card. */
@@ -39,8 +42,8 @@ export function CardSummary({
   if (status.kind === "needsScan")
     body = <p class="needs-scan">{NEEDS_SCAN}</p>;
   else if (status.kind === "loading") body = <p class="loading">{LOADING}</p>;
-  else if (status.kind === "queued") body = <p class="queued">{LOADING}</p>;
-  else if (status.kind === "error") body = <p class="error">{ERROR}</p>;
+  else if (status.kind === "error")
+    body = <p class="error">{status.code === undefined ? ERROR : failureMessage(status.code).message}</p>;
   else {
     body = (
       <>
