@@ -130,6 +130,8 @@ export interface PanelHandlers {
   onOpenGenerate?: () => void;
   /** Opens the New list screen from the Courses tab. */
   onNewList?: () => void;
+  /** Check again on the Courses tab after the wait for a course ended: reloads the list and polls again while a course is in progress. */
+  onCheckCourseAgain?: () => Promise<void>;
   /** Leaves the New list screen without saving (Cancel). */
   onCloseListCreate?: () => void;
   /** New list screen Save: creates the named list (panel:createList); a refusal keeps the screen with its error. */

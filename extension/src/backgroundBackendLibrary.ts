@@ -1,5 +1,10 @@
-import type { CoreClient } from "./coreClient";
-import type { Backend } from "./backgroundBackendTypes";
+import { POLL_MS, SCAN_JOB_MAX_WAIT_MS } from "./config";
+import type { CoreClient, ModelhostFailure } from "./coreClient";
+import { CoreHttpError } from "./coreClientErrors";
+import type { SummaryReply } from "./coreClientTypes";
+import { readFailureDetail } from "./coreClientModelhost";
+import { JobPollFailed, JobPollTimedOut, pollJob } from "./jobPoll";
+import type { Backend, SummaryAnswer } from "./backgroundBackendTypes";
 import * as sourceReadApi from "./coreClientSourceRead";
 import * as trackApi from "./coreClientTracks";
 import {
@@ -77,6 +82,45 @@ type LibraryBackend = Pick<
   | "nextJoke"
   | "listJokeSources"
 >;
+
+/** A failed summary, in the ModelhostFailure shape, with the code the core stored (or the local reason). */
+function summaryFailure(reason: string | null, detail: ModelhostFailure["detail"] = []): ModelhostFailure {
+  return { failed: true, reason, detail };
+}
+
+/** Posts a summary request. A 413 body is `too_large`; any other error is thrown to the caller. */
+async function postSummary(client: CoreClient, url: string, text: string): Promise<SummaryReply | ModelhostFailure> {
+  try {
+    return await client.request("POST /summary", { body: { url, text } });
+  } catch (err) {
+    if (err instanceof CoreHttpError && err.status === 413) return summaryFailure("too_large");
+    throw err;
+  }
+}
+
+/**
+ * The page summary: the cached one at once, or the queued job polled until it is done and then asked for
+ * again to read the stored summary. A failed job gives its stored code and detail; a job still running at
+ * the wait limit gives `relay_timeout`; a second queue answer gives `relay_timeout` too, with no new wait.
+ */
+async function summaryAnswer(client: CoreClient, url: string, text: string): Promise<SummaryAnswer> {
+  const first = await postSummary(client, url, text);
+  if ("failed" in first || !("id" in first)) return first;
+  try {
+    await pollJob(client, first.id, POLL_MS, SCAN_JOB_MAX_WAIT_MS);
+  } catch (err) {
+    if (err instanceof JobPollTimedOut) return summaryFailure("relay_timeout");
+    if (err instanceof JobPollFailed) {
+      const code = err.status.output?.error;
+      return summaryFailure(typeof code === "string" ? code : null, readFailureDetail(err.status.output?.detail));
+    }
+    throw err;
+  }
+  const again = await postSummary(client, url, text);
+  if ("failed" in again) return again;
+  if ("id" in again) return summaryFailure("relay_timeout");
+  return again;
+}
 
 /** Builds the track, exam-result, library and joke methods; each call signs in and then talks to the core. */
 export function createLibraryBackend({ requireSession, clientFor }: LibraryDeps): LibraryBackend {
@@ -277,7 +321,7 @@ export function createLibraryBackend({ requireSession, clientFor }: LibraryDeps)
     },
 
     async requestSummary(url, text) {
-      return clientFor(await requireSession()).library.requestSummary(url, text);
+      return summaryAnswer(clientFor(await requireSession()), url, text);
     },
 
     async cachedSummary(url, textSha256) {

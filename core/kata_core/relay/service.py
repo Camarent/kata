@@ -60,6 +60,12 @@ class FailureReason(StrEnum):
     LOCAL_BUSY = "local_busy"
     CLOUD_ERROR = "cloud_error"
     ALL_FAILED = "all_failed"
+    NO_CREDIT = "no_credit"
+    KEY_REJECTED = "key_rejected"
+    MODEL_NOT_FOUND = "model_not_found"
+    TOO_LARGE = "too_large"
+    OFFLINE = "offline"
+    PERMISSION_MISSING = "permission_missing"
 
 
 # A tier name is a routing-table key: lowercase letters, digits and dashes. The pattern keeps a newline

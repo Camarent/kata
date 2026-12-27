@@ -18,6 +18,7 @@ Baseline gate timings (before the speed-up) are in [docs/testing.md](../testing.
 - [tests/e2e/test_lesson_round_trip.py](../../tests/e2e/test_lesson_round_trip.py) `test_lesson_round_trip` - scan, tag, "I know this", read back on a second device (the second device is a second bearer of the same OIDC user; the enrol code step is gone).
 - [tests/foundation/test_gates.py](../../tests/foundation/test_gates.py) `load_gates` - reads [tools/gates.json](../../tools/gates.json); `test_no_cmd_runs_through_qrun` asserts no `cmd` runs through the qrun wrapper.
 - [tests/foundation/test_docs.py](../../tests/foundation/test_docs.py) - README config table covers every example key; decisions text (the `## Exam mode: ` headings in [docs/decisions.md](../decisions.md), asserted by `test_decisions_record_exam_mode_decisions`); no personal or provider names in docs.
+- [tests/foundation/test_limits.py](../../tests/foundation/test_limits.py) - the startup limit check (`check_limits`): each contradicting pair is refused, a consistent config passes. [tests/core/test_text_fit.py](../../tests/core/test_text_fit.py) - `json_bytes`, `cut_index`, `cut_text`, `split_text` (parts join back, boundaries preferred). [tests/scripts/test_failure_codes_mapped.py](../../tests/scripts/test_failure_codes_mapped.py) - every core `FailureCode`, `FailureOutcome` and `ProviderReason` has copy in the extension UI (`FAILURE_PENDING_COPY` in `ui/strings.ts`, quoted by `failureMessages.ts`).
 
 ## Key files
 - [tests/core/conftest.py](../../tests/core/conftest.py) - DB fixtures and leak guard.

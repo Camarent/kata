@@ -42,6 +42,8 @@ CALLS: dict[str, tuple[Any, ...]] = {
     "report": (1, "c", "t"),
     "output": (1, {}),
     "fail": (1,),
+    "renew_job_lease": (1,),
+    "renew_exam_item": (1,),
     "next_exam_analysis": (),
     "next_exam_import": (),
     "report_exam_analysis": (1, None, [], "unknown"),

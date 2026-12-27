@@ -89,6 +89,20 @@ COURSE_STATE_ROWS = [
     {"id": 32, "title": "Building course", "status": "generating"},
     {"id": 33, "title": "Failed course", "status": "failed"},
 ]
+# The courses-wait-ended screen: one course still running, so the list poll keeps waiting on it.
+RUNNING_COURSE = {"id": 34, "title": "Running course", "status": "generating"}
+# extension/src/config.ts COURSE_POLL_MAX_WAIT_MS: once the poll has waited this long, it ends with the course
+# still in progress and the Courses tab draws the wait-ended notice (p.course-wait-ended).
+COURSE_POLL_MAX_WAIT_MS = 3600000
+WAIT_ENDED_SELECTOR = "p.course-wait-ended"
+# Moves the page's Date.now past COURSE_POLL_MAX_WAIT_MS, so the next poll tick ends the wait without any real
+# waiting. The poll captured its start time when the Courses tab opened, before this script runs.
+# Firefox runs the script in a sandbox: wrappedJSObject reaches the page's own Date, and a bound Number is a
+# function of the page itself, which the page may call (a sandbox function it may not; eval is blocked by CSP).
+MOVE_DATE_NOW_PAST_WAIT = f"""
+const page = window.wrappedJSObject || window;
+page.Date.now = page.Number.bind(null, page.Date.now() + {COURSE_POLL_MAX_WAIT_MS} + 1);
+"""
 LIST_ID = 3
 STUB_LISTS = [{"id": LIST_ID, "name": "Week 1", "item_count": 1}]
 STUB_LIST_ITEMS = {
@@ -103,12 +117,13 @@ STUB_LIST_ITEMS = {
 LIST_ROUTES = {"/v1/lists": STUB_LISTS, f"/v1/lists/{LIST_ID}/items": STUB_LIST_ITEMS}
 SCREEN_ROUTES: dict[str, dict[str, Any]] = {"list-rename": LIST_ROUTES}
 # Per screen: the selector that must lie inside the window at every size (the element the case is about).
-INSIDE_WINDOW = {
-    "courses-states": ".course-state",
-    "track-delete": ".delete-track",
-    "list-rename": ".rename",
-    "source-add-no-goal": "section.source-add p.status.reason",
-    "track-create-budget-error": "form.track-create p.error",
+INSIDE_WINDOW: dict[str, tuple[str, ...]] = {
+    "courses-wait-ended": (WAIT_ENDED_SELECTOR, ".course-check-again"),
+    "courses-states": (".course-state",),
+    "track-delete": (".delete-track",),
+    "list-rename": (".rename",),
+    "source-add-no-goal": ("section.source-add p.status.reason",),
+    "track-create-budget-error": ("form.track-create p.error",),
 }
 # Typed into the paste box only so the add-source submit is not empty; the no-goal check runs before any read.
 NO_GOAL_SOURCE_TEXT = f"{CONCEPT_BY_ID['seq'].label} counts the bytes sent so far in a TCP stream."
@@ -221,6 +236,16 @@ def _open_courses_states(driver: Any, wait: Any) -> None:
     _wait_present(wait, "section.courses-tab span.course-state")
 
 
+def _open_courses_wait_ended(driver: Any, wait: Any) -> None:
+    # The running course keeps the list poll waiting; with Date.now moved past COURSE_POLL_MAX_WAIT_MS the
+    # next tick ends the wait and the tab draws the notice with its Check again button. The list has no
+    # ready course, so no row has a button to wait for.
+    _click(driver, "nav.tabs wa-tab.tab-courses")
+    _wait_present(wait, "section.courses-tab span.course-state")
+    driver.execute_script(MOVE_DATE_NOW_PAST_WAIT)
+    _wait_present(wait, WAIT_ENDED_SELECTOR)
+
+
 def _open_track_delete(driver: Any, wait: Any) -> None:
     _open_track_detail(driver, wait)
     _wait_present(wait, ".delete-track")
@@ -254,12 +279,17 @@ def _open_source_add_no_goal(driver: Any, wait: Any) -> None:
         NO_GOAL_SOURCE_TEXT
     )
     _click(driver, "section.source-add wa-button.add-source")
-    _wait_present(wait, INSIDE_WINDOW["source-add-no-goal"])
+    _wait_present(wait, INSIDE_WINDOW["source-add-no-goal"][0])
 
 
 def _course_list(screen: str, course_url: str) -> dict[str, Any]:
-    """The Courses list the screen draws: one ready course, or the build states too for courses-states."""
+    """The Courses list the screen draws: one ready course, the build states too, or one running course."""
     ready = {**STUB_LIST["items"][0], "open_url": course_url}
+    if screen == "courses-wait-ended":
+        return {
+            **STUB_LIST,
+            "items": [{**RUNNING_COURSE, "version": COURSE_VERSION, "concept_ids": []}],
+        }
     if screen != "courses-states":
         return {**STUB_LIST, "items": [ready]}
     rows = [{**row, "version": COURSE_VERSION, "concept_ids": []} for row in COURSE_STATE_ROWS]
@@ -269,6 +299,7 @@ def _course_list(screen: str, course_url: str) -> dict[str, Any]:
 _NAVIGATE: dict[str, Callable[[Any, Any], None]] = {
     "courses": _open_courses,
     "courses-states": _open_courses_states,
+    "courses-wait-ended": _open_courses_wait_ended,
     "course-detail": _open_course_detail,
     "tracks": _open_tracks,
     "track-detail": _open_track_detail,
@@ -325,8 +356,8 @@ def test_panel_learn_shots(browser_name: str, color_scheme: str, screen: str, dr
             panel_window = driver.current_window_handle
             opened_before = set(driver.window_handles)
             _NAVIGATE[screen](driver, wait)
-            if screen in INSIDE_WINDOW:
-                assert_selector_inside_window(driver, INSIDE_WINDOW[screen])
+            for inside in INSIDE_WINDOW.get(screen, ()):
+                assert_selector_inside_window(driver, inside)
             # Close the tabs the screen opened (Open course) and return to the panel, so the shot and the
             # next size's viewport both act on the panel window.
             _close_new_windows(driver, panel_window, opened_before)

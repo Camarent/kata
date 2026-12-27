@@ -5,17 +5,22 @@ from __future__ import annotations
 import base64
 import inspect
 import json
+from typing import get_args
 
 import pytest
 from kata_core.config import Config
-from kata_worker.core_client import CoreError, RelayCallState
+from kata_core.jobs.failure import ProviderReason
+from kata_worker.core_client import CoreError, RelayCallState, RequestTooLarge
 from kata_worker.providers import client as client_module
 from kata_worker.providers.base import ProviderError, ProviderUnreachable
 from kata_worker.providers.client import (
     ClientProvider,
     FAILED_MESSAGE,
+    LOCAL_MODEL_NOT_FOUND_MESSAGE,
+    LOCAL_REFUSED_MESSAGE,
     MODEL_REJECTED_MESSAGE,
     NO_ENGINE_MESSAGE,
+    PROVIDER_REASON_FAILURES,
     NO_USER_MESSAGE,
     REASONING_ONLY_MESSAGE,
     SECRET_BLOCKED_MESSAGE,
@@ -304,3 +309,83 @@ def test_no_job_user_raises_before_any_call() -> None:
 def test_client_module_does_not_import_the_deleted_relay_module() -> None:
     source = inspect.getsource(client_module)
     assert "providers.relay" not in source
+
+
+@pytest.mark.parametrize("reason", get_args(ProviderReason))
+def test_provider_reason_is_the_job_code_with_its_fixed_message(reason: str) -> None:
+    core = FakeCore(states=[RelayCallState(state="failed", reason=reason)])
+
+    with current_job_user(JOB_USER), pytest.raises(ProviderError) as info:
+        _provider(core, FakeClock(), "cloud").complete(SYSTEM, USER)
+
+    assert info.value.code == reason
+    assert str(info.value) == PROVIDER_REASON_FAILURES[reason][0]
+
+
+@pytest.mark.parametrize(
+    ("target", "code"),
+    [("local", "model_error"), ("cloud", "key_rejected")],
+    ids=["local", "cloud"],
+)
+def test_legacy_auth_reason_is_read_as_key_rejected(target: str, code: str) -> None:
+    core = FakeCore(states=[RelayCallState(state="failed", reason="auth")])
+
+    with current_job_user(JOB_USER), pytest.raises(ProviderError) as info:
+        _provider(core, FakeClock(), target).complete(SYSTEM, USER)
+
+    assert info.value.code == code
+
+
+@pytest.mark.parametrize(
+    ("reason", "message"),
+    [
+        ("key_rejected", LOCAL_REFUSED_MESSAGE),
+        ("auth", LOCAL_REFUSED_MESSAGE),
+        ("model_not_found", LOCAL_MODEL_NOT_FOUND_MESSAGE),
+        ("no_credit", FAILED_MESSAGE),
+    ],
+)
+def test_local_cloud_named_reason_gets_local_wording_and_model_error(
+    reason: str, message: str
+) -> None:
+    core = FakeCore(states=[RelayCallState(state="failed", reason=reason)])
+
+    with current_job_user(JOB_USER), pytest.raises(ProviderError) as info:
+        _provider(core, FakeClock(), "local").complete(SYSTEM, USER)
+
+    assert info.value.code == "model_error"
+    assert str(info.value) == message
+    assert "cloud" not in str(info.value).lower()
+
+
+@pytest.mark.parametrize(
+    ("reason", "message"),
+    [("model_rejected", MODEL_REJECTED_MESSAGE), ("unknown", FAILED_MESSAGE)],
+    ids=["model_rejected", "unknown"],
+)
+def test_cloud_model_rejected_or_unknown_reason_is_cloud_error(reason: str, message: str) -> None:
+    core = FakeCore(states=[RelayCallState(state="failed", reason=reason)])
+
+    with current_job_user(JOB_USER), pytest.raises(ProviderError) as info:
+        _provider(core, FakeClock(), "cloud").complete(SYSTEM, USER)
+
+    assert info.value.code == "cloud_error"
+    assert str(info.value).startswith(message)
+
+
+class _RefusingCore(FakeCore):
+    """Core that refuses the queued call as too large (HTTP 413)."""
+
+    def enqueue_relay_call(self, user_id: int, request: str, kind: str) -> int:
+        raise RequestTooLarge("POST /relay/calls -> 413")
+
+
+@pytest.mark.parametrize("target", ["local", "cloud"], ids=["local", "cloud"])
+def test_request_too_large_is_too_large_not_relay_offline(target: str) -> None:
+    core = _RefusingCore()
+
+    with current_job_user(JOB_USER), pytest.raises(ProviderError) as info:
+        _provider(core, FakeClock(), target).complete(SYSTEM, USER)
+
+    assert not isinstance(info.value, ProviderUnreachable)
+    assert info.value.code == "too_large"

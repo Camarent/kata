@@ -486,6 +486,43 @@ def test_expired_lease_is_requeued_on_the_injected_clock(
     assert again["ticket"] == first["ticket"]
 
 
+def test_renew_own_leased_ticket_is_204_and_an_expired_lease_is_404(
+    client: TestClient,
+    db: ScratchDatabase,
+    cfg: Config,
+    lane: AnalysisLane,
+    clock: dict[str, datetime],
+) -> None:
+    headers = _headers(client, db, cfg, "ana")
+    _capture(client, headers, position=6)
+    leased = _lease(client, headers)
+    renew_url = f"/exam-mode/analysis/{leased['ticket']}/renew"
+
+    # Renewed at T0 + 60 s, the lease now runs to T0 + 180 s.
+    CLOCK["now"] = T0 + timedelta(seconds=60)
+    assert client.post(renew_url, headers=headers).status_code == 204
+
+    CLOCK["now"] = T0 + timedelta(seconds=60 + LEASE_SECONDS + 1)
+    assert client.post(renew_url, headers=headers).status_code == 404
+
+
+def test_renew_by_another_user_is_404(
+    client: TestClient,
+    db: ScratchDatabase,
+    cfg: Config,
+    lane: AnalysisLane,
+    clock: dict[str, datetime],
+) -> None:
+    ana = _headers(client, db, cfg, "ana")
+    bob = _headers(client, db, cfg, "bob")
+    _capture(client, ana, position=7)
+    leased = _lease(client, ana)
+
+    CLOCK["now"] = T0 + timedelta(seconds=1)
+    foreign = client.post(f"/exam-mode/analysis/{leased['ticket']}/renew", headers=bob)
+    assert foreign.status_code == 404
+
+
 def test_final_expired_lease_drop_marks_the_signal_failed(
     client: TestClient,
     db: ScratchDatabase,

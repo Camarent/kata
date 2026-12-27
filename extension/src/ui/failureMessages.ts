@@ -1,4 +1,4 @@
-import { EXAM_MODE_COPY, FAILURE_PENDING_COPY, SCAN_STATUS_COPY, TEXT_CLOUD_KEY } from "./strings";
+import { EXAM_MODE_COPY, FAILURE_PENDING_COPY, PROVIDER_REASON_COPY, SCAN_STATUS_COPY, TEXT_CLOUD_KEY } from "./strings";
 import { isFoundIn, isSecretKind, scanSecrets, type FoundIn, type SecretKind } from "../secretScan";
 import type { EngineMissing } from "../engineStatus";
 import { FAILURE_OUTCOMES, isFailureOutcome, type FailureOutcome } from "../failureOutcomes";
@@ -8,7 +8,8 @@ import type { PageRefusal } from "../messages";
  * The outcome vocabulary this file renders, quoted one by one. A new core outcome fails the compile check
  * ALL_CORE_OUTCOMES_LISTED in failureOutcomes.ts until it is listed there: "not_configured", "class_not_allowed", "skipped", "no_vision", "timeout",
  * "unreachable", "model_error", "parse_error", "no_cloud_key", "unavailable", "no_engine",
- * "secret_blocked".
+ * "secret_blocked", "no_credit", "key_rejected", "model_not_found", "too_large", "offline",
+ * "permission_missing".
  */
 export { FAILURE_OUTCOMES, isFailureOutcome } from "../failureOutcomes";
 export type { FailureOutcome } from "../failureOutcomes";
@@ -65,6 +66,7 @@ const COPY_BY_CODE: ReadonlyMap<string, FailureCopy> = new Map<string, FailureCo
   ...Object.entries<CopyEntry>(FAILURE_PENDING_COPY)
     .filter((entry) => entry[0] !== NON_CODE_ENTRY)
     .map(([code, copy]): [string, FailureCopy] => [code, copyOf(copy)]),
+  ...Object.entries<FailureCopy>(PROVIDER_REASON_COPY),
   EXAM_MODE_ENTRY,
 ]);
 

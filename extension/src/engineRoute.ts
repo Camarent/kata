@@ -130,7 +130,11 @@ function isDropped(posted: AdapterOutcome): boolean {
   return posted.kind === "failure" && posted.connectionDropped === true;
 }
 
-/** Maps a failed local call to its route reason. A busy server (503) and a deadline abort have their own reasons. */
+/**
+ * Maps a failed local call to its route reason. A busy server (503) and a deadline abort have their own reasons.
+ * A local call has no cloud key or account: a refused key, no credit and a missing model are all posted as
+ * model_error, whose copy names the local model and has no cloud wording or cloud key action.
+ */
 function localReason(failure: AdapterFailure): RelayFailureReason {
   if (failure.status === LOCAL_BUSY_STATUS) return "local_busy";
   switch (failure.reason) {
@@ -139,11 +143,14 @@ function localReason(failure: AdapterFailure): RelayFailureReason {
     case "refused":
       return "local_unreachable";
     case "auth":
-      return "auth";
+    case "no_credit":
+    case "model_error":
+    case "model_not_found":
+      return "model_error";
     case "model_rejected":
       return "model_rejected";
-    case "model_error":
-      return "model_error";
+    case "too_large":
+      return "too_large";
   }
 }
 
@@ -194,11 +201,22 @@ export function guardBlocks(request: NeutralRequest): SecretGuard | null {
   return null;
 }
 
-/** Keeps auth and model_rejected; every other cloud failure is cloud_error. */
-function cloudReason(failure: AdapterFailure): RelayFailureReason {
-  if (failure.reason === "auth" || failure.reason === "model_rejected")
-    return failure.reason;
-  return "cloud_error";
+/** The posted reason of one failed cloud call: a dropped connection is offline; auth is key_rejected; every other cloud failure is cloud_error. */
+export function relayReasonOf(failure: AdapterFailure): RelayFailureReason {
+  if (failure.connectionDropped === true) return "offline";
+  switch (failure.reason) {
+    case "auth":
+      return "key_rejected";
+    case "no_credit":
+    case "model_not_found":
+    case "too_large":
+    case "model_rejected":
+      return failure.reason;
+    case "timeout":
+    case "refused":
+    case "model_error":
+      return "cloud_error";
+  }
 }
 
 async function runCloud(
@@ -213,7 +231,7 @@ async function runCloud(
   const granted =
     pattern !== null &&
     (await deps.permissions.contains({ origins: [pattern] }));
-  if (!granted) return SKIP;
+  if (!granted) return failed("permission_missing");
   const guard = guardBlocks(request);
   if (guard !== null) return { kind: "secret", guard };
   // Checked when the gate hands over the turn, not earlier: a call that waited for the cloud lane may no longer fit the budget.
@@ -231,7 +249,7 @@ async function runCloud(
   };
   const posted = await (deps.cloudGate ? deps.cloudGate(send) : send());
   if (posted.kind === "ok") return okStep("cloud", posted);
-  return failed(cloudReason(posted));
+  return failed(relayReasonOf(posted));
 }
 
 function runEntry(
@@ -246,11 +264,33 @@ function runEntry(
   return Promise.resolve(SKIP);
 }
 
-/** No entry ran: no_engine; one ran: its reason; two or more ran and all failed: all_failed. */
+/** A cloud failure that stops the later cloud entries: the same key or host would fail again. */
+const CLOUD_STOP_REASONS: readonly RelayFailureReason[] = [
+  "no_credit",
+  "key_rejected",
+  "permission_missing",
+  "no_key",
+];
+
+/** With several failed entries, the first of these found in the attempts is posted; otherwise all_failed. */
+const FINAL_REASON_PRIORITY: readonly RelayFailureReason[] = [
+  "no_credit",
+  "key_rejected",
+  "model_not_found",
+  "permission_missing",
+  "no_key",
+];
+
+/** No entry ran: no_engine; one ran: its reason; two or more ran and all failed: the priority reason or all_failed. */
 function finalReason(attempts: readonly RelayAttempt[]): RelayFailureReason {
   const [first, ...rest] = attempts;
   if (first === undefined) return "no_engine";
-  return rest.length === 0 ? first.reason : "all_failed";
+  if (rest.length === 0) return first.reason;
+  return (
+    FINAL_REASON_PRIORITY.find((reason) =>
+      attempts.some((attempt) => attempt.reason === reason),
+    ) ?? "all_failed"
+  );
 }
 
 /**
@@ -266,8 +306,10 @@ export async function runRoute(
   const backoffMs = call.route?.cloud_retry_backoff_ms ?? 0;
   const found = entries.findIndex((entry) => entry.engine === call.target);
   const attempts: RelayAttempt[] = [];
+  let cloudStopped = false;
   // Entries run one after another: each one waits for the one before it to fail.
   for (const entry of entries.slice(found === -1 ? 0 : found)) {
+    if (cloudStopped && entry.engine === "cloud") continue;
     const step = await runEntry(entry, request, deps, backoffMs);
     if (step.kind === "skip") continue;
     if (step.kind === "ok")
@@ -283,6 +325,7 @@ export async function runRoute(
       };
     }
     attempts.push({ reason: step.reason, tier: entry.tier });
+    if (CLOUD_STOP_REASONS.includes(step.reason)) cloudStopped = true;
   }
   return {
     outcome: { kind: "failure", reason: finalReason(attempts) },

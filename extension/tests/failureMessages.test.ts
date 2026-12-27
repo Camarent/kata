@@ -6,6 +6,7 @@ import {
   type ProviderOutcome,
 } from "../src/ui/failureMessages";
 import { FAILURE_PENDING_COPY, SCAN_STATUS_COPY } from "../src/ui/strings";
+import { PROVIDER_REASONS, type ProviderReason } from "../src/providerReasons";
 
 /** Every failure code the table must cover: server codes and client errors. */
 const CODES = [
@@ -253,5 +254,82 @@ describe("failureMessage", () => {
       { provider: "ollama", outcome: "timeout", rule: null, found_in: null, message: null },
     ]);
     expect(kept).toEqual([{ provider: "ollama", outcome: "timeout" }]);
+  });
+});
+
+/** The banner text and the Settings action of each provider reason, as the add-on shows them. */
+const PROVIDER_REASON_TEXT: Record<
+  ProviderReason,
+  { readonly message: string; readonly action: string | undefined }
+> = {
+  no_credit: {
+    message:
+      "The cloud provider refused the request because the account has no credit. The balance of this key is used up. Add credit at the provider, then try again.",
+    action: "cloudKey",
+  },
+  key_rejected: {
+    message:
+      "The cloud provider rejected the key. The key is wrong, expired or revoked. Check the key in Settings and save it again.",
+    action: "cloudKey",
+  },
+  model_not_found: {
+    message:
+      "The cloud provider does not know the model. The model name is wrong or this key cannot use it. Check the provider and the model in Settings.",
+    action: "cloudKey",
+  },
+  too_large: {
+    message:
+      "The text is too large for one request. The model or the server accepts less text at once. Select a shorter part, or choose another model in Settings.",
+    action: "models",
+  },
+  secret_blocked: {
+    message: "A secret was found in the text, so it was not sent to the cloud.",
+    action: undefined,
+  },
+  offline: {
+    message:
+      "The cloud provider could not be reached. Your connection is down or the provider address is wrong. Check your connection, then try again.",
+    action: undefined,
+  },
+  permission_missing: {
+    message:
+      "The browser does not allow access to the address of the cloud provider. Access to that address was not granted. Open the cloud key page in Settings and press Test key to allow it.",
+    action: "cloudKey",
+  },
+};
+
+describe("failureMessage for the shared provider reasons", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each(PROVIDER_REASONS)(
+    "%s gives its text with no console warning",
+    (reason) => {
+      const warn = vi
+        .spyOn(console, "warn")
+        .mockImplementation(() => undefined);
+      expect(failureMessage(reason).message).toBe(
+        PROVIDER_REASON_TEXT[reason].message,
+      );
+      expect(warn).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(PROVIDER_REASONS)(
+    "%s gives the Settings action its next step names, or none",
+    (reason) => {
+      expect(failureMessage(reason).action).toBe(
+        PROVIDER_REASON_TEXT[reason].action,
+      );
+    },
+  );
+});
+
+describe("failureMessage: a failed local call gets local wording", () => {
+  it("model_error, the reason a local 401 or 404 posts, names the local model with no cloud wording or cloud key action", () => {
+    const message = failureMessage("model_error");
+    expect(message.message).not.toMatch(/cloud/i);
+    expect(message.action).not.toBe("cloudKey");
   });
 });

@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
 from typing import cast
 
 import pytest
+from kata_worker.chunk import request_bytes
+from kata_worker.config import worker_config
 from kata_worker.core_client import CoreClient, CoreError, ExamAnalysisItem
 from kata_worker.handlers import exam_mode_import as handler
 from kata_worker.handlers import load_handlers
@@ -79,11 +82,15 @@ class FakeClient:
     previews: list[tuple[int, dict[str, object]]] = field(default_factory=list)
     failed: list[int] = field(default_factory=list)
     post_error: Exception | None = None
+    renewed: list[int] = field(default_factory=list)
 
     def report_exam_import(self, ticket: int, preview: dict[str, object]) -> None:
         if self.post_error is not None:
             raise self.post_error
         self.previews.append((ticket, dict(preview)))
+
+    def renew_exam_item(self, ticket: int) -> None:
+        self.renewed.append(ticket)
 
     def fail_exam_analysis(self, ticket: int) -> None:
         self.failed.append(ticket)
@@ -128,7 +135,13 @@ def test_system_prompt_asks_for_title_question_choice_and_answer_lines() -> None
     _run(router, FakeClient())
 
     _, system, _ = router.seen[0]
-    markers = ("TITLE: <text or null>", "Q: <question>", "CHOICE: <text>", "ANSWER: <text", "PICKED: <text")
+    markers = (
+        "TITLE: <text or null>",
+        "Q: <question>",
+        "CHOICE: <text>",
+        "ANSWER: <text",
+        "PICKED: <text",
+    )
     for marker in markers:
         assert marker in system
 
@@ -301,6 +314,143 @@ def test_sentinel_file_text_never_reaches_the_log(caplog: pytest.LogCaptureFixtu
 
     assert SENTINEL not in caplog.text
     assert INJECTION not in caplog.text
+
+
+@dataclass
+class PartRouter:
+    """Answers the n-th request (1-based) with reply_for(n); the request that is error_at raises."""
+
+    reply_for: Callable[[int], str]
+    error_at: int | None = None
+    seen: list[str] = field(default_factory=list)
+
+    def route(self, task_class: str, system: str, user: str) -> Routed:
+        self.seen.append(user)
+        index = len(self.seen)
+        if index == self.error_at:
+            raise RuntimeError("engine down")
+        return Routed(reply=self.reply_for(index), engine="fake")
+
+
+def _cap() -> int:
+    return int(worker_config().get("relay", "max_chunk_bytes"))
+
+
+def _long_file() -> str:
+    """A file of question blocks, each 900 bytes, joined by blank lines: longer than one relay request."""
+    return "\n\n".join(f"Q: block {n} " + "word " * 180 for n in range(_cap() // 900 + 2))
+
+
+def _part_reply(index: int) -> str:
+    return "\n".join(
+        [f"TITLE: t{index}", f"Q: part {index}", "CHOICE: A", "CHOICE: B", "ANSWER: A", "PICKED: A"]
+    )
+
+
+def _read(router: PartRouter, client: FakeClient, text: str) -> None:
+    item = replace(ITEM, question=text)
+    handler.handle_import(item, cast(Router, router), cast(CoreClient, client))
+
+
+def test_long_file_renews_the_ticket_before_each_later_part() -> None:
+    router = PartRouter(reply_for=_part_reply)
+    client = FakeClient()
+
+    _read(router, client, _long_file())
+
+    assert client.renewed == [ITEM.ticket] * (len(router.seen) - 1)
+
+
+def test_long_file_is_read_in_parts_and_posted_once_in_file_order() -> None:
+    router = PartRouter(reply_for=_part_reply)
+    client = FakeClient()
+
+    _read(router, client, _long_file())
+
+    assert len(router.seen) > 1
+    assert client.failed == []
+    assert len(client.previews) == 1
+    questions = cast(list[dict[str, object]], client.previews[0][1]["questions"])
+    assert [question["question"] for question in questions] == [
+        f"part {index}" for index in range(1, len(router.seen) + 1)
+    ]
+
+
+def test_every_part_request_fits_the_relay_cap_with_the_system_prompt() -> None:
+    router = PartRouter(reply_for=_part_reply)
+
+    _read(router, FakeClient(), _long_file())
+
+    assert "".join(router.seen) == _long_file()
+    assert all(request_bytes(handler.SYSTEM_PROMPT, part) <= _cap() for part in router.seen)
+
+
+def test_title_is_the_first_one_found_across_the_parts() -> None:
+    def reply_for(index: int) -> str:
+        if index == 1:
+            return "TITLE: null\nQ: first\nCHOICE: A\nCHOICE: B\nANSWER: A"
+        return _part_reply(index)
+
+    router = PartRouter(reply_for=reply_for)
+    client = FakeClient()
+    text = "\n\n".join(f"Q: block {n} " + "word " * 180 for n in range(_cap() * 3 // 900))
+
+    _read(router, client, text)
+
+    assert len(router.seen) > 2
+    assert client.previews[0][1]["title"] == "t2"
+
+
+def test_part_without_a_complete_question_does_not_fail_the_import() -> None:
+    def reply_for(index: int) -> str:
+        return "Q: incomplete\nCHOICE: A" if index == 1 else _part_reply(index)
+
+    router = PartRouter(reply_for=reply_for)
+    client = FakeClient()
+
+    _read(router, client, _long_file())
+
+    assert client.failed == []
+    questions = cast(list[dict[str, object]], client.previews[0][1]["questions"])
+    assert [question["question"] for question in questions] == [
+        f"part {index}" for index in range(2, len(router.seen) + 1)
+    ]
+
+
+def test_import_with_no_complete_question_in_any_part_gives_the_ticket_back() -> None:
+    client = FakeClient()
+
+    _read(PartRouter(reply_for=lambda _: "Q: incomplete\nCHOICE: A"), client, _long_file())
+
+    assert client.previews == []
+    assert client.failed == [12]
+
+
+def test_failed_part_gives_the_whole_import_back_and_posts_nothing() -> None:
+    client = FakeClient()
+
+    _read(PartRouter(reply_for=_part_reply, error_at=2), client, _long_file())
+
+    assert client.previews == []
+    assert client.failed == [12]
+
+
+def test_short_file_makes_exactly_one_call() -> None:
+    router = PartRouter(reply_for=_part_reply)
+
+    _read(router, FakeClient(), "Q: short file")
+
+    assert router.seen == ["Q: short file"]
+
+
+def test_question_block_is_not_cut_in_two_while_it_fits_a_part() -> None:
+    blocks = [f"Q: block {n} " + "word " * (_cap() * 2 // 5 // 5) for n in range(5)]
+    router = PartRouter(reply_for=_part_reply)
+
+    _read(router, FakeClient(), "\n\n".join(blocks))
+
+    assert len(router.seen) > 1
+    assert all(sum(block in part for part in router.seen) == 1 for block in blocks)
 
 
 def test_import_handler_is_not_a_job_kind() -> None:

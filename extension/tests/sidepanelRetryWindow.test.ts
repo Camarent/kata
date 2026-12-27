@@ -61,6 +61,24 @@ async function flush(): Promise<void> {
   for (let i = 0; i < 10; i += 1) await Promise.resolve();
 }
 
+describe("retry failed chunks stops once a retry ends with a fatal reason", () => {
+  it("starts no further retry after the scan's fatal reason is set", async () => {
+    // Arrange: more failed chunks than the window holds; the window's first retries are in flight.
+    const state = partialState(SCAN_EXTRACT_WINDOW + 3);
+    const control = controllableRetry();
+    const tab = renderScanTab(state, handlersWith(control.retry));
+    tab.querySelector<HTMLButtonElement>(".scan-retry-failed")?.click();
+    await flush();
+    expect(control.retry).toHaveBeenCalledTimes(SCAN_EXTRACT_WINDOW);
+    // Act: the first retry ends with a fatal reason, then the open retries end.
+    state.scanFatal = { code: "no_credit", detail: [] };
+    for (const call of control.pending.splice(0)) call.resolve();
+    await flush();
+    // Assert: no retry beyond the window ran.
+    expect(control.retry).toHaveBeenCalledTimes(SCAN_EXTRACT_WINDOW);
+  });
+});
+
 describe("retry failed chunks runs inside the scan window", () => {
   it("never has more than SCAN_EXTRACT_WINDOW retries in flight, and calls each failed chunk once", async () => {
     // Arrange: ten failed chunks behind the retry-all button.

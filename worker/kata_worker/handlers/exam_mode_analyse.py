@@ -10,6 +10,10 @@ import json
 import logging
 from typing import TYPE_CHECKING, Any
 
+from kata_core.text_fit import split_text
+
+from kata_worker.chunk import request_bytes
+from kata_worker.config import worker_config
 from kata_worker.reply_lines import optional_text, tagged_lines
 
 if TYPE_CHECKING:
@@ -17,6 +21,18 @@ if TYPE_CHECKING:
     from kata_worker.providers.router import Router
 
 EXAM_ANALYSE_CLASS = "exam_analyse"
+
+
+def relay_parts(text: str, system: str) -> list[str]:
+    """Parts of an exam text, each request (`system` plus the part) within `[relay] max_chunk_bytes`.
+
+    A part is cut at a blank line, else a line end, else a space, so a question block is not cut in two
+    while it fits a part. Raise ValueError when the cap holds no character of the text.
+    """
+    cap = int(worker_config().get("relay", "max_chunk_bytes"))
+    return split_text(text, cap - request_bytes(system, ""))
+
+
 TOPIC_LINE = "TOPIC"
 CONCEPT_LINE = "CONCEPT"
 OUTCOME_LINE = "OUTCOME"

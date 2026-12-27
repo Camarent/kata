@@ -13,6 +13,7 @@ from typing import Any
 
 import psycopg
 
+from kata_core.config import process_config
 from kata_core.graph.reads import concept_detail
 from kata_core.study.asks import ASSISTANT, TUTOR, Ask, queue_ask
 from kata_core.study.explain_back import anchor_names
@@ -39,7 +40,8 @@ def queue_reply(
 
     The prompt quotes the last `history_turns` turns of the conversation that have text, oldest
     first. The turn being asked is not stored yet, so it is never among them. The anchors come
-    from `concept_id`; with no concept the prompt names no related concepts.
+    from `concept_id`; with no concept the prompt names no related concepts. The prompt fits one
+    `[relay] max_chunk_bytes` (see `build_assistant_prompt`).
     Raises LookupError when `concept_id` is not visible to `user_id`.
     """
     anchors: list[str] = []
@@ -49,7 +51,10 @@ def queue_reply(
             raise LookupError(f"concept {concept_id} is not visible to user {user_id}")
         anchors = anchor_names(conn, user_id, detail)
     earlier = _earlier_turns(conn, conversation_id, history_turns)
-    prompt = build_assistant_prompt(page_title, question, selection, anchors, earlier)
+    budget = process_config().get("relay", "max_chunk_bytes")
+    prompt = build_assistant_prompt(
+        page_title, question, selection, anchors, earlier, budget=budget
+    )
     return queue_ask(conn, user_id, TUTOR, ASSISTANT, prompt, {CONVERSATION_KEY: conversation_id})
 
 

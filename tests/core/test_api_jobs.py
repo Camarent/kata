@@ -352,6 +352,56 @@ def test_fail_with_stale_lease_is_404_and_current_lease_works(
     assert ok.status_code == 204
 
 
+def test_renew_own_leased_job_answers_200_with_a_later_lease(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    headers = _user_token(client, db, cfg, "ana")
+    job_id = _enqueue(client, headers, "tag this")
+    claimed = client.get("/jobs/next", headers=headers).json()["lease_expires_at"]
+
+    renewed = client.post(
+        f"/jobs/{job_id}/lease", params={"lease_expires_at": claimed}, headers=headers
+    )
+    assert renewed.status_code == 200
+    assert datetime.fromisoformat(renewed.json()["lease_expires_at"]) > datetime.fromisoformat(
+        claimed
+    )
+
+
+def test_renew_with_stale_lease_is_404_and_current_lease_renews(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    headers = _user_token(client, db, cfg, "ana")
+    job_id = _enqueue(client, headers, "tag this")
+    stale = client.get("/jobs/next", headers=headers).json()["lease_expires_at"]
+    with db.connect() as conn:
+        conn.execute(
+            "UPDATE jobs SET lease_expires_at = now() - interval '1 hour' WHERE id = %s", (job_id,)
+        )
+    current = client.get("/jobs/next", headers=headers).json()["lease_expires_at"]
+    assert current != stale
+
+    late = client.post(f"/jobs/{job_id}/lease", params={"lease_expires_at": stale}, headers=headers)
+    assert late.status_code == 404
+    ok = client.post(f"/jobs/{job_id}/lease", params={"lease_expires_at": current}, headers=headers)
+    assert ok.status_code == 200
+
+
+def test_renew_by_another_user_is_404_and_leaves_the_lease(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    ana = _user_token(client, db, cfg, "ana")
+    bob = _user_token(client, db, cfg, "bob")
+    job_id = _enqueue(client, ana, "tag this")
+    claimed = client.get("/jobs/next", headers=ana).json()["lease_expires_at"]
+
+    foreign = client.post(
+        f"/jobs/{job_id}/lease", params={"lease_expires_at": claimed}, headers=bob
+    )
+    assert foreign.status_code == 404
+    assert client.get(f"/jobs/{job_id}", headers=ana).json()["status"] == "leased"
+
+
 def test_fail_with_reason_code_stores_it_as_output(
     client: TestClient, db: ScratchDatabase, cfg: Config
 ) -> None:

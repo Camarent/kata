@@ -10,7 +10,7 @@ import logging
 from typing import TYPE_CHECKING, Any, TypedDict
 
 from kata_worker.block_lines import joined_lines
-from kata_worker.handlers.exam_mode_analyse import EXAM_ANALYSE_CLASS
+from kata_worker.handlers.exam_mode_analyse import EXAM_ANALYSE_CLASS, relay_parts
 from kata_worker.reply_lines import optional_text
 
 if TYPE_CHECKING:
@@ -98,13 +98,32 @@ def _finish(block: _Block) -> dict[str, Any] | None:
 
 
 def handle_import(item: ExamAnalysisItem, router: Router, client: CoreClient) -> None:
-    """Read one leased exam file into a preview; post it to its ticket, or give the ticket back on failure."""
+    """Read one leased exam file in parts, in order; post one preview to its ticket, or give the ticket back on failure.
+
+    The title is the first one found. A part with no complete question adds nothing; the import fails only
+    when no part has one. One failed request fails the whole import: no half exam is stored.
+    """
+    engine = ""
     try:
-        routed = router.route(EXAM_ANALYSE_CLASS, SYSTEM_PROMPT, item.question)
-        preview = parse_import_reply(routed.reply)
-        client.report_exam_import(item.ticket, preview)
+        title: str | None = None
+        questions: list[dict[str, Any]] = []
+        for index, part in enumerate(relay_parts(item.question, SYSTEM_PROMPT)):
+            if index:
+                client.renew_exam_item(item.ticket)  # the parts so far may have used up the lease
+            routed = router.route(EXAM_ANALYSE_CLASS, SYSTEM_PROMPT, part)
+            engine = routed.engine
+            try:
+                preview = parse_import_reply(routed.reply)
+            except TypeError:  # this part has no complete question; another part may still have one
+                continue
+            if title is None:
+                title = preview["title"]
+            questions.extend(preview["questions"])
+        if not questions:
+            raise TypeError("reply has no complete question")
+        client.report_exam_import(item.ticket, {"title": title, "questions": questions})
     except Exception as exc:  # noqa: BLE001 - any failure, a core call included, must give this ticket back, not stop the worker
         log.warning("exam import ticket %s failed: %s", item.ticket, type(exc).__name__)
         client.fail_exam_analysis(item.ticket)
         return
-    log.info("exam import ticket %s read by engine %s", item.ticket, routed.engine)
+    log.info("exam import ticket %s read by engine %s", item.ticket, engine)

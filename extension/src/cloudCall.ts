@@ -12,8 +12,8 @@ type CloudFailure = "no_key" | "auth" | "timeout" | "model_error" | "refused";
 /** Result of one cloud call: the raw answer body, or the failure reason. */
 type CloudCallOutcome = { kind: "answer"; body: string } | { kind: "failure"; reason: CloudFailure };
 
-/** Result of a key test: ok, a rejected key, a refused model name, or no answer from the origin. */
-export type CloudKeyTest = "ok" | "auth" | "model" | "unreachable";
+/** Result of a key test: ok, a rejected key, no credit left, a refused model name, or no answer from the origin. */
+export type CloudKeyTest = "ok" | "auth" | "no_credit" | "model" | "unreachable";
 
 const MESSAGES_PATH = "/v1/messages";
 const AUTH_STATUSES: readonly number[] = [401, 403];
@@ -37,6 +37,9 @@ const KEY_TEST_RESULTS: Readonly<Record<AdapterFailureReason, CloudKeyTest>> = {
   model_error: "unreachable",
   timeout: "unreachable",
   refused: "unreachable",
+  no_credit: "no_credit",
+  model_not_found: "model",
+  too_large: "unreachable",
 };
 
 /** Headers every Anthropic call sends; the key appears only here. */

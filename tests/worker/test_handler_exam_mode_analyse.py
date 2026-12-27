@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 from typing import cast
 
 import pytest
+from kata_core.config import EXAMPLE_PATH, Config, load_config
+from kata_worker.chunk import request_bytes
 from kata_worker.core_client import CoreClient, CoreError, ExamAnalysisItem
 from kata_worker.handlers import exam_mode_analyse as handler
 from kata_worker.handlers import load_handlers
@@ -54,6 +56,23 @@ class FakeClient:
 
 def _run(router: FakeRouter, client: FakeClient) -> None:
     handler.handle_item(ITEM, cast(Router, router), cast(CoreClient, client))
+
+
+def test_relay_parts_keeps_a_password_value_in_the_part_that_holds_its_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    system = "S"
+    cap = request_bytes(system, "") + 28
+    cfg = load_config(EXAMPLE_PATH, env={})
+    relay = {**cfg.sections["relay"], "max_chunk_bytes": cap}
+    capped = Config(sections={**cfg.sections, "relay": relay})
+    monkeypatch.setattr(handler, "worker_config", lambda: capped)
+    text = "aa\npassword:\nSECRETVALUE9\nzzzzzzzzzzzz\nyyyyyyyyyyyy\n"
+
+    parts = handler.relay_parts(text, system)
+
+    assert "".join(parts) == text
+    assert any("password:\nSECRETVALUE9" in part for part in parts)
 
 
 def test_success_reports_topic_concepts_and_outcome_to_the_ticket() -> None:

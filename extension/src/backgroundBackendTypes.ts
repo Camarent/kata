@@ -1,4 +1,4 @@
-import type { ConceptMarkState, TopicOverview } from "./coreClient";
+import type { ConceptMarkState, ModelhostFailure, TopicOverview } from "./coreClient";
 import type { ReviewSortChoice } from "./coreClientTypes";
 import type { GraphConceptOut } from "./coreClientGraph";
 import type { StudyConceptMatch } from "./studyConcept";
@@ -45,6 +45,9 @@ export interface ServerSignIn {
 
 /** The active page picked for the add-source screen, or the refusal code when the page cannot be read. */
 export type PagePick = { url: string; text: string; secretBlocks: number } | { refusal: PageRefusal };
+
+/** A page summary: the done answer, or a failure in the ModelhostFailure shape with the reason the core or the request gave. */
+export type SummaryAnswer = Extract<SummaryReply, { status: "done" }> | ModelhostFailure;
 
 /** Business logic behind the side panel; each call talks to the core. */
 export interface Backend {
@@ -201,8 +204,8 @@ export interface Backend {
   renameNamedList(listId: number, name: string): Promise<NamedList>;
   /** Adds concepts to the list called `listName`; returns how many were added. */
   addToList(listName: string, conceptIds: number[]): Promise<number>;
-  /** Summary of a page: the cached one or a queued job id. */
-  requestSummary(url: string, text: string): Promise<SummaryReply>;
+  /** Summary of a page: the done summary, or a failure; a queued job is polled to its end here. */
+  requestSummary(url: string, text: string): Promise<SummaryAnswer>;
   /** The cached summary of a page text, or null when none is cached. */
   cachedSummary(url: string, textSha256: string): Promise<string | null>;
   /** The next cached joke, or null when jokes are off or none is cached. */

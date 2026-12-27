@@ -17,7 +17,7 @@ import pytest
 
 from browser.panel_page import deep_click, deep_exists, deep_find, deep_find_all, open_panel
 from browser.signed_in import grant_host_permission, seed_session
-from browser.stub_core import stub_core
+from browser.stub_core import StatusReply, stub_core
 
 SAMPLE_PATH = "/lesson.html"
 SUMMARY_PATH = "/summary"
@@ -37,6 +37,14 @@ WAIT_SECONDS = 10
 VIEWPORTS = {"phone": (390, 844), "desktop": (1280, 800)}
 SCAN_NEEDS_TEXT = "Scan the page first."
 EXISTS_SCRIPT = "return !!document.querySelector(arguments[0])"
+SUMMARY_PAGE_TEXT_SELECTOR = ".card-summary .page-text"
+SUMMARY_ERROR_SELECTOR = ".card-summary .error"
+SUMMARY_JOB_ID = 2
+# The too_large copy of the failure messages: the three sentences the card shows for a 413 reply.
+TOO_LARGE_TEXT = (
+    "The text is too large for one request. The model or the server accepts less text at once. "
+    "Select a shorter part, or choose another model in Settings."
+)
 
 
 def _stub_routes() -> dict[str, Any]:
@@ -116,6 +124,63 @@ def test_summary_before_scan_says_scan_first(
         wait.until(lambda d: deep_exists(d, NEEDS_SCAN_SELECTOR))
         assert _card_text_has(driver, NEEDS_SCAN_SELECTOR, SCAN_NEEDS_TEXT)
         assert not [request for request in received if request.endswith(SUMMARY_PATH)]
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("viewport", list(VIEWPORTS.values()), ids=list(VIEWPORTS))
+def test_queued_summary_job_shows_the_summary_when_done(
+    browser_name: str, driver: Any, page_server: str, viewport: tuple[int, int]
+) -> None:
+    # Imported here: the driver fixture skips first when selenium is missing.
+    from selenium.webdriver.support.ui import WebDriverWait
+
+    driver.set_window_size(*viewport)
+    open_panel(driver, browser_name)
+    # The first POST /summary queues job 2; the core answers the job done, and the second ask returns the summary.
+    summary_calls: list[int] = []
+
+    def summary() -> Any:
+        summary_calls.append(1)
+        if len(summary_calls) == 1:
+            return StatusReply(202, {"id": SUMMARY_JOB_ID})
+        return {"status": "done", "summary": PAGE_SUMMARY}
+
+    routes = _stub_routes()
+    routes["/summary"] = summary
+    routes[f"/jobs/{SUMMARY_JOB_ID}"] = {"status": "done", "known": False, "output": {}, "topic": None}
+    with stub_core(routes) as base_url:
+        seed_session(driver, base_url)
+        grant_host_permission(driver, base_url)
+        driver.get(f"{page_server}{SAMPLE_PATH}")
+        wait = WebDriverWait(driver, WAIT_SECONDS)
+        wait.until(lambda d: _open_card(d))
+        wait.until(lambda d: deep_click(d, SUMMARY_BUTTON_SELECTOR))
+        wait.until(lambda d: _card_text_has(d, SUMMARY_PAGE_TEXT_SELECTOR, PAGE_SUMMARY))
+        assert deep_exists(driver, SUMMARY_ERROR_SELECTOR) is False
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("viewport", list(VIEWPORTS.values()), ids=list(VIEWPORTS))
+def test_too_large_summary_shows_its_failure_text(
+    browser_name: str, driver: Any, page_server: str, viewport: tuple[int, int]
+) -> None:
+    # Imported here: the driver fixture skips first when selenium is missing.
+    from selenium.webdriver.support.ui import WebDriverWait
+
+    driver.set_window_size(*viewport)
+    open_panel(driver, browser_name)
+    routes = _stub_routes()
+    routes["/summary"] = StatusReply(413, {"detail": {"code": "too_large"}})
+    with stub_core(routes) as base_url:
+        seed_session(driver, base_url)
+        grant_host_permission(driver, base_url)
+        driver.get(f"{page_server}{SAMPLE_PATH}")
+        wait = WebDriverWait(driver, WAIT_SECONDS)
+        wait.until(lambda d: _open_card(d))
+        wait.until(lambda d: deep_click(d, SUMMARY_BUTTON_SELECTOR))
+        wait.until(lambda d: _card_text_has(d, SUMMARY_ERROR_SELECTOR, TOO_LARGE_TEXT))
+        assert _card_text_has(driver, SUMMARY_ERROR_SELECTOR, TOO_LARGE_TEXT)
+        assert deep_exists(driver, SUMMARY_PAGE_TEXT_SELECTOR) is False
 
 
 def _card_text_has(driver: Any, css: str, text: str) -> bool:

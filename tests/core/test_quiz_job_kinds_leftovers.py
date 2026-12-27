@@ -37,7 +37,12 @@ def conn(db: ScratchDatabase) -> Iterator[psycopg.Connection[Any]]:
 
 @pytest.fixture(autouse=True)
 def _quiz_config(monkeypatch: pytest.MonkeyPatch) -> None:
-    cfg = Config({"quiz": {"max_fetch_bytes": 4096, "max_questions_per_source": 50}})
+    cfg = Config(
+        {
+            "quiz": {"max_fetch_bytes": 4096, "max_questions_per_source": 50},
+            "relay": {"max_chunk_bytes": 6_000},
+        }
+    )
     monkeypatch.setattr(job_kinds, "process_config", lambda: cfg)
 
 
@@ -100,7 +105,7 @@ def test_context_names_are_capped_at_two_hundred(conn: psycopg.Connection[Any]) 
     for number in range(CONCEPT_COUNT):
         set_concept_mark(conn, user_id, _concept(conn, f"cap-concept-{number:03d}"), "known")
 
-    context = build_context(conn, user_id, "")
+    context = build_context(conn, user_id, "", 10_000_000)
 
     assert context.startswith(CONTEXT_HEAD)
     assert len(context[len(CONTEXT_HEAD) :].split(", ")) == CAP_NAMES

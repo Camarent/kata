@@ -16,7 +16,7 @@ This record compares one full non-browser run before and after the test-speed st
 | Before (measured 2026-12-24, before this stage; before-run machine condition not recorded, before/after not comparable) | 411 s | 4644 tests | - | - |
 | After | 117.50 s (0:01:57) | 4663 | 0 | 0 |
 
-The after summary line reads `4663 passed in 117.50s (0:01:57)`. The after run collected 4663 tests, more than the 4644 of the before run. The 19 extra tests are exactly the node IDs this stage added (after-run collect output cross-checked against the test functions added by `stage/test-speed-db`; no test was removed):
+The after summary line reads `4663 passed in 117.50s (0:01:57)`. The after run collected 4663 tests, more than the 4644 of the before run. The 19 extra tests are exactly the node IDs this stage added (after-run collect output cross-checked against the test functions added by the test-speed-db change; no test was removed):
 
 - `tests/core/test_scratch_template.py` (5): `test_copies_are_migrated_and_rows_stay_in_their_copy`, `test_migrate_runs_once_for_two_opens`, `test_failed_template_build_leaves_no_database_and_next_open_rebuilds`, `test_drop_template_removes_it_is_idempotent_and_next_open_rebuilds`, `test_template_name_is_registered_for_the_leak_check`
 - `tests/scripts/test_ci_workflow.py` (1): `test_checks_job_applies_fast_settings_to_postgres_before_pytest`

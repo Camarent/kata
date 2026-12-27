@@ -105,4 +105,66 @@ describe("runGraphParts", () => {
     read.stop();
     expect(client.cancelJob.mock.calls.map((call) => call[0])).toEqual([50, 51]);
   });
+
+  it("a part failing with a fatal code queues no further part and cancels the open part jobs", async () => {
+    let nextId = 20;
+    const cancelled = new Set<number>();
+    const client = {
+      scanGraph: vi.fn(async (_input: ScanGraphInput) => nextId++),
+      // Job 20 fails with no_credit; the others run until Stop or a halt cancels them, and a cancelled one reports failed.
+      jobStatus: vi.fn(async (jobId: number) => {
+        if (jobId === 20) return jobStatusOf("failed", { error: "no_credit", detail: [] });
+        return cancelled.has(jobId) ? jobStatusOf("failed") : jobStatusOf("running");
+      }),
+      cancelJob: vi.fn(async (id: number) => {
+        cancelled.add(id);
+      }),
+    };
+    const read = startGraphRead(client, () => true);
+    const inputs = Array.from({ length: 6 }, (_, index) => inputOf(index, 6, `part ${index}`));
+    const done = runGraphParts(client, inputs, read, TIMING);
+    await settle();
+    // The first part failed fatally and cancelled the three others still open; no further part was queued.
+    const results = await done;
+    expect(client.scanGraph).toHaveBeenCalledTimes(GRAPH_PART_CONCURRENCY);
+    expect(client.cancelJob.mock.calls.map((call) => call[0])).toEqual([21, 22, 23]);
+    expect(read.stopped()).toBe(false);
+    expect(results.map((result) => result.kind)).toEqual(["failed", "failed", "failed", "failed", "failed", "failed"]);
+  });
+
+  it("a fatal halt cancels the match jobs of parts that finished before it, once each", async () => {
+    let nextId = 20;
+    const client = {
+      scanGraph: vi.fn(async (_input: ScanGraphInput) => nextId++),
+      // Job 20 finishes with a match job; job 21 fails with no_credit; the rest run until a cancel.
+      jobStatus: vi.fn(async (jobId: number) => {
+        if (jobId === 20) return jobStatusOf("done", { bad_lines: 0, match_job_ids: [50] });
+        if (jobId === 21) return jobStatusOf("failed", { error: "no_credit", detail: [] });
+        return jobStatusOf("running");
+      }),
+      cancelJob: vi.fn(async (_id: number) => undefined),
+    };
+    const read = startGraphRead(client, () => true);
+    const inputs = Array.from({ length: 6 }, (_, index) => inputOf(index, 6, `part ${index}`));
+    const results = await runGraphParts(client, inputs, read, TIMING);
+    expect(read.halted()).toBe(true);
+    expect(results.some((result) => result.kind === "done")).toBe(true);
+    const matchCancels = client.cancelJob.mock.calls.filter((call) => call[0] === 50);
+    expect(matchCancels).toHaveLength(1);
+  });
+
+  it("a failed part keeps the code and detail its job stored", async () => {
+    const detail = [{ provider: "ollama", outcome: "timeout" }];
+    const client = {
+      scanGraph: vi.fn(async (_input: ScanGraphInput) => 30),
+      jobStatus: vi.fn(async () => jobStatusOf("failed", { error: "relay_timeout", detail })),
+      cancelJob: vi.fn(async (_id: number) => undefined),
+    };
+    const read = startGraphRead(client, () => true);
+    const results = await runGraphParts(client, [inputOf(0, 1, "a")], read, TIMING);
+    const [only] = results;
+    expect(only?.kind === "failed" ? only.failure.code : undefined).toBe("relay_timeout");
+    expect(only?.kind === "failed" ? only.failure.detail?.map((item) => item.provider) : undefined).toEqual(["ollama"]);
+    expect(read.halted()).toBe(false);
+  });
 });

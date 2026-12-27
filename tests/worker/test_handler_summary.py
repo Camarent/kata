@@ -8,6 +8,8 @@ from typing import Any, cast
 
 import pytest
 from fakes.fake_provider import FakeProvider, fake_router
+from kata_core.config import EXAMPLE_PATH, load_config
+from kata_core.summary.service import TEXT_BEGIN, TEXT_END, summary_payload
 from kata_worker.core_client import CoreClient, CoreError, Job
 from kata_worker.handlers import load_handlers
 from kata_worker.handlers import summary as summary_handler
@@ -25,14 +27,20 @@ class FakeClient:
 
     outputs: list[tuple[int, dict[str, Any]]] = field(default_factory=list)
     failed: list[int] = field(default_factory=list)
+    errors: list[str | None] = field(default_factory=list)
+    renewed: list[int] = field(default_factory=list)
 
     def output(self, job_id: int, obj: dict[str, Any]) -> None:
         self.outputs.append((job_id, obj))
+
+    def renew_job_lease(self, job_id: int) -> None:
+        self.renewed.append(job_id)
 
     def fail(
         self, job_id: int, error: str | None = None, detail: list[dict[str, str]] | None = None
     ) -> None:
         self.failed.append(job_id)
+        self.errors.append(error)
 
 
 @dataclass
@@ -104,3 +112,94 @@ def test_core_error_propagates_and_does_not_fail_job() -> None:
 
     assert client.failed == []
     assert client.outputs == []
+
+
+CAP = int(load_config(EXAMPLE_PATH, env={}).get("relay", "max_chunk_bytes"))
+LONG_TEXT = "ж" * 9000
+
+
+def _long_payload() -> str:
+    """Build the long-page payload inside each test, so a regression fails only that test."""
+    return summary_payload("https://example.com/long", "f" * 64, LONG_TEXT, CAP)
+
+
+def _part_count(payload: str) -> int:
+    return len(json.loads(payload)["prompts"])
+
+
+def _json_size(text: str) -> int:
+    return len(json.dumps(text, ensure_ascii=False).encode())
+
+
+def test_long_page_sends_each_part_then_one_merge_prompt() -> None:
+    long_payload = _long_payload()
+    part_count = _part_count(long_payload)
+    local = FakeProvider(name="local", script=[f"part {n}" for n in range(part_count)] + ["merged"])
+    client = FakeClient()
+
+    summary_handler.handle(_job(long_payload), _router({"local": local}), cast(CoreClient, client))
+
+    assert len(local.calls) == part_count + 1
+    assert [user for _, user in local.calls[:part_count]] == json.loads(long_payload)["prompts"]
+    assert client.outputs == [(5, {"raw": "merged"})]
+
+
+def test_long_page_renews_lease_before_each_later_part_and_the_merge() -> None:
+    long_payload = _long_payload()
+    part_count = _part_count(long_payload)
+    local = FakeProvider(name="local", script=[f"part {n}" for n in range(part_count)] + ["merged"])
+    client = FakeClient()
+
+    summary_handler.handle(_job(long_payload), _router({"local": local}), cast(CoreClient, client))
+
+    assert client.renewed == [5] * part_count
+
+
+def test_single_prompt_does_not_renew_lease() -> None:
+    local = FakeProvider(name="local", script=[REPLY])
+    client = FakeClient()
+
+    summary_handler.handle(_job(), _router({"local": local}), cast(CoreClient, client))
+
+    assert client.renewed == []
+
+
+def test_every_call_of_a_long_page_fits_the_relay_cap() -> None:
+    long_payload = _long_payload()
+    part_count = _part_count(long_payload)
+    local = FakeProvider(name="local", script=[f"part {n}" for n in range(part_count)] + ["merged"])
+    client = FakeClient()
+
+    summary_handler.handle(_job(long_payload), _router({"local": local}), cast(CoreClient, client))
+
+    for _, user in local.calls:
+        assert _json_size(user) <= CAP
+    assert len(local.calls) == part_count + 1
+
+
+def test_marker_in_a_part_reply_is_removed_before_the_merge() -> None:
+    long_payload = _long_payload()
+    part_count = _part_count(long_payload)
+    replies = [f"{TEXT_BEGIN} part {n} {TEXT_END}" for n in range(part_count)]
+    local = FakeProvider(name="local", script=[*replies, "merged"])
+    client = FakeClient()
+
+    summary_handler.handle(_job(long_payload), _router({"local": local}), cast(CoreClient, client))
+
+    merge_user = local.calls[-1][1]
+    assert merge_user.count(TEXT_BEGIN) == 1
+    assert merge_user.count(TEXT_END) == 1
+
+
+def test_failed_part_fails_job_with_no_merge_call() -> None:
+    local = FakeProvider(name="local", script=["part 0", ProviderError("model down")])
+    client = FakeClient()
+
+    summary_handler.handle(
+        _job(_long_payload()), _router({"local": local}), cast(CoreClient, client)
+    )
+
+    assert client.failed == [5]
+    assert client.errors == [ProviderError("model down").code]
+    assert client.outputs == []
+    assert len(local.calls) == 2

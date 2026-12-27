@@ -212,12 +212,12 @@ describe("cloud key never reaches the core", () => {
     expectNoKeyInConsole(run.logged);
   });
 
-  it("posts auth when the cloud answers 401, and the key reaches only the cloud call", async () => {
+  it("posts key_rejected when the cloud answers 401, and the key reaches only the cloud call", async () => {
     // Arrange, Act
     const run = await runPass({ queue: [{ target: "cloud", user: "hello" }], cloudKey: true, cloudStatus: 401 });
     // Assert
     expect(cloudCalls(run.sent)).toHaveLength(1);
-    expect(corePosts(run.sent).map((p) => p.body)).toEqual([{ reason: "auth" }]);
+    expect(corePosts(run.sent).map((p) => p.body)).toEqual([{ reason: "key_rejected" }]);
     expectNoKeyInCoreTraffic(run.sent);
     expectNoKeyInConsole(run.logged);
   });

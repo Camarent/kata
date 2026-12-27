@@ -3,7 +3,8 @@ import type { ScanStatus } from "./ui/card/cardScan";
 import type { SummaryStatus } from "./ui/card/cardSummary";
 import type { ConceptScanError, ConceptScanResult } from "./conceptScan";
 import type { MiniQuizAnswerOut } from "./coreClientTracks";
-import type { MiniQuestion, SummaryReply } from "./coreClientTypes";
+import type { MiniQuestion } from "./coreClientTypes";
+import type { SummaryAnswer } from "./backgroundBackendTypes";
 import type { PanelMessage, PanelReply } from "./messages";
 import type { StudyConversationOut, StudyDailyAnswerOut, StudyDailyOut } from "./coreClientStudyFront";
 import type { StudyExplainQueuedOut, StudyExplainResultOut, StudyGradeOut, StudyQuizAnswerOut, StudyQuizOut } from "./coreClientStudy";
@@ -74,9 +75,9 @@ export async function requestScan(
 }
 
 /**
- * Asks the background script for the page summary (`panel:requestSummary`) and maps the reply to a
- * card status. A queued job (`{ id }`) shows the loading text: the card does not poll the job, so the
- * user opens the summary again to get the result.
+ * Asks the background script for the page summary (`panel:requestSummary`) and maps the reply to a card
+ * status. The background script waits for a queued job, so the reply is the summary or a failure; a
+ * failure with a reason keeps its code, and the card names it.
  */
 export async function requestSummary(runtime: RequestRuntime, url: string, text: string): Promise<SummaryStatus> {
   let reply: PanelReply;
@@ -86,8 +87,8 @@ export async function requestSummary(runtime: RequestRuntime, url: string, text:
     return { kind: "error" };
   }
   if (!reply || !reply.ok || reply.data == null) return { kind: "error" };
-  const data = reply.data as SummaryReply;
-  if ("id" in data) return { kind: "queued" };
+  const data = reply.data as SummaryAnswer;
+  if ("failed" in data) return data.reason === null ? { kind: "error" } : { kind: "error", code: data.reason };
   return { kind: "ready", text: data.summary, topics: [] };
 }
 

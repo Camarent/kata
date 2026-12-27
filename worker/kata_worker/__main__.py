@@ -12,6 +12,7 @@ from types import FrameType
 
 from kata_core.config import ConfigError
 from kata_core.learn.credentials import TokenError
+from kata_core.limits import check_limits
 
 from kata_worker.config import worker_config
 from kata_worker.loop import run_forever
@@ -31,6 +32,7 @@ def main() -> int:
     logging.basicConfig(level=logging.INFO)
     try:
         cfg = worker_config()
+        check_limits(cfg)
     except ConfigError as exc:
         log.error("config: %s", exc)
         return 1

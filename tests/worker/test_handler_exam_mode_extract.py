@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
 from typing import cast
 
 import pytest
+from kata_worker.chunk import request_bytes
+from kata_worker.config import worker_config
 from kata_worker.core_client import CoreClient, CoreError, ExamAnalysisItem
 from kata_worker.handlers import exam_mode_extract as handler
 from kata_worker.handlers import load_handlers
@@ -43,9 +46,13 @@ class FakeRouter:
 class FakeClient:
     pages: list[tuple[int, list[dict[str, object]]]] = field(default_factory=list)
     failed: list[int] = field(default_factory=list)
+    renewed: list[int] = field(default_factory=list)
 
     def report_exam_page(self, ticket: int, questions: list[dict[str, object]]) -> None:
         self.pages.append((ticket, list(questions)))
+
+    def renew_exam_item(self, ticket: int) -> None:
+        self.renewed.append(ticket)
 
     def fail_exam_analysis(self, ticket: int) -> None:
         self.failed.append(ticket)
@@ -172,6 +179,132 @@ def test_sentinel_page_text_never_reaches_the_log(caplog: pytest.LogCaptureFixtu
 
     assert SENTINEL not in caplog.text
     assert "exam page ticket 8 failed: TypeError" in caplog.text
+
+
+@dataclass
+class PartRouter:
+    """Answers the n-th request (1-based) with reply_for(n); the request that is error_at raises."""
+
+    reply_for: Callable[[int], str]
+    error_at: int | None = None
+    seen: list[str] = field(default_factory=list)
+
+    def route(self, task_class: str, system: str, user: str) -> Routed:
+        self.seen.append(user)
+        index = len(self.seen)
+        if index == self.error_at:
+            raise RuntimeError("engine down")
+        return Routed(reply=self.reply_for(index), engine="fake")
+
+
+def _cap() -> int:
+    return int(worker_config().get("relay", "max_chunk_bytes"))
+
+
+def _long_page() -> str:
+    """A page of question blocks, each 900 bytes, joined by blank lines: longer than one relay request."""
+    return "\n\n".join(f"Q: block {n} " + "word " * 180 for n in range(_cap() // 900 + 2))
+
+
+def _read(router: PartRouter, client: FakeClient, text: str) -> None:
+    item = replace(ITEM, question=text)
+    handler.handle_page(item, cast(Router, router), cast(CoreClient, client))
+
+
+def _question_reply(index: int) -> str:
+    return f"Q: part {index}\nCHOICE: A\nCHOICE: B"
+
+
+def test_long_page_renews_the_ticket_before_each_later_part() -> None:
+    router = PartRouter(reply_for=_question_reply)
+    client = FakeClient()
+
+    _read(router, client, _long_page())
+
+    assert client.renewed == [ITEM.ticket] * (len(router.seen) - 1)
+
+
+def test_short_page_does_not_renew_the_ticket() -> None:
+    client = FakeClient()
+
+    _read(PartRouter(reply_for=_question_reply), client, "Q: short\nCHOICE: A\nCHOICE: B")
+
+    assert client.renewed == []
+
+
+def test_long_page_is_read_in_parts_and_posted_once_in_page_order() -> None:
+    router = PartRouter(reply_for=_question_reply)
+    client = FakeClient()
+
+    _read(router, client, _long_page())
+
+    assert len(router.seen) > 1
+    assert client.failed == []
+    assert len(client.pages) == 1
+    assert [question["question"] for question in client.pages[0][1]] == [
+        f"part {index}" for index in range(1, len(router.seen) + 1)
+    ]
+
+
+def test_every_part_request_fits_the_relay_cap_with_the_system_prompt() -> None:
+    router = PartRouter(reply_for=_question_reply)
+
+    _read(router, FakeClient(), _long_page())
+
+    assert "".join(router.seen) == _long_page()
+    assert all(request_bytes(handler.SYSTEM_PROMPT, part) <= _cap() for part in router.seen)
+
+
+def test_none_part_adds_no_question_and_does_not_fail_the_page() -> None:
+    router = PartRouter(reply_for=lambda index: "NONE" if index == 1 else _question_reply(index))
+    client = FakeClient()
+
+    _read(router, client, _long_page())
+
+    assert len(router.seen) > 1
+    assert client.failed == []
+    assert [question["question"] for question in client.pages[0][1]] == [
+        f"part {index}" for index in range(2, len(router.seen) + 1)
+    ]
+
+
+def test_failed_part_gives_the_whole_page_back_and_posts_nothing() -> None:
+    client = FakeClient()
+
+    _read(PartRouter(reply_for=_question_reply, error_at=2), client, _long_page())
+
+    assert client.pages == []
+    assert client.failed == [8]
+
+
+def test_malformed_part_reply_gives_the_whole_page_back_and_posts_nothing() -> None:
+    client = FakeClient()
+    router = PartRouter(
+        reply_for=lambda index: "not json" if index == 2 else _question_reply(index)
+    )
+
+    _read(router, client, _long_page())
+
+    assert client.pages == []
+    assert client.failed == [8]
+
+
+def test_short_page_makes_exactly_one_call() -> None:
+    router = PartRouter(reply_for=_question_reply)
+
+    _read(router, FakeClient(), "Q: short page")
+
+    assert router.seen == ["Q: short page"]
+
+
+def test_question_block_is_not_cut_in_two_while_it_fits_a_part() -> None:
+    blocks = [f"Q: block {n} " + "word " * (_cap() * 2 // 5 // 5) for n in range(5)]
+    router = PartRouter(reply_for=_question_reply)
+
+    _read(router, FakeClient(), "\n\n".join(blocks))
+
+    assert len(router.seen) > 1
+    assert all(sum(block in part for part in router.seen) == 1 for block in blocks)
 
 
 def test_page_handler_is_not_a_job_kind() -> None:

@@ -21,6 +21,12 @@ export const FAILURE_OUTCOMES = [
   "unavailable",
   "no_engine",
   "secret_blocked",
+  "no_credit",
+  "key_rejected",
+  "model_not_found",
+  "too_large",
+  "offline",
+  "permission_missing",
 ] as const satisfies readonly CoreOutcome[];
 
 export type FailureOutcome = (typeof FAILURE_OUTCOMES)[number];

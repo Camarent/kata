@@ -51,6 +51,14 @@ class FailedJob:
     output: Mapping[str, Any]
 
 
+@dataclass(frozen=True)
+class StatusReply:
+    """A route answer with its HTTP status, for a reply that is not 200: a queued 202 or a refused 413."""
+
+    status: int
+    body: Any
+
+
 RELAY_NEXT_PATH = "/relay/next"
 # The panel probes the server link on open; an unanswered probe leaves the panel offline. A route a test
 # passes for this path wins over the default answer.
@@ -478,8 +486,9 @@ def _handler_for(
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
-            body = json.dumps(answer).encode("utf-8")
-            self.send_response(200)
+            status, payload = (answer.status, answer.body) if isinstance(answer, StatusReply) else (200, answer)
+            body = json.dumps(payload).encode("utf-8")
+            self.send_response(status)
             self.send_header("Content-Type", JSON_TYPE)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()

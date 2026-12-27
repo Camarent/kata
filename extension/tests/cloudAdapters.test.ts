@@ -251,12 +251,6 @@ describe("anthropic adapter", () => {
     expect(n).toBe(2);
   });
 
-  it("maps 404 to model_rejected", async () => {
-    const { fetchFn } = fakeFetch(() => new Response("no such model", { status: 404 }));
-    const outcome = await adapter.call(makeRequest(), ANTHROPIC_CONFIG, fetchFn, new AbortController().signal);
-    expect(outcome).toEqual({ kind: "failure", reason: "model_rejected", status: 404 });
-  });
-
   it("maps empty content to model_error", async () => {
     const { fetchFn } = fakeFetch(jsonResponse({ content: [] }));
     const outcome = await adapter.call(makeRequest(), ANTHROPIC_CONFIG, fetchFn, new AbortController().signal);
@@ -358,12 +352,6 @@ describe("openai adapter", () => {
     expect(outcome).toEqual({ kind: "failure", reason: "auth", status: 401 });
   });
 
-  it("maps 404 to model_rejected", async () => {
-    const { fetchFn } = fakeFetch(() => new Response("no such model", { status: 404 }));
-    const outcome = await adapter.call(makeRequest(), OPENAI_CONFIG, fetchFn, new AbortController().signal);
-    expect(outcome).toEqual({ kind: "failure", reason: "model_rejected", status: 404 });
-  });
-
   it("maps empty content to model_error", async () => {
     const { fetchFn } = fakeFetch(jsonResponse({ choices: [{ message: { content: "" } }] }));
     const outcome = await adapter.call(makeRequest(), OPENAI_CONFIG, fetchFn, new AbortController().signal);
@@ -442,9 +430,9 @@ describe("openai adapter on saved model server samples", () => {
     });
   });
 
-  it("maps the 404 sample to model_rejected", async () => {
+  it("maps the 404 sample to model_not_found", async () => {
     const outcomes = await sampleOutcomes();
-    expect(outcomes["model_not_found"]).toEqual({ kind: "failure", reason: "model_rejected", status: 404 });
+    expect(outcomes["model_not_found"]).toEqual({ kind: "failure", reason: "model_not_found", status: 404 });
   });
 
   it("matches the golden results file; UPDATE_GOLDEN=1 rewrites it", async () => {
@@ -455,5 +443,41 @@ describe("openai adapter on saved model server samples", () => {
       const golden: unknown = JSON.parse(readFileSync(GOLDEN_PATH, "utf8"));
       expect(golden).toEqual(okOnly);
     }
+  });
+});
+
+/** Each failing reply, the reason its status or body names, and the body the provider sent. */
+const REASON_CASES = [
+  { name: "gives no_credit for 402", status: 402, body: "payment required", reason: "no_credit" },
+  { name: "gives no_credit for a 400 with a low credit balance", status: 400, body: "Your credit balance is too low", reason: "no_credit" },
+  { name: "gives no_credit for a 429 with insufficient_quota", status: 429, body: '{"code":"insufficient_quota"}', reason: "no_credit" },
+  { name: "gives auth for 401", status: 401, body: "denied", reason: "auth" },
+  { name: "gives auth for 403", status: 403, body: "denied", reason: "auth" },
+  { name: "gives model_not_found for 404", status: 404, body: "no such model", reason: "model_not_found" },
+  { name: "gives model_not_found for a 400 with model_not_found", status: 400, body: '{"type":"model_not_found"}', reason: "model_not_found" },
+  { name: "gives model_not_found for a 400 that is not a valid model", status: 400, body: "not a valid model id", reason: "model_not_found" },
+  { name: "gives too_large for 413", status: 413, body: "too big", reason: "too_large" },
+  { name: "gives too_large for a 400 with prompt is too long", status: 400, body: "prompt is too long: 300 tokens", reason: "too_large" },
+  { name: "gives too_large for a 400 with context_length_exceeded", status: 400, body: '{"code":"context_length_exceeded"}', reason: "too_large" },
+  { name: "gives model_rejected for another 400", status: 400, body: "bad request", reason: "model_rejected" },
+  { name: "gives model_error for a plain 429", status: 429, body: "slow down", reason: "model_error" },
+] as const;
+
+describe.each([
+  ["anthropic", adaptersByKind.anthropic, ANTHROPIC_CONFIG],
+  ["openai", adaptersByKind.openai, OPENAI_CONFIG],
+])("%s adapter failure reasons", (_name, adapter, config) => {
+  it.each(REASON_CASES)("$name", async ({ status, body, reason }) => {
+    const { fetchFn } = fakeFetch(() => new Response(body, { status }));
+    const outcome = await adapter.call(makeRequest(), config, fetchFn, new AbortController().signal);
+    expect(outcome).toEqual({ kind: "failure", reason, status });
+  });
+
+  it("keeps the provider body text out of the outcome", async () => {
+    const secret = "SECRET PROVIDER SENTENCE";
+    const { fetchFn } = fakeFetch(() => new Response(`credit balance is too low. ${secret}`, { status: 400 }));
+    const outcome = await adapter.call(makeRequest(), config, fetchFn, new AbortController().signal);
+    expect(outcome).toEqual({ kind: "failure", reason: "no_credit", status: 400 });
+    expect(JSON.stringify(outcome)).not.toContain(secret);
   });
 });

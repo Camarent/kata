@@ -135,6 +135,20 @@ class AnalysisLane:
                 return None
             return item
 
+    def renew(self, ticket: int, now: float, user_id: int | None = None) -> bool:
+        """Restart the lease of a leased item for `lease_seconds` from `now`. False when it is not leased.
+
+        An expired lease is not renewed: it was re-queued or dropped first. With `user_id`, another
+        user's ticket gives False. A multi-part handler calls this between parts so the lease does not run out.
+        """
+        with self._lock:
+            self._requeue_expired(now)
+            item = self._leased.get(ticket)
+            if item is None or (user_id is not None and item.user_id != user_id):
+                return False
+            item.leased_until = now + self._lease_seconds
+            return True
+
     def take_dropped(self) -> list[LaneItem]:
         """The items an expired lease dropped since the last call, oldest drop first. Clears the list.
 

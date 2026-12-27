@@ -10,6 +10,7 @@ import logging
 
 from kata_core.config import ConfigError, load_config
 from kata_core.jobs.runner import load_registry, run_forever
+from kata_core.limits import check_limits
 
 log = logging.getLogger(__name__)
 
@@ -18,6 +19,7 @@ def main() -> int:
     logging.basicConfig(level=logging.INFO)
     try:
         cfg = load_config()
+        check_limits(cfg)
     except ConfigError as exc:
         log.error("config: %s", exc)
         return 1

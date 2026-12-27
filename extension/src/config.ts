@@ -31,6 +31,12 @@ export const MAX_WAIT_MS = 30000;
 export const SOURCE_READ_MAX_WAIT_MS = 3600000;
 
 /**
+ * Time after which the Courses list poll stops waiting on a course still queued or running, in milliseconds.
+ * The panel then says the course takes longer than expected and offers Check again.
+ */
+export const COURSE_POLL_MAX_WAIT_MS = 3600000;
+
+/**
  * Time from the lease of one relay call by which the add-on must post its answer, in milliseconds.
  * The add-on runs the local model, then the cloud fallback, inside that one call. Must stay below
  * the `[relay] timeout_seconds` setting in the core config (210 s).

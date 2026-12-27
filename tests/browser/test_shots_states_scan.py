@@ -10,7 +10,7 @@ PNGs; unset, the cases only drive the page. Nothing here reaches beyond 127.0.0.
 from __future__ import annotations
 
 import os
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
@@ -26,13 +26,15 @@ from browser.panel_page import (
     panel_url,
 )
 from browser.signed_in import grant_host_permission, seed_session
-from browser.stub_core import graph_routes, stub_core
+from browser.stub_core import FailedJob, graph_routes, scan_job_routes, stub_core
 from browser.waits import wait_text, wait_until
-from tests.browser.proto_shots import assert_group_ids_covered
+from tests.browser.proto_shots import assert_group_ids_covered, assert_selector_inside_window
 from tests.browser.shots import SHOTS_DIR_ENV, load_shot_plan, set_viewport, shoot
 from tests.browser.test_shots_panel_scan import (
     ACTIVATE_LESSON_AND_SCAN,
     LESSON_PATH,
+    PARTIAL_CLASSIFY,
+    PARTIAL_PAGE_PATH,
     SCAN_BUTTON_SELECTOR,
     STUB_ROUTES_DONE,
     STUB_ROUTES_RUNNING,
@@ -129,10 +131,53 @@ class ScanCase:
     row_selector: str | None = None
     blank_tab: bool = False
     definition_text: str | None = None
+    # The stub answer of each scan part (chunk, attempt); with it the scan runs on these routes, not routes.
+    scan_output: Callable[[int, int], Any] | None = None
+    # Selectors that must also be drawn in the panel (the error banner and its button).
+    selectors: tuple[str, ...] = ()
 
 
-# One case per screen id: the new ids of the scan states (the ids of shot_screens.json stay as they are).
+def _one_part_done_then_no_credit(chunk: int, _attempt: int) -> Any:
+    # Part 1 is answered; the other parts fail with no_credit, the fatal reason that ends the whole scan.
+    if chunk == 0:
+        concept = {
+            "word": "Heat",
+            "conceptId": 7,
+            "label": "Heat",
+            "definition": "what heat means",
+            "state": "new",
+            "candidates": [],
+        }
+        return {"blocks": [{"blockId": chunk, "concepts": [concept]}]}
+    return FailedJob({"error": "no_credit", "detail": []})
+
+
+def _every_part_too_large(_chunk: int, _attempt: int) -> Any:
+    return FailedJob({"error": "too_large", "detail": []})
+
+
+# The banner copy of a no_credit or too_large failure (extension/src/ui/strings.ts PROVIDER_REASON_COPY).
+NO_CREDIT_TEXT = "The cloud provider refused the request because the account has no credit."
+TOO_LARGE_TEXT = "The model or the server accepts less text at once."
+SCAN_ERROR_SELECTOR = ".scan-error-message"
+OPEN_SETTINGS_SELECTOR = "button.scan-open-settings"
+
+# One case per screen id of the scan states. Only scan-fatal and scan-too-large are also in shot_screens.json.
 SCAN_CASES: dict[str, ScanCase] = {
+    "scan-fatal": ScanCase(
+        {},
+        PARTIAL_PAGE_PATH,
+        NO_CREDIT_TEXT,
+        scan_output=_one_part_done_then_no_credit,
+        selectors=(SCAN_ERROR_SELECTOR, OPEN_SETTINGS_SELECTOR),
+    ),
+    "scan-too-large": ScanCase(
+        {},
+        PARTIAL_PAGE_PATH,
+        TOO_LARGE_TEXT,
+        scan_output=_every_part_too_large,
+        selectors=(SCAN_ERROR_SELECTOR, OPEN_SETTINGS_SELECTOR),
+    ),
     "scan-concepts": ScanCase(
         CONCEPTS_ROUTES,
         LESSON_PATH,
@@ -167,7 +212,13 @@ def _scanned_panel(
         driver.get(f"{page_server}{case.page_path}")
     new_tab_keeping_scheme(driver, browser_name)
     open_panel(driver, browser_name)
-    with stub_core(case.routes, []) as core_base:
+    bodies: list[str] = []
+    routes = (
+        scan_job_routes(bodies, PARTIAL_CLASSIFY, case.scan_output)
+        if case.scan_output
+        else case.routes
+    )
+    with stub_core(routes, bodies=bodies) as core_base:
         seed_session(driver, core_base)
         grant_host_permission(driver, core_base)
         driver.get(panel_url(browser_name))
@@ -236,6 +287,14 @@ def _wait_for_state(driver: Any, case: ScanCase) -> None:
     wait_text(driver, "body", case.expected_text)
     body_text = driver.execute_script("return document.body.textContent;")
     assert case.expected_text in body_text, f"{case.expected_text!r} not shown in the panel"
+    for selector in case.selectors:
+        wait_until(
+            driver,
+            PANEL_WAIT_SECONDS,
+            lambda d, css=selector: d.execute_script(
+                "return !!document.querySelector(arguments[0]);", css
+            ),
+        )
 
 
 @pytest.mark.parametrize("color_scheme", PLAN.schemes, indirect=True)
@@ -255,6 +314,8 @@ def test_scan_state_shot(
     case = SCAN_CASES[screen]
     with _scanned_panel(driver, browser_name, page_server, case):
         _wait_for_state(driver, case)
+        for selector in case.selectors:
+            assert_selector_inside_window(driver, selector)
         assert page_matches_scheme(driver, color_scheme), (
             f"{browser_name} page does not report prefers-color-scheme: {color_scheme}"
         )

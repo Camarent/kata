@@ -22,7 +22,7 @@ Relay contract v2 (`?target=` with `format=2`):
 
 - `NeutralRequest` names no model, provider or URL, and an extra key is refused. Its fields are in the schema.
 - `NeutralResult` carries the engine (`local` or `cloud`), the text and an advisory usage record, or none. Usage is recorded for the call owner's day (UTC) at result time, in the same transaction as the stored result, so a refused post records nothing.
-- A failed call names its reason with `POST /relay/{job_id}/fail`; `no_engine` and `secret_blocked` are the reasons a v2 call can end with.
+- A failed call names its reason with `POST /relay/{job_id}/fail`. The reasons a v2 call can end with are `no_engine`, `secret_blocked` and the seven shared provider reasons (`no_credit`, `key_rejected`, `model_not_found`, `too_large`, `offline`, `permission_missing`, plus `secret_blocked`), the `ProviderReason` list of [core/kata_core/jobs/failure.py](../core/kata_core/jobs/failure.py), mirrored by the add-on's `PROVIDER_REASONS`.
 - The fail route takes a reason from a fixed list, plus two optional fields from fixed vocabularies: the secret rule name and the prompt part (`system` or `user`) where the finding sits. The rule names are `aws_access_key`, `github_token`, `private_key`, `password_assignment` and `high_entropy`. Neither field carries matched text, and an extra field is a 422. A stored rule and found-in value reach the owner's job `Details` beside the reason.
 - The server holds no model key. Job outputs carry `engine` (`local` or `cloud`), never a provider or model name.
 
@@ -70,6 +70,7 @@ Notes:
 | GET | /exam-mode/analysis/next | user-or-machine:exam.analysis.next |  | import_items, authorization | none | 200 NextOut; 204 none | 422 Validation Error |
 | POST | /exam-mode/analysis/{ticket}/fail | user-or-machine:exam.analysis.fail |  | ticket, authorization | none | 204 none | 404 unknown ticket, or a ticket leased to another user; 422 Validation Error |
 | POST | /exam-mode/analysis/{ticket}/output | user-or-machine:exam.analysis.output |  | ticket, authorization | none | 204 none | 404 unknown ticket, or a ticket leased to another user; 422 bad reply body; the signal is marked failed and the item is dropped |
+| POST | /exam-mode/analysis/{ticket}/renew | user-or-machine:exam.analysis.fail |  | ticket, authorization | none | 204 none | 404 unknown ticket, a ticket leased to another user, or an expired lease; 422 Validation Error |
 | GET | /exam-mode/analysis/{ticket}/usage | user-or-machine:exam.analysis.output |  | ticket, authorization | none | 200 UsageOut | 404 unknown ticket, or a ticket leased to another user; 422 Validation Error |
 | POST | /exam-mode/analysis/{ticket}/usage | user-or-machine:exam.analysis.output |  | ticket, authorization | JobUsageIn | 204 none | 404 unknown ticket, or a ticket leased to another user; 422 negative or non-integer micro_usd |
 | POST | /exam-mode/import | user |  | authorization | none | 202 ImportPendingOut | 413 file over max_import_chars bytes, by Content-Length or as streamed; 422 body is not UTF-8 text; 503 preview store or analysis lane full |
@@ -96,6 +97,7 @@ Notes:
 | POST | /jobs/{job_id}/cancel | user |  | job_id, authorization | none | 204 none | 404 job not found or not the caller's; 422 Validation Error |
 | GET | /jobs/{job_id}/document/file | user-or-machine:jobs.output |  | job_id, lease_expires_at, authorization | none | 200 none | 404 job not found, not leased, lease mismatch, not the caller's, or the job has no document or it is gone; 422 Validation Error |
 | POST | /jobs/{job_id}/fail | user-or-machine:jobs.fail |  | job_id, lease_expires_at, authorization | none | 204 none | 404 job not found or not leased by the caller; 422 an unknown error code, more than 8 detail entries, a bad provider or an outcome outside FailureOutcome |
+| POST | /jobs/{job_id}/lease | user-or-machine:jobs.result |  | job_id, lease_expires_at, authorization | none | 200 RenewResponse | 404 job not found, not leased by the caller, or its lease expired; 422 Validation Error |
 | POST | /jobs/{job_id}/output | user-or-machine:jobs.output |  | job_id, lease_expires_at, authorization | OutputRequest | 204 none | 404 job not found or not leased by the caller; 413 output above [jobs] max_output_bytes; 422 the job kind has no output hook (nothing stored) |
 | POST | /jobs/{job_id}/result | user-or-machine:jobs.result |  | job_id, lease_expires_at, authorization | ResultRequest | 204 none | 404 job not found or not leased by the caller; 422 Validation Error |
 | GET | /jobs/{job_id}/usage | user-or-machine:jobs.output |  | job_id, lease_expires_at, authorization | none | 200 UsageOut | 404 job not found, not leased, lease mismatch, or an interactive caller who does not own it; 422 Validation Error |

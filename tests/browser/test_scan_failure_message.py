@@ -136,9 +136,80 @@ def test_failed_chunk_row_shows_mapped_message_and_details(
     assert row["details"] == EXPECTED_DETAILS, row
 
 
+def test_lone_fatal_failed_part_keeps_row_with_retry(
+    browser_name: str, driver: Any, page_server: str
+) -> None:
+    # A lone fatal part keeps its row, so the row's Retry can retry it after credit is added.
+    row = _failed_row(driver, browser_name, page_server, _reason_failure("no_credit"))
+    assert row is not None, "no failed chunk row for a lone fatal part"
+    assert "Retry" in row["retry"], row
+
+
 def test_failed_chunk_row_with_cost_cap_shows_some_text(
     browser_name: str, driver: Any, page_server: str
 ) -> None:
     row = _failed_row(driver, browser_name, page_server, COST_CAP_FAILURE)
     assert row is not None, "no failed chunk row"
     assert row["reason"] is not None and row["reason"].strip(), row
+
+
+# The seven provider reasons shared with the add-on; the flag is whether the reason's copy names a Settings page.
+SHARED_REASONS = [
+    ("no_credit", True),
+    ("key_rejected", True),
+    ("model_not_found", True),
+    ("too_large", True),
+    ("secret_blocked", False),
+    ("offline", False),
+    ("permission_missing", True),
+]
+# A whole failure: the banner names the first failed part's reason; the Open Settings button only with an action.
+WHOLE_FAILURE_SCRIPT = """
+const message = document.querySelector(".scan-error-message");
+if (!message) return null;
+return {
+  message: message.textContent,
+  settings: document.querySelector("button.scan-open-settings") !== null,
+};
+"""
+
+
+def _reason_failure(reason: str) -> Any:
+    return FailedJob({"error": reason, "detail": []})
+
+
+def _whole_failure_banner(
+    driver: Any, browser_name: str, page_server: str, reason: str
+) -> dict[str, Any] | None:
+    webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
+    driver.get(f"{page_server}{PAGE_PATH}")
+    driver.switch_to.new_window("tab")
+    open_panel(driver, browser_name)
+    bodies: list[str] = []
+    every_part_fails = scan_job_routes(
+        bodies, PARTIAL_CLASSIFY, lambda _chunk, _attempt: _reason_failure(reason)
+    )
+    with stub_core(every_part_fails, bodies=bodies) as base_url:
+        seed_session(driver, base_url)
+        grant_host_permission(driver, base_url)
+        driver.get(panel_url(browser_name))
+        wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
+        wait.until(
+            lambda d: d.execute_script(f"return !!document.querySelector('{SCAN_BUTTON_SELECTOR}')")
+        )
+        reply = driver.execute_async_script(ACTIVATE_LESSON_AND_SCAN, PAGE_PATH)
+        assert not (isinstance(reply, dict) and "error" in reply), reply
+        wait.until(
+            lambda d: d.execute_script("return !!document.querySelector('.scan-error-message')")
+        )
+        return driver.execute_script(WHOLE_FAILURE_SCRIPT)
+
+
+@pytest.mark.parametrize(("reason", "has_settings"), SHARED_REASONS)
+def test_whole_failure_shows_reason_text_and_settings_when_it_has_one(
+    reason: str, has_settings: bool, browser_name: str, driver: Any, page_server: str
+) -> None:
+    banner = _whole_failure_banner(driver, browser_name, page_server, reason)
+    assert banner is not None, f"no failure banner for {reason}"
+    assert banner["message"] and banner["message"].strip(), banner
+    assert banner["settings"] is has_settings, banner

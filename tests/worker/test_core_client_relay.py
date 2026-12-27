@@ -9,7 +9,13 @@ import pytest
 from fakes.fake_token import StaticToken
 from kata_core.config import Config
 from kata_core.relay.contract import NeutralResult
-from kata_worker.core_client import RELAY_KIND, CoreClient, CoreError, RelayCallState
+from kata_worker.core_client import (
+    RELAY_KIND,
+    CoreClient,
+    CoreError,
+    RelayCallState,
+    RequestTooLarge,
+)
 
 CORE_URL = "http://127.0.0.1:8080"
 TOKEN = "worker-test-token"
@@ -236,3 +242,21 @@ def test_relay_presence_sends_the_given_kind(monkeypatch: pytest.MonkeyPatch) ->
 
     _, path, _, _ = conn.sent[0]
     assert path == "/relay/presence?user_id=3&kind=relay.other"
+
+
+def test_enqueue_relay_call_over_cap_is_request_too_large(monkeypatch: pytest.MonkeyPatch) -> None:
+    client, _ = _client(monkeypatch, [FakeResponse(413, {"detail": "too large"})])
+
+    with pytest.raises(RequestTooLarge):
+        client.enqueue_relay_call(user_id=3, request="x" * 10)
+
+
+def test_enqueue_relay_call_server_error_is_plain_core_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, _ = _client(monkeypatch, [FakeResponse(500, {"detail": "boom"})])
+
+    with pytest.raises(CoreError) as info:
+        client.enqueue_relay_call(user_id=3, request="x")
+
+    assert not isinstance(info.value, RequestTooLarge)

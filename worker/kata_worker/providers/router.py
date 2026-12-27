@@ -12,13 +12,14 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import TypeGuard, get_args
 
 from kata_core.config import (
     TEMPERATURE_SECTION,
     TEMPERATURE_UNSET,
     Config,
 )
-from kata_core.jobs.failure import FailureCode, FailureOutcome
+from kata_core.jobs.failure import FailureCode, FailureOutcome, ProviderReason
 from kata_core.model_routing import RoutingError, load_routing, require_classes, resolve_chain
 
 from kata_worker.core_client import CoreClient
@@ -73,6 +74,14 @@ class Routed:
     engine: str
 
 
+_PROVIDER_REASONS: frozenset[str] = frozenset(get_args(ProviderReason))
+
+
+def _is_provider_reason(code: FailureCode) -> TypeGuard[ProviderReason]:
+    """True when the code is one of the add-on's provider reasons."""
+    return code in _PROVIDER_REASONS
+
+
 def _failure_outcome(exc: ProviderError) -> FailureOutcome:
     """The stored outcome of a provider call that raised: from the error's class and code only."""
     if isinstance(exc, ProviderUnreachable):
@@ -81,6 +90,8 @@ def _failure_outcome(exc: ProviderError) -> FailureOutcome:
         return "no_cloud_key"
     if exc.code == "secret_blocked":
         return "secret_blocked"
+    if _is_provider_reason(exc.code):
+        return exc.code
     return "model_error"
 
 

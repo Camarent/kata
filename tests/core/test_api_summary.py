@@ -123,6 +123,20 @@ def test_text_over_max_is_413_and_queues_nothing(
     assert _summary_jobs(db) == []
 
 
+def test_longest_cyrillic_text_is_queued_as_prompts_that_each_fit_the_relay(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    a = _token_for(client, db, cfg, "ana")
+    text = "ж" * int(cfg.get("summary", "max_text_chars"))
+    resp = client.post("/summary", json={"url": PAGE_URL, "text": text}, headers=a)
+    assert resp.status_code == 202
+    payload = json.loads(_summary_jobs(db)[0][2])
+    cap = int(cfg.get("relay", "max_chunk_bytes"))
+    assert "prompt" not in payload
+    assert len(payload["prompts"]) > 1
+    assert all(len(json.dumps(p, ensure_ascii=False).encode()) <= cap for p in payload["prompts"])
+
+
 def test_text_with_prompt_marker_is_422_and_queues_nothing(
     client: TestClient, db: ScratchDatabase, cfg: Config
 ) -> None:

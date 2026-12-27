@@ -20,7 +20,13 @@ from kata_core.config import Config
 from kata_core.jobs.failure import FailureCode
 from kata_core.relay.contract import NeutralImage, NeutralRequest, NeutralResult, Target
 
-from kata_worker.core_client import CLOUD_KIND, RELAY_KIND, CoreError, RelayCallState
+from kata_worker.core_client import (
+    CLOUD_KIND,
+    RELAY_KIND,
+    CoreError,
+    RelayCallState,
+    RequestTooLarge,
+)
 from kata_worker.providers.base import Completion, ImageInput, ProviderError, ProviderUnreachable
 from kata_worker.user_context import get_job_user, get_task_class
 
@@ -66,6 +72,32 @@ AUTH_REASON = "auth"
 NO_CLOUD_KEY_CODE: FailureCode = "no_cloud_key"
 NO_CLOUD_KEY_MESSAGE = "No cloud key: add yours in the add-on under Settings, Cloud key."
 AUTH_MESSAGE = "Cloud key rejected: check it in the add-on under Settings, Cloud key."
+TOO_LARGE_MESSAGE = "the relay call is too large: the core refused the request"
+# Provider reasons of the add-on contract: the job code is the reason itself. Keys are every ProviderReason.
+PROVIDER_REASON_FAILURES: dict[str, tuple[str, FailureCode]] = {
+    "no_credit": ("the provider reported no credit for the call", "no_credit"),
+    "key_rejected": (AUTH_MESSAGE, "key_rejected"),
+    "model_not_found": ("the provider reported that the model was not found", "model_not_found"),
+    "too_large": (TOO_LARGE_MESSAGE, "too_large"),
+    "secret_blocked": (SECRET_BLOCKED_MESSAGE, "secret_blocked"),
+    "offline": ("the provider reported that it is offline", "offline"),
+    "permission_missing": (
+        "the provider reported a missing permission for the call",
+        "permission_missing",
+    ),
+}
+# Old add-on reason names, read as the current reason they stand for.
+LEGACY_REASON_ALIASES: dict[str, str] = {AUTH_REASON: "key_rejected"}
+LOCAL_REFUSED_MESSAGE = "the local engine refused the call: its access settings do not allow it"
+LOCAL_MODEL_NOT_FOUND_MESSAGE = (
+    "the local engine does not have the model: it was removed or never installed"
+)
+# The provider reasons that name the cloud, worded for the local target: a local call has no cloud key or account.
+LOCAL_REASON_FAILURES: dict[str, tuple[str, FailureCode]] = {
+    "key_rejected": (LOCAL_REFUSED_MESSAGE, "model_error"),
+    "no_credit": (FAILED_MESSAGE, "model_error"),
+    "model_not_found": (LOCAL_MODEL_NOT_FOUND_MESSAGE, "model_error"),
+}
 
 
 class ClientCore(Protocol):
@@ -156,30 +188,43 @@ def await_relay_answer(
             if clock() >= deadline:
                 raise ProviderUnreachable(TIMEOUT_MESSAGE, code="relay_timeout")
             sleep(POLL_INTERVAL_SECONDS)
+    except RequestTooLarge as exc:
+        raise ProviderError(TOO_LARGE_MESSAGE, code="too_large") from exc
     except CoreError as exc:
         raise ProviderUnreachable(UNREACHABLE_MESSAGE, code="relay_offline") from exc
 
 
+def _unrecognised_code(target: Target) -> FailureCode:
+    """The job code of a failure with no known reason: the cloud engine's, or the local model's."""
+    return "cloud_error" if target == CLOUD_TARGET else "model_error"
+
+
 def _failure(target: Target, state: RelayCallState) -> ProviderError:
     """The error for a failed call: an engine failure, then the reason the target's engine gives."""
-    entry = ENGINE_FAILURES.get(state.reason or "")
+    reason = state.reason or ""
+    entry = ENGINE_FAILURES.get(reason)
     if entry is not None:
         message, code = entry
         return ProviderError(message, code=code)
-    if state.reason == SECRET_BLOCKED_REASON:
+    if reason == SECRET_BLOCKED_REASON:
         return ProviderError(
             SECRET_BLOCKED_MESSAGE,
             code="secret_blocked",
             rule=state.rule,
             found_in=state.found_in,
         )
-    if target == CLOUD_TARGET and state.reason == NO_KEY_REASON:
+    if target == CLOUD_TARGET and reason == NO_KEY_REASON:
         return ProviderError(NO_CLOUD_KEY_MESSAGE, code=NO_CLOUD_KEY_CODE)
-    if target == CLOUD_TARGET and state.reason == AUTH_REASON:
-        return ProviderError(AUTH_MESSAGE, code="model_error")
-    if state.reason == MODEL_REJECTED_REASON:
-        return ProviderError(MODEL_REJECTED_MESSAGE, code="model_error")
-    return ProviderError(FAILED_MESSAGE, code="model_error")
+    reason = LEGACY_REASON_ALIASES.get(reason, reason)
+    provider = LOCAL_REASON_FAILURES.get(reason) if target == LOCAL_TARGET else None
+    if provider is None:
+        provider = PROVIDER_REASON_FAILURES.get(reason)
+    if provider is not None:
+        message, code = provider
+        return ProviderError(message, code=code)
+    if reason == MODEL_REJECTED_REASON:
+        return ProviderError(MODEL_REJECTED_MESSAGE, code=_unrecognised_code(target))
+    return ProviderError(FAILED_MESSAGE, code=_unrecognised_code(target))
 
 
 class ClientProvider:

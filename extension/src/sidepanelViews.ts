@@ -19,12 +19,18 @@ import type { FailureDetailsContext } from "./ui/panel/failureDetails";
 
 /**
  * Runs the single-chunk retry for each id with at most SCAN_EXTRACT_WINDOW calls in flight. A rejected
- * retry is skipped so the rest still run; the chunk's own row shows whether its retry failed.
+ * retry is skipped so the rest still run; the chunk's own row shows whether its retry failed. Once `shouldStop`
+ * is true, no further retry starts: a fatal reason would fail the same way again.
  */
-async function retryChunksInWindow(chunkIds: readonly number[], retry: (chunkId: number) => void | Promise<void>): Promise<void> {
+async function retryChunksInWindow(
+  chunkIds: readonly number[],
+  retry: (chunkId: number) => void | Promise<void>,
+  shouldStop: () => boolean,
+): Promise<void> {
   const queue = chunkIds.values();
   const worker = async (): Promise<void> => {
     for (const chunkId of queue) {
+      if (shouldStop()) return;
       try {
         await retry(chunkId);
       } catch {
@@ -128,8 +134,11 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
   const scanning = state.status.kind === "scanning";
   const failure = state.status.kind === "error" ? scanFailure(state.status) : null;
   const failedScan = state.status.kind === "error" && state.status.reason === "failed";
+  // A fatal reason that stopped the scan is the strip's error, even when the scan itself ended without a failed status.
+  const fatalCopy = state.scanFatal === undefined ? null : scanFailureCopy(state.scanFatal);
   // The strip shows a failed scan's error text only when the scan state exists; otherwise the banner keeps it.
-  const stripShowsError = failedScan && state.scan !== undefined;
+  const stripShowsError = (failedScan || fatalCopy !== null) && state.scan !== undefined;
+  const stripFailure = fatalCopy ?? (stripShowsError ? failure : null);
   // A server down disables the Scan page button with its hint. A scan in flight does not: the jobs line shows it, and the boot script ignores a second call.
   const serverDown = state.link?.serverUp === false;
   const screen = keptElement("scan-results", () => el("section", undefined, "scan-results"));
@@ -165,20 +174,26 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
     slotNodes.push(renderScanStrip({
       running: state.scan.running,
       stopped: state.scan.stopped === true,
-      failed: failure !== null,
+      failed: failure !== null || fatalCopy !== null,
       chunks: state.scan.chunks,
       onStop: () => void handlers.onScanStop?.(),
       onRetryChunk: (chunkId) => void handlers.onScanRetryChunk?.(chunkId),
       onRetryScan: () => void handlers.onScan(),
-      // Each failed chunk gets the single-chunk retry; no new scan and no classify call.
+      // Each failed chunk gets the single-chunk retry; no new scan and no classify call. The window stops at the first fatal reason a retry ends with.
       onRetryFailed: () => {
         const failedIds = (state.scan?.chunks ?? []).filter((chunk) => chunk.state === "failed").map((chunk) => chunk.chunkId);
-        void retryChunksInWindow(failedIds, (chunkId) => handlers.onScanRetryChunk?.(chunkId));
+        const fatalBefore = state.scanFatal;
+        void retryChunksInWindow(
+          failedIds,
+          (chunkId) => handlers.onScanRetryChunk?.(chunkId),
+          () => state.scanFatal !== undefined && state.scanFatal !== fatalBefore,
+        );
       },
-      ...(failure?.details === undefined ? {} : { failureDetails: failure.details }),
+      ...(stripFailure?.details === undefined ? {} : { failureDetails: stripFailure.details }),
       ...(state.status.kind === "error" && state.status.failure !== undefined ? { failureContext: failureContextOf(state.status.failure) } : {}),
-      ...(stripShowsError && failure !== null ? { errorText: failure.message } : {}),
-      ...(stripShowsError && failure?.action !== undefined ? { errorAction: failure.action } : {}),
+      ...(stripFailure !== null ? { errorText: stripFailure.message } : {}),
+      ...(stripFailure?.action !== undefined ? { errorAction: stripFailure.action } : {}),
+      ...(state.scanFatal === undefined ? {} : { fatalCode: state.scanFatal.code }),
       // The failure's next step names its Settings page: the cloud key or the local models.
       onOpenSettings: (page) => void handlers.onOpenSettingsPage?.(page),
       ...(state.engineMissing === undefined ? {} : { engineMissing: state.engineMissing }),
