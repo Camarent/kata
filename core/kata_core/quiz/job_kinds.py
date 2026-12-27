@@ -28,7 +28,8 @@ def fetch_handler(conn: psycopg.Connection[Any], job: Job) -> None:
     """Fetch the allowlisted source named by `{"url": s}`, store it, and queue `quiz.generate`."""
     url, page_text = _fetch_payload(job)
     cfg = process_config()
-    context = build_context(conn, job.user_id, page_text)
+    chunk_bytes = cfg.get("relay", "max_chunk_bytes")
+    context = build_context(conn, job.user_id, page_text, service.context_budget(chunk_bytes))
     # Refuse a marker before the fetch stores a source row; the prompt build checks it again.
     refuse_prompt_markers(context)
     source_id, text = service.fetch_source(
@@ -37,11 +38,12 @@ def fetch_handler(conn: psycopg.Connection[Any], job: Job) -> None:
         url,
         max_bytes=cfg.get("quiz", "max_fetch_bytes"),
         contact=cfg.get("quiz", "fetch_contact"),
+        text_budget=service.source_budget(chunk_bytes, context),
     )
     enqueue(
         conn,
         job.user_id,
-        service.generate_payload(source_id, text, context),
+        service.generate_payload(source_id, text, context, chunk_bytes=chunk_bytes),
         kind=QUIZ_GENERATE_KIND,
     )
 

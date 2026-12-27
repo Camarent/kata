@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
@@ -27,6 +28,7 @@ from kata_core.storage.quiz_sources import (
     set_source_status,
 )
 from kata_core.storage.users import create_user
+from kata_core.text_fit import json_bytes
 from support.scratch_db import ScratchDatabase
 
 T0 = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
@@ -35,6 +37,10 @@ TIER_TWO_URL = "https://en.wikipedia.org/wiki/JSON"
 USER_URL = "https://notes.example.test/json"
 SOURCE_TEXT = "JSON is a text format. It stores data as objects and arrays."
 CONTACT = "ops-team@example.invalid"
+# Relay chunk the quiz tests run with; the prompt of every generate payload must fit it.
+CHUNK_BYTES = 6_000
+# Far over the chunk; it starts with SOURCE_TEXT so GOOD_REPLY still quotes text the model sees.
+BIG_SOURCE = SOURCE_TEXT + " " + "Filler words repeat here. " * 400
 QUESTION = "What is JSON?"
 GOOD_REPLY = json.dumps(
     {
@@ -59,7 +65,10 @@ def conn(db: ScratchDatabase) -> Iterator[psycopg.Connection[Any]]:
 @pytest.fixture(autouse=True)
 def _quiz_config(monkeypatch: pytest.MonkeyPatch) -> None:
     cfg = Config(
-        {"quiz": {"max_fetch_bytes": 4096, "max_questions_per_source": 50, "fetch_contact": ""}}
+        {
+            "quiz": {"max_fetch_bytes": 4096, "max_questions_per_source": 50, "fetch_contact": ""},
+            "relay": {"max_chunk_bytes": CHUNK_BYTES},
+        }
     )
     monkeypatch.setattr(job_kinds, "process_config", lambda: cfg)
 
@@ -253,7 +262,12 @@ def test_fetch_passes_https_only_to_fetch_text(
 def test_fetch_contact_from_config_reaches_the_user_agent(
     conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    cfg = Config({"quiz": {"max_fetch_bytes": 4096, "fetch_contact": CONTACT}})
+    cfg = Config(
+        {
+            "quiz": {"max_fetch_bytes": 4096, "fetch_contact": CONTACT},
+            "relay": {"max_chunk_bytes": CHUNK_BYTES},
+        }
+    )
     monkeypatch.setattr(job_kinds, "process_config", lambda: cfg)
     user_agents: list[str] = []
 
@@ -300,7 +314,7 @@ def _generate_job(payload: str, user_id: int) -> Job:
 
 
 def test_generate_payload_carries_only_marked_source_prompt() -> None:
-    payload = json.loads(service.generate_payload(7, SOURCE_TEXT))
+    payload = json.loads(service.generate_payload(7, SOURCE_TEXT, chunk_bytes=CHUNK_BYTES))
     assert payload["prompt"] == build_prompt(SOURCE_TEXT)
     assert SOURCE_TEXT in payload["prompt"]
     assert SOURCE_BEGIN in payload["prompt"]
@@ -317,7 +331,9 @@ def test_generate_payload_reply_round_trip_caches_questions(
     job_kinds.fetch_handler(conn, fetch)
     source = conn.execute("SELECT id FROM quiz_source WHERE url = %s", (TIER_ONE_URL,)).fetchone()
     assert source is not None
-    job = _generate_job(service.generate_payload(source[0], SOURCE_TEXT), user_id)
+    job = _generate_job(
+        service.generate_payload(source[0], SOURCE_TEXT, chunk_bytes=CHUNK_BYTES), user_id
+    )
     job_kinds.generate_output_hook(conn, job, {"raw": GOOD_REPLY})
     row = conn.execute("SELECT count(*) FROM quiz_question").fetchone()
     assert row is not None and row[0] == 1
@@ -332,11 +348,65 @@ def test_payload_text_not_matching_stored_source_is_refused(
     job_kinds.fetch_handler(conn, fetch)
     source = conn.execute("SELECT id FROM quiz_source WHERE url = %s", (TIER_ONE_URL,)).fetchone()
     assert source is not None
-    job = _generate_job(service.generate_payload(source[0], SOURCE_TEXT + " forged"), user_id)
+    forged = service.generate_payload(source[0], SOURCE_TEXT + " forged", chunk_bytes=CHUNK_BYTES)
+    job = _generate_job(forged, user_id)
     with pytest.raises(ValueError, match="does not match"):
         job_kinds.generate_output_hook(conn, job, {"raw": GOOD_REPLY})
     row = conn.execute("SELECT count(*) FROM quiz_question").fetchone()
     assert row is not None and row[0] == 0
+
+
+def test_generate_payload_prompt_fits_the_relay_chunk_for_a_source_far_over_budget() -> None:
+    payload = json.loads(service.generate_payload(7, BIG_SOURCE, "ctx", chunk_bytes=CHUNK_BYTES))
+    assert json_bytes(payload["prompt"]) <= CHUNK_BYTES
+    assert payload["text"] and BIG_SOURCE.startswith(payload["text"])
+
+
+def test_fetch_queues_generate_within_chunk_with_context_under_a_quarter(
+    conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fake_fetch(monkeypatch, BIG_SOURCE)
+    user_id = _user(conn, "quiz-big-source")
+    fetch = _claimed(
+        conn,
+        user_id,
+        QUIZ_FETCH_KIND,
+        json.dumps({"url": TIER_ONE_URL, "page_text": "page words " * 2_000}),
+    )
+    job_kinds.fetch_handler(conn, fetch)
+    payload = json.loads(_queued_generate(conn, user_id).payload)
+    assert json_bytes(payload["prompt"]) <= CHUNK_BYTES
+    assert json_bytes(payload["context"]) <= CHUNK_BYTES // 4
+    assert payload["text"] and BIG_SOURCE.startswith(payload["text"])
+
+
+def test_reply_quoting_the_cut_source_is_cached(
+    conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fake_fetch(monkeypatch, BIG_SOURCE)
+    user_id = _user(conn, "quiz-cut-reply")
+    fetch = _claimed(conn, user_id, QUIZ_FETCH_KIND, json.dumps({"url": TIER_ONE_URL}))
+    job_kinds.fetch_handler(conn, fetch)
+    job = _queued_generate(conn, user_id)
+    job_kinds.generate_output_hook(conn, job, {"raw": GOOD_REPLY})
+    row = conn.execute("SELECT count(*) FROM quiz_question").fetchone()
+    assert row is not None and row[0] == 1
+
+
+def test_cut_source_is_logged_once_with_sizes_and_no_source_text(
+    conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    _fake_fetch(monkeypatch, BIG_SOURCE)
+    user_id = _user(conn, "quiz-cut-log")
+    fetch = _claimed(conn, user_id, QUIZ_FETCH_KIND, json.dumps({"url": TIER_ONE_URL}))
+    caplog.set_level(logging.INFO, logger=service.logger.name)
+    job_kinds.fetch_handler(conn, fetch)
+    records = [record for record in caplog.records if record.name == service.logger.name]
+    payload = json.loads(_queued_generate(conn, user_id).payload)
+    assert len(records) == 1
+    assert BIG_SOURCE not in records[0].getMessage()
+    assert records[0].args[1] == json_bytes(payload["text"])
+    assert records[0].args[2] == json_bytes(BIG_SOURCE)
 
 
 def test_good_reply_caches_questions(

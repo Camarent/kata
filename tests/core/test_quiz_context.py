@@ -18,7 +18,11 @@ from kata_core.quiz.questions import CONTEXT_BEGIN, CONTEXT_END
 from kata_core.storage.concepts import create_concept, set_concept_mark
 from kata_core.storage.quiz_sources import ensure_seeded
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
+from kata_core.text_fit import json_bytes
 from support.scratch_db import ScratchDatabase
+
+# A budget no test context reaches, so the caps alone decide what the context holds.
+WIDE_BUDGET = 10_000_000
 
 T0 = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
 TIER_ONE_URL = "https://docs.python.org/3/library/json.html"
@@ -36,7 +40,10 @@ def conn(db: ScratchDatabase) -> Iterator[psycopg.Connection[Any]]:
 @pytest.fixture(autouse=True)
 def _quiz_config(monkeypatch: pytest.MonkeyPatch) -> None:
     cfg = Config(
-        {"quiz": {"max_fetch_bytes": 4096, "max_questions_per_source": 50, "fetch_contact": ""}}
+        {
+            "quiz": {"max_fetch_bytes": 4096, "max_questions_per_source": 50, "fetch_contact": ""},
+            "relay": {"max_chunk_bytes": 6_000},
+        }
     )
     monkeypatch.setattr(job_kinds, "process_config", lambda: cfg)
 
@@ -69,7 +76,7 @@ def test_context_names_only_known_and_learning_concepts(conn: psycopg.Connection
     set_concept_mark(conn, user_id, _concept(conn, "gamma-new"), "new")
     _concept(conn, "delta-unmarked")
 
-    context = build_context(conn, user_id, "")
+    context = build_context(conn, user_id, "", WIDE_BUDGET)
 
     assert context == CONTEXT_HEAD + "alpha-known, beta-learning"
 
@@ -77,7 +84,7 @@ def test_context_names_only_known_and_learning_concepts(conn: psycopg.Connection
 def test_context_is_empty_without_concepts_or_page_text(conn: psycopg.Connection[Any]) -> None:
     user_id = _user(conn, "ctx-empty")
 
-    assert build_context(conn, user_id, "") == ""
+    assert build_context(conn, user_id, "", WIDE_BUDGET) == ""
 
 
 def test_context_caps_concept_names(conn: psycopg.Connection[Any]) -> None:
@@ -85,7 +92,7 @@ def test_context_caps_concept_names(conn: psycopg.Connection[Any]) -> None:
     for index in range(MAX_CONTEXT_CONCEPTS + 1):
         set_concept_mark(conn, user_id, _concept(conn, f"cap-known-{index:03d}"), "known")
 
-    context = build_context(conn, user_id, "")
+    context = build_context(conn, user_id, "", WIDE_BUDGET)
 
     assert context.startswith(CONTEXT_HEAD)
     names = context[len(CONTEXT_HEAD) :].split(", ")
@@ -96,9 +103,41 @@ def test_context_caps_page_text(conn: psycopg.Connection[Any]) -> None:
     user_id = _user(conn, "ctx-cap")
     page = "p" * (CONTEXT_PAGE_MAX_CHARS + 500)
 
-    context = build_context(conn, user_id, page)
+    context = build_context(conn, user_id, page, WIDE_BUDGET)
 
     assert context == "p" * CONTEXT_PAGE_MAX_CHARS
+
+
+def test_context_within_budget_keeps_only_whole_concept_names(
+    conn: psycopg.Connection[Any],
+) -> None:
+    user_id = _user(conn, "ctx-budget-names")
+    for index in range(MAX_CONTEXT_CONCEPTS):
+        set_concept_mark(conn, user_id, _concept(conn, f"long-{index:03d}-" + "n" * 30), "known")
+    budget = 1_000
+
+    context = build_context(conn, user_id, "page text", budget)
+
+    assert json_bytes(context) <= budget
+    names = context.split("\n")[0][len(CONTEXT_HEAD) :].split(", ")
+    assert 0 < len(names) < MAX_CONTEXT_CONCEPTS
+    assert all(name.startswith("long-") and name.endswith("n" * 30) for name in names)
+    page_part = context.split("\n", 1)[1] if "\n" in context else ""
+    assert "page text".startswith(page_part)
+
+
+def test_context_within_budget_cuts_cyrillic_page_text_to_fit(
+    conn: psycopg.Connection[Any],
+) -> None:
+    user_id = _user(conn, "ctx-budget-page")
+    page = "приветствие " * 2_000
+    budget = 4_000
+
+    context = build_context(conn, user_id, page, budget)
+
+    assert json_bytes(context) <= budget
+    assert context and page.startswith(context)
+    assert context.endswith(" ")
 
 
 def test_fetch_passes_page_context_with_injected_line_inside_markers(

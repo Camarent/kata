@@ -90,7 +90,7 @@ def _source_read_payload(_conn: Any, _uid: int) -> str:
 def _quiz_payload(conn: Any, _uid: int) -> str:
     digest = hashlib.sha256(ITEM_TEXT.encode("utf-8")).hexdigest()
     source = put_source(conn, "https://example.test/fractions", 1, "CC-BY-SA-4.0", None, digest)
-    return generate_payload(source, ITEM_TEXT)
+    return generate_payload(source, ITEM_TEXT, chunk_bytes=10_000_000)
 
 
 def _course_payload(conn: Any, uid: int) -> str:
