@@ -197,7 +197,8 @@ export function renderScanStrip(props: ScanStripProps): HTMLElement {
   const graphParts = onRetryPart === undefined ? [] : (props.graphPartFailures ?? []);
   if (partial) wrap.append(el("p", failedCountText(failedChunks.length), "scan-failed-count"));
   // Parts that failed with the fatal reason are named by the banner, so they get no row of their own.
-  const rowChunks = failedChunks.filter((chunk) => props.fatalCode === undefined || chunk.failedCode !== props.fatalCode);
+  // A lone failed part keeps its row even when fatal: that row is the only control that retries it.
+  const rowChunks = failedChunks.length === 1 ? failedChunks : failedChunks.filter((chunk) => props.fatalCode === undefined || chunk.failedCode !== props.fatalCode);
   if (partial || graphParts.length > 0) {
     const list = el("ul", undefined, "scan-failed");
     for (const chunk of partial ? rowChunks : []) {

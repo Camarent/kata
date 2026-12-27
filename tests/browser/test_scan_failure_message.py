@@ -136,6 +136,15 @@ def test_failed_chunk_row_shows_mapped_message_and_details(
     assert row["details"] == EXPECTED_DETAILS, row
 
 
+def test_lone_fatal_failed_part_keeps_row_with_retry(
+    browser_name: str, driver: Any, page_server: str
+) -> None:
+    # A lone fatal part keeps its row, so the row's Retry can retry it after credit is added.
+    row = _failed_row(driver, browser_name, page_server, _reason_failure("no_credit"))
+    assert row is not None, "no failed chunk row for a lone fatal part"
+    assert "Retry" in row["retry"], row
+
+
 def test_failed_chunk_row_with_cost_cap_shows_some_text(
     browser_name: str, driver: Any, page_server: str
 ) -> None:

@@ -214,4 +214,37 @@ describe("scan strip buttons: when each one shows", () => {
     expect(root.querySelector("button.scan-retry")).toBeNull();
     expect(root.querySelector(".scan-failed")).toBeNull();
   });
+
+  it("a lone fatal failed part keeps its row and Retry in a partial scan", () => {
+    // Arrange: one part done, one failed with the fatal reason; the row is the only retry control.
+    root.append(
+      renderScanStrip({
+        running: false,
+        failed: true,
+        chunks: [chunk(0, "done", { position: 1, total: 2 }), chunk(1, "failed", { failedCode: "no_credit", position: 2, total: 2 })],
+        onStop: vi.fn(),
+        onRetryChunk: vi.fn(),
+        fatalCode: "no_credit",
+      }),
+    );
+    // Assert
+    expect(root.querySelectorAll(".scan-failed-chunk")).toHaveLength(1);
+    expect(root.querySelector("button.scan-retry")).not.toBeNull();
+  });
+
+  it("with two failed parts, the fatal ones get no row (retry-all behaviour unchanged)", () => {
+    root.append(
+      renderScanStrip({
+        running: false,
+        failed: true,
+        chunks: [chunk(0, "done", { position: 1, total: 3 }), chunk(1, "failed", { failedCode: "no_credit", position: 2, total: 3 }), chunk(2, "failed", { failedCode: "no_credit", position: 3, total: 3 })],
+        onStop: vi.fn(),
+        onRetryChunk: vi.fn(),
+        onRetryFailed: vi.fn(),
+        fatalCode: "no_credit",
+      }),
+    );
+    expect(root.querySelector(".scan-failed-chunk")).toBeNull();
+    expect(root.querySelector(".scan-retry-failed")).not.toBeNull();
+  });
 });
