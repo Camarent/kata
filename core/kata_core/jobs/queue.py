@@ -175,6 +175,32 @@ def claim_next(
     return _job(row)
 
 
+def extend_lease(
+    conn: psycopg.Connection[Any],
+    job_id: int,
+    user_id: int | None,
+    now: datetime,
+    lease_seconds: int,
+    lease_seconds_by_kind: Mapping[str, int] | None = None,
+    lease_expires_at: datetime | None = None,
+) -> datetime | None:
+    """Restart the lease of a leased job of `user_id`: lease_expires_at = now + the job's lease length.
+
+    The lease length is chosen as in `claim_next`. `lease_expires_at` pins the call to the lease the
+    worker holds. Returns the new expiry, or None when the job is not leased by that user, the lease is
+    stale, or it already expired (an expired lease is taken over by `claim_next`, never renewed).
+    """
+    lease_sql, lease_params = _lease_length_sql(lease_seconds, lease_seconds_by_kind)
+    row = conn.execute(
+        f"UPDATE jobs SET lease_expires_at = %s + {lease_sql} "  # nosec B608 - lease_sql holds only the placeholders built by _lease_length_sql, the values are parameters
+        "WHERE id = %s AND (%s::int IS NULL OR user_id = %s) AND status = 'leased' "
+        "AND lease_expires_at > %s "
+        "AND (%s::timestamptz IS NULL OR lease_expires_at = %s) RETURNING lease_expires_at",
+        (now, *lease_params, job_id, user_id, user_id, now, lease_expires_at, lease_expires_at),
+    ).fetchone()
+    return None if row is None else row[0]
+
+
 def complete(
     conn: psycopg.Connection[Any],
     job_id: int,

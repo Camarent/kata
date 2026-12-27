@@ -264,6 +264,28 @@ def _page_output(
 
 
 @router.post(
+    "/{ticket}/renew",
+    status_code=204,
+    responses={
+        404: {"description": "unknown ticket, a ticket leased to another user, or an expired lease"}
+    },
+)
+def post_renew(
+    ticket: int, ctx: FailCaller, conn: Conn, store: ImportStore, lane: Lane
+) -> Response:
+    """Restart the lease of a question the caller leased, between the parts of a multi-part read.
+
+    404 when the lease already expired: the item was re-queued or dropped, and the worker stops.
+    """
+    now = _now()
+    renewed = lane.renew(ticket, now.timestamp(), ctx.user_id)
+    _mark_dropped(conn, store, lane.take_dropped())
+    if not renewed:
+        return JSONResponse(status_code=404, content={"detail": "ticket not found"})
+    return Response(status_code=204)
+
+
+@router.post(
     "/{ticket}/fail",
     status_code=204,
     responses={404: {"description": "unknown ticket, or a ticket leased to another user"}},

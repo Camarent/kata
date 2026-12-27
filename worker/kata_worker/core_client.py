@@ -345,6 +345,23 @@ class CoreClient:
         if status != NO_CONTENT:
             raise CoreError(f"POST /jobs/{job_id}/fail -> {status}")
 
+    def renew_job_lease(self, job_id: int) -> None:
+        """Restart the lease of a leased job between its parts, so a long multi-part job keeps it.
+
+        The new expiry replaces the one this client echoes on the job's later calls. Raise CoreError
+        when the core does not renew (the lease expired or the job is not the caller's).
+        """
+        status, raw = self._call("POST", self._leased_path(job_id, "lease"))
+        if status != OK:
+            raise CoreError(f"POST /jobs/{job_id}/lease -> {status}")
+        self._leases[job_id] = json.loads(raw)["lease_expires_at"]
+
+    def renew_exam_item(self, ticket: int) -> None:
+        """Restart the lease of a leased exam item between its parts; raise CoreError when it is not renewed."""
+        status, _ = self._call("POST", f"{EXAM_ANALYSIS_PATH}/{ticket}/renew")
+        if status != NO_CONTENT:
+            raise CoreError(f"POST {EXAM_ANALYSIS_PATH}/{ticket}/renew -> {status}")
+
     def next_exam_analysis(self) -> ExamAnalysisItem | None:
         """Lease the oldest queued exam question; None when the lane is empty (204) or has no route (404)."""
         return self._lease_exam_item("")

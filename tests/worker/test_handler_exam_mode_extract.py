@@ -46,9 +46,13 @@ class FakeRouter:
 class FakeClient:
     pages: list[tuple[int, list[dict[str, object]]]] = field(default_factory=list)
     failed: list[int] = field(default_factory=list)
+    renewed: list[int] = field(default_factory=list)
 
     def report_exam_page(self, ticket: int, questions: list[dict[str, object]]) -> None:
         self.pages.append((ticket, list(questions)))
+
+    def renew_exam_item(self, ticket: int) -> None:
+        self.renewed.append(ticket)
 
     def fail_exam_analysis(self, ticket: int) -> None:
         self.failed.append(ticket)
@@ -209,6 +213,23 @@ def _read(router: PartRouter, client: FakeClient, text: str) -> None:
 
 def _question_reply(index: int) -> str:
     return f"Q: part {index}\nCHOICE: A\nCHOICE: B"
+
+
+def test_long_page_renews_the_ticket_before_each_later_part() -> None:
+    router = PartRouter(reply_for=_question_reply)
+    client = FakeClient()
+
+    _read(router, client, _long_page())
+
+    assert client.renewed == [ITEM.ticket] * (len(router.seen) - 1)
+
+
+def test_short_page_does_not_renew_the_ticket() -> None:
+    client = FakeClient()
+
+    _read(PartRouter(reply_for=_question_reply), client, "Q: short\nCHOICE: A\nCHOICE: B")
+
+    assert client.renewed == []
 
 
 def test_long_page_is_read_in_parts_and_posted_once_in_page_order() -> None:

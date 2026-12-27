@@ -72,6 +72,36 @@ def test_lease_expiry_requeues_item() -> None:
     assert again.attempts == 2
 
 
+def test_renew_keeps_leased_item_past_its_original_expiry() -> None:
+    lane = AnalysisLane(max_items=5, lease_seconds=LEASE)
+    assert lane.put(_item(1), now=0.0)
+    assert lane.lease(now=0.0) is not None
+    assert lane.renew(1, now=LEASE - 1) is True
+    # The first expiry has passed, but the renewed lease still holds the item: no second lease.
+    assert lane.lease(now=LEASE + 5) is None
+    # The renewed lease runs out at LEASE - 1 + LEASE.
+    again = lane.lease(now=2 * LEASE - 1)
+    assert again is not None and again.attempts == 2
+
+
+def test_renew_after_expiry_returns_false_and_requeues() -> None:
+    lane = AnalysisLane(max_items=5, lease_seconds=LEASE)
+    assert lane.put(_item(1), now=0.0)
+    assert lane.lease(now=0.0) is not None
+    assert lane.renew(1, now=LEASE) is False
+    again = lane.lease(now=LEASE)
+    assert again is not None and again.attempts == 2
+
+
+def test_renew_by_other_user_or_unleased_ticket_returns_false() -> None:
+    lane = AnalysisLane(max_items=5, lease_seconds=LEASE)
+    assert lane.put(_item(1), now=0.0)
+    assert lane.renew(1, now=0.0) is False  # queued, not leased
+    assert lane.lease(now=0.0) is not None
+    assert lane.renew(1, now=1.0, user_id=2) is False
+    assert lane.renew(1, now=1.0, user_id=1) is True
+
+
 def test_fail_retries_once_then_drops() -> None:
     lane = AnalysisLane(max_items=5, lease_seconds=LEASE)
     assert lane.put(_item(1), now=0.0)

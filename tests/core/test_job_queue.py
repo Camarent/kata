@@ -11,6 +11,7 @@ from kata_core.jobs.queue import (
     claim_next,
     complete,
     enqueue,
+    extend_lease,
     fail,
     get_job,
     store_output,
@@ -63,6 +64,55 @@ def test_claim_then_reclaim_after_expiry(db: ScratchDatabase) -> None:
         assert again is not None
         assert again.id == job_id
         assert again.attempts == 2
+
+
+def test_extend_lease_keeps_job_past_its_original_expiry(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        user = _user(conn, "alice")
+        job_id = enqueue(conn, user, "tag this")
+        assert claim_next(conn, user, T0, LEASE_SECONDS) is not None
+
+        renewed_at = T0 + timedelta(seconds=50)
+        expires = extend_lease(conn, job_id, user, renewed_at, LEASE_SECONDS)
+
+        assert expires == renewed_at + timedelta(seconds=LEASE_SECONDS)
+        # Past the first expiry, the renewed lease still holds the job: no second lease is handed out.
+        assert (
+            claim_next(conn, user, T0 + timedelta(seconds=LEASE_SECONDS + 5), LEASE_SECONDS) is None
+        )
+
+
+def test_extend_lease_after_expiry_returns_none(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        user = _user(conn, "alice")
+        job_id = enqueue(conn, user, "tag this")
+        assert claim_next(conn, user, T0, LEASE_SECONDS) is not None
+
+        late = T0 + timedelta(seconds=LEASE_SECONDS + 1)
+
+        assert extend_lease(conn, job_id, user, late, LEASE_SECONDS) is None
+        again = claim_next(conn, user, late, LEASE_SECONDS)
+        assert again is not None
+        assert again.attempts == 2
+
+
+def test_extend_lease_on_done_or_foreign_job_changes_nothing(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        owner = _user(conn, "alice")
+        other = _user(conn, "bob")
+        topic_id = _topic(conn)
+        job_id = enqueue(conn, owner, "tag this")
+        assert claim_next(conn, owner, T0, LEASE_SECONDS) is not None
+        now = T0 + timedelta(seconds=10)
+
+        assert extend_lease(conn, job_id, other, now, LEASE_SECONDS) is None
+        assert extend_lease(conn, job_id, owner, now, LEASE_SECONDS, lease_expires_at=now) is None
+        still = get_job(conn, job_id, owner)
+        assert still is not None
+        assert still.lease_expires_at == T0 + timedelta(seconds=LEASE_SECONDS)
+
+        assert complete(conn, job_id, owner, topic_id) is True
+        assert extend_lease(conn, job_id, owner, now, LEASE_SECONDS) is None
 
 
 def test_complete_by_other_user_returns_false(db: ScratchDatabase) -> None:

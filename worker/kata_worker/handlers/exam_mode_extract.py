@@ -72,7 +72,9 @@ def handle_page(item: ExamAnalysisItem, router: Router, client: CoreClient) -> N
     engine = ""
     try:
         questions: list[dict[str, Any]] = []
-        for part in relay_parts(item.question, SYSTEM_PROMPT):
+        for index, part in enumerate(relay_parts(item.question, SYSTEM_PROMPT)):
+            if index:
+                client.renew_exam_item(item.ticket)  # the parts so far may have used up the lease
             routed = router.route(EXAM_ANALYSE_CLASS, SYSTEM_PROMPT, part)
             questions.extend(parse_page_reply(routed.reply))
             engine = routed.engine

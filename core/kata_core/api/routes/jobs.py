@@ -29,6 +29,7 @@ from kata_core.jobs.queue import (
     claim_next,
     complete,
     enqueue,
+    extend_lease,
     fail,
     get_job,
     has_cancelled_match_job,
@@ -167,6 +168,50 @@ def create_job(body: EnqueueRequest, ctx: Caller, conn: Conn) -> EnqueueResponse
     return EnqueueResponse(id=enqueue(conn, ctx.user_id, body.payload, kind=body.kind))
 
 
+def _lease_by_kind(cfg: Config) -> dict[str, int]:
+    """The per-kind lease lengths `claim_next` and the lease renewal both use."""
+    return {SOURCE_READ_KIND: int(cfg.get("jobs", "source_read_lease_seconds"))}
+
+
+class RenewResponse(BaseModel):
+    lease_expires_at: datetime
+
+
+@router.post(
+    "/{job_id}/lease",
+    response_model=RenewResponse,
+    responses={
+        404: {"description": "job not found, not leased by the caller, or its lease expired"}
+    },
+)
+def renew_lease(
+    job_id: int,
+    ctx: ResultCaller,
+    conn: Conn,
+    cfg: Annotated[Config, Depends(get_cfg)],
+    lease: LeaseQuery = None,
+) -> RenewResponse:
+    """Restart the lease of a job the caller leased, for a multi-part job between its parts.
+
+    Returns the new `lease_expires_at`, which the worker echoes on its next call. 404 when the job is
+    not the caller's, not leased, or its lease already expired (the job then goes to the next claim).
+    """
+    expires = extend_lease(
+        conn,
+        job_id,
+        ctx.user_id,
+        datetime.now(UTC),
+        int(cfg.get("jobs", "lease_seconds")),
+        _lease_by_kind(cfg),
+        lease,
+    )
+    # Commit the new expiry at once, so the worker's next call sees the lease it was given.
+    conn.commit()
+    if expires is None:
+        raise HTTPException(status_code=404, detail="job not found or not leased")
+    return RenewResponse(lease_expires_at=expires)
+
+
 @router.get(
     "/next",
     response_model=ClaimResponse,
@@ -194,7 +239,6 @@ def next_job(
     kinds = tuple(k for k in requested if k not in (RELAY_KIND, RELAY_CLOUD_KIND))
     if not kinds:
         return Response(status_code=204)
-    lease_by_kind = {SOURCE_READ_KIND: int(cfg.get("jobs", "source_read_lease_seconds"))}
     job = claim_next(
         conn,
         ctx.user_id,
@@ -202,7 +246,7 @@ def next_job(
         lease_seconds,
         kinds,
         max_attempts,
-        lease_seconds_by_kind=lease_by_kind,
+        lease_seconds_by_kind=_lease_by_kind(cfg),
     )
     # Commit the lease before the response starts: the worker may call /result at once,
     # and a commit that runs after the response can leave that call seeing no lease (404).

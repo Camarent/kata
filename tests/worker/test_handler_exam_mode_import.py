@@ -82,11 +82,15 @@ class FakeClient:
     previews: list[tuple[int, dict[str, object]]] = field(default_factory=list)
     failed: list[int] = field(default_factory=list)
     post_error: Exception | None = None
+    renewed: list[int] = field(default_factory=list)
 
     def report_exam_import(self, ticket: int, preview: dict[str, object]) -> None:
         if self.post_error is not None:
             raise self.post_error
         self.previews.append((ticket, dict(preview)))
+
+    def renew_exam_item(self, ticket: int) -> None:
+        self.renewed.append(ticket)
 
     def fail_exam_analysis(self, ticket: int) -> None:
         self.failed.append(ticket)
@@ -346,6 +350,15 @@ def _part_reply(index: int) -> str:
 def _read(router: PartRouter, client: FakeClient, text: str) -> None:
     item = replace(ITEM, question=text)
     handler.handle_import(item, cast(Router, router), cast(CoreClient, client))
+
+
+def test_long_file_renews_the_ticket_before_each_later_part() -> None:
+    router = PartRouter(reply_for=_part_reply)
+    client = FakeClient()
+
+    _read(router, client, _long_file())
+
+    assert client.renewed == [ITEM.ticket] * (len(router.seen) - 1)
 
 
 def test_long_file_is_read_in_parts_and_posted_once_in_file_order() -> None:

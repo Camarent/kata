@@ -28,9 +28,13 @@ class FakeClient:
     outputs: list[tuple[int, dict[str, Any]]] = field(default_factory=list)
     failed: list[int] = field(default_factory=list)
     errors: list[str | None] = field(default_factory=list)
+    renewed: list[int] = field(default_factory=list)
 
     def output(self, job_id: int, obj: dict[str, Any]) -> None:
         self.outputs.append((job_id, obj))
+
+    def renew_job_lease(self, job_id: int) -> None:
+        self.renewed.append(job_id)
 
     def fail(
         self, job_id: int, error: str | None = None, detail: list[dict[str, str]] | None = None
@@ -140,6 +144,26 @@ def test_long_page_sends_each_part_then_one_merge_prompt() -> None:
     assert client.outputs == [(5, {"raw": "merged"})]
 
 
+def test_long_page_renews_lease_before_each_later_part_and_the_merge() -> None:
+    long_payload = _long_payload()
+    part_count = _part_count(long_payload)
+    local = FakeProvider(name="local", script=[f"part {n}" for n in range(part_count)] + ["merged"])
+    client = FakeClient()
+
+    summary_handler.handle(_job(long_payload), _router({"local": local}), cast(CoreClient, client))
+
+    assert client.renewed == [5] * part_count
+
+
+def test_single_prompt_does_not_renew_lease() -> None:
+    local = FakeProvider(name="local", script=[REPLY])
+    client = FakeClient()
+
+    summary_handler.handle(_job(), _router({"local": local}), cast(CoreClient, client))
+
+    assert client.renewed == []
+
+
 def test_every_call_of_a_long_page_fits_the_relay_cap() -> None:
     long_payload = _long_payload()
     part_count = _part_count(long_payload)
@@ -171,7 +195,9 @@ def test_failed_part_fails_job_with_no_merge_call() -> None:
     local = FakeProvider(name="local", script=["part 0", ProviderError("model down")])
     client = FakeClient()
 
-    summary_handler.handle(_job(_long_payload()), _router({"local": local}), cast(CoreClient, client))
+    summary_handler.handle(
+        _job(_long_payload()), _router({"local": local}), cast(CoreClient, client)
+    )
 
     assert client.failed == [5]
     assert client.errors == [ProviderError("model down").code]

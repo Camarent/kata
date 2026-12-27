@@ -13,7 +13,7 @@ from kata_worker.providers.base import failure_detail, reason_code
 
 if TYPE_CHECKING:
     from kata_worker.core_client import CoreClient, Job
-    from kata_worker.providers.router import Router
+    from kata_worker.providers.router import Routed, Router
 
 KIND = "page.summary"
 SUMMARY_CLASS = "summary"
@@ -47,19 +47,20 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
     """
     cap = int(worker_config().get("relay", "max_chunk_bytes"))
     try:
-        replies = [
-            router.route(SUMMARY_CLASS, SUMMARY_SYSTEM_PROMPT, prompt)
-            for prompt in read_prompts(job.payload)
-        ]
-        final = (
-            replies[0]
-            if len(replies) == 1
-            else router.route(
+        replies: list[Routed] = []
+        for prompt in read_prompts(job.payload):
+            if replies:
+                client.renew_job_lease(job.id)  # the parts so far may have used up the lease
+            replies.append(router.route(SUMMARY_CLASS, SUMMARY_SYSTEM_PROMPT, prompt))
+        if len(replies) == 1:
+            final = replies[0]
+        else:
+            client.renew_job_lease(job.id)
+            final = router.route(
                 SUMMARY_CLASS,
                 SUMMARY_SYSTEM_PROMPT,
                 build_merge_prompt([routed.reply for routed in replies], cap),
             )
-        )
     except CoreError:
         raise  # a ledger call failed inside the router: run_forever logs it and goes on
     except Exception as exc:  # noqa: BLE001 - a model or payload failure must fail this job, not stop the worker
