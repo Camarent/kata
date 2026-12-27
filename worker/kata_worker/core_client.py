@@ -27,6 +27,7 @@ LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
 ALLOWED_SCHEMES = frozenset({"http", "https"})
 OK = 200
 NO_CONTENT = 204
+REQUEST_TOO_LARGE = 413
 NOT_FOUND = 404
 UNAUTHORIZED = 401
 # The `[worker]` section holds this client's id, scope, resource and secret keys.
@@ -48,6 +49,10 @@ CLOUD_KIND = "relay.cloud"
 
 class CoreError(Exception):
     """The core answered with an unexpected status or an unreadable body."""
+
+
+class RequestTooLarge(CoreError):
+    """The core refused the request as too large (HTTP 413): sending it again cannot help."""
 
 
 class DocumentUnavailable(CoreError):
@@ -412,6 +417,8 @@ class CoreClient:
         path = "/relay/calls"
         body = {"user_id": user_id, "request": request, "kind": kind}
         status, raw = self._call("POST", path, body)
+        if status == REQUEST_TOO_LARGE:
+            raise RequestTooLarge(f"POST {path} -> {status}")
         if status != OK:
             raise CoreError(f"POST {path} -> {status}")
         try:

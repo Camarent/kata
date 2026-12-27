@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from pathlib import Path
+from typing import get_args
 
 import pytest
 from kata_core.config import Config
+from kata_core.jobs.failure import ProviderReason
 from kata_worker.config import worker_config
 from kata_worker.core_client import RelayCallState
 from kata_worker.model_retry import ask_lines
@@ -110,6 +112,19 @@ def test_relay_reason_reaches_route_exhausted_with_same_code(reason: str) -> Non
         router.route(EXPLAIN, SYSTEM, USER)
 
     assert info.value.code == reason
+
+
+@pytest.mark.parametrize("reason", get_args(ProviderReason))
+def test_provider_reason_is_the_outcome_of_the_attempt(reason: str) -> None:
+    clock = _Clock()
+    cfg = Config(sections={"relay": {"timeout_seconds": 2.0, "max_tokens": 64}})
+    local = ClientProvider(cfg, _FailingCore(reason), "local", clock=clock, sleep=clock.sleep)
+    router = Router({EXPLAIN: "local"}, {"local": local}, log=lambda line: None)
+
+    with current_job_user(JOB_USER), pytest.raises(RouteExhausted) as info:
+        router.route(EXPLAIN, SYSTEM, USER)
+
+    assert info.value.attempts[0].outcome == reason
 
 
 def test_garbage_local_reply_sends_next_attempt_to_cloud(config_example: None) -> None:
