@@ -100,6 +100,7 @@ EXPECTED_SCREENS = [
     "em-pin",
     "em-result",
     "em-proposals",
+    "em-proposals-empty",
     "em-error",
     "em-unreadable",
     "em-import",

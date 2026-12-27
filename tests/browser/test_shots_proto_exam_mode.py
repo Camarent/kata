@@ -39,6 +39,11 @@ RESULT_HEADING_SELECTOR = "h2.em-result-title"
 PASSED_RADIO_SELECTOR = 'input[name="passed"][value="passed"]'
 SAVE_RESULT_SELECTOR = "button.em-result-save"
 PROPOSALS_SELECTOR = "section.em-proposals"
+EMPTY_PROPOSALS_SELECTOR = "p.em-prop-empty"
+PROPOSALS_WHY_PATH = f"/exam-mode/sessions/{SESSION_ID}/proposals/why"
+# The empty list says why: a reason the core gives for having no proposals.
+EMPTY_PROPOSALS_WHY = {"reason": "pending"}
+EMPTY_PROPOSALS_SCREENS = frozenset({"em-proposals-empty"})
 START_REQUEST = "POST /exam-mode/sessions"
 END_REQUEST = f"POST /exam-mode/sessions/{SESSION_ID}/end"
 ERROR_CORE_TEXT = "Kata core is not reachable. Exam mode is off."
@@ -123,7 +128,7 @@ EDGES_SCRIPT = (
 )
 
 
-def _stub_routes() -> dict[str, Any]:
+def _stub_routes(proposals: list[dict[str, Any]] = STUB_PROPOSALS) -> dict[str, Any]:
     return {
         "/exam-mode/sessions": _session(ended=False),
         f"/exam-mode/sessions/{SESSION_ID}/signals": {
@@ -133,7 +138,8 @@ def _stub_routes() -> dict[str, Any]:
         },
         f"/exam-mode/sessions/{SESSION_ID}/end": _session(ended=True),
         f"/exam-mode/sessions/{SESSION_ID}/result": _session(ended=True),
-        f"/exam-mode/sessions/{SESSION_ID}/proposals": STUB_PROPOSALS,
+        f"/exam-mode/sessions/{SESSION_ID}/proposals": proposals,
+        PROPOSALS_WHY_PATH: EMPTY_PROPOSALS_WHY,
         "/exam-mode/import": {"ticket": IMPORT_TICKET, "status": "pending"},
         f"/exam-mode/import/{IMPORT_TICKET}": {
             "ticket": IMPORT_TICKET,
@@ -210,6 +216,15 @@ def _setup_proposals(ctx: ShotContext) -> None:
     _wait_present(ctx, PROPOSALS_SELECTOR)
 
 
+def _setup_proposals_empty(ctx: ShotContext) -> None:
+    # The stub core answers an empty list, so the screen asks for and draws the reason line.
+    _setup_result(ctx)
+    ctx.driver.execute_script("document.querySelector(arguments[0]).click()", PASSED_RADIO_SELECTOR)
+    ctx.driver.execute_script("document.querySelector(arguments[0]).click()", SAVE_RESULT_SELECTOR)
+    _wait_present(ctx, EMPTY_PROPOSALS_SELECTOR)
+    _assert_inside_width(ctx.driver, EMPTY_PROPOSALS_SELECTOR)
+
+
 def _setup_error(ctx: ShotContext) -> None:
     # Seed the panel with a core nobody listens on, so starting exam mode fails at the network.
     seed_session(ctx.driver, DEAD_CORE_URL)
@@ -270,6 +285,7 @@ SCREEN_SETUPS: dict[str, Callable[[ShotContext], None]] = {
     "em-pin": _setup_pin,
     "em-result": _setup_result,
     "em-proposals": _setup_proposals,
+    "em-proposals-empty": _setup_proposals_empty,
     "em-error": _setup_error,
     "em-unreadable": _setup_unreadable,
     "em-import": _setup_import,
@@ -282,6 +298,7 @@ GROUP_IDS = frozenset(
         "em-switch",
         "em-result",
         "em-proposals",
+        "em-proposals-empty",
         "em-error",
         "em-pin",
         "em-unreadable",
@@ -301,7 +318,8 @@ def test_group_ids_are_covered() -> None:
 def test_proto_exam_mode_shot(
     browser_name: str, color_scheme: str, screen: str, driver: Any, page_server: str, tmp_path: Path
 ) -> None:
-    with signed_in_panel(driver, browser_name, color_scheme, _stub_routes()) as (
+    proposals = [] if screen in EMPTY_PROPOSALS_SCREENS else STUB_PROPOSALS
+    with signed_in_panel(driver, browser_name, color_scheme, _stub_routes(proposals)) as (
         base_url,
         wait,
         received,

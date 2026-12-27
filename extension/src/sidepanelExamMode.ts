@@ -5,13 +5,14 @@ import type {
   ExamImportPreviewBody,
   ExamModeProposal,
   ExamModeProposalDecision,
+  ExamModeProposalsWhy,
   ExamModeResultIn,
 } from "./coreClientExamMode";
 import type { ExamImportConfirmProps } from "./ui/panel/examImportConfirm";
 import type { PanelHandlers } from "./types";
 import type { PanelState } from "./sidepanelState";
 import type { ConceptAlias } from "./coreClientTypes";
-import type { ExamModeProposalRow } from "./ui/panel/examModeProposals";
+import type { ExamModeProposalRow, ProposalEmptyReason } from "./ui/panel/examModeProposals";
 import type { ExamModeResultProps } from "./ui/panel/examModeResult";
 import { EXAM_MODE_TEXT } from "./ui/strings";
 
@@ -192,15 +193,27 @@ export function examModeWiring(deps: ExamModeDeps): ExamModeWiring {
     if (expired && !userEnded) state.status = { kind: "notice", text: EXAM_MODE_TEXT.errorIdle };
   };
 
+  /** Why the session has no proposals; a failed call gives null, so the screen draws the generic sentence. */
+  const proposalsReason = async (): Promise<ProposalEmptyReason | null> => {
+    try {
+      const why = await send<ExamModeProposalsWhy>({ type: "panel:examMode:proposalsWhy" });
+      return why.reason;
+    } catch {
+      return null;
+    }
+  };
+
   /**
    * Proposals after a saved result; core answers 409 while the session is still open, and that
    * (or any refusal) shows nothing. One fetch per saved result: no retry loop.
+   * The reason is asked only when the list is empty.
    */
   const showExamModeProposals = async (): Promise<void> => {
     try {
       const proposals = await send<ExamModeProposal[]>({ type: "panel:examMode:proposals" });
       const rows = await Promise.all(proposals.map((proposal) => proposalRow(proposal, listConceptAliases)));
-      state.examScreen = { kind: "em-proposals", rows };
+      const reason = rows.length === 0 ? await proposalsReason() : undefined;
+      state.examScreen = { kind: "em-proposals", rows, reason };
     } catch {
       state.examScreen = null;
     }
@@ -220,7 +233,7 @@ export function examModeWiring(deps: ExamModeDeps): ExamModeWiring {
     }
     if (state.examScreen?.kind !== "em-proposals") return;
     const rows = state.examScreen.rows.map((row) => (row.key === key ? { ...row, decision } : row));
-    state.examScreen = { kind: "em-proposals", rows };
+    state.examScreen = { kind: "em-proposals", rows, reason: state.examScreen.reason };
     draw();
   };
 

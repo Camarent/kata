@@ -1,7 +1,8 @@
 // @ts-nocheck
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { examModeWiring } from "../src/sidepanelExamMode";
 import { renderExamModeProposals, type ExamModeProposalRow } from "../src/ui/panel/examModeProposals";
 import { SCREENS } from "../src/ui/panel/screens";
 import { EXAM_MODE_TEXT, PROPOSAL_ALSO_KNOWN_AS, TEXT_EM_PROPOSALS } from "../src/ui/strings";
@@ -189,5 +190,84 @@ describe("exam mode proposals screen", () => {
   it("with rows draws no p.em-prop-empty, whatever the reason", () => {
     const box = renderExamModeProposals(ROWS, handlers(), "pending");
     expect(box.querySelector(".em-prop-empty")).toBeNull();
+  });
+});
+
+describe("proposals wiring: the reason for an empty list", () => {
+  const READY_PREVIEW = {
+    title: "Networks",
+    questions: [
+      {
+        position: 0,
+        question: "What is TCP?",
+        choices: ["A protocol", "A cable"],
+        answer: "A protocol",
+        picked: "A protocol",
+        correct: true,
+        concept_ids: [4],
+        proposed_names: [],
+      },
+    ],
+  };
+
+  /** Wiring over a fake send; the proposals list and the reason call answer with the given replies. */
+  function wiringWith(proposalsReply: () => unknown, whyReply: () => unknown) {
+    const state = { session: null, status: { kind: "idle" } };
+    const send = vi.fn(async (message: { type: string }) => {
+      if (message.type === "panel:examMode:proposals") return proposalsReply();
+      if (message.type === "panel:examMode:proposalsWhy") return whyReply();
+      if (message.type === "panel:examMode:importStart") return { ticket: 7 };
+      if (message.type === "panel:examMode:importPreview") {
+        return { status: 200, body: { ticket: 7, status: "ready", preview: READY_PREVIEW } };
+      }
+      if (message.type === "panel:examMode:importConfirm") return { session_id: 9 };
+      return {};
+    });
+    const wiring = examModeWiring({ state, send, sendMessage: vi.fn(), draw: vi.fn() });
+    return { state, send, wiring };
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("after a saved result, an empty list asks for the reason and shows it", async () => {
+    const { state, send, wiring } = wiringWith(() => [], () => ({ reason: "pending" }));
+    await wiring.handlers.examModeResult.onSave({});
+    expect(send.mock.calls.map(([m]) => m.type)).toContain("panel:examMode:proposalsWhy");
+    expect(state.examScreen).toMatchObject({ kind: "em-proposals", rows: [], reason: "pending" });
+  });
+
+  it("after a saved result, a failed reason call still shows the screen with no reason", async () => {
+    const { state, wiring } = wiringWith(
+      () => [],
+      () => {
+        throw new Error("503");
+      },
+    );
+    await wiring.handlers.examModeResult.onSave({});
+    expect(state.examScreen).toMatchObject({ kind: "em-proposals", rows: [], reason: null });
+  });
+
+  it("after a saved result, a list with rows does not ask for the reason", async () => {
+    const row = { key: "k1", concept_id: 4, name: "TCP", target: "known", aliases: [] };
+    const { state, send, wiring } = wiringWith(() => [row], () => ({ reason: null }));
+    await wiring.handlers.examModeResult.onSave({});
+    expect(send.mock.calls.map(([m]) => m.type)).not.toContain("panel:examMode:proposalsWhy");
+    expect(state.examScreen).toMatchObject({ kind: "em-proposals" });
+    expect(state.examScreen.reason).toBeUndefined();
+  });
+
+  it("after an import confirm, an empty list asks for the reason and shows it", async () => {
+    const { state, send, wiring } = wiringWith(() => [], () => ({ reason: "no_concepts" }));
+    wiring.handlers.examModeImport?.onFile(new File(["What is TCP?"], "exam.txt", { type: "text/plain" }));
+    await vi.advanceTimersByTimeAsync(1000);
+    wiring.handlers.examModeImport?.onConfirm();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(send.mock.calls.map(([m]) => m.type)).toContain("panel:examMode:proposalsWhy");
+    expect(state.examScreen).toMatchObject({ kind: "em-proposals", rows: [], reason: "no_concepts" });
   });
 });

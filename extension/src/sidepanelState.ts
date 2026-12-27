@@ -1,5 +1,6 @@
 import type { EngineMissing } from "./engineStatus";
 import type { ListEditError } from "./ui/panel/listEdit";
+import type { ProposalEmptyReason } from "./ui/panel/examModeProposals";
 import type { ScanUsage } from "./scanUsage";
 import type { CourseLink, ReviewRow } from "./messages";
 import type { CourseConcept } from "./coreClientCourses";
@@ -275,7 +276,7 @@ export interface PanelState {
     | { kind: "entry"; failed: boolean }
     | { kind: "result"; result: ExamResult; confirmFailed?: boolean; openError?: string }
     | { kind: "em-result"; result: ExamModeResultProps }
-    | { kind: "em-proposals"; rows: ExamModeProposalRow[] }
+    | { kind: "em-proposals"; rows: ExamModeProposalRow[]; reason?: ProposalEmptyReason | null }
     | { kind: "em-import"; view: ExamImportConfirmProps }
     | null;
   /** Ignored concepts for the ignored list page. */
