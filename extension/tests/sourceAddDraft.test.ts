@@ -136,14 +136,12 @@ describe("add-source paste box keeps its draft across a redraw", () => {
     expect(pasteBox(panel.root)?.selectionStart).toBe(1);
   });
 
-  it("C3: Choose file, Use current page and Use a course keep the box closed or open as today", () => {
+  it("C3: Choose file keeps the box closed or open as today, and there is no use-course button", () => {
     button(panel.root, "choose-file").click();
     expect(pasteBox(panel.root)).toBeNull();
-    button(panel.root, "use-course").click();
-    expect(pasteBox(panel.root)).toBeNull();
+    expect(panel.root.querySelector(".use-course")).toBeNull();
     button(panel.root, "paste-text").click();
     type(panel.root, "kept");
-    button(panel.root, "use-course").click();
     expect(pasteBox(panel.root)?.value).toBe("kept");
     button(panel.root, "choose-file").click();
     expect(pasteBox(panel.root)?.value).toBe("kept");

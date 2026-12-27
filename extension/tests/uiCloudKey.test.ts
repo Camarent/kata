@@ -15,7 +15,7 @@ import { TEXT_CLOUD_KEY } from "../src/ui/strings";
 function noopHandlers(): CloudKeyHandlers {
   return {
     onOpen: () => Promise.resolve(),
-    onSave: () => Promise.resolve(),
+    onSave: () => Promise.resolve(false),
     onTest: () => Promise.resolve(),
     onClear: () => Promise.resolve(),
     onBack: () => {},
@@ -141,7 +141,7 @@ describe("renderCloudKeySettings provider fields", () => {
   });
 
   it("saves the chosen settings with the typed key", async () => {
-    const onSave = vi.fn((_draft: CloudKeyDraft) => Promise.resolve());
+    const onSave = vi.fn((_draft: CloudKeyDraft) => Promise.resolve(false));
     const root = render(EMPTY_CLOUD_KEY_VIEW, { ...noopHandlers(), onSave });
     choose(selectOf(root, "cloud-key-kind"), "openai");
     await flushRedraw();
@@ -158,5 +158,39 @@ describe("renderCloudKeySettings provider fields", () => {
       baseUrl: OPENAI_BASE_URL,
       engineOrder: "cloud",
     });
+  });
+
+  it("clears the typed key after a saved key", async () => {
+    const onSave = vi.fn((_draft: CloudKeyDraft) => Promise.resolve(true));
+    const root = render(EMPTY_CLOUD_KEY_VIEW, { ...noopHandlers(), onSave });
+    const key = inputOf(root, "cloud-key-input");
+    if (key === null) throw new Error("key input missing");
+    key.value = "sk-test-VALUE";
+    root.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+    await flushRedraw();
+    expect(key.value).toBe("");
+  });
+
+  it("keeps the typed key when the save is refused", async () => {
+    const onSave = vi.fn((_draft: CloudKeyDraft) => Promise.resolve(false));
+    const root = render(EMPTY_CLOUD_KEY_VIEW, { ...noopHandlers(), onSave });
+    const key = inputOf(root, "cloud-key-input");
+    if (key === null) throw new Error("key input missing");
+    key.value = "sk-test-VALUE";
+    root.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+    await flushRedraw();
+    expect(key.value).toBe("sk-test-VALUE");
+  });
+
+  it("clears the typed key when Remove key is clicked", async () => {
+    const onClear = vi.fn(() => Promise.resolve());
+    const root = render(EMPTY_CLOUD_KEY_VIEW, { ...noopHandlers(), onClear });
+    const key = inputOf(root, "cloud-key-input");
+    if (key === null) throw new Error("key input missing");
+    key.value = "sk-test-VALUE";
+    root.querySelector<HTMLButtonElement>("button.cloud-key-clear")?.click();
+    await flushRedraw();
+    expect(onClear).toHaveBeenCalledOnce();
+    expect(key.value).toBe("");
   });
 });

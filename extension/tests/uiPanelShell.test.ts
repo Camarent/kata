@@ -421,6 +421,17 @@ describe("panel shell screens, one test per inventory state", () => {
     expect(onTab).toHaveBeenCalledWith("settings");
   });
 
+  it("header: the Settings button is the current page on the settings home only", () => {
+    const root = document.createElement("div");
+    const current = (state: Partial<PanelState>): string | null | undefined => {
+      renderPanel(root, { session, status: { kind: "idle" }, ...state }, handlers());
+      return root.querySelector(".panel-head wa-button.open-settings")?.getAttribute("aria-current");
+    };
+    expect(current({ tab: "settings" })).toBe("page");
+    expect(current({ tab: "settings", settingsPage: "models" })).toBeNull();
+    expect(current({ tab: "scan" })).toBeNull();
+  });
+
   it("scan strip: state, chunk and model parts are joined by a separator", () => {
     const chunk = { chunkId: 0, state: "done" as const, index: 0, total: 1, provider: "ollama", model: "m" };
     const strip = renderScanStrip({ running: false, chunks: [chunk], onStop: () => {}, onRetryChunk: () => {} });

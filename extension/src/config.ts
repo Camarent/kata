@@ -9,6 +9,9 @@ export const LOCAL_MODEL_TIMEOUT_MS = 120000;
 /** Delay between two probes of the server link by the open side panel, in milliseconds. */
 export const LINK_PROBE_INTERVAL_MS = 15000;
 
+/** Delay between two reloads of the Courses list while a listed course is queued or running, in milliseconds. */
+export const COURSE_POLL_INTERVAL_MS = 5000;
+
 /** Delay between two job status polls, in milliseconds. */
 export const POLL_MS = 500;
 

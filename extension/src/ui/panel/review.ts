@@ -4,7 +4,7 @@
 import { h, type JSX } from "preact";
 import { useRef, useState } from "preact/hooks";
 import { mountPreact } from "../jsx/mount";
-import { renderSortControl, type SortOrder } from "../sortControl";
+import { SortControl, type SortOrder } from "../sortControl";
 import { STATE_ORDER, renderStateMenu } from "../stateMenu";
 import { QUIZ_RUN_TEXT, REVIEW_PENDING_COPY, REVIEW_TEXT } from "../strings";
 import type { ReviewRow, ReviewState } from "../../messages";
@@ -57,7 +57,9 @@ export function renderReview(
   sort: ReviewSortChoice = DEFAULT_REVIEW_SORT,
   serverDown = false,
 ): void {
-  root.replaceChildren(mountPreact(ReviewView, { rows, handlers, sort, serverDown }));
+  const host = mountPreact(ReviewView, { rows, handlers, sort, serverDown });
+  // A kept host already in place is not detached and re-appended, so it keeps its focus.
+  if (root.firstElementChild !== host) root.replaceChildren(host);
 }
 
 /** Move focus to the first button of the neighbouring row. */
@@ -106,12 +108,18 @@ function ReviewRowItem({
     }
   };
 
-  // Ref callbacks run on every render; the menu is appended only the first time.
+  // Ref callbacks run on every render. The menu's own host is made once and then redrawn in place on
+  // every render, so the pressed button follows the current state and focus stays on the same button.
   const attachMenu = (host: HTMLElement | null): void => {
-    if (host === null || host.childElementCount > 0) return;
-    const menu = renderStateMenu(state, choose, "wa-button");
+    if (host === null) return;
+    current.current = state;
+    const drawn = host.firstElementChild;
+    const menuHost =
+      drawn instanceof HTMLElement
+        ? drawn
+        : host.appendChild(document.createElement("div"));
+    const menu = renderStateMenu(state, choose, "wa-button", false, menuHost);
     menu.setAttribute("aria-label", `State of ${row.label}`);
-    host.append(menu);
   };
 
   const onKeyDown = (event: KeyboardEvent): void => {
@@ -139,6 +147,11 @@ function ReviewRowItem({
   );
 }
 
+interface SavedStates {
+  rows: ReviewRow[];
+  states: ReadonlyMap<number, ReviewState>;
+}
+
 interface ReviewViewProps {
   rows: ReviewRow[];
   handlers: ReviewHandlers;
@@ -147,7 +160,12 @@ interface ReviewViewProps {
 }
 
 /** Review tree: toolbar (search, quiz, collapse and expand, state filters, only-on-page), total, then one details per area. */
-function ReviewView({ rows, handlers, sort, serverDown }: ReviewViewProps): JSX.Element {
+function ReviewView({
+  rows,
+  handlers,
+  sort,
+  serverDown,
+}: ReviewViewProps): JSX.Element {
   const [query, setQuery] = useState("");
   const [stateFilter, setStateFilter] = useState<ReadonlySet<ReviewState>>(
     new Set(),
@@ -156,18 +174,18 @@ function ReviewView({ rows, handlers, sort, serverDown }: ReviewViewProps): JSX.
   const [openAreas, setOpenAreas] = useState<ReadonlySet<string>>(new Set());
   // Rows saved since the last filter change stay listed, so a row does not vanish under the keyboard focus.
   const [pinned, setPinned] = useState<ReadonlySet<number>>(new Set());
-  // Current states live here, so a redraw keeps saved changes without mutating the caller's rows.
-  const [states, setStates] = useState<ReadonlyMap<number, ReviewState | null>>(
-    () =>
-      new Map<number, ReviewState | null>(
-        rows.map((row) => [row.conceptId, row.state] as const),
-      ),
-  );
+  // States saved here override the rows they were saved against; a new rows prop drops them, so the caller's rows show again.
+  const [saved, setSaved] = useState<SavedStates>(() => ({
+    rows,
+    states: new Map(),
+  }));
+  const savedStates: ReadonlyMap<number, ReviewState> =
+    saved.rows === rows ? saved.states : new Map();
 
   if (rows.length === 0) return h("p", null, NO_CONCEPTS);
 
   const stateOf = (row: ReviewRow): ReviewState | null =>
-    states.get(row.conceptId) ?? null;
+    savedStates.get(row.conceptId) ?? row.state ?? null;
   const matches = (row: ReviewRow): boolean => {
     if (pinned.has(row.conceptId)) return true;
     const state = stateOf(row);
@@ -201,20 +219,27 @@ function ReviewView({ rows, handlers, sort, serverDown }: ReviewViewProps): JSX.
       return next;
     });
   };
-  // The sort control is drawn once into its host; a sort change reloads the rows, which redraws this view.
+  // Ref callbacks run on every render: the sort control is redrawn in place, so it shows the current sort.
   const attachSort = (host: HTMLElement | null): void => {
-    if (host === null || host.childElementCount > 0) return;
-    host.append(
-      renderSortControl({
+    if (host === null) return;
+    mountPreact(
+      SortControl<ReviewSortChoice["sort"]>,
+      {
         sort: sort.sort,
         order: toSortOrder(sort.order),
         onChange: (key, order) =>
           void handlers.onSort?.({ sort: key, order: toReviewOrder(order) }),
-      }),
+      },
+      host,
     );
   };
   const onSaved = (conceptId: number, state: ReviewState): void => {
-    setStates((previous) => new Map(previous).set(conceptId, state));
+    setSaved((previous) => ({
+      rows,
+      states: new Map<number, ReviewState>(
+        previous.rows === rows ? previous.states : [],
+      ).set(conceptId, state),
+    }));
     setPinned((previous) => new Set(previous).add(conceptId));
   };
 

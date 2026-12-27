@@ -48,8 +48,9 @@ for (const el of document.querySelectorAll('input, select, textarea, button, wa-
 }
 return { innerWidth: window.innerWidth, scrollWidth: document.documentElement.scrollWidth, controls: out };
 """
-# Stub core routes: no concept marks, so the Review tab loads (an empty review list) instead of failing.
-STUB_ROUTES = {"/concepts/marks": []}
+# Stub core routes: no concept marks and no review concepts, so the Review tab loads (an empty review list)
+# instead of failing.
+STUB_ROUTES: dict[str, Any] = {"/concepts/marks": [], "/v1/review/concepts": []}
 TAB_ACTIVE_JS = """
 const tab = document.querySelector(arguments[0]);
 return tab !== null && tab.getAttribute('aria-current') === 'page';

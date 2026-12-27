@@ -1,34 +1,46 @@
 // @ts-nocheck
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderReview } from "../src/ui/panel/review";
+import { drawInScope } from "../src/ui/jsx/keptHosts";
 import type { ReviewHandlers } from "../src/types";
 import type { ReviewRow } from "../src/messages";
+import type { ReviewSortChoice } from "../src/coreClientTypes";
 import { failureMessage } from "../src/ui/failureMessages";
 
 function handlers(overrides: Partial<ReviewHandlers> = {}): ReviewHandlers {
   return { onSet: vi.fn(async () => undefined), ...overrides };
 }
 
-function row(conceptId: number, label: string, state: ReviewRow["state"] = null, extra: Partial<ReviewRow> = {}): ReviewRow {
+function row(
+  conceptId: number,
+  label: string,
+  state: ReviewRow["state"] = null,
+  extra: Partial<ReviewRow> = {},
+): ReviewRow {
   return { conceptId, label, state, evidence: "", ...extra };
 }
 
 /** Button of the toolbar or a row by its visible text, or by aria-label for the icon-only state buttons. */
 function byText(scope: Element, text: string): HTMLButtonElement {
-  const found = buttons(scope).find((b) => b.textContent === text || b.getAttribute("aria-label") === text);
+  const found = buttons(scope).find(
+    (b) => b.textContent === text || b.getAttribute("aria-label") === text,
+  );
   if (!found) throw new Error(`no button ${text}`);
   return found;
 }
 
 function rowButtons(item: Element): HTMLButtonElement[] {
-  return [...item.querySelectorAll(".state-menu wa-button")] as HTMLButtonElement[];
+  return [
+    ...item.querySelectorAll(".state-menu wa-button"),
+  ] as HTMLButtonElement[];
 }
 
 function labels(): (string | null | undefined)[] {
   return [...root.querySelectorAll(".label")].map((n) => n.textContent);
 }
 
-const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+const flush = (): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, 0));
 
 function buttons(item: Element): HTMLButtonElement[] {
   return [...item.querySelectorAll("button, wa-button")];
@@ -39,7 +51,9 @@ function pressed(item: Element): (string | null)[] {
 }
 
 function key(target: Element, k: string): void {
-  target.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+  target.dispatchEvent(
+    new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }),
+  );
 }
 
 let root: HTMLElement;
@@ -57,7 +71,12 @@ describe("renderReview", () => {
   it("renders each state as pressed and null as none", () => {
     renderReview(
       root,
-      [row(1, "a", "known"), row(2, "b", "learning"), row(3, "c", "new"), row(4, "d", null)],
+      [
+        row(1, "a", "known"),
+        row(2, "b", "learning"),
+        row(3, "c", "new"),
+        row(4, "d", null),
+      ],
       handlers(),
     );
     const items = [...root.querySelectorAll("li")];
@@ -67,15 +86,23 @@ describe("renderReview", () => {
       ["true", "false", "false"],
       ["false", "false", "false"],
     ]);
-    expect(items[0].querySelector('[role="group"]')?.getAttribute("aria-label")).toBe("State of a");
-    expect(rowButtons(items[0]).map((b) => b.getAttribute("aria-label"))).toEqual(["New", "Learning", "Known"]);
+    expect(
+      items[0].querySelector('[role="group"]')?.getAttribute("aria-label"),
+    ).toBe("State of a");
+    expect(
+      rowButtons(items[0]).map((b) => b.getAttribute("aria-label")),
+    ).toEqual(["New", "Learning", "Known"]);
   });
 
   it("a row in state known shows its .state-known button pressed", () => {
     renderReview(root, [row(1, "a", "known")], handlers());
     const item = root.querySelector("li");
-    expect(item?.querySelector(".state-known")?.getAttribute("aria-pressed")).toBe("true");
-    expect(item?.querySelector(".state-new")?.getAttribute("aria-pressed")).toBe("false");
+    expect(
+      item?.querySelector(".state-known")?.getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(
+      item?.querySelector(".state-new")?.getAttribute("aria-pressed"),
+    ).toBe("false");
   });
 
   it("click calls onSet and updates aria-pressed", async () => {
@@ -88,11 +115,15 @@ describe("renderReview", () => {
   });
 
   it("shows the error, keeps state and re-enables buttons", async () => {
-    const h = handlers({ onSet: vi.fn(async () => Promise.reject(new Error("Failed to fetch"))) });
+    const h = handlers({
+      onSet: vi.fn(async () => Promise.reject(new Error("Failed to fetch"))),
+    });
     renderReview(root, [row(1, "a", "known")], h);
     rowButtons(root)[0].click();
     await flush();
-    expect(root.querySelector(".state-menu .note")?.textContent).toBe(failureMessage("network").message);
+    expect(root.querySelector(".state-menu .note")?.textContent).toBe(
+      failureMessage("network").message,
+    );
     expect(pressed(root)).toEqual(["false", "false", "true"]);
     expect(rowButtons(root).every((b) => !b.disabled)).toBe(true);
   });
@@ -155,22 +186,36 @@ describe("renderReview", () => {
   it("starts with every area collapsed and shows counts", () => {
     renderReview(
       root,
-      [row(1, "a", "known", { area: "Math" }), row(2, "b", "new", { area: "Math" }), row(3, "c", "new", { area: "Art" })],
+      [
+        row(1, "a", "known", { area: "Math" }),
+        row(2, "b", "new", { area: "Math" }),
+        row(3, "c", "new", { area: "Art" }),
+      ],
       handlers(),
     );
     const areas = [...root.querySelectorAll("details")];
     expect(areas.map((d) => d.open)).toEqual([false, false]);
-    expect(areas[0].querySelector("summary")?.textContent).toBe("Math (2) New 1, Learning 0, Known 1");
+    expect(areas[0].querySelector("summary")?.textContent).toBe(
+      "Math (2) New 1, Learning 0, Known 1",
+    );
   });
 
   it("Expand all and Collapse all toggle every area", async () => {
-    renderReview(root, [row(1, "a", null, { area: "Math" }), row(2, "b", null, { area: "Art" })], handlers());
+    renderReview(
+      root,
+      [row(1, "a", null, { area: "Math" }), row(2, "b", null, { area: "Art" })],
+      handlers(),
+    );
     byText(root, "Expand all").click();
     await flush();
-    expect([...root.querySelectorAll("details")].every((d) => d.open)).toBe(true);
+    expect([...root.querySelectorAll("details")].every((d) => d.open)).toBe(
+      true,
+    );
     byText(root, "Collapse all").click();
     await flush();
-    expect([...root.querySelectorAll("details")].some((d) => d.open)).toBe(false);
+    expect([...root.querySelectorAll("details")].some((d) => d.open)).toBe(
+      false,
+    );
   });
 
   it("search narrows the rows", async () => {
@@ -180,7 +225,9 @@ describe("renderReview", () => {
     input.dispatchEvent(new Event("input"));
     await flush();
     expect(labels()).toEqual(["Beta"]);
-    expect(root.querySelector(".review-total")?.textContent).toBe("1 of 2 concepts");
+    expect(root.querySelector(".review-total")?.textContent).toBe(
+      "1 of 2 concepts",
+    );
   });
 
   it.each([
@@ -188,8 +235,15 @@ describe("renderReview", () => {
     ["Learning", ["l"]],
     ["Known", ["k"]],
   ])("state filter %s narrows the rows", async (name, expected) => {
-    renderReview(root, [row(1, "n", "new"), row(2, "l", "learning"), row(3, "k", "known")], handlers());
-    const filterButton = byText(root.querySelector(".review-toolbar") as Element, name);
+    renderReview(
+      root,
+      [row(1, "n", "new"), row(2, "l", "learning"), row(3, "k", "known")],
+      handlers(),
+    );
+    const filterButton = byText(
+      root.querySelector(".review-toolbar") as Element,
+      name,
+    );
     filterButton.click();
     await flush();
     expect(filterButton.getAttribute("aria-pressed")).toBe("true");
@@ -205,7 +259,11 @@ describe("renderReview", () => {
     const input = root.querySelector("input[type=search]") as HTMLInputElement;
     input.value = "a";
     input.dispatchEvent(new Event("input"));
-    expect(pressed(root.querySelector("li") as Element)).toEqual(["false", "false", "true"]);
+    expect(pressed(root.querySelector("li") as Element)).toEqual([
+      "false",
+      "false",
+      "true",
+    ]);
   });
 
   it("does not mutate the caller's rows when a state is saved", async () => {
@@ -217,6 +275,64 @@ describe("renderReview", () => {
     expect(rows[0]?.state).toBe("new");
   });
 
+  it("a redraw with changed rows shows the new pressed state", () => {
+    const draw = (rows: ReviewRow[]): void =>
+      drawInScope(root, "review", () => renderReview(root, rows, handlers()));
+    draw([row(1, "a", "new")]);
+    expect(pressed(root.querySelector("li") as Element)).toEqual([
+      "true",
+      "false",
+      "false",
+    ]);
+    draw([row(1, "a", "known")]);
+    expect(pressed(root.querySelector("li") as Element)).toEqual([
+      "false",
+      "false",
+      "true",
+    ]);
+  });
+
+  it("a redraw with a changed sort updates the sort control and its handler", () => {
+    const onSort = vi.fn();
+    const draw = (sort: ReviewSortChoice): void =>
+      drawInScope(root, "review", () =>
+        renderReview(root, [row(1, "a")], handlers({ onSort }), sort),
+      );
+    draw({ sort: "name", order: "asc" });
+    draw({ sort: "name", order: "desc" });
+    const order = root.querySelector<HTMLSelectElement>(".sort-order");
+    expect(order?.getAttribute("data-order")).toBe("inverse");
+    const keySelect = root.querySelector<HTMLSelectElement>(".sort-key");
+    keySelect!.value = "added";
+    keySelect!.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(onSort).toHaveBeenCalledWith({ sort: "added", order: "desc" });
+  });
+
+  it("a redraw with a changed sort keeps one sort control", () => {
+    const draw = (): void =>
+      drawInScope(root, "review", () =>
+        renderReview(root, [row(1, "a")], handlers()),
+      );
+    draw();
+    draw();
+    expect(root.querySelectorAll(".sort-control")).toHaveLength(1);
+  });
+
+  it("a redraw with changed rows drops a state saved before it", async () => {
+    const draw = (rows: ReviewRow[]): void =>
+      drawInScope(root, "review", () => renderReview(root, rows, handlers()));
+    draw([row(1, "a", "new")]);
+    (root.querySelector("details") as HTMLDetailsElement).open = true;
+    byText(root.querySelector(".review-tree") as Element, "Learning").click();
+    await flush();
+    draw([row(1, "a", "known")]);
+    expect(pressed(root.querySelector("li") as Element)).toEqual([
+      "false",
+      "false",
+      "true",
+    ]);
+  });
+
   it("a failed keyboard save shows the error in the row note and reverts", async () => {
     const onSet = vi.fn(async () => {
       throw new Error("Failed to fetch");
@@ -225,7 +341,9 @@ describe("renderReview", () => {
     const item = root.querySelector("li") as Element;
     key(item, "1");
     await flush();
-    expect(item.querySelector(".note")?.textContent).toBe(failureMessage("network").message);
+    expect(item.querySelector(".note")?.textContent).toBe(
+      failureMessage("network").message,
+    );
     expect(pressed(item)).toEqual(["true", "false", "false"]);
   });
 
@@ -240,14 +358,25 @@ describe("renderReview", () => {
     const item = root.querySelector("li") as Element;
     key(item, "1");
     await flush();
-    expect(item.querySelector(".note")?.textContent).toBe(failureMessage("network").message);
+    expect(item.querySelector(".note")?.textContent).toBe(
+      failureMessage("network").message,
+    );
     (item.querySelector(".state-new") as HTMLElement).click();
     await flush();
-    expect(item.querySelector(".note")?.textContent).toBe(failureMessage("unknown").message);
+    expect(item.querySelector(".note")?.textContent).toBe(
+      failureMessage("unknown").message,
+    );
   });
 
   it("Only this page keeps rows of the page", async () => {
-    renderReview(root, [row(1, "on", null, { onPage: true }), row(2, "off", null, { onPage: false })], handlers());
+    renderReview(
+      root,
+      [
+        row(1, "on", null, { onPage: true }),
+        row(2, "off", null, { onPage: false }),
+      ],
+      handlers(),
+    );
     const box = root.querySelector(".only-page input") as HTMLInputElement;
     box.checked = true;
     box.dispatchEvent(new Event("change"));
@@ -273,9 +402,16 @@ describe("review sort", () => {
   it("shows the sort control with the given key and direction", () => {
     const root = document.createElement("div");
     document.body.append(root);
-    renderReview(root, [row(1, "a")], handlers(), { sort: "viewed", order: "desc" });
-    expect(root.querySelector<HTMLSelectElement>(".sort-row .sort-key")?.value).toBe("viewed");
-    expect(root.querySelector(".sort-row .sort-order")?.getAttribute("data-order")).toBe("inverse");
+    renderReview(root, [row(1, "a")], handlers(), {
+      sort: "viewed",
+      order: "desc",
+    });
+    expect(
+      root.querySelector<HTMLSelectElement>(".sort-row .sort-key")?.value,
+    ).toBe("viewed");
+    expect(
+      root.querySelector(".sort-row .sort-order")?.getAttribute("data-order"),
+    ).toBe("inverse");
     root.remove();
   });
 
@@ -283,8 +419,13 @@ describe("review sort", () => {
     const root = document.createElement("div");
     document.body.append(root);
     const onSort = vi.fn();
-    renderReview(root, [row(1, "a")], handlers({ onSort }), { sort: "name", order: "desc" });
-    const keySelect = root.querySelector<HTMLSelectElement>(".sort-row .sort-key");
+    renderReview(root, [row(1, "a")], handlers({ onSort }), {
+      sort: "name",
+      order: "desc",
+    });
+    const keySelect = root.querySelector<HTMLSelectElement>(
+      ".sort-row .sort-key",
+    );
     if (!keySelect) throw new Error("no sort key select");
     keySelect.value = "added";
     keySelect.dispatchEvent(new Event("change", { bubbles: true }));
@@ -296,8 +437,13 @@ describe("review sort", () => {
     const root = document.createElement("div");
     document.body.append(root);
     const onSort = vi.fn();
-    renderReview(root, [row(1, "a")], handlers({ onSort }), { sort: "relevance", order: "asc" });
-    const orderSelect = root.querySelector<HTMLSelectElement>(".sort-row .sort-order");
+    renderReview(root, [row(1, "a")], handlers({ onSort }), {
+      sort: "relevance",
+      order: "asc",
+    });
+    const orderSelect = root.querySelector<HTMLSelectElement>(
+      ".sort-row .sort-order",
+    );
     if (!orderSelect) throw new Error("no sort order select");
     orderSelect.value = "inverse";
     orderSelect.dispatchEvent(new Event("change", { bubbles: true }));
@@ -310,8 +456,16 @@ describe("review quiz button", () => {
   it("server up: Quiz me is enabled and shows no server-down reason", () => {
     const root = document.createElement("div");
     document.body.append(root);
-    renderReview(root, [row(1, "a")], handlers(), { sort: "name", order: "direct" }, false);
-    expect(root.querySelector<HTMLButtonElement>("button.quiz")?.disabled).toBe(false);
+    renderReview(
+      root,
+      [row(1, "a")],
+      handlers(),
+      { sort: "name", order: "direct" },
+      false,
+    );
+    expect(root.querySelector<HTMLButtonElement>("button.quiz")?.disabled).toBe(
+      false,
+    );
     expect(root.querySelector(".server-down")).toBeNull();
     root.remove();
   });
@@ -319,9 +473,19 @@ describe("review quiz button", () => {
   it("server down: Quiz me is disabled with the server-down reason", () => {
     const root = document.createElement("div");
     document.body.append(root);
-    renderReview(root, [row(1, "a")], handlers(), { sort: "name", order: "direct" }, true);
-    expect(root.querySelector<HTMLButtonElement>("button.quiz")?.disabled).toBe(true);
-    expect(root.querySelector(".server-down")?.textContent).toBe("Server down. Quiz is off.");
+    renderReview(
+      root,
+      [row(1, "a")],
+      handlers(),
+      { sort: "name", order: "direct" },
+      true,
+    );
+    expect(root.querySelector<HTMLButtonElement>("button.quiz")?.disabled).toBe(
+      true,
+    );
+    expect(root.querySelector(".server-down")?.textContent).toBe(
+      "Server down. Quiz is off.",
+    );
     root.remove();
   });
 
@@ -329,7 +493,13 @@ describe("review quiz button", () => {
     const root = document.createElement("div");
     document.body.append(root);
     const onQuiz = vi.fn();
-    renderReview(root, [row(1, "a")], handlers({ onQuiz }), { sort: "name", order: "direct" }, false);
+    renderReview(
+      root,
+      [row(1, "a")],
+      handlers({ onQuiz }),
+      { sort: "name", order: "direct" },
+      false,
+    );
     root.querySelector<HTMLButtonElement>("button.quiz")?.click();
     expect(onQuiz).toHaveBeenCalled();
     root.remove();

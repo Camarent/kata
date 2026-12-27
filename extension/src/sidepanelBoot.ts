@@ -10,6 +10,7 @@ import { originPattern } from "./sidepanelSignIn";
 import { buildPanelHandlers, clearPanelSession } from "./sidepanelHandlers";
 import { panelSend } from "./panelSend";
 import { loadPanelCourses, loadPanelLists } from "./sidepanelCourse";
+import { coursePoll } from "./coursePoll";
 import { ENGINE_MISSING_STORAGE_KEY, loadEngineMissing, loadModelFallback } from "./engineStatus";
 import { loadLocalModelSettings } from "./localModel";
 import { localModelHandlers } from "./sidepanelLocalModel";
@@ -126,13 +127,15 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
     requestCurrentSite: () => requestActiveSite(api),
     addCurrentSite: (origin) => send<void>({ type: "panel:addCurrentSite", origin }),
   });
-  const link = api.fetchFn === undefined ? undefined : linkProbe({ state, area: api.storage.local, draw, fetchFn: api.fetchFn });
+  // Courses queued or running reload by themselves until none is in progress; the poll ends on pagehide below.
+  const courseRefresh = coursePoll({ state, reload: () => loadPanelCourses(api, state), draw });
+  const link = api.fetchFn === undefined ? undefined : linkProbe({ state, area: api.storage.local, draw, fetchFn: api.fetchFn, flush: () => send<unknown>({ type: "panel:flush" }) });
   // The panel's direct core calls send the stored OIDC access token; the background worker owns the refresh, so a 401 re-reads the store.
   const bearer: BearerSource = {
     accessToken: async () => (await tokens.loadOidcTokens())?.accessToken ?? null,
     refresh: async () => (await tokens.loadOidcTokens())?.accessToken ?? null,
   };
-  const handlers = buildPanelHandlers({ api, state, tokens, bearer, draw, send, examMode, localModel, cloudKey, settingsPages, ...(link === undefined ? {} : { onRetry: link.run }) });
+  const handlers = buildPanelHandlers({ api, state, tokens, bearer, draw, send, examMode, localModel, cloudKey, settingsPages, startCoursePoll: () => courseRefresh.start(), ...(link === undefined ? {} : { onRetry: link.run }) });
 
   // Chunk progress of a running scan updates the strip on the Scan tab as each event arrives.
   api.runtime.onMessage?.addListener((message) => {
@@ -201,6 +204,8 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
     link.start();
     root.ownerDocument.defaultView?.addEventListener("pagehide", () => link.stop());
   }
+  courseRefresh.start();
+  root.ownerDocument.defaultView?.addEventListener("pagehide", () => courseRefresh.stop());
   // The keepalive port runs while the panel is open; closing the page stops its ping and disconnects.
   const connect = api.runtime.connect?.bind(api.runtime);
   const view = root.ownerDocument.defaultView;

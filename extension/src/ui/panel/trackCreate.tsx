@@ -1,7 +1,7 @@
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 import { mountPreactRoot } from "../jsx/mount";
-import { SIGNIN_TEXT, TRACK_CREATE_TEXT } from "../strings";
+import { SIGNIN_TEXT, TRACK_BUDGET_INVALID, TRACK_CREATE_TEXT } from "../strings";
 import { userMessage } from "../userMessage";
 
 const {
@@ -61,7 +61,10 @@ function TrackCreate({ state, handlers }: TrackCreateViewProps): JSX.Element {
     const minutes = fieldText(data, "minutes");
     if (minutes !== "") {
       const value = Number(minutes);
-      if (!Number.isInteger(value) || value <= 0) return;
+      if (!Number.isInteger(value) || value <= 0) {
+        setMessage(TRACK_BUDGET_INVALID);
+        return;
+      }
       input.minutes = value;
     }
     if (input.name === "" || input.deadline === "") return;
@@ -109,7 +112,7 @@ function TrackCreate({ state, handlers }: TrackCreateViewProps): JSX.Element {
 
 /**
  * Create-track form: name, goal, deadline and an optional time budget in minutes. A blank name or
- * deadline, or a time budget that is not a positive whole number, sends nothing. While onCreate runs the submit is disabled.
+ * deadline sends nothing. A time budget that is not a positive whole number shows its error line and sends nothing. While onCreate runs the submit is disabled.
  * A rejected save shows "Server not reachable." when the core is offline or times out, else "Could not create the track.".
  */
 export function renderTrackCreate(props: TrackCreateProps, handlers: TrackCreateHandlers): HTMLElement {

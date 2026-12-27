@@ -21,7 +21,7 @@ import type { PanelChromeLike } from "./sidepanelBoot";
 import type { TokenStore } from "./tokenStore";
 import type { SettingsPage } from "./ui/panel/settingsHome";
 import type { SortKey, SortOrder } from "./ui/sortControl";
-import { CoreClient, createStudyReport, getStudyProfile, type BearerSource } from "./coreClient";
+import { CoreClient, createStudyReport, type BearerSource } from "./coreClient";
 export { panelSend } from "./panelSend";
 import { REQUEST_TIMEOUT_MS } from "./config";
 import { ignoredClientHandlers } from "./ui/panel/ignoredList";
@@ -60,6 +60,8 @@ export interface PanelHandlerDeps {
   settingsPages?: SettingsPageHandlers;
   /** Re-runs the server link probe at once (the connection detail's Retry now). */
   onRetry?: () => Promise<void>;
+  /** Starts the Courses list poll after a course create or regenerate; unset means no poll. */
+  startCoursePoll?: () => void;
   /** Reads a pasted source into track tree rows for one track; unset means the production reader (panel:readTrackSource). */
   readSource?: (trackId: number, body: string) => Promise<readonly TrackTreeInput[]>;
 }
@@ -105,7 +107,7 @@ function queuedMarkView(mark: QueuedMark): QueuedMarkView {
 
 /** Builds every handler the side panel renders with; the closures share deps.state and redraw with deps.draw. */
 export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
-  const { api, state, tokens, bearer, draw, send, examMode, localModel, cloudKey, settingsPages, onRetry } = deps;
+  const { api, state, tokens, bearer, draw, send, examMode, localModel, cloudKey, settingsPages, onRetry, startCoursePoll } = deps;
 
   /** Shows a sign-in or server message on the status line. */
   const notice = (text: string): void => {
@@ -117,6 +119,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
   const loadCourses = async (): Promise<void> => {
     try {
       await loadPanelCourses(api, state);
+      startCoursePoll?.();
     } finally {
       await loadPanelLists(api, state);
     }
@@ -213,18 +216,6 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     },
   };
 
-  /** Loads the study profile for the settings home's notifications switch, then redraws; a failed load leaves the switch off the home. */
-  const loadStudyProfile = async (): Promise<void> => {
-    const client = allowlistClient();
-    if (client === null) return;
-    try {
-      state.studyProfile = await getStudyProfile(client);
-    } catch {
-      state.studyProfile = null;
-    }
-    draw();
-  };
-
   const matchHandlers = buildMatchHandlers({ state, draw, notice, client: allowlistClient, area: (api.storage as PanelChromeLike["storage"] | undefined)?.local, userMessage });
 
   /** Back from the ignored list page to the settings home. */
@@ -239,13 +230,14 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     draw();
   };
 
-  const courses = courseHandlers({ api, state, draw });
+  const courses = courseHandlers({ api, state, draw, startCoursePoll });
   const review = reviewHandlers({ api, state, draw });
 
   const handlers: PanelHandlers = {
     localModel,
     cloudKey,
     settingsPages,
+    ...(bearer === undefined ? {} : { bearer }),
     ...(onRetry === undefined ? {} : { onRetry }),
     ...examMode.handlers,
     onOpenExamImport: examMode.openImport,
@@ -325,9 +317,11 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
         await reloadTracks();
         return;
       }
-      if (tab === "settings") {
-        // The home draws at once; the profile load redraws when it lands, so a slow core does not hold the tab.
-        void loadStudyProfile();
+      // The Courses tab counts come from the core: a page change may have moved them, so both lists reload.
+      if (tab === "courses") {
+        await loadPanelCourses(api, state);
+        startCoursePoll?.();
+        await loadPanelLists(api, state);
       }
       if (tab === "scan") void matchHandlers.loadMatchQuestions();
       draw();
@@ -373,6 +367,8 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     },
 
     async onOpenSettingsPage(page: SettingsPage) {
+      // The Open Settings button sits on the Scan tab: the Settings tab must show, or the page stays hidden.
+      state.tab = "settings";
       if (page === "cloudKey") {
         await cloudKey?.onOpen();
         return;

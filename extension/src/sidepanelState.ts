@@ -1,4 +1,5 @@
 import type { EngineMissing } from "./engineStatus";
+import type { ListEditError } from "./ui/panel/listEdit";
 import type { ScanUsage } from "./scanUsage";
 import type { CourseLink, ReviewRow } from "./messages";
 import type { CourseConcept } from "./coreClientCourses";
@@ -18,10 +19,8 @@ import type { LocalModelView } from "./ui/panel/LocalModelForm";
 import type { QueuedMarkView } from "./ui/panel/offlineQueue";
 import type { ScanStripChunk } from "./ui/panel/scanStrip";
 import type { SettingsPage } from "./ui/panel/settingsHome";
-import type { StudyProfileOut } from "./coreClientStudy";
 import type { ThemeChoice } from "./ui/panel/settingsPages";
 import type { ChoiceRun } from "./ui/choiceQuizRun";
-import type { ListEditError } from "./ui/panel/listEdit";
 import type { TrackDetailView } from "./ui/panel/trackDetail";
 import type { TracksTabProps } from "./ui/panel/tracksTab";
 import type { SortKey, SortOrder } from "./ui/sortControl";
@@ -73,6 +72,8 @@ export interface ListScreenState {
   deleteOpen?: boolean;
   /** True when the last delete-list call was refused: the delete screen shows its error line. */
   deleteFailed?: boolean;
+  /** The rename-list screen over this detail: the typed name and the error of the last save. Unset or null when closed. */
+  rename?: { name: string; error: ListEditError } | null;
 }
 
 /** Live progress of the chunk scan: the latest state per chunk in arrival order; `running` while the scan is in flight. */
@@ -251,6 +252,8 @@ export interface PanelState {
   trackGoalIds?: Record<number, number> | undefined;
   /** Set when the sources of a track detail were refused; the detail then shows its could-not-load state. */
   trackSourcesError?: { trackId: number } | undefined;
+  /** Set when the last panel:deleteTrack of the open track detail was refused; the detail shows its error line. Cleared when a detail opens or the delete succeeds. */
+  trackDeleteFailed?: boolean | undefined;
   /** Add-source send state: "reading" while a pasted source is in flight (a second submit is ignored), "failed" when it was refused or the track has no goal. Cleared when the screen closes. */
   sourceAddStatus?: "idle" | "reading" | "failed" | undefined;
   /** Paste box of the add-source screen: unset means the box is closed, a string means it is open with that text. Cleared when the screen is left or a read succeeds. */
@@ -287,8 +290,6 @@ export interface PanelState {
   cloudKey?: CloudKeyView;
   /** Values the store-backed settings pages show; read when one of those pages opens. */
   settings?: SettingsView;
-  /** Study profile for the settings home's notifications switch; unset until loaded, null when the load failed. */
-  studyProfile?: StudyProfileOut | null;
   /** Sign-out confirm on the connection page: null or unset shows the page; failed after a refused sign-out. */
   signOutConfirm?: { failed: boolean } | null;
 }

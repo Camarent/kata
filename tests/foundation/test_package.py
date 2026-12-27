@@ -49,7 +49,8 @@ def test_tool_sections_present() -> None:
     assert tool["mypy"]["strict"] is True
     pytest_cfg = tool["pytest"]["ini_options"]
     assert pytest_cfg["testpaths"] == ["tests"]
-    assert pytest_cfg["pythonpath"] == ["core", "reader"]
+    # The repo root comes first so tests.* imports resolve (pyproject pythonpath, see git log acfaa0f3).
+    assert pytest_cfg["pythonpath"] == [".", "core", "reader"]
 
 
 def test_version_exposed() -> None:

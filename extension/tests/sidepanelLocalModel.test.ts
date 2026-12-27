@@ -186,6 +186,41 @@ function stubPanelHandlers(): PanelHandlers {
 }
 
 describe("localModelHandlers save through the panel draw", () => {
+  const failingArea = (): StorageArea => ({
+    ...memoryArea(),
+    set: () => Promise.reject(new Error("quota exceeded")),
+  });
+
+  it.each([
+    ["a model check", memoryArea, true, "check"],
+    ["a save the browser refuses", memoryArea, false, "save"],
+    ["a save that fails to write", failingArea, true, "save"],
+  ] as const)("keeps a typed host across %s", async (_name, area, granted, action) => {
+    const root = document.createElement("main");
+    document.body.append(root);
+    try {
+      const state: PanelState = { ...panelState(), tab: "settings", settingsPage: "models", session: { baseUrl: "http://localhost:8000", token: "t" } };
+      const handlers = localModelHandlers({
+        area: area(),
+        fetchFn: offlineFetch,
+        permissions: permissionsApi(granted),
+        state,
+        draw: () => renderPanel(root, state, stubPanelHandlers()),
+      });
+      renderPanel(root, state, stubPanelHandlers());
+      const host = root.querySelector<HTMLInputElement>("input[aria-label='Host']");
+      if (host === null) throw new Error("host input missing");
+      host.value = "10.0.0.5";
+
+      if (action === "check") await handlers.onCheck();
+      else await handlers.onSave({ ...DEFAULT_LOCAL_MODEL_SETTINGS, host: "10.0.0.5" });
+
+      expect(root.querySelector<HTMLInputElement>("input[aria-label='Host']")?.value).toBe("10.0.0.5");
+    } finally {
+      root.remove();
+    }
+  });
+
   it("clears the saved flag after its draw and keeps a host typed after the save", async () => {
     const root = document.createElement("main");
     document.body.append(root);

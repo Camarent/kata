@@ -12,6 +12,7 @@ import type { PanelState } from "../src/sidepanelState";
 import { renderCoursePage } from "../src/ui/panel/coursePage";
 import { renderCoursesTab } from "../src/ui/panel/coursesTab";
 import {
+  COURSE_STATE_TEXT,
   REVIEW_TEXT,
   TEXT_COURSE_DETAIL,
   TEXT_COURSE_GENERATE,
@@ -102,16 +103,16 @@ describe("courses tab, one test per inventory state", () => {
 
   it("lists each ready course with Open course", () => {
     const h = handlers();
-    root.append(renderCoursesTab(h, { courses: [course], loadFailed: false, serverDown: false, onGenerate: vi.fn() }));
+    root.append(renderCoursesTab(h, { courses: [{ ...course, state: "ready" }], loadFailed: false, serverDown: false, onGenerate: vi.fn() }));
     expect(textsOf(root, "h2")).toEqual([TEXT_COURSES_TAB[0]]);
-    expect(textsOf(root, "li span")).toEqual(["Linear algebra", "Version 2"]);
+    expect(textsOf(root, "li span")).toEqual(["Linear algebra", "Version 2", COURSE_STATE_TEXT.ready]);
     buttonNamed(root, TEXT_COURSES_TAB[5]).click();
     expect(h.onOpenCoursePreview).toHaveBeenCalledWith(7);
   });
 
   it("shows the course version from the course, not a constant", () => {
-    root.append(renderCoursesTab(handlers(), { courses: [{ ...course, version: 3 }], loadFailed: false, serverDown: false, onGenerate: vi.fn() }));
-    expect(textsOf(root, "li span")).toEqual(["Linear algebra", "Version 3"]);
+    root.append(renderCoursesTab(handlers(), { courses: [{ ...course, version: 3, state: "ready" }], loadFailed: false, serverDown: false, onGenerate: vi.fn() }));
+    expect(textsOf(root, "li span")).toEqual(["Linear algebra", "Version 3", COURSE_STATE_TEXT.ready]);
   });
 
   it("shows the empty text when there are no courses and no lists", () => {

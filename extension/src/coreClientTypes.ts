@@ -75,9 +75,6 @@ export type PageMarks = Schemas["PageMarksOut"];
 /** Concept counts and concept list of one topic (`GET /scan/overview`). */
 export type TopicOverview = Schemas["ScanOverviewOut"];
 
-/** One answer of `POST /lesson-check`. `state` is "abstain" when the core has no evidence. */
-export type LessonCheckResult = Schemas["ConceptCheckOut"];
-
 /** A course progress document: item id to {ok, bad} counts (the core checks the shape). */
 export type ProgressDoc = NonNullable<Schemas["ProgressGetOut"]["doc"]>;
 

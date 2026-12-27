@@ -22,7 +22,7 @@ import { createPageTextLimiter, PAGE_TEXT_MAX_CHARS } from "./examModePageText";
 import { createExamModeQueue, type ExamModeQueue, type ExamModeSend } from "./examModeQueue";
 import type { ProgressBridge } from "./progressBridge";
 import { type RelayLoop, startLocalRelay } from "./relayLoop";
-import { wireKeepalivePort, wireRelayAlarm } from "./relayKeepalive";
+import { type RelayAlarmsApi, wireKeepalivePort, wireRelayAlarm } from "./relayKeepalive";
 
 export type { ChromeLike, PanelReply } from "./messages";
 export type { Backend, ServerSignIn } from "./backgroundBackend";
@@ -206,6 +206,24 @@ export function wireBackground(api: ChromeLike, backend: Backend, exam?: ExamRea
   });
 }
 
+/**
+ * One relay alarm tick: restarts the relay loop if idle and sends the queued marks, so they go out
+ * while the panel is closed. A failed flush stays queued and is logged.
+ */
+export function relayAlarmTick(startRelayIfIdle: () => void, flush: () => Promise<unknown>): void {
+  startRelayIfIdle();
+  flush().catch((err: unknown) => console.error(err));
+}
+
+/** Wires the relay alarm so each tick runs relayAlarmTick: restarts the relay and sends queued marks. */
+export function wireRelayAlarmFlush(
+  alarms: RelayAlarmsApi,
+  startRelayIfIdle: () => void,
+  flush: () => Promise<unknown>,
+): void {
+  wireRelayAlarm(alarms, () => relayAlarmTick(startRelayIfIdle, flush));
+}
+
 // The entry's backend and relay loop; undefined until the entry runs. Read through the getters below.
 let entryBackend: Backend | undefined;
 let entryRelay: RelayLoop | undefined;
@@ -244,5 +262,5 @@ if (typeof chrome !== "undefined" && chrome.action) {
   startRelayIfIdle();
   chrome.storage.onChanged.addListener(startRelayIfIdle);
   // The alarm restarts the loop when Chrome suspended the worker and ended it.
-  wireRelayAlarm(chrome.alarms, startRelayIfIdle);
+  wireRelayAlarmFlush(chrome.alarms, startRelayIfIdle, () => backend.flush());
 }

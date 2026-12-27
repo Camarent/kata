@@ -125,6 +125,7 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
     return { ok: true };
   },
   "panel:pending": async (backend) => ({ ok: true, data: await backend.pendingCount() }),
+  "panel:flush": async (backend) => ({ ok: true, data: await backend.flush() }),
   "panel:courses": async (backend) => ({ ok: true, data: await backend.courses() }),
   "panel:openCourse": async (backend, message) => {
     await backend.openCourse(message.courseId);
@@ -217,6 +218,7 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
   "panel:removeListItem": (backend, message) =>
     refusable(() => backend.removeConceptFromList(message.listId, message.conceptId)),
   "panel:deleteList": (backend, message) => refusable(() => backend.deleteNamedList(message.listId)),
+  "panel:renameList": (backend, message) => refusable(() => backend.renameNamedList(message.listId, message.name)),
 };
 
 /** Routes one panel message to the backend and returns its reply. */

@@ -1,5 +1,6 @@
 import type { ModelhostRequest, ModelhostResult, ReviewState } from "./messages";
 import type { ReviewSortChoice } from "./coreClientTypes";
+import type { BearerSource } from "./coreClient";
 import type {
   ConceptAlias,
   DecisionPoint,
@@ -145,6 +146,8 @@ export interface PanelHandlers {
   cloudKey?: CloudKeyHandlers;
   /** Connection, sites, jokes and appearance page actions; unset in tests that draw the Settings tab without it. */
   settingsPages?: SettingsPageHandlers;
+  /** Bearer of the signed-in session for the settings transcript screen's core client; unset sends no bearer. */
+  bearer?: BearerSource;
   /** Retry now on the connection detail and the queue screen; the button is hidden without it. */
   onRetry?: () => Promise<void>;
   /** Show unsynced marks on the connection detail; the button is hidden without it. */
@@ -197,6 +200,12 @@ export interface PanelHandlers {
   onCloseListDelete?: () => void;
   /** Delete-list screen: the undo window passed; the panel deletes the list. */
   onConfirmDeleteList?: () => void;
+  /** List-detail screen: the user chose Rename; the panel draws the rename screen. */
+  onOpenListRename?: () => void;
+  /** Rename-list screen: Cancel leaves the list name as it was. */
+  onCloseListRename?: () => void;
+  /** Rename-list screen: Save sends the typed name; a refused save keeps the screen open with its error line. */
+  onRenameList?: (name: string) => void;
   /** Tracks tab: the user opened one track; the panel draws its detail screen when it has one. */
   onOpenTrack?: (trackId: number) => void;
   /** Tracks tab: the user chose New track; the panel draws the create screen when it has one. */

@@ -152,11 +152,17 @@ export interface ReviewRow {
   onPage?: boolean;
 }
 
-/** A ready course the panel can open: its id, title, version and, when the core sends it, its creation time. */
+/** Where a course is in its build: waiting, being built, ready to open, or failed (`error` says why). */
+export type CourseState = "queued" | "running" | "ready" | "failed";
+
+/** A course in the Courses list: its id, title, version, build state and, when the core sends it, its creation time. */
 export interface CourseLink {
   id: number;
   title: string;
   version: number;
+  state: CourseState;
+  /** Core error text of a failed course; null or absent when the course did not fail. */
+  error?: string | null;
   /** Core creation time of the course; the Courses tab sorts by it as added. */
   created_at?: string;
   /** Concepts the course covers; the exam result looks up the course that covers a wrong concept. */
@@ -261,6 +267,7 @@ export type PanelMessage =
   | { type: "panel:review"; choice?: ReviewSortChoice }
   | { type: "panel:setConcept"; conceptId: number; state: ConceptMarkState }
   | { type: "panel:pending" }
+  | { type: "panel:flush" }
   | { type: "panel:courses" }
   | { type: "panel:openCourse"; courseId: number }
   | { type: "panel:deleteCourse"; courseId: number }
@@ -329,4 +336,5 @@ export type PanelMessage =
   | { type: "panel:listItems"; listId: number }
   | { type: "panel:addToList"; listName: string; conceptIds: number[] }
   | { type: "panel:removeListItem"; listId: number; conceptId: number }
-  | { type: "panel:deleteList"; listId: number };
+  | { type: "panel:deleteList"; listId: number }
+  | { type: "panel:renameList"; listId: number; name: string };

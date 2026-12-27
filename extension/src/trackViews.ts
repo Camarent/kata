@@ -97,7 +97,7 @@ export function renderTracksView(
           : "ready";
     return routeScreen(
       "track-detail",
-      { state: screenState, track, serverDown },
+      { state: screenState, trackId, track, serverDown, deleteFailed: state.trackDeleteFailed === true },
       handlers.trackDetail,
     );
   }

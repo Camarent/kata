@@ -1,4 +1,5 @@
 import { h, render, type ClassAttributes, type ComponentType, type HTMLAttributes } from "preact";
+import { hostForComponent, movedRootOf, noteMovedRoot } from "./keptHosts";
 
 /** A Web Awesome form control: a custom element whose value and checked state are properties, not attributes. */
 type WaControl = HTMLElement & { value: string; checked: boolean };
@@ -36,7 +37,7 @@ export function mountPreact<TProps extends object>(
   props: TProps,
   host?: HTMLElement,
 ): HTMLElement {
-  const target = host ?? document.createElement("div");
+  const target = hostForComponent(component, host);
   render(h(component, props), target);
   return target;
 }
@@ -46,7 +47,10 @@ export function mountPreact<TProps extends object>(
  * instead of the host. The root stays a child of the host until the caller moves it.
  */
 export function mountPreactRoot<TProps extends object>(component: ComponentType<TProps>, props: TProps): HTMLElement {
-  const root = mountPreact(component, props).firstElementChild;
+  const host = mountPreact(component, props);
+  // A caller moves the root out of its host, so a kept host may have no element child: use the root it had.
+  const root = host.firstElementChild ?? movedRootOf(host);
   if (!(root instanceof HTMLElement)) throw new Error("mountPreactRoot: the component must render one HTML element");
+  noteMovedRoot(host, root);
   return root;
 }

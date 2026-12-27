@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { CoreClient } from "../src/coreClient";
 import {
   blockState,
-  lessonCheck,
   listConceptMarks,
   listMarks,
   reviewConcepts,
@@ -160,58 +159,5 @@ describe("reviewConcepts", () => {
     expect(call?.url.searchParams.get("sort")).toBe("relevance");
     expect(call?.url.searchParams.get("order")).toBe("desc");
     expect(result).toEqual(rows);
-  });
-});
-
-describe("lessonCheck", () => {
-  it("posts the concept ids to /lesson-check and returns the results in input order", async () => {
-    const results = [
-      { concept_id: 3, label: "fractions", state: "abstain", source: "none", evidence: "" },
-      { concept_id: 4, label: "sum", state: "learning", source: "mark", evidence: "marked" },
-    ];
-    const { client, fetchImpl } = marksClient({ "POST /lesson-check": () => ({ results }) });
-    expect(await lessonCheck(client, [3, 4])).toEqual(results);
-    expect(fetchImpl.calls[0]?.method).toBe("POST");
-    expect(fetchImpl.calls[0]?.url.pathname).toBe("/lesson-check");
-    expect(fetchImpl.calls[0]?.body).toEqual({ concept_ids: [3, 4] });
-  });
-
-  it("joins a retrieval evidence list into its source refs", async () => {
-    const { client } = marksClient({
-      "POST /lesson-check": () => ({
-        results: [
-          {
-            concept_id: 3,
-            label: "fractions",
-            state: "known",
-            source: "retrieval",
-            evidence: [
-              { source_ref: "a", score: 0.9 },
-              { source_ref: "b", score: 0.7 },
-            ],
-          },
-        ],
-      }),
-    });
-    expect(await lessonCheck(client, [3])).toEqual([
-      { concept_id: 3, label: "fractions", state: "known", source: "retrieval", evidence: "a, b" },
-    ]);
-  });
-
-  it("accepts a mark state the core passes through and rejects an unknown state, naming the value", async () => {
-    const { client } = marksClient({
-      "POST /lesson-check": () => ({
-        results: [{ concept_id: 3, label: "fractions", state: "new", source: "mark", evidence: "" }],
-      }),
-    });
-    expect(await lessonCheck(client, [3])).toEqual([
-      { concept_id: 3, label: "fractions", state: "new", source: "mark", evidence: "" },
-    ]);
-    const bogus = marksClient({
-      "POST /lesson-check": () => ({
-        results: [{ concept_id: 3, label: "fractions", state: "bogus", source: "mark", evidence: "" }],
-      }),
-    });
-    await expect(lessonCheck(bogus.client, [3])).rejects.toThrow('Unexpected lesson check state "bogus" from the core');
   });
 });

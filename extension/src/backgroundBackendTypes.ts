@@ -195,6 +195,7 @@ export interface Backend {
   listListItems(listId: number): Promise<ListItem[]>;
   removeConceptFromList(listId: number, conceptId: number): Promise<void>;
   deleteNamedList(listId: number): Promise<void>;
+  renameNamedList(listId: number, name: string): Promise<NamedList>;
   /** Adds concepts to the list called `listName`; returns how many were added. */
   addToList(listName: string, conceptIds: number[]): Promise<number>;
   /** Summary of a page: the cached one or a queued job id. */

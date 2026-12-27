@@ -219,18 +219,6 @@ describe("CoreClient routes", () => {
     expect(calls[0].body).toEqual({ state: "new", evidence: "" });
   });
 
-  it("lessonCheck posts concept_ids to /lesson-check and returns the results array", async () => {
-    const results = [
-      { concept_id: 3, label: "fractions", state: "abstain", source: "none", evidence: "" },
-    ];
-    const { fn, calls } = fakeRoute("POST /lesson-check", { results });
-    const client = new CoreClient({ baseUrl: BASE, auth: fakeAuth(["t"]), timeoutMs: 1000, fetchImpl: fn });
-    expect(await client.lessonCheck([3, 4])).toEqual(results);
-    expect(calls[0].method).toBe("POST");
-    expect(calls[0].url).toBe(`${BASE}/lesson-check`);
-    expect(calls[0].body).toEqual({ concept_ids: [3, 4] });
-  });
-
   it("sends no Authorization header when there is no token", async () => {
     const { fn, calls } = fakeRoute("GET /marks", []);
     const client = new CoreClient({ baseUrl: `${BASE}/`, timeoutMs: 1000, fetchImpl: fn });
@@ -370,11 +358,12 @@ describe("CoreClient course create, delete and limits", () => {
     version: 1,
   };
 
-  it("listCoursesMeta returns ready items plus limit and total", async () => {
-    const items = [ready, { ...ready, id: 1, status: "building" }];
+  it("listCoursesMeta returns courses of every status plus limit and total", async () => {
+    const building = { ...ready, id: 1, status: "building" };
+    const items = [ready, building];
     const { fn, calls } = fakeRoute("GET /v1/courses", { items, next_before_id: null, limit: 10, total: 2 });
     const client = new CoreClient({ baseUrl: BASE, auth: fakeAuth(["t"]), timeoutMs: 500, fetchImpl: fn });
-    expect(await client.courses.listCoursesMeta()).toEqual({ items: [ready], limit: 10, next_before_id: null, total: 2 });
+    expect(await client.courses.listCoursesMeta()).toEqual({ items, limit: 10, next_before_id: null, total: 2 });
     expect(calls[0].method).toBe("GET");
     expect(calls[0].url).toBe(`${BASE}/v1/courses`);
   });

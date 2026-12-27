@@ -48,15 +48,15 @@ interface ScanStripProps {
   onRetryScan?: () => void;
   /** Re-runs every failed chunk; shown only on a partial failure (some chunks failed, some succeeded). */
   onRetryFailed?: () => void;
-  /** Opens the Settings page the failure's next step names; shown on the error when errorAction is settings. */
-  onOpenSettings?: () => void;
+  /** Opens the Settings page the failure's next step names; shown on the error when errorAction is set. */
+  onOpenSettings?: (page: FailureAction) => void;
   /** Copyable details of the failed scan's job (code, provider outcomes); shown only on a failed scan. */
   failureDetails?: string;
   /** Context lines of the whole-failure details: job id and time, each when known. A chunk line appears only on a per-chunk row. */
   failureContext?: FailureDetailsContext;
   /** The failed scan's error text; shown under the status line, before the Details disclosure. */
   errorText?: string;
-  /** The next step the failure names; "settings" adds the Open Settings button to the error. */
+  /** The next step the failure names: its Settings page; the action adds the Open Settings button to the error. */
   errorAction?: FailureAction;
   /** The engine note the last failed job stored; a no_engine chunk row reads its images copy when it is "images". */
   engineMissing?: EngineMissing | null;
@@ -174,8 +174,10 @@ export function renderScanStrip(props: ScanStripProps): HTMLElement {
   wrap.append(strip);
   if (failed && props.errorText !== undefined) {
     const error = errorBanner(props.errorText);
-    if (props.errorAction === "settings" && props.onOpenSettings !== undefined) {
-      error.append(button(SCAN_STATUS_COPY.openSettings, props.onOpenSettings, "scan-open-settings"));
+    const openSettings = props.onOpenSettings;
+    const settingsPage = props.errorAction;
+    if (settingsPage !== undefined && openSettings !== undefined) {
+      error.append(button(SCAN_STATUS_COPY.openSettings, () => openSettings(settingsPage), "scan-open-settings"));
     }
     wrap.append(error);
   }

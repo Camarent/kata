@@ -2,6 +2,7 @@ import type { JSX } from "preact";
 import { useRef, useState } from "preact/hooks";
 import type { ReviewState } from "../../messages";
 import { mountPreact } from "../jsx/mount";
+import { runInCallback } from "../jsx/keptHosts";
 import "../jsx/webAwesomeTags";
 import { renderStateMenu } from "../stateMenu";
 import { TEXT_QUIZ_END } from "../strings";
@@ -53,7 +54,7 @@ function QuizEndRow({ concept, actions }: { concept: QuizEndConcept; actions: Qu
   const attachMenu = (slot: HTMLElement | null): void => {
     if (slot === null) return;
     if (menu.current === null || menuState.current !== pressed) {
-      menu.current = renderStateMenu(pressed, (state) => latestMark.current(state), "wa-button");
+      menu.current = runInCallback(() => renderStateMenu(pressed, (state) => latestMark.current(state), "wa-button"));
       menuState.current = pressed;
     }
     slot.replaceChildren(menu.current);

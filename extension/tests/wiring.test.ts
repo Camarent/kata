@@ -361,18 +361,15 @@ describe("background wiring", () => {
     expect(reply).toEqual({ ok: false, error: "page cannot be scanned: browser_page" });
   });
 
-  it("review merges each concept mark with its lesson check, mark state wins", async () => {
+  it("review lists the core's concepts, a mark's state and evidence win, an unmarked concept has state null", async () => {
     const area = memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080" } });
     const fetchImpl = fakeCoreFetch({
-      "POST /lesson-check": () => ({
-        results: [
-          { concept_id: 1, label: "A", state: "abstain", source: "", evidence: "" },
-          { concept_id: 2, label: "B", state: "learning", source: "", evidence: "from check" },
-        ],
-      }),
+      "GET /v1/review/concepts": () => [
+        { concept_id: 1, label: "A", state: "known", added_at: "", last_viewed_at: null, relevance: 0 },
+        { concept_id: 2, label: "B", state: "learning", added_at: "", last_viewed_at: null, relevance: 0 },
+      ],
       "GET /concepts/marks": () => [
         { concept_id: 1, label: "A", state: "known", evidence: "marked", created_at: "", updated_at: "" },
-        { concept_id: 2, label: "B", state: "new", evidence: "", created_at: "", updated_at: "" },
       ],
     });
     const chrome = fakeChrome();
@@ -382,23 +379,23 @@ describe("background wiring", () => {
       ok: true,
       data: [
         { conceptId: 1, label: "A", state: "known", evidence: "marked", onPage: false },
-        { conceptId: 2, label: "B", state: "new", evidence: "", onPage: false },
+        { conceptId: 2, label: "B", state: null, evidence: "", onPage: false },
       ],
     });
-    const checkCall = fetchImpl.calls.find((call) => call.url.pathname.endsWith("/lesson-check"));
-    expect(checkCall?.body).toEqual({ concept_ids: [1, 2] });
   });
 
-  it("review with no concept marks returns no rows and makes no lesson-check call", async () => {
+  it("review with no concept marks still lists the core's concepts, unmarked", async () => {
     const area = memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080" } });
     const fetchImpl = fakeCoreFetch({
       "GET /concepts/marks": () => [],
+      "GET /v1/review/concepts": () => [
+        { concept_id: 3, label: "C", state: "new", added_at: "", last_viewed_at: null, relevance: 0 },
+      ],
     });
     const chrome = fakeChrome();
     wireBackground(chrome.api, createBackend(chrome.api, area, fetchImpl));
     const reply = (await chrome.send({ type: "panel:review" })) as PanelReply;
-    expect(reply).toEqual({ ok: true, data: [] });
-    expect(fetchImpl.calls.some((call) => call.url.pathname.endsWith("/lesson-check"))).toBe(false);
+    expect(reply).toEqual({ ok: true, data: [{ conceptId: 3, label: "C", state: null, evidence: "", onPage: false }] });
   });
 
   it("setConcept PUTs the new state of one concept mark", async () => {
@@ -488,13 +485,20 @@ describe("background wiring", () => {
   }
   const signedInArea = () => memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080" } });
 
-  it("courses lists only the ready courses, as id, title, created_at and concept_ids, with the limit and total", async () => {
+  it("courses lists every course with its build state, as id, title, state, error, created_at and concept_ids, with the limit and total", async () => {
     const chrome = fakeChrome();
     wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), courseFetch("http://127.0.0.1:8080/c/4/")));
     const reply = (await chrome.send({ type: "panel:courses" })) as PanelReply;
     expect(reply).toEqual({
       ok: true,
-      data: { items: [{ id: 4, title: "Course 4", version: 1, created_at: "", concept_ids: [] }], limit: 5, total: 2 },
+      data: {
+        items: [
+          { id: 4, title: "Course 4", version: 1, state: "ready", error: null, created_at: "", concept_ids: [] },
+          { id: 5, title: "Course 5", version: 1, state: "running", error: null, created_at: "", concept_ids: [] },
+        ],
+        limit: 5,
+        total: 2,
+      },
     });
   });
 
@@ -1298,9 +1302,9 @@ describe("background concept scan and rescan", () => {
   it("review marks concepts on the page only while the active tab shows the scanned page", async () => {
     const fetchImpl = fakeCoreFetch({
       ...conceptHandlers(CONCEPT_OUTPUT),
-      "POST /lesson-check": () => ({
-        results: [{ concept_id: 10, label: "alpha", state: "known", source: "", evidence: "" }],
-      }),
+      "GET /v1/review/concepts": () => [
+        { concept_id: 10, label: "alpha", state: "known", added_at: "", last_viewed_at: null, relevance: 0 },
+      ],
       "GET /concepts/marks": () => [
         { concept_id: 10, label: "alpha", state: "known", evidence: "", created_at: "", updated_at: "" },
       ],

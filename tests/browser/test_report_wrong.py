@@ -24,8 +24,13 @@ CONCEPT_NAME = "pan"
 SCAN_BUTTON_SELECTOR = "section.scan-results button.scan-page"
 CONCEPT_ROW_SELECTOR = "section.scan-results li.graph-concept"
 REPORT_BUTTON_SELECTOR = f"{CONCEPT_ROW_SELECTOR} button.report-wrong-button"
+REPORT_SEND_SELECTOR = f"{CONCEPT_ROW_SELECTOR} button.report-wrong-send"
 REPORT_STATUS_SELECTOR = f"{CONCEPT_ROW_SELECTOR} span.report-wrong-status"
 REPORT_SENT_TEXT = "Sent"
+PHONE_VIEWPORT = (390, 844)
+# A concept row with the report control closed is at most two text lines high (row decision, 55 px).
+ROW_MAX_HEIGHT_PX = 55
+ROW_HEIGHT_SCRIPT = "return arguments[0].getBoundingClientRect().height;"
 STUB_CONCEPT = {
     "word": "pan",
     "conceptId": 7,
@@ -77,6 +82,7 @@ def test_report_wrong_in_graph_view_sends_the_concept_report(
 ) -> None:
     driver.get(f"{page_server}{LESSON_PATH}")
     driver.switch_to.new_window("tab")
+    driver.set_window_size(*PHONE_VIEWPORT)
     open_panel(driver, browser_name)
     routes = {
         **STUB_ROUTES,
@@ -105,7 +111,18 @@ def test_report_wrong_in_graph_view_sends_the_concept_report(
                 f"return !!document.querySelector('{REPORT_BUTTON_SELECTOR}')"
             ),
         )
+        row = driver.find_element("css selector", CONCEPT_ROW_SELECTOR)
+        row_height = driver.execute_script(ROW_HEIGHT_SCRIPT, row)
+        assert row_height <= ROW_MAX_HEIGHT_PX, row_height
         driver.find_element("css selector", REPORT_BUTTON_SELECTOR).click()
+        wait_until(
+            driver,
+            PANEL_WAIT_SECONDS,
+            lambda d: d.execute_script(
+                f"return !!document.querySelector('{REPORT_SEND_SELECTOR}')"
+            ),
+        )
+        driver.find_element("css selector", REPORT_SEND_SELECTOR).click()
         wait_text(driver, REPORT_STATUS_SELECTOR, REPORT_SENT_TEXT)
     assert f"POST {STUDY_REPORTS_PATH}" in received, received
     sent = [

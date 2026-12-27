@@ -19,23 +19,30 @@ export async function loadPanelLists(api: Pick<PanelChromeLike, "runtime">, stat
   state.lists = Array.isArray(lists) ? (lists as NamedList[]) : [];
 }
 
-/** Ready courses for the Courses tab; a refused list leaves it empty and marks the load as failed. */
+/**
+ * Ready courses for the Courses tab. A refused reply keeps the list already shown (so a refused reload does not
+ * blank the tab or stop the course poll) and marks the load as failed.
+ */
 export async function loadPanelCourses(api: Pick<PanelChromeLike, "runtime">, state: PanelState): Promise<void> {
   const reply = await api.runtime.sendMessage({ type: "panel:courses" });
-  const list = reply.ok ? (reply.data as CourseList | undefined) : undefined;
-  state.courses = list && Array.isArray(list.items) ? list.items : [];
+  if (reply.ok) {
+    const list = reply.data as CourseList | undefined;
+    state.courses = list && Array.isArray(list.items) ? list.items : [];
+  }
   state.coursesFailed = !reply.ok;
 }
 
 /**
- * The first listed course whose concept_ids include one of the given concept ids, in list order;
- * undefined when no listed course covers any of them.
+ * The first listed ready course whose concept_ids include one of the given concept ids, in list order;
+ * undefined when no listed ready course covers any of them.
  */
 export function courseForConcepts(
   courses: readonly CourseLink[] | undefined,
   conceptIds: readonly number[],
 ): CourseLink | undefined {
-  return courses?.find((course) => (course.concept_ids ?? []).some((id) => conceptIds.includes(id)));
+  return courses?.find(
+    (course) => course.state === "ready" && (course.concept_ids ?? []).some((id) => conceptIds.includes(id)),
+  );
 }
 
 /**
@@ -102,6 +109,8 @@ export function courseHandlers(deps: {
   api: Pick<PanelChromeLike, "runtime">;
   state: PanelState;
   draw: () => void;
+  /** Starts the Courses list poll after a create or regenerate, when the new build is still in progress. */
+  startCoursePoll?: () => void;
 }): Pick<
   PanelHandlers,
   | "onOpenCourse"
@@ -124,8 +133,11 @@ export function courseHandlers(deps: {
   | "onNewList"
   | "onCloseListCreate"
   | "onCreateList"
+  | "onOpenListRename"
+  | "onCloseListRename"
+  | "onRenameList"
 > {
-  const { api, state, draw } = deps;
+  const { api, state, draw, startCoursePoll } = deps;
   const loadCourses = (): Promise<void> => loadPanelCourses(api, state);
   return {
     onOpenGenerate: () => {
@@ -199,8 +211,39 @@ export function courseHandlers(deps: {
         conceptId: concept.concept_id,
       });
       if (!reply.ok) throw new Error(reply.error);
+      // The Lists section counts come from the core too: reload them with the items.
+      await loadPanelLists(api, state);
       // Reload the items so the detail shows what the core now holds.
       await loadListItems(api, screen, () => state.listScreen === screen, list.id, draw);
+    },
+    onOpenListRename() {
+      const screen = state.listScreen;
+      if (screen === null || screen === undefined) return;
+      screen.rename = { name: screen.name, error: null };
+      draw();
+    },
+    onCloseListRename() {
+      const screen = state.listScreen;
+      if (screen === null || screen === undefined) return;
+      screen.rename = null;
+      draw();
+    },
+    async onRenameList(name: string) {
+      const screen = state.listScreen;
+      const list = state.lists?.find((listed) => listed.name === screen?.name);
+      if (screen === undefined || screen === null || list === undefined) return;
+      const reply = await api.runtime.sendMessage({ type: "panel:renameList", listId: list.id, name });
+      if (!reply.ok) {
+        // A duplicate name (409) gets its own line; the typed name stays in the field for another try.
+        screen.rename = { name, error: reply.status === 409 ? "duplicate" : "save" };
+        draw();
+        return;
+      }
+      // The detail title and the Lists section both show the new name.
+      screen.name = name;
+      screen.rename = null;
+      await loadPanelLists(api, state);
+      draw();
     },
     onOpenListDelete() {
       if (state.listScreen === null || state.listScreen === undefined) return;
@@ -254,11 +297,21 @@ export function courseHandlers(deps: {
     async onCreateCourse(title: string, listId?: number) {
       await panelSend<void>(api, { type: "panel:createCourse", title, listId });
       await loadCourses();
+      startCoursePoll?.();
       draw();
     },
     async onRegenerateCourse(courseId: number) {
       await panelSend<void>(api, { type: "panel:regenerateCourse", courseId });
       await loadCourses();
+      startCoursePoll?.();
+      // An open preview of this course takes the new version and its concepts, as a fresh open would.
+      const course = state.courses?.find((listed) => listed.id === courseId);
+      if (state.coursePreview?.courseId === courseId && course !== undefined) {
+        const preview: CoursePreviewState = { courseId, title: course.title, version: course.version };
+        state.coursePreview = preview;
+        draw();
+        await loadConcepts(api, preview, () => state.coursePreview === preview, courseId, draw);
+      }
       draw();
     },
     async onDeleteCourse(courseId: number) {

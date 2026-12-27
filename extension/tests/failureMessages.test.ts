@@ -37,17 +37,21 @@ const joined = (key: Exclude<keyof typeof FAILURE_PENDING_COPY, "succeededCount"
 
 const UNKNOWN_MESSAGE = joined("unknown");
 
-/** The codes whose next step is in Settings: their banner offers the Open Settings action. */
-const SETTINGS_ACTION_CODES: ReadonlyArray<string> = [
-  "no_engine",
-  "relay_timeout_no_cloud_key",
-  "model_error",
-  "no_cloud_key",
-  "bad_key",
-  "permission_refused",
-  "probe_failed",
-  "http_404",
-];
+/**
+ * The codes whose next step is in Settings, each with the Settings page its banner button opens: the cloud
+ * key codes open cloudKey, the local model codes open models.
+ */
+const SETTINGS_PAGE_BY_CODE: Readonly<Record<string, string>> = {
+  no_engine: "models",
+  relay_timeout_no_cloud_key: "cloudKey",
+  model_error: "models",
+  no_cloud_key: "cloudKey",
+  bad_key: "cloudKey",
+  permission_refused: "models",
+  probe_failed: "models",
+  http_404: "connection",
+};
+const SETTINGS_ACTION_CODES: ReadonlyArray<string> = Object.keys(SETTINGS_PAGE_BY_CODE);
 
 /** The action a table entry carries, or undefined when it has none. */
 const tableAction = (key: Exclude<keyof typeof FAILURE_PENDING_COPY, "succeededCount">): string | undefined => {
@@ -83,10 +87,10 @@ describe("failureMessage", () => {
     );
   });
 
-  it("no_engine names one place, Settings, and carries the settings action", () => {
+  it("no_engine names one place, Settings, and carries the models action", () => {
     const { message, action } = failureMessage("no_engine");
     expect(message).toBe("No model available. Set up a local model or a cloud key in Settings.");
-    expect(action).toBe("settings");
+    expect(action).toBe("models");
   });
 
   it("the unknown failure reads the no-reason line of SCAN_STATUS_COPY and has no action", () => {
@@ -114,20 +118,27 @@ describe("failureMessage", () => {
     expect(failureMessage("bad_key", []).details).toBe("Error code: bad_key");
   });
 
-  it("gives the settings action to a code whose next step is Settings, and none to one that is not", () => {
-    expect(failureMessage("bad_key").action).toBe("settings");
+  it("gives the cloud key page to a cloud key failure, and none to one whose next step is not Settings", () => {
+    expect(failureMessage("bad_key").action).toBe("cloudKey");
     expect(failureMessage("relay_offline").action).toBeUndefined();
-    expect(failureMessage("relay_timeout", TIMEOUT_NO_CLOUD).action).toBe("settings");
+    expect(failureMessage("relay_timeout", TIMEOUT_NO_CLOUD).action).toBe("cloudKey");
   });
 
-  it.each(TABLE_CODES)("%s carries the settings action in the table exactly when the old list had it", (code) => {
-    expect(tableAction(code) === "settings").toBe(SETTINGS_ACTION_CODES.includes(code));
+  it("gives the models page to a local model failure", () => {
+    expect(failureMessage("model_error").action).toBe("models");
+    expect(failureMessage("probe_failed").action).toBe("models");
   });
 
-  it("the settings codes in the table all reach the banner with the settings action", () => {
-    for (const code of SETTINGS_ACTION_CODES) {
-      expect(failureMessage(code).action, code).toBe("settings");
-    }
+  it("gives the connection page to a server 404, where the server address lives", () => {
+    expect(failureMessage("http_404").action).toBe("connection");
+  });
+
+  it.each(TABLE_CODES)("%s carries a settings action in the table exactly when it is a Settings code", (code) => {
+    expect(tableAction(code) !== undefined).toBe(SETTINGS_ACTION_CODES.includes(code));
+  });
+
+  it.each(SETTINGS_ACTION_CODES)("%s reaches the banner with the Settings page it names", (code) => {
+    expect(failureMessage(code).action, code).toBe(SETTINGS_PAGE_BY_CODE[code]);
   });
 
   it("says no cloud key was set and to add one in Settings when a timeout had no fallback", () => {

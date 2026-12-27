@@ -41,11 +41,13 @@ function ConnectionHead({
   onSettings,
   focus,
   exam,
+  onSettingsHome,
 }: {
   link: ConnectionDetailProps | undefined;
   onSettings: () => void;
   focus: FocusToggle | undefined;
   exam: ExamToggle | undefined;
+  onSettingsHome: boolean;
 }): JSX.Element {
   return (
     <div class="panel-head connection">
@@ -61,7 +63,12 @@ function ConnectionHead({
         </wa-button>
       )}
       {exam !== undefined && <ExamModeSwitch on={exam.on} onToggle={exam.onToggle} />}
-      <wa-button type="button" class="open-settings" onClick={() => onSettings()}>
+      <wa-button
+        type="button"
+        class="open-settings"
+        aria-current={onSettingsHome ? "page" : undefined}
+        onClick={() => onSettings()}
+      >
         {SCAN_RESULTS_TEXT.settings}
       </wa-button>
     </div>
@@ -72,14 +79,16 @@ function ConnectionHead({
  * Compact panel header: the connection indicator, the Focus mode button (when focus is given), the exam mode
  * switch (when exam is given) and the Settings button. The server URL,
  * Change server and Disconnect live on the Settings connection page.
+ * onSettingsHome marks the Settings button as the current page: the settings home is what it opens.
  */
 export function renderConnection(
   link: ConnectionDetailProps | undefined,
   onSettings: () => void,
   focus?: FocusToggle,
   exam?: ExamToggle,
+  onSettingsHome = false,
 ): HTMLElement {
-  return mountPreact(ConnectionHead, { link, onSettings, focus, exam });
+  return mountPreact(ConnectionHead, { link, onSettings, focus, exam, onSettingsHome });
 }
 
 type ConnectionDetailViewProps = ConnectionDetailProps & { handlers: PanelHandlers };

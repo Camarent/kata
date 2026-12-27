@@ -173,7 +173,6 @@ describe("renderTracksView", () => {
       onPasteText: vi.fn(),
       onChooseFile: vi.fn(),
       onUsePage: vi.fn(),
-      onUseCourse: vi.fn(),
       onAddSource: vi.fn(),
       onCancel: vi.fn(),
     };

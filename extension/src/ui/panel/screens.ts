@@ -4,6 +4,7 @@
  * render function itself, so a render signature change reaches this file at compile time.
  */
 import type { ReviewHandlers } from "../../types";
+import { keptElement } from "../jsx/keptHosts";
 import { renderReview, type ReviewScreenProps } from "./review";
 import { renderConnectionDetail } from "./connection";
 import { renderSignIn, renderSignedOut } from "./signin";
@@ -108,8 +109,9 @@ export const SCREENS: InventoryRegistry = {
   "offline-queue": (props, handlers) => renderOfflineQueue(props, handlers),
   "summary-panel": (props) => renderSummaryPanel(props),
   review: (props, handlers) => {
-    // renderReview fills a root element rather than returning one: draw into a fresh div.
-    const root = document.createElement("div");
+    // renderReview fills a root element rather than returning one: draw into a kept div, so the
+    // kept review host inside it is not moved on a redraw.
+    const root = keptElement("review-screen", () => document.createElement("div"));
     renderReview(root, props.rows, handlers, props.sort, props.serverDown ?? false);
     return root;
   },

@@ -21,13 +21,16 @@ type ReportStatus =
 
 const TEXT_BUTTON = "Report wrong";
 const TEXT_NOTE = "Note (optional)";
+const TEXT_SEND = "Send";
 const TEXT_SENT = "Sent";
 
 /**
- * One Report wrong control shared by the concept tooltip and the panel graph view: a button, a short note field,
- * and the outcome line (sent, or the shared error text). The note is sent only when the user typed one.
+ * One Report wrong control shared by the concept tooltip and the panel graph view. Closed, it is only the
+ * button, so a result row stays compact. Pressed, it shows the short note field and the send button, then the
+ * outcome line (sent, or the shared error text). The note is sent only when the user typed one.
  */
 export function ReportWrong(props: ReportWrongProps): JSX.Element {
+  const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
   const [status, setStatus] = useState<ReportStatus>({ kind: "idle" });
 
@@ -45,18 +48,26 @@ export function ReportWrong(props: ReportWrongProps): JSX.Element {
   return h(
     "div",
     { class: "report-wrong" },
-    h("input", {
-      class: "report-wrong-note",
-      type: "text",
-      value: note,
-      placeholder: TEXT_NOTE,
-      onInput: (event) => setNote(event.currentTarget.value),
-    }),
-    h(
-      "button",
-      { type: "button", class: "report-wrong-button", disabled: status.kind === "sending", onClick: submit },
-      TEXT_BUTTON,
-    ),
+    !open &&
+      h(
+        "button",
+        { type: "button", class: "report-wrong-button", onClick: () => setOpen(true) },
+        TEXT_BUTTON,
+      ),
+    open &&
+      h("input", {
+        class: "report-wrong-note",
+        type: "text",
+        value: note,
+        placeholder: TEXT_NOTE,
+        onInput: (event) => setNote(event.currentTarget.value),
+      }),
+    open &&
+      h(
+        "button",
+        { type: "button", class: "report-wrong-send", disabled: status.kind === "sending", onClick: submit },
+        TEXT_SEND,
+      ),
     status.kind === "sent" && h("span", { class: "report-wrong-status" }, TEXT_SENT),
     status.kind === "failed" && h("span", { class: "report-wrong-status err" }, status.message),
   );

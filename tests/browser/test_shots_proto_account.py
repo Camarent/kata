@@ -16,7 +16,7 @@ import pytest
 
 from browser.panel_page import panel_url
 from browser.signed_in import OIDC_KEY, seed_session
-from browser.stub_core import NO_CONTENT
+from browser.stub_core import NO_CONTENT, HeldReply
 from tests.browser.proto_shots import assert_group_ids_covered, shoot_widths, signed_in_panel
 from tests.browser.shots import load_shot_plan
 
@@ -51,6 +51,10 @@ chrome.storage.local.set({ [arguments[0]]: arguments[1] })
 # The offline queue's storage key (extension/src/offlineQueue.ts QUEUE_KEY) and one queued topic mark.
 QUEUE_KEY = "kata.markQueue"
 QUEUED_MARK = {"kind": "topic", "id": 1, "state": "known"}
+# The panel sends queued marks once the server answers its probe, and drops one answered 404. The stub
+# holds the send until the test ends, so the mark stays queued. The hold outlasts every size of a case.
+MARK_SEND_PATH = f"/marks/{QUEUED_MARK['id']}"
+MARK_HOLD_SECONDS = 120
 CONN_SHOW_QUEUE_SELECTOR = ".conn-detail .show-queue"
 # The allowlist page loads GET /quiz/sources (listAllowedSources): one trusted and one pending host.
 ALLOWLIST_PATH = "/quiz/sources"
@@ -176,6 +180,8 @@ def test_proto_account_shot(browser_name: str, color_scheme: str, screen: str, d
         routes[HEALTH_PATH] = HEALTH_DOWN
     elif screen == "settings-allowlist":
         routes[ALLOWLIST_PATH] = STUB_ALLOWLIST
+    release_mark = threading.Event()
+    routes[MARK_SEND_PATH] = HeldReply(release_mark, MARK_HOLD_SECONDS, NO_CONTENT)
     prepared: list[str] = []
     with signed_in_panel(driver, browser_name, color_scheme, routes) as (base_url, wait, received):
 
@@ -187,5 +193,8 @@ def test_proto_account_shot(browser_name: str, color_scheme: str, screen: str, d
             SCREEN_SETUPS[screen](driver, wait, browser_name, received)
             prepared.append(screen)
 
-        shoot_widths(driver, screen, color_scheme, browser_name, prepare)
+        try:
+            shoot_widths(driver, screen, color_scheme, browser_name, prepare)
+        finally:
+            release_mark.set()
     assert prepared == [screen] * len(PLAN.sizes), f"{screen}: setup ran {len(prepared)} times"

@@ -1,10 +1,9 @@
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 import type { PanelHandlers } from "../../types";
-import type { CourseSummary } from "../../coreClient";
 import { SortControl, type SortKey, type SortOrder } from "../sortControl";
 import { mountPreactRoot } from "../jsx/mount";
-import { COURSE_VERSION_LABEL, COURSES_TAB_TEXT } from "../strings";
+import { COURSE_STATE_TEXT, COURSE_VERSION_LABEL, COURSES_TAB_TEXT } from "../strings";
 import type { CourseLink } from "../../messages";
 import type { NamedList } from "../../coreClientTypes";
 import { userMessage } from "../userMessage";
@@ -41,9 +40,9 @@ async function openCourse(
   }
 }
 
-/** Props of the courses tab: the ready courses and the state of the core connection. */
+/** Props of the courses tab: the courses in any build state and the state of the core connection. */
 interface CoursesTabProps {
-  courses: (Pick<CourseSummary, "id" | "title" | "version"> & { created_at?: string })[];
+  courses: Pick<CourseLink, "id" | "title" | "version" | "state" | "error" | "created_at">[];
   /** True when the courses could not be loaded; shows the could-not-load text instead of the list. */
   loadFailed: boolean;
   /** True when the core is down; Generate course is then off. */
@@ -132,14 +131,18 @@ function CoursesTab(props: CoursesTabViewProps): JSX.Element {
               <wa-card class="course-card">
                 <span>{course.title}</span>
                 <span class="course-version">{`${COURSE_VERSION_LABEL} ${course.version}`}</span>
-                <button
-                  type="button"
-                  class="btn"
-                  disabled={props.serverDown}
-                  onClick={(event) => void openCourse(handlers, event.currentTarget, course.id, setError)}
-                >
-                  {OPEN_COURSE}
-                </button>
+                <span class="course-state">{COURSE_STATE_TEXT[course.state]}</span>
+                {course.state === "failed" && course.error ? <p class="course-error">{course.error}</p> : null}
+                {course.state === "queued" || course.state === "running" ? null : (
+                  <button
+                    type="button"
+                    class="btn"
+                    disabled={props.serverDown}
+                    onClick={(event) => void openCourse(handlers, event.currentTarget, course.id, setError)}
+                  >
+                    {OPEN_COURSE}
+                  </button>
+                )}
               </wa-card>
             </li>
           ))}
@@ -169,7 +172,8 @@ function CoursesTab(props: CoursesTabViewProps): JSX.Element {
 }
 
 /**
- * Courses tab: the ready courses, each with Open course (handlers.onOpenCoursePreview), and the top row with
+ * Courses tab: every course with its build state; queued and running courses have no open button, ready and failed ones
+ * have Open course (handlers.onOpenCoursePreview), and the top row with
  * Generate course and New list (props.onNewList). Below them the Lists section lists the named
  * lists as drafts, each named by its open button (props.onOpenList). Delete is on the course preview.
  * With no courses the tab shows the empty text; with a failed load it shows the could-not-load text.

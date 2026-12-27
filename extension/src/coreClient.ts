@@ -7,7 +7,6 @@ import type {
   ConceptMarkState,
   ConceptSortField,
   ConceptSortOrder,
-  LessonCheckResult,
   MarkRow,
   ReviewArea,
   ReviewConcept,
@@ -42,7 +41,6 @@ export type {
   ScanChunkHead,
   ScanExtractInput,
   TopicOverview,
-  LessonCheckResult,
   ProgressDoc,
   CourseSummary,
   CourseListMeta,
@@ -193,11 +191,6 @@ export class CoreClient {
   /** The caller's concepts that match the filter, in the given sort and order (`GET /v1/review/concepts`). */
   reviewConcepts(filter: ReviewConceptFilter = {}): Promise<ReviewConcept[]> {
     return marks.reviewConcepts(this, filter);
-  }
-
-  /** Check which of the given concepts the caller knows; results come in input order. */
-  lessonCheck(conceptIds: number[]): Promise<LessonCheckResult[]> {
-    return marks.lessonCheck(this, conceptIds);
   }
 
   /** Queue `scan.classify` for a page from its chunk heads (`page_key` is its URL without fragment); returns the job id. */

@@ -1,5 +1,5 @@
 import type { JSX } from "preact";
-import { useRef } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 import { mountPreact } from "../jsx/mount";
 import type { WaInput } from "../jsx/webAwesomeTags";
 import { TEXT_LIST_EDIT } from "../strings";
@@ -33,11 +33,13 @@ interface ListEditScreenProps {
 
 function ListEdit({ props, actions }: ListEditScreenProps): JSX.Element {
   const field = useRef<WaInput>(null);
+  // The typed name is the state: a redraw passes it back as the value, so Preact never resets the field to the first name.
+  const [name, setName] = useState(props.name);
   return (
     <section class="list-edit">
       <label class="name-field">
         <span class="label">{LABEL}</span>
-        <wa-input ref={field} class="name-input" type="text" value={props.name} />
+        <wa-input ref={field} class="name-input" type="text" value={name} onInput={() => setName(field.current?.value ?? "")} />
       </label>
       {props.error !== null && <p class="error">{ERROR_TEXT[props.error]}</p>}
       <wa-button class="btn save" type="button" onClick={() => actions.onSave((field.current?.value ?? "").trim())}>

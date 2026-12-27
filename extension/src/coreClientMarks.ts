@@ -8,7 +8,6 @@ import type {
   BlockState,
   ConceptMark,
   ConceptMarkState,
-  LessonCheckResult,
   MarkRow,
   ReviewArea,
   ReviewConcept,
@@ -16,16 +15,9 @@ import type {
   ReviewFilter,
 } from "./coreClientTypes";
 import { reviewConceptsQuery, reviewQuery } from "./coreClientReview";
-import type { Routes } from "./generated/coreApi";
 
 const MARK_STATES = ["known", "learning", "new"] as const;
 const BLOCK_STATES = ["new", "learning", "known", "mixed"] as const;
-/** The states the lesson check can answer: a mark's state as is, or abstain/known/learning from retrieval. */
-const CHECK_STATES = ["known", "learning", "new", "abstain"] as const;
-
-/** One row of the `POST /lesson-check` answer, as the generated route types see it. */
-type LessonCheckRow = Routes["POST /lesson-check"]["response"]["results"][number];
-
 /** Narrows a state the core sent (typed as a plain string) to one of the allowed literals; any other value throws. */
 function oneOf<T extends string>(allowed: readonly T[], value: string, field: string): T {
   const found = allowed.find((candidate) => candidate === value);
@@ -78,18 +70,6 @@ export async function setConceptMark(
   return asConceptMark(row);
 }
 
-/** Narrows one lesson check row to the hand result; a retrieval evidence list becomes its source refs joined. */
-function asLessonCheckResult(row: LessonCheckRow): LessonCheckResult {
-  return {
-    concept_id: row.concept_id,
-    label: row.label,
-    // The core passes a mark's state through, so "new" is a real answer here; the caller only compares against "abstain".
-    state: oneOf(CHECK_STATES, row.state, "lesson check state") as LessonCheckResult["state"],
-    source: row.source,
-    evidence: typeof row.evidence === "string" ? row.evidence : row.evidence.map((hit) => hit.source_ref).join(", "),
-  };
-}
-
 /** Area > topic tree of the caller's concepts that match the filter, with state counts (`GET /v1/review/tree`). */
 export function reviewTree(client: CoreClient, filter: ReviewFilter = {}): Promise<ReviewArea[]> {
   return client.request("GET /v1/review/tree", { query: reviewQuery(filter) });
@@ -98,12 +78,6 @@ export function reviewTree(client: CoreClient, filter: ReviewFilter = {}): Promi
 /** The caller's concepts that match the filter, in the given sort and order (`GET /v1/review/concepts`). */
 export function reviewConcepts(client: CoreClient, filter: ReviewConceptFilter = {}): Promise<ReviewConcept[]> {
   return client.request("GET /v1/review/concepts", { query: reviewConceptsQuery(filter) });
-}
-
-/** Check which of the given concepts the caller knows; results come in input order. */
-export async function lessonCheck(client: CoreClient, conceptIds: number[]): Promise<LessonCheckResult[]> {
-  const res = await client.request("POST /lesson-check", { body: { concept_ids: conceptIds } });
-  return res.results.map(asLessonCheckResult);
 }
 
 /** Derived state of a block of concepts from the caller's marks (`POST /concepts/block-state`). */

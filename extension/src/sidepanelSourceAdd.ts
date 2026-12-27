@@ -6,6 +6,7 @@ import { buildTree, removeNode, selectedConceptIds } from "./trackTree";
 import { loadTrackSources } from "./trackSources";
 import type { PickedTextFile } from "./sourcePickers";
 import { SOURCE_READ_MAX_CHARS } from "./coreClientSourceRead";
+import { SOURCE_ADD_NO_GOAL } from "./ui/strings";
 import { userMessage } from "./ui/userMessage";
 import { failureMessage, refusalText } from "./ui/failureMessages";
 import { CoreHttpError } from "./coreClientErrors";
@@ -95,8 +96,8 @@ export function sourceAddHandlers(
     if (state.sourceAddStatus === "reading") return;
     const { trackId } = screen;
     if (state.trackGoalIds?.[trackId] === undefined) {
-      // A new submit drops the refusal an earlier Use current page left on this screen.
-      state.trackScreen = { kind: "source-add", trackId };
+      // A new submit drops the refusal an earlier Use current page left, and shows the no-goal reason instead.
+      state.trackScreen = { kind: "source-add", trackId, reason: SOURCE_ADD_NO_GOAL };
       state.sourceAddStatus = "failed";
       state.lastJob = { kind: "quiz-source", outcome: "failed" };
       draw();
@@ -281,7 +282,7 @@ export function sourceAddHandlers(
 
   return {
     sourceAdd: {
-      // Use a course is not wired yet: it needs a course picker screen. Paste text reveals the box.
+      // Paste text reveals the box.
       onPasteText: () => {
         state.sourceAddDraft ??= "";
         draw();
@@ -292,7 +293,6 @@ export function sourceAddHandlers(
       onUsePage: () => {
         void usePage();
       },
-      onUseCourse: () => {},
       onDraftInput: (text) => {
         state.sourceAddDraft = text;
       },

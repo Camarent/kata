@@ -452,7 +452,7 @@ export const EXAM_MODE_COPY = {
  * relay_timeout_no_cloud_key replaces relay_timeout when no cloud key was set.
  * succeededCount is the one plain-text entry that is not a failure code; failureMessages.ts skips it.
  * A plain-text code entry is a placeholder line with no cause or next part. A code whose next step is in
- * Settings carries action "settings": a line entry takes it as `{ line, action }`, a three-part entry as a field.
+ * Settings carries an action naming its page ("cloudKey" for the cloud key, "models" for the local model): a line entry takes it as `{ line, action }`, a three-part entry as a field.
  */
 export const FAILURE_PENDING_COPY = {
   local_unreachable: {
@@ -494,13 +494,13 @@ export const FAILURE_PENDING_COPY = {
     happened: "The PC worker did not answer in time.",
     cause: "No cloud key was set, so there was no fallback to a cloud model.",
     next: "Add a cloud key in Settings, then try again.",
-    action: "settings",
+    action: "cloudKey",
   },
   model_error: {
     happened: "The local model returned an error.",
     cause: "The model failed on this request or is not loaded.",
     next: "Check the model in Settings, then try again.",
-    action: "settings",
+    action: "models",
   },
   parse_error: {
     happened: "The model's answer could not be read.",
@@ -516,10 +516,10 @@ export const FAILURE_PENDING_COPY = {
     happened: "No Anthropic key is set.",
     cause: "This step needs a cloud key and none is saved.",
     next: "Add your key under Settings, Cloud key.",
-    action: "settings",
+    action: "cloudKey",
   },
   // Placeholder wording: the error-messages stage owns the wording of this line.
-  no_engine: { line: SCAN_STATUS_COPY.noEngine, action: "settings" },
+  no_engine: { line: SCAN_STATUS_COPY.noEngine, action: "models" },
   // Placeholder wording: the error-messages stage owns the wording of this line.
   secret_blocked:
     "A secret was found in the text, so it was not sent to the cloud.",
@@ -527,19 +527,19 @@ export const FAILURE_PENDING_COPY = {
     happened: "The browser did not allow access to the local model address.",
     cause: "Access to that address was refused.",
     next: "Press Save in Settings to allow access to the address, then try again.",
-    action: "settings",
+    action: "models",
   },
   probe_failed: {
     happened: "The local model server did not answer the model list check.",
     cause: "The server is not running or the address is wrong.",
     next: "Check the server and its address in Settings, then check again.",
-    action: "settings",
+    action: "models",
   },
   bad_key: {
     happened: "The Anthropic key was refused.",
     cause: "The key is wrong, revoked or out of credit.",
     next: "Check the key in Settings and save it again.",
-    action: "settings",
+    action: "cloudKey",
   },
   network: {
     happened: "Kata could not reach the server.",
@@ -561,7 +561,7 @@ export const FAILURE_PENDING_COPY = {
     cause:
       "The server address is out of date or the server is an older version.",
     next: "Update the extension or check the server address in Settings.",
-    action: "settings",
+    action: "connection",
   },
   http_5xx: {
     happened: "The server failed while it handled the request.",
@@ -652,6 +652,10 @@ export const TEXT_COURSES_TAB = [
   "Yes, delete",
   "Could not delete the course.",
   "This course is not published yet.",
+  "Queued",
+  "Building",
+  "Ready",
+  "Could not build",
 ] as const;
 
 /** Named courses-tab strings: read these by key, not by TEXT_COURSES_TAB position. Each value is one TEXT_COURSES_TAB entry. */
@@ -683,6 +687,14 @@ export const COURSES_TAB_TEXT = {
  */
 export const COURSE_VERSION_LABEL = "Version";
 
+/** Build-state label of a course card, one per CourseState. */
+export const COURSE_STATE_TEXT = {
+  queued: "Queued",
+  running: "Building",
+  ready: "Ready",
+  failed: "Could not build",
+} as const;
+
 export const TEXT_LIST_DETAIL = [
   "List",
   "This list is a draft. It is not a course.",
@@ -710,6 +722,13 @@ export const TEXT_LIST_DELETE = [
   "Delete list",
   "Cancel",
   "Could not delete the list.",
+] as const;
+
+const TEXT_TRACK_DELETE = [
+  "Delete this track?",
+  "Delete track",
+  "Cancel",
+  "Could not delete the track.",
 ] as const;
 
 export const TEXT_COURSE_GENERATE = [
@@ -857,6 +876,9 @@ export const TEXT_TRACK_CREATE = [
   "Could not create the track.",
 ] as const;
 
+/** Error line of the create form for a time budget that is not a positive whole number of minutes. Not in the inventory yet: wording pending owner approval. */
+export const TRACK_BUDGET_INVALID = "Time budget must be a whole number of minutes, above zero.";
+
 export const TEXT_TRACK_DETAIL = [
   "Track",
   "Goal",
@@ -889,6 +911,7 @@ export const TEXT_TRACK_DETAIL = [
   "This track has no sources yet.",
   "Could not load the track.",
   "Not set yet.",
+  ...TEXT_TRACK_DELETE,
 ] as const;
 
 export const TEXT_SOURCE_ADD = [
@@ -896,13 +919,15 @@ export const TEXT_SOURCE_ADD = [
   "Paste text",
   "Choose file",
   "Use current page",
-  "Use a course",
   "Add source",
   "Cancel",
   "Reading the source...",
   "Could not read this source.",
   "Nothing here looks like teaching content.",
 ] as const;
+
+/** Reason line on the add-source screen when the track has no goal yet: no source is sent. */
+export const SOURCE_ADD_NO_GOAL = "This track has no goal yet. Set a goal before you add a source.";
 
 export const TEXT_SOURCE_CONFIRM_TREE = [
   "Confirm new topics",
@@ -1214,6 +1239,13 @@ export const LIST_DELETE_TEXT = {
   delete: TEXT_LIST_DELETE[2],
   cancel: TEXT_LIST_DELETE[3],
   error: TEXT_LIST_DELETE[4],
+} as const;
+
+export const TRACK_DELETE_TEXT = {
+  question: TEXT_TRACK_DELETE[0],
+  delete: TEXT_TRACK_DELETE[1],
+  cancel: TEXT_TRACK_DELETE[2],
+  error: TEXT_TRACK_DELETE[3],
 } as const;
 
 export const TEXT_EM_SWITCH = [
