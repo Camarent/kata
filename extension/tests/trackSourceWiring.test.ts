@@ -180,7 +180,7 @@ describe("add-source file and page wiring", () => {
   });
 
   it("adding a source on a track with no goal shows the no-goal reason line and sends nothing", async () => {
-    const { state, handlers, added, screenText } = setup(() => Promise.resolve({}));
+    const { state, handlers, added, screenText } = setup(() => Promise.resolve(null));
     state.trackGoalIds = {};
     handlers.sourceAdd?.onAddSource("pasted text");
     await vi.waitFor(() => expect(state.sourceAddStatus).toBe("failed"));
