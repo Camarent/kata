@@ -1,5 +1,6 @@
 import type { ModelhostRequest, ModelhostResult, ReviewState } from "./messages";
 import type { ReviewSortChoice } from "./coreClientTypes";
+import type { BearerSource } from "./coreClient";
 import type {
   ConceptAlias,
   DecisionPoint,
@@ -145,6 +146,8 @@ export interface PanelHandlers {
   cloudKey?: CloudKeyHandlers;
   /** Connection, sites, jokes and appearance page actions; unset in tests that draw the Settings tab without it. */
   settingsPages?: SettingsPageHandlers;
+  /** Bearer of the signed-in session for the settings transcript screen's core client; unset sends no bearer. */
+  bearer?: BearerSource;
   /** Retry now on the connection detail and the queue screen; the button is hidden without it. */
   onRetry?: () => Promise<void>;
   /** Show unsynced marks on the connection detail; the button is hidden without it. */

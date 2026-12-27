@@ -1,5 +1,5 @@
 import type { AllowedSource } from "./coreClientTypes";
-import { CoreClient, putStudyProfile } from "./coreClient";
+import { CoreClient, type BearerSource } from "./coreClient";
 import { REQUEST_TIMEOUT_MS } from "./config";
 import type { PanelHandlers, Session, SettingsPageHandlers } from "./types";
 import { el } from "./ui/dom";
@@ -174,11 +174,16 @@ function transcriptProps(client: CoreClient, onBack: () => void): TranscriptsPro
   };
 }
 
-/** A core client over the open session, for the settings home's profile calls; null when signed out. */
-function sessionClient(session: Session | null): CoreClient | null {
+/** A core client over the open session, carrying the session bearer; null when signed out. */
+function sessionClient(session: Session | null, bearer: BearerSource | undefined): CoreClient | null {
   if (session === null) return null;
   // Wrapped: the transport calls fetchImpl as a method, and a bare window fetch throws "Illegal invocation" then.
-  return new CoreClient({ baseUrl: session.baseUrl, timeoutMs: REQUEST_TIMEOUT_MS, fetchImpl: (input, init) => fetch(input, init) });
+  return new CoreClient({
+    baseUrl: session.baseUrl,
+    ...(bearer === undefined ? {} : { auth: bearer }),
+    timeoutMs: REQUEST_TIMEOUT_MS,
+    fetchImpl: (input, init) => fetch(input, init),
+  });
 }
 
 /**
@@ -210,7 +215,7 @@ export function renderSettingsView(
     return tab;
   }
   if (state.settingsPage === "transcripts") {
-    const transcriptClient = sessionClient(state.session);
+    const transcriptClient = sessionClient(state.session, handlers.bearer);
     if (transcriptClient !== null && state.session !== null) {
       syncChildren(tab, [renderTranscripts(transcriptProps(transcriptClient, () => handlers.settingsPages?.onBack()))]);
       return tab;
@@ -308,25 +313,12 @@ export function renderSettingsView(
   const open = (page: SettingsPage) => {
     void handlers.onOpenSettingsPage?.(page);
   };
-  // The notifications switch draws once the study profile is loaded: its save goes through the profile client method.
-  const profile = state.studyProfile;
-  const client = profile == null ? null : sessionClient(state.session);
-  // The transcript link needs the session client; it is drawn only when the session is open.
-  const transcriptLink = sessionClient(state.session) === null ? {} : { onTranscripts: () => open("transcripts") };
+  // The transcript link is drawn only when the session is open.
+  const transcriptLink = state.session === null ? {} : { onTranscripts: () => open("transcripts") };
   syncChildren(tab, [
     routeScreen("settings-home", undefined, {
       onOpen: open,
       ...transcriptLink,
-      ...(profile == null || client === null
-        ? {}
-        : {
-            notify: {
-              profile,
-              // Runs inside the switch's click handler, where Chrome grants the user gesture the request needs.
-              requestNotifications: () => Notification.requestPermission().then((permission) => permission === "granted"),
-              saveProfile: (next) => putStudyProfile(client, next),
-            },
-          }),
     }),
   ]);
   return tab;

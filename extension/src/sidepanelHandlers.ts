@@ -21,7 +21,7 @@ import type { PanelChromeLike } from "./sidepanelBoot";
 import type { TokenStore } from "./tokenStore";
 import type { SettingsPage } from "./ui/panel/settingsHome";
 import type { SortKey, SortOrder } from "./ui/sortControl";
-import { CoreClient, createStudyReport, getStudyProfile, type BearerSource } from "./coreClient";
+import { CoreClient, createStudyReport, type BearerSource } from "./coreClient";
 export { panelSend } from "./panelSend";
 import { REQUEST_TIMEOUT_MS } from "./config";
 import { ignoredClientHandlers } from "./ui/panel/ignoredList";
@@ -213,18 +213,6 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     },
   };
 
-  /** Loads the study profile for the settings home's notifications switch, then redraws; a failed load leaves the switch off the home. */
-  const loadStudyProfile = async (): Promise<void> => {
-    const client = allowlistClient();
-    if (client === null) return;
-    try {
-      state.studyProfile = await getStudyProfile(client);
-    } catch {
-      state.studyProfile = null;
-    }
-    draw();
-  };
-
   const matchHandlers = buildMatchHandlers({ state, draw, notice, client: allowlistClient, area: (api.storage as PanelChromeLike["storage"] | undefined)?.local, userMessage });
 
   /** Back from the ignored list page to the settings home. */
@@ -246,6 +234,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     localModel,
     cloudKey,
     settingsPages,
+    ...(bearer === undefined ? {} : { bearer }),
     ...(onRetry === undefined ? {} : { onRetry }),
     ...examMode.handlers,
     onOpenExamImport: examMode.openImport,
@@ -324,10 +313,6 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       if (tab === "tracks") {
         await reloadTracks();
         return;
-      }
-      if (tab === "settings") {
-        // The home draws at once; the profile load redraws when it lands, so a slow core does not hold the tab.
-        void loadStudyProfile();
       }
       if (tab === "scan") void matchHandlers.loadMatchQuestions();
       draw();
