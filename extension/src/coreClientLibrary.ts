@@ -22,6 +22,7 @@ export interface LibraryApi {
   addConceptsToList(listId: number, conceptIds: number[]): Promise<number>;
   removeConceptFromList(listId: number, conceptId: number): Promise<void>;
   deleteNamedList(listId: number): Promise<void>;
+  renameList(listId: number, name: string): Promise<NamedList>;
   requestSummary(url: string, text: string): Promise<SummaryReply>;
   cachedSummary(url: string, textSha256: string): Promise<string | null>;
   nextJoke(): Promise<Joke | null>;
@@ -101,6 +102,11 @@ export function libraryApi(client: CoreClient): LibraryApi {
     /** Deletes one list and its items (`DELETE /v1/lists/{id}`); courses made from it are kept. Throws CoreHttpError 404 when not owned. */
     async deleteNamedList(listId) {
       await client.request("DELETE /v1/lists/{list_id}", { path: { list_id: listId } });
+    },
+
+    /** Renames one list (`PATCH /v1/lists/{id}`); throws CoreHttpError 409 on a duplicate name, 404 when not owned, 422 on blank. */
+    renameList(listId, name) {
+      return client.request("PATCH /v1/lists/{list_id}", { path: { list_id: listId }, body: { name } });
     },
 
     /** Summary of a page: the cached one (200) or a queued job id (202) (`POST /summary`). */

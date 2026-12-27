@@ -71,6 +71,7 @@ type LibraryBackend = Pick<
   | "addToList"
   | "removeConceptFromList"
   | "deleteNamedList"
+  | "renameNamedList"
   | "requestSummary"
   | "cachedSummary"
   | "nextJoke"
@@ -269,6 +270,10 @@ export function createLibraryBackend({ requireSession, clientFor }: LibraryDeps)
 
     async deleteNamedList(listId) {
       return clientFor(await requireSession()).library.deleteNamedList(listId);
+    },
+
+    async renameNamedList(listId, name) {
+      return clientFor(await requireSession()).library.renameList(listId, name);
     },
 
     async requestSummary(url, text) {

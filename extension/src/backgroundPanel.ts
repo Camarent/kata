@@ -218,6 +218,7 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
   "panel:removeListItem": (backend, message) =>
     refusable(() => backend.removeConceptFromList(message.listId, message.conceptId)),
   "panel:deleteList": (backend, message) => refusable(() => backend.deleteNamedList(message.listId)),
+  "panel:renameList": (backend, message) => refusable(() => backend.renameNamedList(message.listId, message.name)),
 };
 
 /** Routes one panel message to the backend and returns its reply. */
