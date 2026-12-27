@@ -57,7 +57,7 @@ function renderConcept(concept: GraphConceptOut, order?: SortOrder, reportWrong?
   const points = sortPoints(concept.points, order);
   return h(
     "li",
-    { class: "graph-concept" },
+    { key: concept.id, class: "graph-concept" },
     h("span", { class: "nm" }, concept.name),
     // References only: the explanation is already printed by renderPoint under each point.
     h(ConceptTooltip, {
@@ -103,7 +103,7 @@ function renderTopic(
         const concept = conceptsById.get(ref.id);
         return concept
           ? renderConcept(concept, order, reportWrong)
-          : h("li", { class: "nm" }, ref.name);
+          : h("li", { key: ref.id, class: "nm" }, ref.name);
       }),
     ),
     topic.children.map((child) => renderTopic(child, conceptsById, order, reportWrong)),

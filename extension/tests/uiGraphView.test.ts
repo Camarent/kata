@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { GraphConceptOut, GraphTopicOut } from "../src/coreClient";
 import type { Schemas } from "../src/generated/coreApi";
+import type { StudyReportIn } from "../src/coreClientStudy";
+import { drawInScope } from "../src/ui/jsx/keptHosts";
+import type { ReportSend } from "../src/ui/reportWrong";
 
 type GraphPointOut = Schemas["GraphPointOut"];
 import { renderGraphView, type GraphViewData } from "../src/ui/panel/graphView";
@@ -179,5 +182,75 @@ describe("renderGraphView", () => {
       "No topics or concepts on this page yet.",
     );
     expect(root.querySelector(".graph-topic")).toBeNull();
+  });
+});
+
+function conceptNamed(id: number, name: string): GraphConceptOut {
+  return { id, name, trust: "high", points: [], contexts: [], edges: [] };
+}
+
+function pageOf(concepts: GraphConceptOut[], reportWrong: ReportSend): GraphViewData {
+  return {
+    topics: [
+      {
+        id: 1,
+        name: "Networking basics",
+        concepts: concepts.map((concept) => ({ id: concept.id, name: concept.name, trust: "high" })),
+        children: [],
+      },
+    ],
+    concepts,
+    points: [],
+    mentions: [],
+    reportWrong,
+  };
+}
+
+/** Lets Preact flush its microtask re-renders and the resolved report promise. */
+async function settle(): Promise<void> {
+  for (let step = 0; step < 4; step++) await Promise.resolve();
+}
+
+function conceptRow(root: HTMLElement, name: string): HTMLElement | undefined {
+  return Array.from(root.querySelectorAll<HTMLElement>("li.graph-concept")).find(
+    (row) => row.querySelector(".nm")?.textContent === name,
+  );
+}
+
+describe("renderGraphView report rows", () => {
+  it("keeps a typed note and its Sent label on their concept when the concepts are reordered", async () => {
+    const sent: StudyReportIn[] = [];
+    const reportWrong: ReportSend = (input) => {
+      sent.push(input);
+      return Promise.resolve();
+    };
+    const handshake = conceptNamed(10, "TCP handshake");
+    const routing = conceptNamed(11, "IP routing");
+    const root = document.createElement("div");
+    const first = drawInScope(root, "graph", () => renderGraphView(pageOf([handshake, routing], reportWrong)));
+    root.replaceChildren(first);
+
+    const handshakeRow = conceptRow(first, "TCP handshake");
+    handshakeRow?.querySelector<HTMLButtonElement>(".report-wrong-button")?.click();
+    await settle();
+    const noteInput = handshakeRow?.querySelector<HTMLInputElement>(".report-wrong-note");
+    if (noteInput === undefined || noteInput === null) throw new Error("the note field did not open");
+    noteInput.value = "wrong year";
+    noteInput.dispatchEvent(new Event("input"));
+    await settle();
+    handshakeRow?.querySelector<HTMLButtonElement>(".report-wrong-send")?.click();
+    await settle();
+    expect(sent).toEqual([{ entity: "concept", entity_id: 10, note: "wrong year" }]);
+    expect(conceptRow(first, "TCP handshake")?.querySelector(".report-wrong-status")?.textContent).toBe("Sent");
+
+    const second = drawInScope(root, "graph", () => renderGraphView(pageOf([routing, handshake], reportWrong)));
+    expect(second).toBe(first);
+    await settle();
+
+    const movedRow = conceptRow(second, "TCP handshake");
+    expect(movedRow?.querySelector<HTMLInputElement>(".report-wrong-note")?.value).toBe("wrong year");
+    expect(movedRow?.querySelector(".report-wrong-status")?.textContent).toBe("Sent");
+    expect(conceptRow(second, "IP routing")?.querySelector(".report-wrong-note")).toBeNull();
+    expect(conceptRow(second, "IP routing")?.querySelector(".report-wrong-status")).toBeNull();
   });
 });
