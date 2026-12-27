@@ -147,6 +147,11 @@ function ReviewRowItem({
   );
 }
 
+interface SavedStates {
+  rows: ReviewRow[];
+  states: ReadonlyMap<number, ReviewState>;
+}
+
 interface ReviewViewProps {
   rows: ReviewRow[];
   handlers: ReviewHandlers;
@@ -155,7 +160,12 @@ interface ReviewViewProps {
 }
 
 /** Review tree: toolbar (search, quiz, collapse and expand, state filters, only-on-page), total, then one details per area. */
-function ReviewView({ rows, handlers, sort, serverDown }: ReviewViewProps): JSX.Element {
+function ReviewView({
+  rows,
+  handlers,
+  sort,
+  serverDown,
+}: ReviewViewProps): JSX.Element {
   const [query, setQuery] = useState("");
   const [stateFilter, setStateFilter] = useState<ReadonlySet<ReviewState>>(
     new Set(),
@@ -164,15 +174,18 @@ function ReviewView({ rows, handlers, sort, serverDown }: ReviewViewProps): JSX.
   const [openAreas, setOpenAreas] = useState<ReadonlySet<string>>(new Set());
   // Rows saved since the last filter change stay listed, so a row does not vanish under the keyboard focus.
   const [pinned, setPinned] = useState<ReadonlySet<number>>(new Set());
-  // States saved here override the caller's rows; every other state follows the rows on each redraw.
-  const [saved, setSaved] = useState<ReadonlyMap<number, ReviewState>>(
-    () => new Map(),
-  );
+  // States saved here override the rows they were saved against; a new rows prop drops them, so the caller's rows show again.
+  const [saved, setSaved] = useState<SavedStates>(() => ({
+    rows,
+    states: new Map(),
+  }));
+  const savedStates: ReadonlyMap<number, ReviewState> =
+    saved.rows === rows ? saved.states : new Map();
 
   if (rows.length === 0) return h("p", null, NO_CONCEPTS);
 
   const stateOf = (row: ReviewRow): ReviewState | null =>
-    saved.get(row.conceptId) ?? row.state ?? null;
+    savedStates.get(row.conceptId) ?? row.state ?? null;
   const matches = (row: ReviewRow): boolean => {
     if (pinned.has(row.conceptId)) return true;
     const state = stateOf(row);
@@ -219,7 +232,12 @@ function ReviewView({ rows, handlers, sort, serverDown }: ReviewViewProps): JSX.
     );
   };
   const onSaved = (conceptId: number, state: ReviewState): void => {
-    setSaved((previous) => new Map(previous).set(conceptId, state));
+    setSaved((previous) => ({
+      rows,
+      states: new Map<number, ReviewState>(
+        previous.rows === rows ? previous.states : [],
+      ).set(conceptId, state),
+    }));
     setPinned((previous) => new Set(previous).add(conceptId));
   };
 
