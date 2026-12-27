@@ -8,7 +8,12 @@ from typing import Any
 import psycopg
 import pytest
 from kata_core.config import EXAMPLE_PATH, Config, load_config
-from kata_core.exam_mode.matching import ExamAnalysisError, match_analysis, parse_analysis
+from kata_core.exam_mode.matching import (
+    ExamAnalysisError,
+    match_analysis,
+    parse_analysis,
+    short_name,
+)
 from kata_core.storage.concepts import create_concept
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
 from support.scratch_db import ScratchDatabase
@@ -67,13 +72,37 @@ def test_parse_bad_outcome_becomes_unsure(example_cfg: Config) -> None:
     assert parsed["topic"] is None
 
 
-def test_parse_drops_over_long_name_not_cut(example_cfg: Config) -> None:
-    long_name = "x" * 81
+def test_parse_shortens_over_long_name_at_a_word(example_cfg: Config) -> None:
+    long_name = "word " * 20
     parsed = parse_analysis(
         {"topic": "y" * 81, "concepts": [long_name, "Short"], "outcome": "unsure"}, example_cfg
     )
-    assert parsed["topic"] is None
-    assert parsed["concepts"] == ["Short"]
+    assert parsed["topic"] == "y" * 80
+    assert parsed["concepts"] == [" ".join(["word"] * 16), "Short"]
+
+
+def test_parse_dedupes_names_after_shortening(example_cfg: Config) -> None:
+    prefix = "word " * 19
+    parsed = parse_analysis(
+        {"concepts": [prefix + "gamma", prefix + "delta"], "outcome": "unsure"}, example_cfg
+    )
+    assert parsed["concepts"] == [" ".join(["word"] * 16)]
+
+
+@pytest.mark.parametrize(
+    ("text", "limit", "expected"),
+    [
+        pytest.param("ab cd", 5, "ab cd", id="fits-unchanged"),
+        pytest.param("aaa bbb ccc", 7, "aaa bbb", id="cut-before-a-space"),
+        pytest.param("aaa bbb ccc", 6, "aaa", id="cut-inside-a-word"),
+        pytest.param("abcdefgh", 3, "abc", id="hard-cut-one-long-word"),
+        pytest.param("alpha, beta", 7, "alpha", id="strip-trailing-punctuation"),
+        pytest.param("C++", 3, "C++", id="fits-keeps-punctuation"),
+        pytest.param("", 0, "", id="empty"),
+    ],
+)
+def test_short_name_cuts_at_a_word_boundary(text: str, limit: int, expected: str) -> None:
+    assert short_name(text, limit) == expected
 
 
 def test_parse_keeps_name_at_the_limit(example_cfg: Config) -> None:

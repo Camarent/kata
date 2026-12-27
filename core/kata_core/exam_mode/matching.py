@@ -9,8 +9,8 @@ Reply shape (one JSON object from the model):
     }
 
 parse_analysis checks the shape and returns a plain dict. A bad outcome becomes "unsure". A name
-(topic or concept) longer than [exam_mode] max_name_chars is dropped, not cut. A control character
-is rejected. At most MAX_NAMES concept names are kept.
+(topic or concept) longer than [exam_mode] max_name_chars is shortened by short_name. A control
+character is rejected. At most MAX_NAMES concept names are kept.
 
 match_analysis looks the names up with reads only. It never creates a topic, category or concept:
 names that match nothing come back as proposals for the user to confirm later.
@@ -18,6 +18,7 @@ names that match nothing come back as proposals for the user to confirm later.
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from dataclasses import dataclass
 from typing import Any, Final, TypedDict
@@ -31,6 +32,8 @@ from kata_core.storage.taxonomy import list_visible_topics
 MAX_NAMES: Final = 20
 OUTCOMES: Final = ("likely_right", "likely_wrong", "unsure")
 UNSURE: Final = "unsure"
+_LAST_WORD: Final = re.compile(r"\s\S*$")
+_TRAILING_JUNK: Final = re.compile(r"[\W_]+$")
 
 
 class ExamAnalysisError(ValueError):
@@ -61,6 +64,21 @@ def _text(value: object, field: str) -> str:
     return value.strip()
 
 
+def short_name(text: str, limit: int) -> str:
+    """Return `text` cut to at most `limit` characters, for a topic or concept name.
+
+    A text that fits is returned unchanged. A longer text is cut at the last word boundary within
+    `limit`; one word longer than `limit` is cut hard at `limit`. A cut result loses its trailing
+    spaces and punctuation, so it can be shorter than `limit` or empty.
+    """
+    if len(text) <= limit:
+        return text
+    head = text[:limit]
+    if not text[limit].isspace():
+        head = _LAST_WORD.sub("", head)
+    return _TRAILING_JUNK.sub("", head)
+
+
 def parse_analysis(reply_obj: object, cfg: Config) -> Analysis:
     """Validate the model's analysis object and return it as a plain dict."""
     if not isinstance(reply_obj, dict):
@@ -70,9 +88,7 @@ def parse_analysis(reply_obj: object, cfg: Config) -> Analysis:
     topic: str | None = None
     raw_topic = reply_obj.get("topic")
     if raw_topic is not None:
-        text = _text(raw_topic, "topic")
-        if 0 < len(text) <= max_chars:
-            topic = text
+        topic = short_name(_text(raw_topic, "topic"), max_chars) or None
 
     raw_concepts = reply_obj.get("concepts", [])
     if not isinstance(raw_concepts, list):
@@ -80,8 +96,8 @@ def parse_analysis(reply_obj: object, cfg: Config) -> Analysis:
     names: list[str] = []
     seen: set[str] = set()
     for raw in raw_concepts:
-        name = _text(raw, "concept")
-        if len(names) >= MAX_NAMES or not name or len(name) > max_chars or name.lower() in seen:
+        name = short_name(_text(raw, "concept"), max_chars)
+        if len(names) >= MAX_NAMES or not name or name.lower() in seen:
             continue
         seen.add(name.lower())
         names.append(name)
