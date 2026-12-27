@@ -15,7 +15,7 @@ import {
   renderSettingsSites,
 } from "./ui/panel/settingsPages";
 import { renderSettingsAllowlist, type AllowlistProps } from "./ui/panel/settingsAllowlist";
-import { renderTranscripts, unmountTranscripts, type TranscriptsProps } from "./ui/panel/transcripts";
+import { renderTranscripts, type TranscriptsProps } from "./ui/panel/transcripts";
 import {
   acceptStudyOffer,
   dismissStudyOffer,
@@ -132,12 +132,13 @@ function settingsSubpage(
 
 /**
  * Models page: the local model buttons, the settings form when wired, and Back to the settings home.
- * The page wrapper is kept across draws of the same screen, so the kept settings form host is not
- * moved out of it on a redraw and keeps its focus.
+ * The page wrapper and the local model section are kept across draws of the same screen: the section
+ * holds the result text of a modelhost job, so a redraw while the job runs keeps the result to show.
+ * The settings form host is not moved out of the wrapper on a redraw and keeps its focus.
  */
 function modelsPage(state: PanelState, handlers: PanelHandlers): HTMLElement {
   const page = keptElement("models-page", () => el("div", undefined, "models-page"));
-  const children: HTMLElement[] = [renderLocalModel(handlers)];
+  const children: HTMLElement[] = [keptElement("local-model", () => renderLocalModel(handlers))];
   if (handlers.localModel !== undefined)
     children.push(renderLocalModelSettings(state.localModel, handlers.localModel));
   const back = el("button", MODELS_BACK, "btn models-back");
@@ -173,21 +174,6 @@ function transcriptProps(client: CoreClient, onBack: () => void): TranscriptsPro
   };
 }
 
-/**
- * The transcript screen kept across panel redraws: the panel redraws every few seconds and rebuilds its DOM,
- * so a screen mounted fresh each time would lose its offers and stop showing the job. Null off the transcripts page.
- */
-let transcriptScreen: { baseUrl: string; host: HTMLElement } | null = null;
-
-/** The transcript host for the session: the kept screen while it is for the same base URL, else a new one. */
-function transcriptHost(session: Session, client: CoreClient, onBack: () => void): HTMLElement {
-  if (transcriptScreen !== null && transcriptScreen.baseUrl === session.baseUrl) return transcriptScreen.host;
-  if (transcriptScreen !== null) unmountTranscripts(transcriptScreen.host);
-  const host = renderTranscripts(transcriptProps(client, onBack));
-  transcriptScreen = { baseUrl: session.baseUrl, host };
-  return host;
-}
-
 /** A core client over the open session, for the settings home's profile calls; null when signed out. */
 function sessionClient(session: Session | null): CoreClient | null {
   if (session === null) return null;
@@ -205,10 +191,6 @@ export function renderSettingsView(
   handlers: PanelHandlers,
 ): HTMLElement {
   const tab = keptElement("settings-tab", () => el("div", undefined, "settings-tab"));
-  if (state.settingsPage !== "transcripts" && transcriptScreen !== null) {
-    unmountTranscripts(transcriptScreen.host);
-    transcriptScreen = null;
-  }
   if (state.settingsPage === "models") {
     syncChildren(tab, [modelsPage(state, handlers)]);
     return tab;
@@ -230,7 +212,7 @@ export function renderSettingsView(
   if (state.settingsPage === "transcripts") {
     const transcriptClient = sessionClient(state.session);
     if (transcriptClient !== null && state.session !== null) {
-      syncChildren(tab, [transcriptHost(state.session, transcriptClient, () => handlers.settingsPages?.onBack())]);
+      syncChildren(tab, [renderTranscripts(transcriptProps(transcriptClient, () => handlers.settingsPages?.onBack()))]);
       return tab;
     }
   }

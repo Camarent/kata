@@ -1,6 +1,6 @@
 import type { JSX } from "preact";
 import { render } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { MAX_JOB_POLLS, POLL_MS } from "../../config";
 import { CoreHttpError } from "../../coreClientErrors";
 import type { StudyOfferOut, StudyOffersOut } from "../../coreClientStudyFront";
@@ -72,6 +72,10 @@ function TranscriptsView({
   const [offers, setOffers] = useState<StudyOfferOut[]>([]);
   const [message, setMessage] = useState("");
 
+  // A redraw passes a new fetchOffers: the poll reads the latest one, so a redraw does not restart the poll.
+  const fetcher = useRef(fetchOffers);
+  fetcher.current = fetchOffers;
+
   // Poll the queued job until it leaves "pending", then show its offers.
   useEffect(() => {
     if (jobId === null) return undefined;
@@ -79,7 +83,7 @@ function TranscriptsView({
     let timer: ReturnType<typeof setTimeout> | undefined;
     let polls = 0;
     const poll = (): void => {
-      fetchOffers(jobId).then(
+      fetcher.current(jobId).then(
         (out) => {
           if (!alive) return;
           if (out.status === JOB_PENDING) {
@@ -103,7 +107,7 @@ function TranscriptsView({
       alive = false;
       if (timer !== undefined) clearTimeout(timer);
     };
-  }, [jobId, fetchOffers, pollMs]);
+  }, [jobId, pollMs]);
 
   const submit = (body: string): void => {
     if (body.trim() === "") return;

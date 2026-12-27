@@ -1,3 +1,5 @@
+import { render } from "preact";
+
 /**
  * Draw scope of one panel root. Inside a scope, mountPreact and mountPreactRoot render each component
  * into the host it got from the last draw of the same screen, so Preact updates the nodes that changed
@@ -48,7 +50,25 @@ export function drawInScope<T>(root: HTMLElement, screen: string, draw: () => T)
     return draw();
   } finally {
     active = outer;
+    unmountDropped(last, used);
     lastDraws.set(root, { screen, hosts: used, elements: usedElements });
+  }
+}
+
+/**
+ * Unmounts the hosts of the last draw that this draw did not reuse: their DOM nodes are gone, and without
+ * the unmount Preact would keep the components alive, so their effects (polls, timers) would never stop.
+ */
+function unmountDropped(last: LastDraw | undefined, used: HostsByComponent): void {
+  if (last === undefined) return;
+  const drawn = new Set<HTMLElement>();
+  for (const list of used.values()) {
+    for (const host of list) drawn.add(host);
+  }
+  for (const list of last.hosts.values()) {
+    for (const host of list) {
+      if (!drawn.has(host)) render(null, host);
+    }
   }
 }
 

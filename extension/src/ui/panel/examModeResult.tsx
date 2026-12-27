@@ -106,11 +106,11 @@ function ExamModeResult({
 
       <label>
         {EXAM_MODE_TEXT.resultScore}
-        <input type="text" name="score" value={score} />
+        <input type="text" name="score" defaultValue={score} />
       </label>
 
       <label>{EXAM_MODE_TEXT.resultDate}</label>
-      <input type="date" name="result_date" value={resultDate} />
+      <input type="date" name="result_date" defaultValue={resultDate} />
 
       <p class="em-result-passfail-label">{EXAM_MODE_TEXT.resultPassfail}</p>
       <div class="em-result-passfail">
