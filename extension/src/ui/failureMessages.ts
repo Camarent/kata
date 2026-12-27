@@ -26,8 +26,8 @@ export interface ProviderOutcome {
   readonly message?: string;
 }
 
-/** A button the banner can show under the message. "settings" opens the Settings panel. */
-export type FailureAction = "settings";
+/** A button the banner can show under the message. Each value names the Settings page it opens. */
+export type FailureAction = "cloudKey" | "models";
 
 /** Three-part copy of one failure: what happened, the cause, and the next step. action is set when the next step is in Settings. */
 interface FailureCopy {
@@ -212,7 +212,7 @@ export function failureMessage(
     return {
       message: TEXT_CLOUD_KEY.engineMissingImages,
       details: detailText(code, detail),
-      action: "settings",
+      action: "cloudKey",
     };
   }
   // A refused page: its own copy names the refusal; no provider line applies to it.

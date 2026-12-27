@@ -365,6 +365,8 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     },
 
     async onOpenSettingsPage(page: SettingsPage) {
+      // The Open Settings button sits on the Scan tab: the Settings tab must show, or the page stays hidden.
+      state.tab = "settings";
       if (page === "cloudKey") {
         await cloudKey?.onOpen();
         return;

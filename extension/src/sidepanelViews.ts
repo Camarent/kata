@@ -179,8 +179,8 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
       ...(state.status.kind === "error" && state.status.failure !== undefined ? { failureContext: failureContextOf(state.status.failure) } : {}),
       ...(stripShowsError && failure !== null ? { errorText: failure.message } : {}),
       ...(stripShowsError && failure?.action !== undefined ? { errorAction: failure.action } : {}),
-      // The failure's next step is in Settings: the models page holds the local model and the cloud key.
-      onOpenSettings: () => void handlers.onOpenSettingsPage?.("models"),
+      // The failure's next step names its Settings page: the cloud key or the local models.
+      onOpenSettings: (page) => void handlers.onOpenSettingsPage?.(page),
       ...(state.engineMissing === undefined ? {} : { engineMissing: state.engineMissing }),
       ...(state.scanLeftOut === undefined ? {} : { leftOut: state.scanLeftOut }),
       ...(state.graphPartFailures === undefined ? {} : { graphPartFailures: state.graphPartFailures }),

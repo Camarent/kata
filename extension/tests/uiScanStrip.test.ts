@@ -437,7 +437,7 @@ describe("scan strip", () => {
         onRetryScan,
         onRetryFailed: vi.fn(),
         errorText: "No model available.",
-        errorAction: "settings",
+        errorAction: "models",
         onOpenSettings,
       }),
     );

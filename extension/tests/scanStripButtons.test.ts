@@ -70,7 +70,7 @@ describe("scan strip buttons: when each one shows", () => {
         onStop: vi.fn(),
         onRetryChunk: vi.fn(),
         errorText: "No model available.",
-        errorAction: "settings",
+        errorAction: "models",
         onOpenSettings: vi.fn(),
       }),
     );
@@ -186,7 +186,7 @@ describe("scan strip buttons: when each one shows", () => {
         onStop: vi.fn(),
         onRetryChunk: vi.fn(),
         errorText: "No model available.",
-        errorAction: "settings",
+        errorAction: "models",
       }),
     );
     expect(root.querySelector(".scan-error-message")?.textContent).toBe("No model available.");
