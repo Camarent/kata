@@ -126,7 +126,7 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
     requestCurrentSite: () => requestActiveSite(api),
     addCurrentSite: (origin) => send<void>({ type: "panel:addCurrentSite", origin }),
   });
-  const link = api.fetchFn === undefined ? undefined : linkProbe({ state, area: api.storage.local, draw, fetchFn: api.fetchFn });
+  const link = api.fetchFn === undefined ? undefined : linkProbe({ state, area: api.storage.local, draw, fetchFn: api.fetchFn, flush: () => send<unknown>({ type: "panel:flush" }) });
   // The panel's direct core calls send the stored OIDC access token; the background worker owns the refresh, so a 401 re-reads the store.
   const bearer: BearerSource = {
     accessToken: async () => (await tokens.loadOidcTokens())?.accessToken ?? null,

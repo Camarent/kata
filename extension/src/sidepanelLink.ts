@@ -12,6 +12,8 @@ interface LinkProbeDeps {
   area: StorageArea;
   draw: () => void;
   fetchFn: typeof fetch;
+  /** Asks the background to send the queued marks; the probe calls it once the server answers with marks waiting. */
+  flush?: () => Promise<unknown>;
 }
 
 /** The inputs of the last draw: the link shown and the focus mode on-ness, which changes with the clock. */
@@ -40,7 +42,7 @@ interface LinkProbe {
  * in the offline queue), then redraws when the shown state changed. A network error, a timeout or a non-2xx answer counts as down.
  */
 export function linkProbe(deps: LinkProbeDeps): LinkProbe {
-  const { state, area, draw, fetchFn } = deps;
+  const { state, area, draw, fetchFn, flush } = deps;
   let timer: ReturnType<typeof setInterval> | undefined;
   /** What the last draw showed: the link (undefined when no session) and whether focus mode was on. */
   let shown: Shown | undefined;
@@ -74,6 +76,14 @@ export function linkProbe(deps: LinkProbeDeps): LinkProbe {
     }
     const unsynced = await new OfflineQueue(area, client).count();
     publish({ serverUp, unsynced });
+    if (!serverUp || unsynced === 0 || flush === undefined) return;
+    // A failed flush (an auth error, say) keeps the marks queued; it is logged here, not rethrown into the timer.
+    try {
+      await flush();
+    } catch (err) {
+      console.error("Queued marks were not sent; they stay in the offline queue.", err);
+    }
+    publish({ serverUp, unsynced: await new OfflineQueue(area, client).count() });
   };
 
   return {

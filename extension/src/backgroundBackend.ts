@@ -12,7 +12,7 @@ import type { HighlightResult } from "./highlight";
 import { createConceptScanner, pageKeyOf, refusalError } from "./backgroundRescan";
 import { createScannedPageStore } from "./scannedPages";
 import { readPage } from "./pageRead";
-import { OfflineQueue } from "./offlineQueue";
+import { OfflineQueue, type FlushResult } from "./offlineQueue";
 import { userTab } from "./panelFallback";
 import { createProgressBridge } from "./progressBridge";
 import { runScan } from "./scanSession";
@@ -237,6 +237,13 @@ export function createBackend(
   const clientAt = (baseUrl: string): CoreClient =>
     new CoreClient({ baseUrl, auth, timeoutMs: REQUEST_TIMEOUT_MS, fetchImpl });
   const clientFor = (session: Session): CoreClient => clientAt(session.baseUrl);
+  /** The flush running now, if any; see `flush`. */
+  let flushing: Promise<FlushResult | null> | undefined;
+  const flushQueue = async (): Promise<FlushResult | null> => {
+    const session = await tokens.loadSession();
+    if (!session) return null;
+    return new OfflineQueue(area, clientFor(session)).flush();
+  };
   const requireSession = async (): Promise<Session> => {
     const session = await tokens.loadSession();
     if (!session) throw new CoreAuthError("not signed in");
@@ -452,10 +459,12 @@ export function createBackend(
       return new OfflineQueue(area, clientFor(session)).markKnown(topicId);
     },
 
-    async flush() {
-      const session = await tokens.loadSession();
-      if (!session) return null;
-      return new OfflineQueue(area, clientFor(session)).flush();
+    // Single-flight: a call during a running flush gets that flush's result, so each queued mark is sent once.
+    flush() {
+      flushing ??= flushQueue().finally(() => {
+        flushing = undefined;
+      });
+      return flushing;
     },
 
     async review(choice?: ReviewSortChoice) {

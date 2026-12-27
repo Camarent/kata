@@ -261,6 +261,7 @@ export type PanelMessage =
   | { type: "panel:review"; choice?: ReviewSortChoice }
   | { type: "panel:setConcept"; conceptId: number; state: ConceptMarkState }
   | { type: "panel:pending" }
+  | { type: "panel:flush" }
   | { type: "panel:courses" }
   | { type: "panel:openCourse"; courseId: number }
   | { type: "panel:deleteCourse"; courseId: number }

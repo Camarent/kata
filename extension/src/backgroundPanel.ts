@@ -125,6 +125,7 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
     return { ok: true };
   },
   "panel:pending": async (backend) => ({ ok: true, data: await backend.pendingCount() }),
+  "panel:flush": async (backend) => ({ ok: true, data: await backend.flush() }),
   "panel:courses": async (backend) => ({ ok: true, data: await backend.courses() }),
   "panel:openCourse": async (backend, message) => {
     await backend.openCourse(message.courseId);
