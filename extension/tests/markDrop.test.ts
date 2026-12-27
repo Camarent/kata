@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { broadcastMarkDrop, type MarkDropTabs } from "../src/backgroundMarkDrop";
-import { handleContentMessage, type ContentGate } from "../src/content";
+import { handleContentMessage, registerContentScript, type ContentGate } from "../src/content";
+import { setConcepts } from "../src/overlayActions";
 import { createPageMarks } from "../src/pageMarks";
 import { scanBlocks, BLOCK_ATTR } from "../src/scanner";
 import type { HighlightResult } from "../src/highlight";
@@ -160,10 +161,45 @@ describe("a redraw keeps the states the user set on the page", () => {
     const overlay = createOverlayHost(runtime, undefined, () => false, store);
     const gate: ContentGate = { highlightAllowed: () => true, overlayAllowed: () => true, jokeAllowed: () => false, quizPinAllowed: () => false };
     const results = [resultFor(blockId, [concept("Generics", 7), concept("words", 3)])];
+    // Wired as registerContentScript wires it: a menu change reaches the marks through the user-state channel.
+    store.onUserState((conceptId, state) => marks.setState(conceptId, state));
     store.seed(7, "known");
     handleContentMessage({ type: "highlight", results }, doc, overlay, gate, marks, store);
     handleContentMessage({ type: "mark:drop", conceptId: 3 }, doc, overlay, gate, marks, store);
     expect(doc.querySelector(`[data-kata-concept="7"]`)?.getAttribute("data-state")).toBe("known");
     expect(store.stateOf(7)).toBe("known");
+  });
+
+  it("a later highlight draws its own state, not the scan state the page was seeded with", () => {
+    const { doc, blockId } = docWithConcept();
+    const marks = createPageMarks();
+    const store = createLastActionStore();
+    const runtime: RuntimeLike = { onMessage: { addListener: () => undefined }, sendMessage: async () => ({ ok: true }) };
+    const overlay = createOverlayHost(runtime, undefined, () => false, store);
+    const gate: ContentGate = { highlightAllowed: () => true, overlayAllowed: () => true, jokeAllowed: () => false, quizPinAllowed: () => false };
+    const first = [resultFor(blockId, [{ ...concept("Generics", 7), state: "new" }])];
+    const second = [resultFor(blockId, [{ ...concept("Generics", 7), state: "known" }])];
+    handleContentMessage({ type: "highlight", results: first }, doc, overlay, gate, marks, store);
+    handleContentMessage({ type: "highlight", results: second }, doc, overlay, gate, marks, store);
+    expect(doc.querySelector(`[data-kata-concept="7"]`)?.getAttribute("data-state")).toBe("known");
+  });
+
+  it("a menu state reaches the marks through the real registerContentScript wiring", () => {
+    const { doc, blockId } = docWithConcept();
+    const store = createLastActionStore();
+    let listener: ((message: unknown, sender: unknown, respond: (value: unknown) => void) => boolean | void) | undefined;
+    const runtime: RuntimeLike = {
+      onMessage: {
+        addListener(l) {
+          listener = l;
+        },
+      },
+      sendMessage: async () => ({ ok: true }),
+    };
+    const gate: ContentGate = { highlightAllowed: () => true, overlayAllowed: () => true, jokeAllowed: () => false, quizPinAllowed: () => false };
+    registerContentScript(runtime, doc, undefined, gate, store);
+    setConcepts(runtime, store, [7], "known");
+    listener?.({ type: "highlight", results: [resultFor(blockId, [{ ...concept("Generics", 7), state: "new" }])] }, {}, () => undefined);
+    expect(doc.querySelector(`[data-kata-concept="7"]`)?.getAttribute("data-state")).toBe("known");
   });
 });

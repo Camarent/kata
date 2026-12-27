@@ -186,17 +186,6 @@ function navigationTiming(): { readonly responseStatus?: number } | undefined {
   return undefined;
 }
 
-/** Copies the states the page holds (menu changes) into the marks, so every redraw draws them. */
-function syncUserStates(marks: PageMarks, lastAction: LastActionStore): void {
-  for (const result of marks.current()) {
-    for (const item of result.concepts ?? []) {
-      if (item.conceptId === null) continue;
-      const state = lastAction.stateOf(item.conceptId);
-      if (state !== undefined) marks.setState(item.conceptId, state);
-    }
-  }
-}
-
 /** Answers one content message against `doc`; unknown messages get no answer. */
 export function handleContentMessage(
   message: ContentMessage,
@@ -204,6 +193,7 @@ export function handleContentMessage(
   overlay?: OverlayHost,
   gate: ContentGate = OPEN_GATE,
   marks: PageMarks = createPageMarks(),
+  // Unused by the draw path (marks alone decide the drawn state); kept so callers still pass the page's store.
   lastAction: LastActionStore = createLastActionStore(),
 ): ScanResponse | undefined {
   switch (message.type) {
@@ -231,7 +221,6 @@ export function handleContentMessage(
       // Exam mode on: no highlight marks and no overlay on the page.
       if (!gate.highlightAllowed()) return undefined;
       marks.set(message.results);
-      syncUserStates(marks, lastAction);
       ownWrite(() => {
         applyHighlights(doc, marks.current());
         if (gate.overlayAllowed()) overlay?.attach(doc, marks.current());
@@ -249,7 +238,6 @@ export function handleContentMessage(
       // The kept results stay; only the drawn marks change. Exam mode on: nothing is drawn, so nothing changes.
       if (message.type === "mark:drop") marks.drop(message.conceptId);
       else marks.allow(message.conceptId);
-      syncUserStates(marks, lastAction);
       if (!gate.highlightAllowed()) return undefined;
       ownWrite(() => {
         overlay?.clear();
@@ -297,6 +285,8 @@ export function registerContentScript(
   const overlay = createOverlayHost(runtime, pageState, () => gate.quizPinAllowed(), lastAction);
   attachImageMenus(doc, runtime, lastAction);
   const marks = createPageMarks();
+  // Only menu changes and Undo set a drawn state; a scan seed in the store never reaches the marks.
+  lastAction.onUserState((conceptId, state) => marks.setState(conceptId, state));
   runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (!isContentMessage(message)) return false;
     if (message.type === "watch" || message.type === "unwatch") {

@@ -23,12 +23,17 @@ export interface LastActionStore {
   take(): LastAction | null;
   /** The state the page holds for a concept; undefined for a concept the page has not seen. */
   stateOf(conceptId: number): ReviewState | undefined;
-  /** Sets the state the page holds for a concept: a scan result or a menu change. */
+  /** Sets the state the page holds for one concept after a menu change (setConcepts); a scan uses seedAll instead. */
   seed(conceptId: number, state: ReviewState): void;
   /** Sets the states of many concepts at once and calls listeners once; a scan attach seeds every concept it lists. */
   seedAll(seeds: { conceptId: number; state: ReviewState }[]): void;
   /** Calls listener after each record, take or seed; returns the function that removes it. */
   subscribe(listener: () => void): () => void;
+  /**
+   * Calls listener with each state a menu change sets or Undo restores; a scan seed never calls it.
+   * Returns the function that removes it.
+   */
+  onUserState(listener: (conceptId: number, state: ReviewState) => void): () => void;
 }
 
 /** Records only actions that changed at least one concept; an empty change list is not an action. */
@@ -36,8 +41,12 @@ export function createLastActionStore(): LastActionStore {
   let last: LastAction | null = null;
   const states = new Map<number, ReviewState>();
   const listeners = new Set<() => void>();
+  const userListeners = new Set<(conceptId: number, state: ReviewState) => void>();
   const notify = (): void => {
     for (const listener of listeners) listener();
+  };
+  const notifyUser = (conceptId: number, state: ReviewState): void => {
+    for (const listener of userListeners) listener(conceptId, state);
   };
   return {
     current: () => last,
@@ -49,13 +58,17 @@ export function createLastActionStore(): LastActionStore {
     take() {
       const taken = last;
       last = null;
-      for (const change of taken?.changes ?? []) states.set(change.conceptId, change.previous);
+      for (const change of taken?.changes ?? []) {
+        states.set(change.conceptId, change.previous);
+        notifyUser(change.conceptId, change.previous);
+      }
       notify();
       return taken;
     },
     stateOf: (conceptId) => states.get(conceptId),
     seed(conceptId, state) {
       states.set(conceptId, state);
+      notifyUser(conceptId, state);
       notify();
     },
     seedAll(seeds) {
@@ -67,6 +80,12 @@ export function createLastActionStore(): LastActionStore {
       listeners.add(listener);
       return () => {
         listeners.delete(listener);
+      };
+    },
+    onUserState(listener) {
+      userListeners.add(listener);
+      return () => {
+        userListeners.delete(listener);
       };
     },
   };
