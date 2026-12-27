@@ -5621,6 +5621,32 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "WhyOut": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "no_questions",
+                  "pending",
+                  "not_analysed",
+                  "no_concepts"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "WhyOut",
+        "type": "object"
+      },
       "WrongOut": {
         "properties": {
           "detail": {
@@ -8410,6 +8436,74 @@
           }
         ],
         "summary": "Dismiss Proposal",
+        "x-kata-auth": "user"
+      }
+    },
+    "/exam-mode/sessions/{session_id}/proposals/why": {
+      "get": {
+        "description": "Why the closed session has no proposals; null reason when it has some. 409 while open.",
+        "operationId": "proposals_why_exam_mode_sessions__session_id__proposals_why_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhyOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "another user's session id, or an unknown id"
+          },
+          "409": {
+            "description": "session still open; a lazily idle session ends first"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Proposals Why",
         "x-kata-auth": "user"
       }
     },
