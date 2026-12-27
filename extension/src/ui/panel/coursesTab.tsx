@@ -3,7 +3,7 @@ import { useState } from "preact/hooks";
 import type { PanelHandlers } from "../../types";
 import { SortControl, type SortKey, type SortOrder } from "../sortControl";
 import { mountPreactRoot } from "../jsx/mount";
-import { COURSE_STATE_TEXT, COURSE_VERSION_LABEL, COURSES_TAB_TEXT } from "../strings";
+import { COURSE_STATE_TEXT, COURSE_VERSION_LABEL, COURSE_WAIT_COPY, COURSES_TAB_TEXT } from "../strings";
 import type { CourseLink } from "../../messages";
 import type { NamedList } from "../../coreClientTypes";
 import { userMessage } from "../userMessage";
@@ -61,6 +61,10 @@ interface CoursesTabProps {
   onOpenList?: (listName: string) => void;
   /** Opens the New list screen from the top row. */
   onNewList?: () => void;
+  /** True when the list poll stopped waiting on a course still in progress; shows the wait line with Check again. */
+  courseWaitEnded?: boolean;
+  /** Check again button of the wait line: reloads the list and polls again. */
+  onCheckAgain?: () => void;
 }
 
 /** Courses by title, direct or inverse; the list is copied, the props are left as they are. */
@@ -109,6 +113,8 @@ function CoursesTab(props: CoursesTabViewProps): JSX.Element {
   const [error, setError] = useState("");
   const order = props.order ?? "direct";
   const { handlers } = props;
+  const waitEnded =
+    props.courseWaitEnded === true && props.courses.some((course) => course.state === "queued" || course.state === "running");
   let body: JSX.Element;
   if (props.loadFailed) {
     body = <p class="error">{LOAD_FAILED}</p>;
@@ -165,6 +171,14 @@ function CoursesTab(props: CoursesTabViewProps): JSX.Element {
         </button>
       </div>
       {props.serverDown && <p class="notice">{SERVER_DOWN}</p>}
+      {waitEnded ? (
+        <p class="notice course-wait-ended">
+          {COURSE_WAIT_COPY.line}{" "}
+          <button type="button" class="btn course-check-again" onClick={() => props.onCheckAgain?.()}>
+            {COURSE_WAIT_COPY.checkAgain}
+          </button>
+        </p>
+      ) : null}
       {body}
       <ListsSection {...props} />
     </section>

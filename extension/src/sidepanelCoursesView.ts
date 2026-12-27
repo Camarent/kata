@@ -116,6 +116,8 @@ export function renderCoursesView(state: PanelState, handlers: PanelHandlers): H
   const props = {
     courses: state.courses ?? [],
     loadFailed: state.coursesFailed === true,
+    courseWaitEnded: state.courseWaitEnded === true,
+    onCheckAgain: () => void handlers.onCheckCourseAgain?.(),
     serverDown,
     sort: state.coursesSort ?? "name",
     order: state.coursesOrder ?? "direct",

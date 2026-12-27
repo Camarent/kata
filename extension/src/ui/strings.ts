@@ -737,6 +737,12 @@ export const COURSES_TAB_TEXT = {
   zToA: TEXT_COURSES_TAB[15],
 } as const;
 
+/** Courses tab line and button shown after the list poll stops waiting on a course still in progress. */
+export const COURSE_WAIT_COPY = {
+  line: "This course is taking longer than expected. The server may be busy or stopped.",
+  checkAgain: "Check again",
+} as const;
+
 /**
  * Label of a course version, shown as `${COURSE_VERSION_LABEL} ${version}` (the pinned
  * TEXT_COURSES_TAB[22] and TEXT_COURSE_DETAIL[7] keep the version 2 text verbatim).

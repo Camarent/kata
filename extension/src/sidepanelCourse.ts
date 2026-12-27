@@ -121,6 +121,7 @@ export function courseHandlers(deps: {
   | "onCloseCourseRegenerate"
   | "onOpenGenerate"
   | "onCloseGenerate"
+  | "onCheckCourseAgain"
   | "onCreateCourse"
   | "onRegenerateCourse"
   | "onDeleteCourse"
@@ -147,6 +148,13 @@ export function courseHandlers(deps: {
     onCloseGenerate: () => {
       state.courseGenerate = false;
       draw();
+    },
+    // Check again after the wait ended: reload the list, clear the line, and poll again while a course is still in progress.
+    onCheckCourseAgain: async () => {
+      state.courseWaitEnded = false;
+      await loadCourses();
+      draw();
+      startCoursePoll?.();
     },
     async onOpenCourse(courseId: number) {
       const reply = await api.runtime.sendMessage({ type: "panel:openCourse", courseId });

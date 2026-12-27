@@ -228,6 +228,8 @@ export interface PanelState {
   courses?: CourseLink[];
   /** True when the courses could not be loaded; the Courses tab then shows its could-not-load text. */
   coursesFailed?: boolean;
+  /** True when the Courses list poll gave up waiting on a course still in progress; the Courses tab then offers Check again. */
+  courseWaitEnded?: boolean;
   /** Sort key of the courses list; unset means name. */
   coursesSort?: SortKey;
   /** Sort direction of the courses list; unset means direct. */
