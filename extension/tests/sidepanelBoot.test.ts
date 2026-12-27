@@ -1383,7 +1383,7 @@ describe("bootPanel Tracks tab and settings home", () => {
     };
     const { entry } = await openFilledEntry({
       "panel:importExamResult": { ok: true, data: stored },
-      "panel:courses": { ok: true, data: { items: [{ id: 4, title: "Algebra", status: "ready", concept_ids: [3] }], limit: 5, total: 1 } },
+      "panel:courses": { ok: true, data: { items: [{ id: 4, title: "Algebra", state: "ready", concept_ids: [3] }], limit: 5, total: 1 } },
       "panel:openCourse": { ok: true },
     });
     entry.querySelector<HTMLInputElement>('input[name="score"]')!.value = "40";
@@ -1406,7 +1406,7 @@ describe("bootPanel Tracks tab and settings home", () => {
     };
     const { entry } = await openFilledEntry({
       "panel:importExamResult": { ok: true, data: stored },
-      "panel:courses": { ok: true, data: { items: [{ id: 4, title: "Algebra", status: "ready", concept_ids: [3] }], limit: 5, total: 1 } },
+      "panel:courses": { ok: true, data: { items: [{ id: 4, title: "Algebra", state: "ready", concept_ids: [3] }], limit: 5, total: 1 } },
       "panel:openCourse": { ok: false, error: "open refused" },
     });
     entry.querySelector<HTMLInputElement>('input[name="score"]')!.value = "40";

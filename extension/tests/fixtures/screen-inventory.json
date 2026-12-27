@@ -1567,7 +1567,11 @@
       "Delete this course?",
       "Yes, delete",
       "Could not delete the course.",
-      "This course is not published yet."
+      "This course is not published yet.",
+      "Queued",
+      "Building",
+      "Ready",
+      "Could not build"
     ]
   },
   {

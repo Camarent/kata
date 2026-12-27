@@ -485,13 +485,20 @@ describe("background wiring", () => {
   }
   const signedInArea = () => memoryArea({ "kata.session": { baseUrl: "http://127.0.0.1:8080" } });
 
-  it("courses lists only the ready courses, as id, title, created_at and concept_ids, with the limit and total", async () => {
+  it("courses lists every course with its build state, as id, title, state, error, created_at and concept_ids, with the limit and total", async () => {
     const chrome = fakeChrome();
     wireBackground(chrome.api, createBackend(chrome.api, signedInArea(), courseFetch("http://127.0.0.1:8080/c/4/")));
     const reply = (await chrome.send({ type: "panel:courses" })) as PanelReply;
     expect(reply).toEqual({
       ok: true,
-      data: { items: [{ id: 4, title: "Course 4", version: 1, created_at: "", concept_ids: [] }], limit: 5, total: 2 },
+      data: {
+        items: [
+          { id: 4, title: "Course 4", version: 1, state: "ready", error: null, created_at: "", concept_ids: [] },
+          { id: 5, title: "Course 5", version: 1, state: "running", error: null, created_at: "", concept_ids: [] },
+        ],
+        limit: 5,
+        total: 2,
+      },
     });
   });
 

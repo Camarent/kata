@@ -652,6 +652,10 @@ export const TEXT_COURSES_TAB = [
   "Yes, delete",
   "Could not delete the course.",
   "This course is not published yet.",
+  "Queued",
+  "Building",
+  "Ready",
+  "Could not build",
 ] as const;
 
 /** Named courses-tab strings: read these by key, not by TEXT_COURSES_TAB position. Each value is one TEXT_COURSES_TAB entry. */
@@ -688,7 +692,7 @@ export const COURSE_STATE_TEXT = {
   queued: "Queued",
   running: "Building",
   ready: "Ready",
-  failed: "Failed",
+  failed: "Could not build",
 } as const;
 
 export const TEXT_LIST_DETAIL = [
