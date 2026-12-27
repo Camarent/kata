@@ -8,6 +8,7 @@ from typing import Any
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
+from kata_core.config import Config
 from kata_core.jobs.queue import get_job
 from kata_core.study.asks import ASSISTANT, Ask, ask_from_job
 from kata_core.study.assistant import (
@@ -28,6 +29,7 @@ from kata_core.study.prompts import (
     SELECTION_CHAR_CAP,
     build_assistant_prompt,
 )
+from kata_core.text_fit import json_bytes
 from support.oidc import bearer_and_user
 from support.scratch_db import ScratchDatabase
 from fakes.study_replies import ASSISTANT_REPLY
@@ -127,6 +129,50 @@ def test_blank_selection_and_no_concepts_are_not_mentioned(db: ScratchDatabase) 
         ask = _queue_turn(conn, alice, conversation, "  \n ", None)
     assert "Selected text" not in ask.prompt
     assert "Related concepts" not in ask.prompt
+
+
+def test_oldest_earlier_turns_are_dropped_to_fit_the_budget() -> None:
+    turns = [("kata", f"T{n} " + "ж" * 1990) for n in range(5)]
+    budget = 6_000
+    prompt = build_assistant_prompt("Cells", "what is a lease?", "", [], turns, budget=budget)
+    assert json_bytes(prompt) <= budget
+    assert "T4 " in prompt
+    assert "T0 " not in prompt
+    assert "Learner question: what is a lease?" in prompt
+
+
+def test_question_stays_whole_and_selection_is_cut_when_no_turn_is_left() -> None:
+    question = "why do leases expire? " + "ж" * 300
+    selection = "ж" * 2000
+    budget = 3_000
+    prompt = build_assistant_prompt("Cells", question, selection, [], budget=budget)
+    assert json_bytes(prompt) <= budget
+    assert prompt.endswith(f"Learner question: {question}\n")
+    assert "Selected text: ж" in prompt
+    assert "ж" * 2000 not in prompt
+
+
+def test_prompt_that_fits_the_budget_is_unchanged() -> None:
+    turns = [("kata", "short earlier answer")]
+    fitted = build_assistant_prompt("Cells", "why?", "a lease", ["claim"], turns, budget=10**6)
+    unbounded = build_assistant_prompt("Cells", "why?", "a lease", ["claim"], turns)
+    assert fitted == unbounded
+
+
+def test_queued_prompt_fits_the_relay_chunk(
+    db: ScratchDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg = Config({"relay": {"max_chunk_bytes": 6_000}})
+    monkeypatch.setattr("kata_core.study.assistant_reply.process_config", lambda: cfg)
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        conversation = start_conversation(conn, alice, "assistant", "", "Cells")
+        for n in range(4):
+            earlier = _queue_turn(conn, alice, conversation, "", None, question=f"q{n}")
+            _reply(conn, earlier, "REPLY|" + "ж" * 1500)
+        ask = _queue_turn(conn, alice, conversation, "", None, question="why?", history_turns=6)
+    assert json_bytes(ask.prompt) <= 6_000
+    assert "Learner question: why?" in ask.prompt
 
 
 @pytest.mark.parametrize(
