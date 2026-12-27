@@ -23,7 +23,11 @@ export type ContentMessage =
   | { type: "highlight"; results: HighlightResult[] }
   | { type: "clear" }
   | { type: "watch" }
-  | { type: "unwatch" };
+  | { type: "unwatch" }
+  /** The concept was ignored or deleted: its marks and menu rows leave the page. */
+  | { type: "mark:drop"; conceptId: number }
+  /** The concept was unignored: its marks may show again. */
+  | { type: "mark:allow"; conceptId: number };
 
 /** Sent by the page to the background script after a DOM change while watched. */
 export interface PageMutatedMessage {
@@ -117,7 +121,7 @@ export interface ChromeLike extends PanelOpenApi {
     onClicked: { addListener(listener: (tab: { windowId?: number }) => void): void };
   };
   tabs: {
-    query(query: { active: boolean; currentWindow: boolean }): Promise<{ id?: number; url?: string }[]>;
+    query(query: { active?: boolean; currentWindow?: boolean }): Promise<{ id?: number; url?: string }[]>;
     sendMessage(tabId: number, message: ContentMessage | ScanProgressMessage): Promise<unknown>;
     /** The fallback panel tab (panelFallback): read, focus and create tabs. Optional in tests that never open one. */
     get?(tabId: number): Promise<PanelTab>;

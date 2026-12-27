@@ -20,6 +20,11 @@ MENU_SELECTOR = ".kata-image-pin-menu"
 MENU_HEADER_SELECTOR = ".kata-image-pin-menu h2"
 # TEXT_IMAGE_PIN_MENU[3] in extension/src/ui/strings.ts (the menu heading).
 MENU_HEADER_TEXT = "Concepts in this image"
+MENU_STATUS_SELECTOR = ".kata-image-pin-menu .menu-status"
+# IMAGE_PIN_PENDING_COPY.notRead in extension/src/ui/strings.ts (the empty-state line of an image menu).
+MENU_STATUS_TEXT = "Concepts are not read from images yet."
+# REVIEW_TEXT.noConcepts in extension/src/ui/strings.ts: the block menu's empty line, never shown on an image.
+BLOCK_EMPTY_TEXT = "No concepts yet. Scan a page first."
 WAIT_SECONDS = 10
 EXISTS_SCRIPT = "return !!document.querySelector(arguments[0])"
 
@@ -47,3 +52,8 @@ def test_image_pin_opens_image_menu_on_hover(driver: Any, page_server: str) -> N
     header = deep_find(driver, MENU_HEADER_SELECTOR)
     assert header is not None
     assert header.text == MENU_HEADER_TEXT
+    # The image menu says images are not read yet, and never shows the block menu's empty line.
+    status = deep_find(driver, MENU_STATUS_SELECTOR)
+    assert status is not None
+    assert status.text == MENU_STATUS_TEXT
+    assert status.text != BLOCK_EMPTY_TEXT

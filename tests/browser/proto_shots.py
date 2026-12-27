@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from browser.panel_page import PANEL_WAIT_SECONDS, force_scheme, open_panel
+from browser.panel_page import PANEL_WAIT_SECONDS, deep_find, force_scheme, open_panel
 from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import stub_core
 from tests.browser.shots import SHOTS_DIR_ENV, load_shot_plan, set_viewport, shoot
@@ -26,6 +26,26 @@ INVENTORY_ALIASES = {
     "exam-result": "exam",
     "scan-results": "results",
 }
+
+
+# The element's edges and the window's inner size, read in the page so scrollbars and zoom do not skew them.
+RECT_IN_WINDOW_SCRIPT = (
+    "const r = arguments[0].getBoundingClientRect();"
+    " return [r.left, r.top, r.right, r.bottom, window.innerWidth, window.innerHeight];"
+)
+
+
+def assert_selector_inside_window(driver: Any, selector: str) -> None:
+    """Assert the first element matching selector (light DOM or shadow root) lies inside the window."""
+    element = deep_find(driver, selector)
+    assert element is not None, f"no element matches {selector}"
+    left, top, right, bottom, inner_width, inner_height = driver.execute_script(
+        RECT_IN_WINDOW_SCRIPT, element
+    )
+    assert left >= 0 and top >= 0, f"{selector} starts outside the window: left {left}, top {top}"
+    assert right <= inner_width and bottom <= inner_height, (
+        f"{selector} ends past the window {inner_width}x{inner_height}: right {right}, bottom {bottom}"
+    )
 
 
 def assert_group_ids_covered(

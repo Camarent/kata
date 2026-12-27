@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createBackend, endScanReport, reportChunks } from "../src/backgroundBackend";
+import { createBackend, endScanReport, reportChunks, shownHighlights } from "../src/backgroundBackend";
 import { SCAN_CANCELLED } from "../src/config";
 import type { ChromeLike } from "../src/messages";
 import type { ConceptMark, ReviewConcept } from "../src/coreClientTypes";
@@ -1108,5 +1108,38 @@ describe("sign-out of the scanned pages", () => {
     const backend = createBackend(api, area, vi.fn(async () => new Response("{}", { status: 200 })) as unknown as typeof fetch);
     await backend.disconnect();
     expect(await area.get("scannedPages")).toEqual({});
+  });
+});
+
+describe("shownHighlights known flag", () => {
+  const concept = (state: "new" | "learning" | "known") => ({
+    word: `w-${state}`,
+    conceptId: 1,
+    label: "L",
+    definition: "",
+    state,
+    candidates: [],
+  });
+  const result = {
+    areaId: 3,
+    topicId: 7,
+    area: "Networking",
+    topic: "TCP",
+    chunks: [],
+    badLines: 0,
+    blocks: [
+      { blockId: "all-known", concepts: [concept("known"), concept("known")] },
+      { blockId: "mixed", concepts: [concept("known"), concept("learning")] },
+      { blockId: "none", concepts: [] },
+    ],
+  };
+
+  it("marks a block known only when it has concepts and all are known", () => {
+    const known = [...shownHighlights(result).values()].map((item) => [item.blockId, item.known]);
+    expect(known).toEqual([
+      ["all-known", true],
+      ["mixed", false],
+      ["none", false],
+    ]);
   });
 });

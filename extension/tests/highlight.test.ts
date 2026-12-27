@@ -154,7 +154,8 @@ describe("concept word spans", () => {
       { blockId: nthId(doc, 0), topic: TOPIC, known: false, concepts: [concept("Generics", 7)] },
     ]);
     const spans = blockEl(doc, nthId(doc, 0)).querySelectorAll<HTMLElement>("span.hl");
-    expect(spans).toHaveLength(2);
+    // Matching ignores case: "generics" in the middle is marked too.
+    expect(spans).toHaveLength(3);
     expect(spans[0].textContent).toBe("Generics");
     expect(spans[0].getAttribute("data-kata-concept")).toBe("7");
     expect(highlightItem(spans[0])?.word).toBe("Generics");
@@ -257,6 +258,104 @@ describe("concept word spans", () => {
     clearHighlights(doc);
     expect(doc.querySelectorAll("span.hl")).toHaveLength(0);
     expect(doc.body.innerHTML).toBe(original);
+  });
+});
+
+describe("concept words in body text", () => {
+  it("marks a body paragraph word, and the heading only when no body element has the word", () => {
+    const withBody = docOf(`<h2>Generics</h2><p>${LONG} Generics here.</p>`);
+    scanBlocks(withBody);
+    applyHighlights(withBody, [{ blockId: nthId(withBody, 0), topic: TOPIC, known: false, concepts: [concept("Generics", 7)] }]);
+    expect(withBody.querySelector("h2 span.hl")).toBeNull();
+    expect(withBody.querySelectorAll("p span.hl")).toHaveLength(1);
+
+    const headingOnly = docOf(`<h2>Generics</h2><p>${LONG}</p>`);
+    scanBlocks(headingOnly);
+    applyHighlights(headingOnly, [{ blockId: nthId(headingOnly, 0), topic: TOPIC, known: false, concepts: [concept("Generics", 7)] }]);
+    expect(headingOnly.querySelector("h2 span.hl")?.textContent).toBe("Generics");
+  });
+
+  it("marks a concept once per section, in its first body element", () => {
+    const doc = docOf(`<h2>T</h2><p>${LONG} Generics.</p><p>${LONG2} Generics.</p>`);
+    scanBlocks(doc);
+    applyHighlights(doc, [{ blockId: nthId(doc, 0), topic: TOPIC, known: false, concepts: [concept("Generics", 7)] }]);
+    const spans = doc.querySelectorAll("span.hl");
+    expect(spans).toHaveLength(1);
+    expect(doc.querySelectorAll("p")[0].querySelector("span.hl")).not.toBeNull();
+  });
+
+  it("marks a word in a body paragraph of a split section, from the result of any chunk", () => {
+    const parts = [
+      "aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk",
+      "llll mmmm nnnn oooo pppp qqqq rrrr ssss tttt uuuu vvvv",
+      "wwww xxxx yyyy zzzz aaaa bbbb cccc dddd eeee ffff gggg",
+    ];
+    const doc = docOf(`<h2>Big section</h2>${parts.map((p) => `<p>${p}</p>`).join("")}`);
+    const blocks = scanBlocks(doc, { chunkChars: 120 });
+    expect(blocks.length).toBeGreaterThan(1);
+    const last = blocks[blocks.length - 1];
+    applyHighlights(doc, [{ blockId: last.id, topic: TOPIC, known: true, concepts: [concept("llll", 9)] }]);
+    expect(doc.querySelectorAll("p")[1].querySelectorAll("span.hl")).toHaveLength(1);
+  });
+
+  it("matches ignoring case and keeps the page spelling", () => {
+    const doc = docOf(`<p>${LONG} generics</p>`);
+    scanBlocks(doc);
+    const text = doc.body.textContent;
+    applyHighlights(doc, [{ blockId: nthId(doc, 0), topic: TOPIC, known: false, concepts: [concept("Generics", 7)] }]);
+    expect(doc.querySelector("span.hl")?.textContent).toBe("generics");
+    expect(doc.body.textContent).toBe(text);
+  });
+
+  it("matches a long s in the page to the concept word with a plain s", () => {
+    const doc = docOf(`<p>${LONG} faſt</p>`);
+    scanBlocks(doc);
+    applyHighlights(doc, [{ blockId: nthId(doc, 0), topic: TOPIC, known: false, concepts: [concept("fast", 9)] }]);
+    expect(doc.querySelector("span.hl")?.textContent).toBe("faſt");
+  });
+
+  it("gives one span per text piece when a term is split by a link, all with the same item", () => {
+    const doc = docOf(`<p>${LONG} Quad<a href="#">ratic</a> now.</p>`);
+    scanBlocks(doc);
+    applyHighlights(doc, [{ blockId: nthId(doc, 0), topic: TOPIC, known: false, concepts: [concept("Quadratic", 4)] }]);
+    const spans = Array.from(doc.querySelectorAll<HTMLElement>("span.hl"));
+    expect(spans.map((span) => span.textContent)).toEqual(["Quad", "ratic"]);
+    expect(highlightItem(spans[0])).toBe(highlightItem(spans[1]));
+  });
+
+  it("does not match text inside a skipped element", () => {
+    const doc = docOf(`<p>${LONG} Generics<sup>Generics</sup></p>`);
+    scanBlocks(doc);
+    const text = doc.body.textContent;
+    applyHighlights(doc, [{ blockId: nthId(doc, 0), topic: TOPIC, known: false, concepts: [concept("Generics", 7)] }]);
+    expect(doc.querySelectorAll("span.hl")).toHaveLength(1);
+    expect(doc.querySelector("sup span.hl")).toBeNull();
+    expect(doc.body.textContent).toBe(text);
+  });
+});
+
+describe("word span state", () => {
+  it("gives each word span the review state of its concept in data-state", () => {
+    const doc = docOf(`<p>${LONG} Generics and Closures here.</p>`);
+    scanBlocks(doc);
+    const learning: ScanConceptItem = { ...concept("Generics", 7), state: "learning" };
+    const known: ScanConceptItem = { ...concept("Closures", 8), state: "known" };
+    applyHighlights(doc, [{ blockId: nthId(doc, 0), topic: TOPIC, known: false, concepts: [learning, known] }]);
+    const states = [...blockEl(doc, nthId(doc, 0)).querySelectorAll<HTMLElement>("span.hl")].map((span) =>
+      span.getAttribute("data-state"),
+    );
+    expect(states).toEqual(["learning", "known"]);
+  });
+
+  it("styles the word spans per state with translucent backgrounds and inherited text colour", () => {
+    const doc = docOf(`<p>${LONG}</p>`);
+    scanBlocks(doc);
+    applyHighlights(doc, [{ blockId: nthId(doc, 0), topic: TOPIC, known: false, concepts: [] }]);
+    const css = madeSheets[0]?.css ?? "";
+    expect(css).toContain(".hl { color: inherit; }");
+    expect(css).toContain('.hl[data-state="known"] { background-color: rgba(46, 160, 67, 0.28); }');
+    expect(css).toContain('.hl[data-state="learning"] { background-color: rgba(210, 153, 34, 0.32); }');
+    expect(css).toContain('.hl[data-state="new"] { background-color: rgba(128, 128, 128, 0.24); }');
   });
 });
 

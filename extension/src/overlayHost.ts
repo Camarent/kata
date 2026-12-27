@@ -1,7 +1,7 @@
 import { CLASS_HL, highlightItem, type HighlightResult } from "./highlight";
 import type { HlMenuOptions } from "./ui/overlay/hlMenu";
 import { attachHlHover } from "./ui/overlay/hlMenu";
-import { BLOCK_ATTR } from "./scanner";
+import { BLOCK_ATTR, MEMBER_ATTR } from "./scanner";
 import type { RuntimeLike } from "./messages";
 import type { ScanConceptItem } from "./coreClientTypes";
 import { placeQuizPin, renderQuizPin } from "./ui/overlay/quizPin";
@@ -134,11 +134,13 @@ export function createOverlayHost(
     attach(doc, results) {
       clear();
       // The scan is the page's state at attach time: every concept it lists starts from its scanned state.
+      const seeds: { conceptId: number; state: ScanConceptItem["state"] }[] = [];
       for (const result of results) {
         for (const item of result.concepts ?? []) {
-          if (item.conceptId !== null) store.seed(item.conceptId, item.state);
+          if (item.conceptId !== null) seeds.push({ conceptId: item.conceptId, state: item.state });
         }
       }
+      store.seedAll(seeds);
       const topics = new Map<string, number>();
       for (const result of results) {
         if (result.topic !== null) topics.set(result.blockId, result.topic.id);
@@ -160,8 +162,9 @@ export function createOverlayHost(
       }
       for (const span of Array.from(doc.querySelectorAll<HTMLElement>(`.${CLASS_HL}`))) {
         const item = highlightItem(span);
-        const attr = span.closest(`[${BLOCK_ATTR}]`)?.getAttribute(BLOCK_ATTR);
-        const blockId = attr?.split(/\s+/).find((id) => topics.has(id));
+        // A word in a body paragraph has no group attribute: its member ids give the section's topic.
+        const members = span.closest(`[${MEMBER_ATTR}]`)?.getAttribute(MEMBER_ATTR);
+        const blockId = members?.split(/\s+/).find((id) => topics.has(id));
         const topicId = blockId === undefined ? undefined : topics.get(blockId);
         if (item === undefined || topicId === undefined) continue;
         detaches.push(attachHlHover(span, menuOptions(runtime, store, topicId, item)));

@@ -1,4 +1,6 @@
-import { applyHighlights, clearHighlights } from "./highlight";
+import { clearHighlights, followLastAction } from "./highlight";
+import { createPageMarks, type PageMarks } from "./pageMarks";
+import { redraw } from "./pageMarksRedraw";
 import { OWN_ELEMENT_ATTR, scanBlocks } from "./scanner";
 import type { StorageArea } from "./tokenStore";
 import { mountCardHost, type CardHost, type CardRuntime, type PageInfo, type PageState } from "./cardHost";
@@ -191,6 +193,7 @@ export function handleContentMessage(
   doc: Document,
   overlay?: OverlayHost,
   gate: ContentGate = OPEN_GATE,
+  marks: PageMarks = createPageMarks(),
 ): ScanResponse | undefined {
   switch (message.type) {
     case "scan": {
@@ -216,15 +219,27 @@ export function handleContentMessage(
     case "highlight":
       // Exam mode on: no highlight marks and no overlay on the page.
       if (!gate.highlightAllowed()) return undefined;
-      ownWrite(() => {
-        applyHighlights(doc, message.results);
-        if (gate.overlayAllowed()) overlay?.attach(doc, message.results);
-      });
+      marks.set(message.results);
+      ownWrite(() => redraw(doc, marks, gate, overlay));
       return undefined;
     case "clear":
+      marks.clear();
       ownWrite(() => {
         overlay?.clear();
         clearHighlights(doc);
+      });
+      return undefined;
+    case "mark:drop":
+    case "mark:allow":
+      // The kept results stay; only the drawn marks change. Exam mode on: nothing is drawn, so nothing changes.
+      if (message.type === "mark:drop") marks.drop(message.conceptId);
+      else marks.allow(message.conceptId);
+      // A tab with no results has nothing drawn: drawing would only add the highlight styles.
+      if (!gate.highlightAllowed() || marks.current().length === 0) return undefined;
+      ownWrite(() => {
+        overlay?.clear();
+        clearHighlights(doc);
+        redraw(doc, marks, gate, overlay);
       });
       return undefined;
     case "watch":
@@ -238,7 +253,15 @@ export function handleContentMessage(
 function isContentMessage(message: unknown): message is ContentMessage {
   if (typeof message !== "object" || message === null) return false;
   const type = (message as { type?: unknown }).type;
-  return type === "scan" || type === "highlight" || type === "clear" || type === "watch" || type === "unwatch";
+  return (
+    type === "scan" ||
+    type === "highlight" ||
+    type === "clear" ||
+    type === "watch" ||
+    type === "unwatch" ||
+    type === "mark:drop" ||
+    type === "mark:allow"
+  );
 }
 
 /** Registers the page listener on the runtime; called once by the content script. */
@@ -257,6 +280,9 @@ export function registerContentScript(
   }
   const overlay = createOverlayHost(runtime, pageState, () => gate.quizPinAllowed(), lastAction);
   attachImageMenus(doc, runtime, lastAction);
+  const marks = createPageMarks();
+  // Only menu changes and Undo set a drawn state; a scan seed in the store never reaches the marks.
+  lastAction.onUserState((conceptId, state) => marks.setState(conceptId, state));
   runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (!isContentMessage(message)) return false;
     if (message.type === "watch" || message.type === "unwatch") {
@@ -270,7 +296,7 @@ export function registerContentScript(
       sendResponse(undefined);
       return false;
     }
-    sendResponse(handleContentMessage(message, doc, overlay, gate));
+    sendResponse(handleContentMessage(message, doc, overlay, gate, marks));
     return false;
   });
 }
@@ -431,20 +457,9 @@ if (typeof chrome !== "undefined" && chrome.runtime) {
   const flag = failClosedFlag(rawFlag);
   const gate = contentGate(flag);
   flag.load().catch(() => undefined);
-  // One last-action record per page: the menus write it, the pin's Undo reads it. Each write refreshes the pin's Undo.
-  const store = createLastActionStore();
-  const lastAction: LastActionStore = {
-    ...store,
-    record(action) {
-      store.record(action);
-      floating?.pin.refreshUndo();
-    },
-    take() {
-      const taken = store.take();
-      floating?.pin.refreshUndo();
-      return taken;
-    },
-  };
+  // One last-action record per page: the menus write it, the pin's Undo reads it. Each change refreshes the pin's Undo and the word marks.
+  const lastAction: LastActionStore = createLastActionStore();
+  followLastAction(lastAction, document, () => floating?.pin.refreshUndo());
   registerContentScript(chrome.runtime, document, () => floating?.cards.pageState() ?? idle, gate, lastAction);
   // The rules the background stored at exam start; the bundled default until storage has them.
   let examRules: ExamRule[] = DEFAULT_RULES;

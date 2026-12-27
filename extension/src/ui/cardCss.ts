@@ -23,7 +23,7 @@ export const CARD_RULES_CSS = `
 .scan-model { color: var(--color-text-muted); }
 @keyframes wiggle { 0%,100% { transform: rotate(0); } 20% { transform: rotate(-12deg); } 40% { transform: rotate(10deg); } 60% { transform: rotate(-6deg); } }
 .drag { box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; min-width: 36px; min-height: 36px; cursor: grab; touch-action: none; color: var(--color-text-muted); background: none; border: 0; padding: 0; font-size: var(--font-size-mid); }
-.pinhandle { display: flex; align-items: center; gap: var(--space-2); }
+.pinhandle { display: flex; align-items: center; gap: var(--space-2); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 28px; box-shadow: var(--shadow); }
 .pincount { font-size: var(--font-size-small); font-weight: 600; }
 .card { width: min(300px, calc(100vw - 40px)); color: var(--color-text); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 10px; box-shadow: var(--shadow); padding: var(--space-3); }
 .card header { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
@@ -67,6 +67,7 @@ export const CARD_RULES_CSS = `
 
 .kata-popover { position: fixed; z-index: var(--z-menu); display: flex; flex-direction: column; gap: var(--gap); width: min(260px, calc(100% - 16px)); color: var(--color-text); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 8px; box-shadow: var(--shadow); padding: var(--gap-lg); font-size: var(--font-size-mid); }
 .kata-popover[hidden] { display: none; }
+.kata-block-menu, .kata-image-pin-menu { z-index: var(--z-menu); display: flex; flex-direction: column; gap: var(--gap); width: min(260px, calc(100vw - 16px)); max-height: min(70vh, 480px); overflow-y: auto; color: var(--color-text); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 8px; box-shadow: var(--shadow); padding: var(--gap-lg); font-size: var(--font-size-mid); }
 /* The float menu opens above its pill: the float sits at the bottom edge, so a fixed popover below it falls off screen. */
 /* Viewport-edge flips of the cards are set by the card host's anchorTo: below the pin when no room above, left-aligned when no room left. */
 .kata-popover > *, .kata-popover .row, .kata-popover p { margin: 0; }
@@ -74,6 +75,8 @@ export const CARD_RULES_CSS = `
 .title { margin: 0; font-size: var(--type-title-size); font-weight: 600; }
 .concept, .word { margin: 0; font-weight: 600; }
 .definition { margin: 0; font-size: var(--font-size-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hl-hover-menu { max-height: min(70vh, 480px); overflow-y: auto; }
+.hl-hover-menu .definition, .hl-hover-menu .concept-tooltip-refs { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 .not-this-meaning-icon, .icon-button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .icon-button { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; min-height: 36px; padding: 0; }
 .concept-add-list, .block-add-list { flex: none; }
@@ -92,6 +95,7 @@ export const CARD_RULES_CSS = `
 .no-scan, .server-down, .needs-scan, .queued, .offline, .no-meaning, .panel-note, .focus-note, .page-text, .ends-after, .duration, .ends-at, .joke, .menu-status, .menu-note { margin: 0; font-size: var(--font-size-small); color: var(--color-text-muted); }
 .candidates, .topics, .menu-list { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 .card-main, .card-scan, .card-summary, .card-quiz, .focus-confirm, .concept-actions, .hl-which-one, .hl-hover-menu, .list-picker, .joke-cloud { display: flex; flex-direction: column; gap: var(--space-2); }
+.list-picker { color: var(--color-text); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 8px; box-shadow: var(--shadow); padding: var(--gap-lg); font-size: var(--font-size-mid); }
 .quiz-run, .quiz-verdict, .quiz-result-screen { display: flex; flex-direction: column; gap: var(--space-2); }
 .quiz-concepts { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-1); }
 .quiz-concept { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
@@ -109,12 +113,14 @@ export const CARD_RULES_CSS = `
 .quiz-limit .quiz-check, .quiz-limit .quiz-next { align-self: flex-start; }
 .quiz-check, .quiz-done, .quiz-empty, .quiz-error, .quiz-next, .quiz-progress, .quiz-retry { margin: 0; font-size: var(--font-size-small); }
 .not-this-meaning, .candidate, .page-changed-action { font: inherit; color: var(--color-text); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius); padding: var(--space-1-5) var(--space-3); min-height: 36px; min-width: 36px; cursor: pointer; }
-.kata-image-pin { position: absolute; min-height: 36px; min-width: 36px; }
+.kata-image-pin { position: absolute; min-height: 36px; min-width: 36px; background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 50%; }
 .kata-float > .joke-cloud { margin-top: var(--space-4); }
 .joke-head { display: flex; align-items: flex-start; gap: var(--space-2); margin: 0; }
 .joke-cloud .joke { flex: 1; min-width: 0; margin: 0; font-size: var(--font-size); color: var(--color-text); }
 .joke-cloud .x { flex: none; min-height: 36px; min-width: 36px; }
 .kata-exam-unreadable { position: fixed; left: var(--space-3); right: var(--space-3); bottom: calc(var(--touch-min) + var(--space-icon-inset) + var(--space-4)); z-index: var(--z-menu); background: var(--color-bg); color: var(--color-text); border: 1px solid var(--color-border); border-radius: var(--radius); padding: var(--space-2) var(--space-3); font-size: var(--font-size-mid); box-shadow: var(--shadow); }
+/* Transparent bridge over the gap between a word and its menu (HL_MENU_GAP_PX, 6px): the pointer stays on the popover. 7px because the pseudo-element box starts at the padding box, one border width inside the popover's top edge. */
+.kata-popover[data-anchor="word"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 7px; }
 .kata-popover[data-anchor="word"]::before { content: ""; position: absolute; left: var(--space-3); top: -6px; width: 10px; height: 10px; background: var(--color-bg); border-left: 1px solid var(--color-border); border-top: 1px solid var(--color-border); transform: rotate(45deg); }
 `;
 

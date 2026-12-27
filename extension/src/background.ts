@@ -7,6 +7,7 @@ import { ExamModeFlag } from "./examMode";
 import { failClosedFlag, gateBackend } from "./examModeGate";
 import { TokenStore } from "./tokenStore";
 import { handlePanelMessage, isPanelMessage } from "./backgroundPanel";
+import { broadcastMarkDrop } from "./backgroundMarkDrop";
 import type { ProgressDoc } from "./coreClient";
 import type {
   ChromeLike,
@@ -188,7 +189,11 @@ export function wireBackground(api: ChromeLike, backend: Backend, exam?: ExamRea
       return false;
     }
     const route = isPanelMessage(message)
-      ? handlePanelMessage(backend, message)
+      ? handlePanelMessage(backend, message).then((reply) => {
+          // After the reply: the open tabs drop or allow the concept's marks. Fire and forget.
+          broadcastMarkDrop(api.tabs, message, reply).catch((err: unknown) => console.error(err));
+          return reply;
+        })
       : isBridgeMessage(message)
         ? handleBridgeMessage(backend.progress, message)
         : undefined;

@@ -4,7 +4,7 @@
  */
 import { render, type JSX } from "preact";
 import type { ReviewState } from "../../messages";
-import { IMAGE_PIN_MENU_TEXT, IMAGE_PIN_PENDING_COPY, REVIEW_TEXT } from "../strings";
+import { IMAGE_PIN_MENU_TEXT, IMAGE_PIN_PENDING_COPY } from "../strings";
 import {
   ACTION_ICON_PATH,
   blockBulkRow,
@@ -43,7 +43,12 @@ function ImageMenu({ state }: { state: OverlayState }): JSX.Element {
     <div class="kata-image-pin-menu">
       <h2>{HEADER}</h2>
       <p class="menu-note">{NOTE}</p>
-      <p class="menu-status">{overlayStatus(state, { empty: REVIEW_TEXT.noConcepts, error: ERROR_IMAGE }) ?? ""}</p>
+      <p class="menu-status">
+        {overlayStatus(state, {
+          empty: IMAGE_PIN_PENDING_COPY.notRead,
+          error: ERROR_IMAGE,
+        }) ?? ""}
+      </p>
     </div>
   );
 }

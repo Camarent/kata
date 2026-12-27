@@ -90,6 +90,7 @@ EXPECTED_SCREENS = [
     "image-pin-menu",
     "inline-quiz-pin",
     "list-picker",
+    "page-marks",
     "em-switch",
     "em-pin",
     "em-result",

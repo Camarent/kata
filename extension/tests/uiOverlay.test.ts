@@ -18,7 +18,14 @@ import { SETTINGS_KEYS } from "../src/settingsStore";
 import type { StorageArea } from "../src/tokenStore";
 import { type ImageMenuActions, renderImageMenu } from "../src/ui/overlay/imageMenu";
 import { renderListPicker } from "../src/ui/overlay/listPicker";
-import { TEXT_BLOCK_MENU, TEXT_IMAGE_PIN_MENU, TEXT_LIST_PICKER, TEXT_PIN, TEXT_REVIEW } from "../src/ui/strings";
+import {
+  IMAGE_PIN_PENDING_COPY,
+  TEXT_BLOCK_MENU,
+  TEXT_IMAGE_PIN_MENU,
+  TEXT_LIST_PICKER,
+  TEXT_PIN,
+  TEXT_REVIEW,
+} from "../src/ui/strings";
 import type { Clock } from "../src/ui/undo";
 
 const STATES = ["empty", "loading", "error", "offline"] as const;
@@ -245,6 +252,22 @@ describe("float placement under a block", () => {
     expect(menu.style.top).toBe("100px");
     host.remove();
   });
+
+  it("pulls the menu left so its right edge stays inside the window: left is window width minus menu width", () => {
+    const { block, menu, host } = setup(rectOf(500, 540));
+    block.getBoundingClientRect = () => ({ ...rectOf(50, 100), left: 900, right: 1000 }) as DOMRect;
+    placeBelow(menu, block);
+    expect(menu.style.left).toBe(`${window.innerWidth - 200}px`);
+    host.remove();
+  });
+
+  it("keeps the menu's left edge at 0 or more when its block starts left of the window", () => {
+    const { block, menu, host } = setup(rectOf(500, 540));
+    block.getBoundingClientRect = () => ({ ...rectOf(50, 100), left: -40, right: 160 }) as DOMRect;
+    placeBelow(menu, block);
+    expect(menu.style.left).toBe("0px");
+    host.remove();
+  });
 });
 
 describe("block menu", () => {
@@ -319,7 +342,11 @@ describe("image pin menu", () => {
 
   it.each(STATES.filter((s) => s !== "loading"))("%s state shows its line", (state) => {
     const menu = renderImageMenu(document, state, [], actions());
-    const expected = { empty: TEXT_REVIEW[19], error: TEXT_IMAGE_PIN_MENU[10], offline: TEXT_PIN[4] }[state];
+    const expected = {
+      empty: IMAGE_PIN_PENDING_COPY.notRead,
+      error: TEXT_IMAGE_PIN_MENU[10],
+      offline: TEXT_PIN[4],
+    }[state];
     expect(statusText(menu)).toBe(expected);
   });
 

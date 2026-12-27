@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { BLOCK_ATTR, CHUNK_CHARS, DEFAULT_MIN_CHARS, hashId, scanBlocks } from "../src/scanner";
+import { BLOCK_ATTR, CHUNK_CHARS, DEFAULT_MIN_CHARS, hashId, MEMBER_ATTR, scanBlocks } from "../src/scanner";
 
 const LONG = "This paragraph has plenty of readable words in it.";
 const LONG2 = "The second section also carries enough words to pass.";
@@ -14,6 +14,52 @@ function docOf(html: string): Document {
 function fixtureDoc(name: string): Document {
   return docOf(readFileSync(join(__dirname, "fixtures", name), "utf8"));
 }
+
+describe("scanBlocks member elements", () => {
+  it("tags the heading and each paragraph of a section with the section's block id", () => {
+    const doc = docOf(`<h2>Title</h2><p>${LONG}</p><p>${LONG2}</p>`);
+    const [block] = scanBlocks(doc);
+    const members = Array.from(doc.querySelectorAll<HTMLElement>(`[${MEMBER_ATTR}]`));
+    expect(members.map((el) => el.localName)).toEqual(["h2", "p", "p"]);
+    for (const el of members) expect(el.getAttribute(MEMBER_ATTR)).toBe(block.id);
+  });
+
+  it("tags a short neighbour merged into a block with that block's id", () => {
+    const doc = docOf(`<p>${LONG}</p><p>Hi.</p>`);
+    const [block] = scanBlocks(doc);
+    const short = doc.querySelectorAll<HTMLElement>("p")[1];
+    expect(short.getAttribute(MEMBER_ATTR)).toBe(block.id);
+  });
+
+  it("lists every chunk id on an element whose text is in more than one block", () => {
+    const parts = ["aaaa bbbb cccc dddd", "eeee ffff gggg hhhh", "iiii jjjj kkkk llll"];
+    const doc = docOf(`<h2>Big</h2>${parts.map((p) => `<p>${p}</p>`).join("")}`);
+    const blocks = scanBlocks(doc, { chunkChars: 30 });
+    expect(blocks.length).toBeGreaterThan(1);
+    const heading = doc.querySelector<HTMLElement>("h2");
+    expect(heading?.getAttribute(MEMBER_ATTR)).toBe(blocks[0].id);
+  });
+
+  it("drops the member ids of the previous scan on a rescan", () => {
+    const doc = docOf(`<p>${LONG}</p><p>${LONG2}</p>`);
+    scanBlocks(doc, { chunkChars: 30 });
+    const [firstParagraph] = Array.from(doc.querySelectorAll<HTMLElement>("p"));
+    firstParagraph.textContent = "";
+    scanBlocks(doc);
+    expect(firstParagraph.hasAttribute(MEMBER_ATTR)).toBe(false);
+    const members = doc.querySelectorAll<HTMLElement>(`[${MEMBER_ATTR}]`);
+    expect(members).toHaveLength(1);
+    expect(members[0].textContent).toBe(LONG2);
+  });
+
+  it("keeps block ids and texts the same when member attributes are added", () => {
+    const doc = docOf(`<h2>Title</h2><p>${LONG}</p>`);
+    const blocks = scanBlocks(doc);
+    expect(blocks.map((b) => b.text)).toEqual([`Title ${LONG}`]);
+    expect(blocks[0].id).toBe(hashId(`Title ${LONG}`));
+    expect(doc.querySelector(`[${BLOCK_ATTR}]`)?.getAttribute(BLOCK_ATTR)).toBe(blocks[0].id);
+  });
+});
 
 describe("scanBlocks", () => {
   it("gives one block per headed section", () => {

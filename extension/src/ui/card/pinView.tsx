@@ -143,6 +143,17 @@ export function PinView({ state, on }: { state: PinViewState; on: PinViewHandler
         >
           <MascotIcon />
         </button>
+        {state.lastAction !== null && (
+          <button
+            type="button"
+            class="pin-undo"
+            title={undoTip}
+            aria-label={undoTip}
+            onClick={() => on.onUndo()}
+          >
+            {UNDO_GLYPH}
+          </button>
+        )}
       </div>
       {state.examOn && <span class="pin-exam-dot" style={EXAM_DOT_STYLE} />}
     </div>
