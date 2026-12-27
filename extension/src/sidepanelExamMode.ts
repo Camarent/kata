@@ -300,10 +300,12 @@ export function examModeWiring(deps: ExamModeDeps): ExamModeWiring {
     const positions = state.examScreen.view.questions.filter((row) => row.kept).map((row) => row.position);
     try {
       await send<{ session_id: number }>({ type: "panel:examMode:importConfirm", ticket, positions });
-    } catch {
+    } catch (err) {
       // A failed confirm keeps the ticket and the ready view: the user can retry or cancel without re-uploading.
       if (importTicket !== ticket || state.examScreen?.kind !== "em-import" || state.examScreen.view.kind !== "ready") return;
-      state.examScreen = { kind: "em-import", view: { ...state.examScreen.view, error: EXAM_MODE_TEXT.importFailed } };
+      // A 409 means exam mode is still on: the user must end it before the import can be confirmed.
+      const error = err instanceof CoreHttpError && err.status === 409 ? EXAM_MODE_TEXT.importEndExamFirst : EXAM_MODE_TEXT.importFailed;
+      state.examScreen = { kind: "em-import", view: { ...state.examScreen.view, error } };
       draw();
       return;
     }

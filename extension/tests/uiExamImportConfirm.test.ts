@@ -16,6 +16,7 @@ import type { PanelMessage } from "../src/messages";
 import type { PanelChromeLike } from "../src/sidepanelBoot";
 import { buildPanelHandlers, panelSend } from "../src/sidepanelHandlers";
 import type { TokenStore } from "../src/tokenStore";
+import { CoreHttpError } from "../src/coreClientErrors";
 import { EXAM_MODE_TEXT, TEXT_EM_IMPORT } from "../src/ui/strings";
 
 /** The approved screen inventory: em-import must carry exactly the import texts. */
@@ -272,6 +273,26 @@ describe("exam import wiring", () => {
     const confirms = send.mock.calls.filter(([m]) => m.type === "panel:examMode:importConfirm");
     expect(confirms).toHaveLength(2);
     expect(confirms[1][0]).toMatchObject({ ticket: 7 });
+  });
+
+  it("shows the end-exam-mode text and keeps the preview when Confirm is refused with 409", async () => {
+    const { state, wiring } = setup(
+      () => READY_REPLY,
+      () => {
+        throw new CoreHttpError(409, "exam_mode_on");
+      },
+    );
+    wiring.handlers.examModeImport?.onFile(
+      new File(["What is TCP?"], "exam.txt", { type: "text/plain" }),
+    );
+    await vi.advanceTimersByTimeAsync(1000);
+    wiring.handlers.examModeImport?.onConfirm();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.examScreen).toMatchObject({
+      kind: "em-import",
+      view: { kind: "ready", error: EXAM_MODE_TEXT.importEndExamFirst },
+    });
+    expect(state.examScreen.view.error).not.toBe(EXAM_MODE_TEXT.importFailed);
   });
 
   it("sends the kept positions on Confirm only", async () => {

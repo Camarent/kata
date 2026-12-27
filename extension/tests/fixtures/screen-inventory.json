@@ -3460,7 +3460,8 @@
       "Cancel",
       "The file could not be read.",
       "Unknown",
-      "Unsure"
+      "Unsure",
+      "End exam mode, then confirm the import again."
     ]
   },
   {
