@@ -41,7 +41,7 @@ function importEntryButton(onOpenImport: () => void): HTMLElement {
 
 /**
  * Exam mode helper line and error line, under the header. The switch itself is in the header row (renderConnection);
- * the helper line and the import button show only while exam mode is on and the scoped flag is set (Scan tab and track detail);
+ * the helper line shows while exam mode is on and the import button shows while it is off, both only when the scoped flag is set (Scan tab and track detail);
  * the error line shows on every tab when exam mode has an error.
  * Settings holds no exam control. The exam result entry button is on the track detail.
  */
