@@ -130,17 +130,17 @@ def _concept_routes() -> dict[str, Any]:
         "updated_at": "",
         "evidence": "",
     }
-    check = {
+    concept = {
         "concept_id": CONCEPT_ID,
         "label": CONCEPT_LABEL,
         "state": "new",
-        "source": "stub",
-        "evidence": "",
+        "added_at": "",
+        "last_viewed_at": None,
+        "relevance": 0,
     }
     return {
         "/concepts/marks": [mark],
-        "/lesson-check": {"results": [check]},
-        "/v1/review/concepts": [],
+        "/v1/review/concepts": [concept],
         f"/concepts/{CONCEPT_ID}/mark": {**mark},
     }
 

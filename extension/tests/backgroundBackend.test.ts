@@ -485,22 +485,11 @@ const REVIEW_MARKS: ConceptMark[] = [
   { concept_id: 3, label: "Gamma", state: "new", evidence: "", created_at: "", updated_at: "" },
 ];
 
-/** Fake core for review(): the marks, a lesson check of each mark, and the core's own concept order from `ordered`. */
+/** Fake core for review(): the marks, and the core's concept list from `ordered` (already without ignored concepts). */
 function reviewFetch(ordered: ReviewConcept[]) {
   return vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
     if (url === `${BASE_URL}/concepts/marks`) return json(REVIEW_MARKS);
-    if (url === `${BASE_URL}/lesson-check`) {
-      return json({
-        results: REVIEW_MARKS.map((mark) => ({
-          concept_id: mark.concept_id,
-          label: mark.label,
-          state: "abstain",
-          source: "",
-          evidence: "",
-        })),
-      });
-    }
     if (url.startsWith(`${BASE_URL}/v1/review/concepts`)) return json(ordered);
     return json({ detail: "not in fake" }, 404);
   });
@@ -600,8 +589,7 @@ describe("review", () => {
     ]);
     const backend = createBackend(reviewApi, area, core as unknown as typeof fetch);
     const rows = await backend.review({ sort: "added", order: "desc" });
-    // Concept 2 is not in the core's list, so it goes last.
-    expect(rows.map((row) => row.conceptId)).toEqual([3, 1, 2]);
+    expect(rows.map((row) => row.conceptId)).toEqual([3, 1]);
     const reviewCall = core.mock.calls
       .map(([input]) => new URL(String(input)))
       .find((url) => url.pathname === "/v1/review/concepts");
@@ -609,42 +597,52 @@ describe("review", () => {
     expect(reviewCall?.searchParams.get("order")).toBe("desc");
   });
 
-  it("keeps the marks order when no choice is given and asks the core for nothing", async () => {
+  it("sends the default sort and order when no choice is given", async () => {
     const area = memoryArea({ [SESSION_KEY]: { baseUrl: BASE_URL, token: "tok" } });
     const core = reviewFetch([]);
     const backend = createBackend(reviewApi, area, core as unknown as typeof fetch);
-    const rows = await backend.review();
-    expect(rows.map((row) => row.conceptId)).toEqual([1, 2, 3]);
-    expect(core.mock.calls.some(([input]) => String(input).includes("/v1/review/concepts"))).toBe(false);
+    await backend.review();
+    const reviewCall = core.mock.calls
+      .map(([input]) => new URL(String(input)))
+      .find((url) => url.pathname === "/v1/review/concepts");
+    expect(reviewCall?.searchParams.get("sort")).toBe("name");
+    expect(reviewCall?.searchParams.get("order")).toBe("asc");
   });
 
-  it("joins the source refs of a retrieval evidence list for a concept with no mark", async () => {
+  it("lists an unmarked scanned concept with a null state and no evidence", async () => {
     const area = memoryArea({ [SESSION_KEY]: { baseUrl: BASE_URL, token: "tok" } });
+    const core = reviewFetch([
+      { concept_id: 9, label: "Retrieved", state: "learning", added_at: "", last_viewed_at: null, relevance: 0 },
+    ]);
+    const backend = createBackend(reviewApi, area, core as unknown as typeof fetch);
+    const rows = await backend.review();
+    expect(rows).toEqual([{ conceptId: 9, label: "Retrieved", state: null, evidence: "", area: undefined, onPage: false }]);
+  });
+
+  it("leaves out an ignored concept the core does not list, even when it has a mark", async () => {
+    const area = memoryArea({ [SESSION_KEY]: { baseUrl: BASE_URL, token: "tok" } });
+    const core = reviewFetch([
+      { concept_id: 1, label: "Alpha", state: "known", added_at: "", last_viewed_at: null, relevance: 0 },
+    ]);
+    const backend = createBackend(reviewApi, area, core as unknown as typeof fetch);
+    const rows = await backend.review();
+    expect(rows.map((row) => row.conceptId)).toEqual([1]);
+  });
+
+  it("takes the evidence and state of a concept from its mark", async () => {
+    const area = memoryArea({ [SESSION_KEY]: { baseUrl: BASE_URL, token: "tok" } });
+    const marked: ConceptMark = { ...REVIEW_MARKS[1], evidence: "doc-a, doc-b" };
     const core = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url === `${BASE_URL}/concepts/marks`) return json(REVIEW_MARKS);
-      if (url === `${BASE_URL}/lesson-check`) {
-        return json({
-          results: [
-            {
-              concept_id: 9,
-              label: "Retrieved",
-              state: "learning",
-              source: "retrieval",
-              evidence: [
-                { source_ref: "doc-a", score: 0.9 },
-                { source_ref: "doc-b", score: 0.4 },
-              ],
-            },
-          ],
-        });
+      if (url === `${BASE_URL}/concepts/marks`) return json([marked]);
+      if (url.startsWith(`${BASE_URL}/v1/review/concepts`)) {
+        return json([{ concept_id: 2, label: "Beta", state: "learning", added_at: "", last_viewed_at: null, relevance: 0 }]);
       }
       return json({ detail: "not in fake" }, 404);
     });
     const backend = createBackend(reviewApi, area, core as unknown as typeof fetch);
     const rows = await backend.review();
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ conceptId: 9, label: "Retrieved", state: "learning", evidence: "doc-a, doc-b" });
+    expect(rows).toEqual([expect.objectContaining({ conceptId: 2, state: "learning", evidence: "doc-a, doc-b" })]);
   });
 
   it("rejects when a concept mark has a state the core may not send, naming the value", async () => {
@@ -652,6 +650,9 @@ describe("review", () => {
     const core = vi.fn(async (input: RequestInfo | URL) => {
       if (String(input) === `${BASE_URL}/concepts/marks`) {
         return json([{ ...REVIEW_MARKS[0], state: "bogus" }]);
+      }
+      if (String(input).startsWith(`${BASE_URL}/v1/review/concepts`)) {
+        return json([{ concept_id: 1, label: "Alpha", state: "known", added_at: "", last_viewed_at: null, relevance: 0 }]);
       }
       return json({ detail: "not in fake" }, 404);
     });
@@ -891,8 +892,8 @@ describe("every scan entry point over one page read", () => {
       if (request.includes("/scan/classification"))
         return json({ area_id: 3, topic_id: 7, area: "Networking", topic: "Transport", candidates: [] });
       if (request === `${BASE_URL}/concepts/marks`) return json([REVIEW_MARKS[0]]);
-      if (request === `${BASE_URL}/lesson-check`)
-        return json({ results: [{ concept_id: 1, label: "Alpha", state: "abstain", source: "", evidence: "" }] });
+      if (request.startsWith(`${BASE_URL}/v1/review/concepts`))
+        return json([{ concept_id: 1, label: "Alpha", state: "new", added_at: "", last_viewed_at: null, relevance: 0 }]);
       return json({ detail: "not in fake" }, 404);
     });
     const area = memoryArea({

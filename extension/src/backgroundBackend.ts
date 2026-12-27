@@ -1,5 +1,5 @@
 import { MAX_WAIT_MS, POLL_MS, REQUEST_TIMEOUT_MS, SCAN_CANCELLED, SCAN_JOB_MAX_WAIT_MS } from "./config";
-import { CoreAuthError, CoreClient, CoreHttpError, type BearerSource, type LessonCheckResult } from "./coreClient";
+import { CoreAuthError, CoreClient, CoreHttpError, type BearerSource } from "./coreClient";
 import { OidcSession, type IdentityArea } from "./oidcAuth";
 import { createExamModeBackend } from "./backgroundBackendExamMode";
 import { createLibraryBackend } from "./backgroundBackendLibrary";
@@ -17,7 +17,7 @@ import { userTab } from "./panelFallback";
 import { createProgressBridge } from "./progressBridge";
 import { runScan } from "./scanSession";
 import type { ChromeLike, ReviewRow, ReviewState, ScanPageInfo, ScanProgressMessage, ScanResponse } from "./messages";
-import type { PageMarks, ReviewSortChoice, ScanConceptItem } from "./coreClientTypes";
+import { DEFAULT_REVIEW_SORT, type PageMarks, type ReviewSortChoice, type ScanConceptItem } from "./coreClientTypes";
 import { SettingsStore } from "./settingsStore";
 import { TokenStore, type StorageArea } from "./tokenStore";
 import { webOriginOf } from "./webOrigin";
@@ -47,11 +47,6 @@ function asReviewState(value: string): ReviewState {
   const found = REVIEW_STATES.find((known) => known === value);
   if (found === undefined) throw new Error(`Unexpected concept state "${value}" from the core`);
   return found;
-}
-
-/** A lesson check's evidence as one string: a retrieval evidence list becomes its source refs joined. */
-function evidenceText(evidence: LessonCheckResult["evidence"]): string {
-  return typeof evidence === "string" ? evidence : evidence.map((hit) => hit.source_ref).join(", ");
 }
 
 /** Longest page text the add-source screen takes from the active page; the rest is cut. */
@@ -467,13 +462,13 @@ export function createBackend(
       return flushing;
     },
 
-    async review(choice?: ReviewSortChoice) {
+    async review(choice: ReviewSortChoice = DEFAULT_REVIEW_SORT) {
       const session = await requireSession();
       const client = clientFor(session);
       const marks = await client.listConceptMarks();
-      if (marks.length === 0) return [];
-      const checks = await client.lessonCheck(marks.map((mark) => mark.concept_id));
       const markById = new Map(marks.map((mark) => [mark.concept_id, mark]));
+      // The core lists the caller's concepts in the chosen sort and order, without ignored ones.
+      const concepts = await client.reviewConcepts({ sort: choice.sort, order: choice.order });
       const pageIds = new Set<number>();
       // The watched page (last scan merged with rescans) counts only while the active tab still shows it.
       // Limit: areas come from that scan only; off-page concepts fall in "Other concepts" because
@@ -486,28 +481,19 @@ export function createBackend(
       for (const block of scan?.blocks ?? []) {
         for (const item of block.concepts) if (item.conceptId !== null) pageIds.add(item.conceptId);
       }
-      const rows = checks.map((check): ReviewRow => {
-        const mark = markById.get(check.concept_id);
-        const onPage = pageIds.has(check.concept_id);
-        // A stored mark wins; with no mark, an abstaining check leaves the state null.
-        let state: ReviewRow["state"] = null;
-        if (mark) state = asReviewState(mark.state);
-        else if (check.state !== "abstain") state = asReviewState(check.state);
+      return concepts.map((concept): ReviewRow => {
+        const mark = markById.get(concept.concept_id);
+        const onPage = pageIds.has(concept.concept_id);
         return {
-          conceptId: check.concept_id,
-          label: mark?.label ?? check.label,
-          state,
-          evidence: mark?.evidence ?? evidenceText(check.evidence),
+          conceptId: concept.concept_id,
+          label: mark?.label ?? concept.label,
+          // An unmarked concept has no review state yet.
+          state: mark ? asReviewState(mark.state) : null,
+          evidence: mark?.evidence ?? "",
           area: onPage && scan ? scan.area : undefined,
           onPage
         };
       });
-      if (choice === undefined) return rows;
-      // The core orders the concept list; rows keep their area and state, concepts it does not list go last.
-      const ordered = await client.reviewConcepts({ sort: choice.sort, order: choice.order });
-      const rank = new Map(ordered.map((concept, index) => [concept.concept_id, index] as const));
-      const last = Number.MAX_SAFE_INTEGER;
-      return rows.sort((a, b) => (rank.get(a.conceptId) ?? last) - (rank.get(b.conceptId) ?? last));
     },
 
     async setConcept(conceptId, state) {

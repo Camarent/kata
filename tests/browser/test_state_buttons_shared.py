@@ -16,7 +16,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from browser.panel_page import deep_click, deep_click_collapsed_icon, deep_exists, deep_find, open_panel, panel_url
+from browser.panel_page import (
+    deep_click,
+    deep_click_collapsed_icon,
+    deep_exists,
+    deep_find,
+    open_panel,
+    panel_url,
+)
 from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import stub_core
 
@@ -81,14 +88,27 @@ def _stub_routes() -> dict[str, Any]:
     blocks = [{"blockId": block_id, "concepts": [_concept()]} for block_id in BLOCK_IDS]
     done = {"status": "done", "topic": {"id": 3, "category": "net", "label": "tcp"}, "known": False}
     # The concept calls use unprefixed paths and snake_case JSON, as in test_block_menu.py.
-    # The panel's review tab reads the marks, checks them and lists the concepts; one mark gives one row.
-    mark = {"concept_id": CONCEPT_ID, "label": CONCEPT_LABEL, "state": "new", "created_at": "", "updated_at": "", "evidence": ""}
-    check = {"concept_id": CONCEPT_ID, "label": CONCEPT_LABEL, "state": "new", "source": "stub", "evidence": ""}
+    # The panel's review tab reads the marks and the core's concept list; one concept gives one row.
+    mark = {
+        "concept_id": CONCEPT_ID,
+        "label": CONCEPT_LABEL,
+        "state": "new",
+        "created_at": "",
+        "updated_at": "",
+        "evidence": "",
+    }
+    concept = {
+        "concept_id": CONCEPT_ID,
+        "label": CONCEPT_LABEL,
+        "state": "new",
+        "added_at": "",
+        "last_viewed_at": None,
+        "relevance": 0,
+    }
     return {
         "/v1/health/deep": {"status": "ok", "checks": {}},
         "/concepts/marks": [mark],
-        "/lesson-check": {"results": [check]},
-        "/v1/review/concepts": [],
+        "/v1/review/concepts": [concept],
         "/scan/classification": {
             "area_id": 2,
             "topic_id": 3,
@@ -131,7 +151,9 @@ def test_card_state_buttons_one_group_one_pressed_at_both_widths(
         wait = WebDriverWait(driver, WAIT_SECONDS)
         wait.until(lambda d: open_card(d, PIN_BUTTON_SELECTOR))
         wait.until(lambda d: deep_click(d, SCAN_BUTTON_SELECTOR))
-        wait.until(lambda d: d.execute_script("return !!document.querySelector(arguments[0])", HL_SELECTOR))
+        wait.until(
+            lambda d: d.execute_script("return !!document.querySelector(arguments[0])", HL_SELECTOR)
+        )
 
         block = deep_find(driver, BLOCK_SELECTOR)
         assert block is not None
@@ -152,11 +174,17 @@ def test_card_state_buttons_one_group_one_pressed_at_both_widths(
 
         # The panel leg: its review row at each width, with the card's colour per label.
         driver.get(panel_url(browser_name))
-        wait.until(lambda d: d.execute_script("return !!document.querySelector(arguments[0])", PANEL_TAB_SELECTOR))
+        wait.until(
+            lambda d: d.execute_script(
+                "return !!document.querySelector(arguments[0])", PANEL_TAB_SELECTOR
+            )
+        )
         driver.execute_script("document.querySelector(arguments[0]).click()", PANEL_TAB_SELECTOR)
         for width_name, width in WIDTHS.items():
             driver.set_window_size(width, WINDOW_HEIGHT)
-            wait.until(lambda d: len(_state_buttons(d, PANEL_STATE_BUTTON_SELECTOR)) == len(STATE_ORDER))
+            wait.until(
+                lambda d: len(_state_buttons(d, PANEL_STATE_BUTTON_SELECTOR)) == len(STATE_ORDER)
+            )
             buttons = _state_buttons(driver, PANEL_STATE_BUTTON_SELECTOR)
             assert [b["label"] for b in buttons] == STATE_ORDER, width_name
             assert [b["label"] for b in buttons if b["pressed"] == "true"] == ["New"], width_name
