@@ -113,11 +113,11 @@ function ReviewRowItem({
   const attachMenu = (host: HTMLElement | null): void => {
     if (host === null) return;
     current.current = state;
-    let menuHost = host.firstElementChild;
-    if (!(menuHost instanceof HTMLElement)) {
-      menuHost = document.createElement("div");
-      host.append(menuHost);
-    }
+    const drawn = host.firstElementChild;
+    const menuHost =
+      drawn instanceof HTMLElement
+        ? drawn
+        : host.appendChild(document.createElement("div"));
     const menu = renderStateMenu(state, choose, "wa-button", false, menuHost);
     menu.setAttribute("aria-label", `State of ${row.label}`);
   };
