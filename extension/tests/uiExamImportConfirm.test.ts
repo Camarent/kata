@@ -34,6 +34,7 @@ const READY_PREVIEW = {
       question: "What is TCP?",
       choices: ["A protocol", "A cable"],
       answer: "A protocol",
+      picked: "A protocol",
       correct: true,
       concept_ids: [4],
       proposed_names: [],
@@ -43,6 +44,7 @@ const READY_PREVIEW = {
       question: "What is ARP?",
       choices: ["x", "y"],
       answer: "y",
+      picked: "x",
       correct: false,
       concept_ids: [],
       proposed_names: ["ARP"],
@@ -68,6 +70,7 @@ function readyProps(): ExamImportConfirmProps {
       question: q.question,
       choices: q.choices,
       answer: q.answer,
+      picked: q.picked,
       correct: q.correct,
       kept: true,
     })),
@@ -92,6 +95,7 @@ describe("exam import confirmation screen", () => {
           question: hostile,
           choices: [hostile],
           answer: hostile,
+          picked: hostile,
           correct: true,
           kept: true,
         },
@@ -120,6 +124,7 @@ describe("exam import confirmation screen", () => {
           question: "What is ARP?",
           choices: ["x", "y"],
           answer: "",
+          picked: "",
           correct: false,
           kept: true,
         },
@@ -131,6 +136,53 @@ describe("exam import confirmation screen", () => {
     expect(mark?.textContent).toBe(EXAM_MODE_TEXT.importUnknown);
     expect(el.textContent).not.toContain(EXAM_MODE_TEXT.importRight);
     expect(el.textContent).not.toContain(EXAM_MODE_TEXT.importWrong);
+  });
+
+  it("shows the picked answer in the question row when there is one", () => {
+    const props: ExamImportConfirmProps = {
+      kind: "ready",
+      title: "t",
+      questions: [
+        {
+          position: 0,
+          question: "What is TCP?",
+          choices: ["A protocol", "A cable"],
+          answer: "A protocol",
+          picked: "A cable",
+          correct: false,
+          kept: true,
+        },
+      ],
+      concepts: [],
+    };
+    const el = renderExamImportConfirm(props, handlers());
+    const picked = el.querySelectorAll(".em-import-picked");
+    expect(picked).toHaveLength(1);
+    expect(picked[0]?.textContent).toBe("A cable");
+  });
+
+  it("marks a question with no picked answer Unsure, never Right", () => {
+    const props: ExamImportConfirmProps = {
+      kind: "ready",
+      title: "t",
+      questions: [
+        {
+          position: 0,
+          question: "What is TCP?",
+          choices: ["A protocol", "A cable"],
+          answer: "A protocol",
+          picked: "",
+          correct: true,
+          kept: true,
+        },
+      ],
+      concepts: [],
+    };
+    const el = renderExamImportConfirm(props, handlers());
+    expect(el.querySelector(".em-import-unsure")?.textContent).toBe(EXAM_MODE_TEXT.importUnsure);
+    expect(el.querySelector(".em-import-right")).toBeNull();
+    expect(el.querySelector(".em-import-picked")).toBeNull();
+    expect(el.textContent).not.toContain(EXAM_MODE_TEXT.importRight);
   });
 
   it("lists the new concepts as text with no untick control", () => {

@@ -1298,6 +1298,7 @@ export const TEXT_EM_IMPORT = [
   "Cancel",
   "The file could not be read.",
   "Unknown",
+  "Unsure",
 ] as const;
 
 /** Named exam-mode strings: read these by key, not by TEXT_EM_<ID> position. Each value is one entry of the named TEXT_EM_ array. */
@@ -1338,6 +1339,7 @@ export const EXAM_MODE_TEXT = {
   importCancel: TEXT_EM_IMPORT[11],
   importFailed: TEXT_EM_IMPORT[12],
   importUnknown: TEXT_EM_IMPORT[13],
+  importUnsure: TEXT_EM_IMPORT[14],
   importOpen: TEXT_EM_SWITCH[2],
 } as const;
 

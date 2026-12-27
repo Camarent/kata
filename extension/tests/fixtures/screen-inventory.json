@@ -3459,7 +3459,8 @@
       "Confirm import",
       "Cancel",
       "The file could not be read.",
-      "Unknown"
+      "Unknown",
+      "Unsure"
     ]
   },
   {

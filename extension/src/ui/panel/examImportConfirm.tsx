@@ -8,6 +8,7 @@ interface ImportQuestionRow {
   question: string;
   choices: readonly string[];
   answer: string;
+  picked: string;
   correct: boolean;
   kept: boolean;
 }
@@ -78,9 +79,16 @@ function QuestionItem({
         ))}
       </ul>
       <div class="em-import-answer">{row.answer}</div>
+      {row.picked === "" ? null : (
+        <div class="em-import-picked">{row.picked}</div>
+      )}
       {row.answer === "" ? (
         <span class="em-import-mark em-import-unknown">
           {EXAM_MODE_TEXT.importUnknown}
+        </span>
+      ) : row.picked === "" ? (
+        <span class="em-import-mark em-import-unsure">
+          {EXAM_MODE_TEXT.importUnsure}
         </span>
       ) : (
         <span

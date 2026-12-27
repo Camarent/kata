@@ -103,6 +103,7 @@ function readyView(preview: ExamImportPreview): ReadyImport {
       question: question.question,
       choices: question.choices,
       answer: question.answer,
+      picked: question.picked,
       correct: question.correct,
       kept: true,
     })),

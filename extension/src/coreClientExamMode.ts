@@ -147,12 +147,13 @@ export function dismissProposal(client: CoreClient, sessionId: number, key: stri
   return client.request("POST /exam-mode/sessions/{session_id}/proposals/dismiss", { path: { session_id: sessionId }, body: { key } });
 }
 
-/** One parsed question of an import preview: its text, choices, answer and right or wrong mark, with the matched concepts. */
+/** One parsed question of an import preview: its text, choices, marked answer, picked answer (empty when none) and right or wrong mark, with the matched concepts. */
 interface ExamImportQuestion {
   position: number;
   question: string;
   choices: string[];
   answer: string;
+  picked: string;
   correct: boolean;
   concept_ids: number[];
   proposed_names: string[];
