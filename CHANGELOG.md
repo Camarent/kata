@@ -5,6 +5,12 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.6.15] - 2026-12-27
+
+### Fixed
+
+- mark concept words in page text and fix the page menus
+
 ## [0.6.14] - 2026-12-26
 
 ### Fixed
