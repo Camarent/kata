@@ -1,4 +1,5 @@
 import type { EngineMissing } from "./engineStatus";
+import type { ListEditError } from "./ui/panel/listEdit";
 import type { ScanUsage } from "./scanUsage";
 import type { CourseLink, ReviewRow } from "./messages";
 import type { CourseConcept } from "./coreClientCourses";
@@ -72,6 +73,8 @@ export interface ListScreenState {
   deleteOpen?: boolean;
   /** True when the last delete-list call was refused: the delete screen shows its error line. */
   deleteFailed?: boolean;
+  /** The rename-list screen over this detail: the typed name and the error of the last save. Unset or null when closed. */
+  rename?: { name: string; error: ListEditError } | null;
 }
 
 /** Live progress of the chunk scan: the latest state per chunk in arrival order; `running` while the scan is in flight. */

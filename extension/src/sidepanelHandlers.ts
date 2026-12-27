@@ -316,6 +316,11 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
         await reloadTracks();
         return;
       }
+      // The Courses tab counts come from the core: a page change may have moved them, so both lists reload.
+      if (tab === "courses") {
+        await loadPanelCourses(api, state);
+        await loadPanelLists(api, state);
+      }
       if (tab === "scan") void matchHandlers.loadMatchQuestions();
       draw();
     },

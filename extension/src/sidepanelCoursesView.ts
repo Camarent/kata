@@ -83,6 +83,16 @@ export function renderCoursesView(state: PanelState, handlers: PanelHandlers): H
         },
       );
     }
+    if (screen.rename) {
+      return routeScreen(
+        "list-edit",
+        { name: screen.rename.name, error: screen.rename.error },
+        {
+          onSave: (name: string) => void handlers.onRenameList?.(name),
+          onCancel: () => handlers.onCloseListRename?.(),
+        },
+      );
+    }
     const items = screen.items ?? [];
     const listState: ListDetailState =
       screen.itemsFailed === true
@@ -97,6 +107,7 @@ export function renderCoursesView(state: PanelState, handlers: PanelHandlers): H
       { name: screen.name, state: listState, concepts: items.map((item) => item.label) },
       {
         onBack: () => handlers.onCloseList?.(),
+        onRename: () => handlers.onOpenListRename?.(),
         onRemove: (index: number) => void handlers.onRemoveListItem?.(index),
         onDelete: () => handlers.onOpenListDelete?.(),
       },

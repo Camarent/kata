@@ -128,6 +128,9 @@ export function courseHandlers(deps: {
   | "onNewList"
   | "onCloseListCreate"
   | "onCreateList"
+  | "onOpenListRename"
+  | "onCloseListRename"
+  | "onRenameList"
 > {
   const { api, state, draw, startCoursePoll } = deps;
   const loadCourses = (): Promise<void> => loadPanelCourses(api, state);
@@ -203,8 +206,39 @@ export function courseHandlers(deps: {
         conceptId: concept.concept_id,
       });
       if (!reply.ok) throw new Error(reply.error);
+      // The Lists section counts come from the core too: reload them with the items.
+      await loadPanelLists(api, state);
       // Reload the items so the detail shows what the core now holds.
       await loadListItems(api, screen, () => state.listScreen === screen, list.id, draw);
+    },
+    onOpenListRename() {
+      const screen = state.listScreen;
+      if (screen === null || screen === undefined) return;
+      screen.rename = { name: screen.name, error: null };
+      draw();
+    },
+    onCloseListRename() {
+      const screen = state.listScreen;
+      if (screen === null || screen === undefined) return;
+      screen.rename = null;
+      draw();
+    },
+    async onRenameList(name: string) {
+      const screen = state.listScreen;
+      const list = state.lists?.find((listed) => listed.name === screen?.name);
+      if (screen === undefined || screen === null || list === undefined) return;
+      const reply = await api.runtime.sendMessage({ type: "panel:renameList", listId: list.id, name });
+      if (!reply.ok) {
+        // A duplicate name (409) gets its own line; the typed name stays in the field for another try.
+        screen.rename = { name, error: reply.status === 409 ? "duplicate" : "save" };
+        draw();
+        return;
+      }
+      // The detail title and the Lists section both show the new name.
+      screen.name = name;
+      screen.rename = null;
+      await loadPanelLists(api, state);
+      draw();
     },
     onOpenListDelete() {
       if (state.listScreen === null || state.listScreen === undefined) return;
