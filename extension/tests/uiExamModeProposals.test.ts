@@ -147,4 +147,47 @@ describe("exam mode proposals screen", () => {
     expect(actions?.querySelector(".em-prop-dismiss")).not.toBeNull();
     expect(EM_CSS).toMatch(/\.em-proposal \.em-prop-actions \{[^}]*flex-wrap: wrap;/);
   });
+
+  it("with no rows and reason no_questions draws the no-questions sentence in p.em-prop-empty", () => {
+    const box = renderExamModeProposals([], handlers(), "no_questions");
+    expect(box.querySelector(".em-prop-empty")?.textContent).toBe(EXAM_MODE_TEXT.propEmptyNoQuestions);
+  });
+
+  it("with no rows and reason pending draws the pending sentence in p.em-prop-empty", () => {
+    const box = renderExamModeProposals([], handlers(), "pending");
+    expect(box.querySelector(".em-prop-empty")?.textContent).toBe(EXAM_MODE_TEXT.propEmptyPending);
+  });
+
+  it("with no rows and reason not_analysed draws the not-analysed sentence in p.em-prop-empty", () => {
+    const box = renderExamModeProposals([], handlers(), "not_analysed");
+    expect(box.querySelector(".em-prop-empty")?.textContent).toBe(EXAM_MODE_TEXT.propEmptyNotAnalysed);
+  });
+
+  it("with no rows and reason no_concepts draws the no-concepts sentence in p.em-prop-empty", () => {
+    const box = renderExamModeProposals([], handlers(), "no_concepts");
+    expect(box.querySelector(".em-prop-empty")?.textContent).toBe(EXAM_MODE_TEXT.propEmptyNoConcepts);
+  });
+
+  it("with no rows and a null or absent reason draws the generic sentence", () => {
+    const absent = renderExamModeProposals([], handlers());
+    const nulled = renderExamModeProposals([], handlers(), null);
+    expect(absent.querySelector(".em-prop-empty")?.textContent).toBe(EXAM_MODE_TEXT.propEmptyGeneric);
+    expect(nulled.querySelector(".em-prop-empty")?.textContent).toBe(EXAM_MODE_TEXT.propEmptyGeneric);
+  });
+
+  it("the four reason sentences and the generic one are all different", () => {
+    const sentences = [
+      EXAM_MODE_TEXT.propEmptyGeneric,
+      EXAM_MODE_TEXT.propEmptyNoQuestions,
+      EXAM_MODE_TEXT.propEmptyPending,
+      EXAM_MODE_TEXT.propEmptyNotAnalysed,
+      EXAM_MODE_TEXT.propEmptyNoConcepts,
+    ];
+    expect(new Set(sentences).size).toBe(5);
+  });
+
+  it("with rows draws no p.em-prop-empty, whatever the reason", () => {
+    const box = renderExamModeProposals(ROWS, handlers(), "pending");
+    expect(box.querySelector(".em-prop-empty")).toBeNull();
+  });
 });

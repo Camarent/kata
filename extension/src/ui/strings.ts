@@ -1275,6 +1275,11 @@ export const TEXT_EM_PROPOSALS = [
   "Dismiss",
   "Needs practice",
   "Known",
+  "No proposals for this exam.",
+  "This exam had no questions to check.",
+  "Proposals are still being worked out. Check again later.",
+  "This exam has not been analysed yet.",
+  "No concepts matched this exam.",
 ] as const;
 
 export const TEXT_EM_ERROR = [
@@ -1324,6 +1329,11 @@ export const EXAM_MODE_TEXT = {
   propDismiss: TEXT_EM_PROPOSALS[1],
   propNeedsPractice: TEXT_EM_PROPOSALS[2],
   propKnown: TEXT_EM_PROPOSALS[3],
+  propEmptyGeneric: TEXT_EM_PROPOSALS[4],
+  propEmptyNoQuestions: TEXT_EM_PROPOSALS[5],
+  propEmptyPending: TEXT_EM_PROPOSALS[6],
+  propEmptyNotAnalysed: TEXT_EM_PROPOSALS[7],
+  propEmptyNoConcepts: TEXT_EM_PROPOSALS[8],
   errorCore: TEXT_EM_ERROR[0],
   errorIdle: TEXT_EM_ERROR[1],
   importChoose: TEXT_EM_IMPORT[0],

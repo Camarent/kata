@@ -300,7 +300,7 @@ export function renderSettingsView(
     syncChildren(tab, [
       drawScreen(
         "em-proposals",
-        state.examScreen.rows,
+        { rows: state.examScreen.rows },
         handlers.examModeProposals,
       ),
     ]);

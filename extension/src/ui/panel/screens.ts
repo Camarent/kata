@@ -20,6 +20,7 @@ import {
   renderExamModeProposals,
   type ExamModeProposalRow,
   type ExamModeProposalsHandlers,
+  type ProposalEmptyReason,
 } from "./examModeProposals";
 import { renderExamModeResult } from "./examModeResult";
 import {
@@ -80,7 +81,10 @@ interface ScreenArgs {
   "exam-result-entry": { props: Arg<typeof renderExamEntry, 0>; ctx: Arg<typeof renderExamEntry, 1> };
   "exam-result-proposals": { props: Arg<typeof renderExamProposals, 0>; ctx: Arg<typeof renderExamProposals, 1> };
   "exam-result": { props: Arg<typeof renderExamResult, 0>; ctx: Arg<typeof renderExamResult, 1> };
-  "em-proposals": { props: ExamModeProposalRow[]; ctx: ExamModeProposalsHandlers };
+  "em-proposals": {
+    props: { rows: ExamModeProposalRow[]; reason?: ProposalEmptyReason | null };
+    ctx: ExamModeProposalsHandlers;
+  };
   "em-import": { props: ExamImportConfirmProps; ctx: ExamImportConfirmHandlers };
   "em-result": { props: Arg<typeof renderExamModeResult, 0>; ctx: Arg<typeof renderExamModeResult, 1> };
   "settings-home": { props: undefined; ctx: Arg<typeof renderSettingsHome, 0> };
@@ -133,7 +137,7 @@ export const SCREENS: InventoryRegistry = {
   "exam-result-entry": (props, handlers) => renderExamEntry(props, handlers),
   "exam-result-proposals": (props, handlers) => renderExamProposals(props, handlers),
   "exam-result": (props, handlers) => renderExamResult(props, handlers),
-  "em-proposals": (props, handlers) => renderExamModeProposals(props, handlers),
+  "em-proposals": (props, handlers) => renderExamModeProposals(props.rows, handlers, props.reason),
   "em-import": (props, handlers) => renderExamImportConfirm(props, handlers),
   "em-result": (props, handlers) => renderExamModeResult(props, handlers),
   "settings-home": (_props, handlers) => renderSettingsHome(handlers),
