@@ -192,6 +192,13 @@ export interface PanelState {
   graphLoading?: boolean;
   /** Graph parts whose scan.graph job failed, in part order; the scan reads failed while any is left. Unset when none. */
   graphPartFailures?: ScanGraphInput[] | undefined;
+  /**
+   * The fatal failure (a code the repeat call fails with again) a chunk or graph part of the scan stored: the
+   * graph read is skipped while it is set, and the scan shows its failure. Unset when none.
+   */
+  scanFatal?: ScanFailure | undefined;
+  /** Indexes of the failed graph parts whose stored code is a fatal reason. Unset before a graph read ends. */
+  fatalGraphParts?: number[] | undefined;
   /** Parts the last finished scan left out (secret-filtered, unreadable lines, unseen and unpicked chunks); unset before one ends. */
   scanLeftOut?: ScanLeftOut | undefined;
   /** Open match questions and merge details the scan tab shows; unset until a load fills them. */

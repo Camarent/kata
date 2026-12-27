@@ -6,8 +6,9 @@ import {
   type ConceptScanResult,
   type ScanChunkEvent,
 } from "./conceptScan";
-import type { CoreClient, GraphPageOut, GraphTopicOut } from "./coreClient";
+import type { CoreClient, GraphPageOut, GraphTopicOut, ModelhostFailureDetail } from "./coreClient";
 import type { ScanGraphInput } from "./coreClientGraph";
+import { isFatalReason } from "./fatalReason";
 import { scanEnded, startsScan, type PanelReply, type ScanPageInfo, type ScanProgressMessage } from "./messages";
 import type { PanelHandlers } from "./types";
 import { loadEngineMissing } from "./engineStatus";
@@ -121,6 +122,30 @@ function belongsToHeldScan(scan: ScanProgress | undefined, message: ScanProgress
 export function clearScanReadState(state: PanelState): void {
   state.scanLeftOut = undefined;
   state.graphPartFailures = undefined;
+  state.scanFatal = undefined;
+  state.fatalGraphParts = undefined;
+}
+
+/**
+ * The fatal failure a stored code and detail make, or undefined when the code is absent or not a fatal reason.
+ * The failure keeps the stored code and its provider outcomes.
+ */
+function scanFatalOf(code: string | undefined, detail: readonly ModelhostFailureDetail[] | undefined): ScanFailure | undefined {
+  if (code === undefined || !isFatalReason(code)) return undefined;
+  return { code, detail: providerOutcomes(detail ?? []) };
+}
+
+/** True while a chunk of the scan stays failed with a fatal reason. */
+function fatalChunkLeft(state: PanelState): boolean {
+  return (
+    state.scan?.chunks.some((chunk) => chunk.state === "failed" && scanFatalOf(chunk.failedCode, chunk.failedDetail) !== undefined) ??
+    false
+  );
+}
+
+/** Clears the scan's fatal failure once no chunk and no graph part is left failed with a fatal reason. */
+function clearResolvedFatal(state: PanelState): void {
+  if (!fatalChunkLeft(state) && (state.fatalGraphParts ?? []).length === 0) state.scanFatal = undefined;
 }
 
 /**
@@ -158,6 +183,9 @@ export function applyScanProgress(state: PanelState, message: ScanProgressMessag
   // The spread keeps `stopped`: a Stop before this event stays on the strip. The strip takes the scan id of its first event.
   const scanId = scan.scanId ?? message.scanId;
   state.scan = { ...scan, chunks, ...(scanId === undefined ? {} : { scanId }) };
+  // A chunk that failed with a fatal reason sets the scan's fatal failure: the graph read of this scan is skipped.
+  const fatal = message.state === "failed" ? scanFatalOf(message.failedCode, message.failedDetail) : undefined;
+  if (fatal !== undefined) state.scanFatal = fatal;
   // A chunk event that leaves every chunk in a final state ends the scan: the strip then reads done. A scan the
   // panel started ends in onScan, after its graph read, so its last event leaves the strip running.
   if (state.scan.panelOwned !== true && scanEnded(chunks.map((chunk) => chunk.state), message.total)) {
@@ -195,6 +223,8 @@ function applyResultChunks(state: PanelState, result: ConceptScanResult): void {
     };
   });
   state.scan = { ...scan, chunks };
+  const fatal = result.chunks.map((status) => scanFatalOf(status.code, status.detail)).find((failure) => failure !== undefined);
+  if (fatal !== undefined) state.scanFatal = fatal;
 }
 
 /**
@@ -306,6 +336,7 @@ export function scanHandlers(deps: {
     state.status.kind === "idle" &&
     state.scan !== undefined &&
     state.scan.stopped !== true &&
+    state.scanFatal === undefined &&
     state.scan.chunks.some((chunk) => chunk.state === "done");
 
   /**
@@ -329,7 +360,8 @@ export function scanHandlers(deps: {
       state.scan.running ||
       state.scan.stopped === true ||
       state.scan.panelOwned !== true ||
-      state.status.kind !== "idle"
+      state.status.kind !== "idle" ||
+      state.scanFatal !== undefined
     )
       return;
     const started = scanRun;
@@ -380,11 +412,18 @@ export function scanHandlers(deps: {
     const page = reply.data;
     const results = await runGraphParts(client, graphPartInputs(page), read, graphTiming());
     if (run !== graphRun) return;
-    // Parts finish in any order: the failed ones list in part order.
-    const failed = results
-      .flatMap((result) => (result.kind === "failed" ? [result.input] : []))
-      .sort((a, b) => a.partIndex - b.partIndex);
+    // Parts finish in any order: the failed ones list in part order, and the first fatal one sets the scan's fatal failure.
+    const failedResults = results
+      .flatMap((result) => (result.kind === "failed" ? [result] : []))
+      .sort((a, b) => a.input.partIndex - b.input.partIndex);
+    const failed = failedResults.map((result) => result.input);
     state.graphPartFailures = failed.length > 0 ? failed : undefined;
+    const fatalResults = failedResults.flatMap((result) => {
+      const failure = scanFatalOf(result.failure.code, result.failure.detail);
+      return failure === undefined ? [] : [{ partIndex: result.input.partIndex, failure }];
+    });
+    state.fatalGraphParts = fatalResults.map((result) => result.partIndex);
+    if (fatalResults[0] !== undefined) state.scanFatal = fatalResults[0].failure;
     // A read with no part done shows no graph; a stopped read still loads what is stored.
     const anyDone = results.some((result) => result.kind === "done");
     const stored = anyDone || read.stopped() ? await readStoredGraph(client, page.pageKey) : null;
@@ -400,9 +439,19 @@ export function scanHandlers(deps: {
   /** Queues one failed part again with its own text, index and total, then reloads the graph once it is done. */
   const retryGraphPart = async (client: GraphClient, input: ScanGraphInput, run: number, read: GraphRead): Promise<void> => {
     const [outcome] = await runGraphParts(client, [input], read, graphTiming());
-    if (run !== graphRun || read.stopped() || outcome?.kind !== "done") return;
+    if (run !== graphRun || read.stopped() || outcome === undefined || outcome.kind === "cancelled") return;
+    const otherFatal = (state.fatalGraphParts ?? []).filter((partIndex) => partIndex !== input.partIndex);
+    if (outcome.kind === "failed") {
+      const fatal = scanFatalOf(outcome.failure.code, outcome.failure.detail);
+      state.fatalGraphParts = fatal === undefined ? otherFatal : [...otherFatal, input.partIndex];
+      if (fatal !== undefined) state.scanFatal = fatal;
+      else clearResolvedFatal(state);
+      return;
+    }
+    state.fatalGraphParts = otherFatal;
     const remaining = (state.graphPartFailures ?? []).filter((part) => part.partIndex !== input.partIndex);
     state.graphPartFailures = remaining.length > 0 ? remaining : undefined;
+    clearResolvedFatal(state);
     const stored = await readStoredGraph(client, input.pageKey);
     if (run !== graphRun) return;
     if (stored !== null) {
@@ -622,6 +671,8 @@ export function scanHandlers(deps: {
           }
           // The retry event carries no left-out counts, so the earlier scan's line is hidden, not kept stale.
           state.scanLeftOut = undefined;
+          // With the fatal failure cleared, the skipped graph read runs.
+          clearResolvedFatal(state);
           await settleRetriedScan();
         } else if (reply.ok && isScanError(reply.data) && reply.data.code !== undefined && isPageRefusal(reply.data.code)) {
           // A refused retry runs no chunk: its failed row names the refusal instead of staying empty.
