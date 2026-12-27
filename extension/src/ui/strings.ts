@@ -724,7 +724,7 @@ export const TEXT_LIST_DELETE = [
   "Could not delete the list.",
 ] as const;
 
-export const TEXT_TRACK_DELETE = [
+const TEXT_TRACK_DELETE = [
   "Delete this track?",
   "Delete track",
   "Cancel",
@@ -908,6 +908,7 @@ export const TEXT_TRACK_DETAIL = [
   "This track has no sources yet.",
   "Could not load the track.",
   "Not set yet.",
+  ...TEXT_TRACK_DELETE,
 ] as const;
 
 export const TEXT_SOURCE_ADD = [

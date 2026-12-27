@@ -151,7 +151,7 @@ describe("one sort control everywhere, same markup as renderSortControl", () => 
     root = document.createElement("div");
     document.body.append(root);
     root.append(
-      renderTrackDetail({ state: "ready", track, serverDown: false }, {
+      renderTrackDetail({ state: "ready", track, trackId: 1, serverDown: false }, {
         onBack: vi.fn(),
         onAddSource: vi.fn(),
         onCreateList: vi.fn(),

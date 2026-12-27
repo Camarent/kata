@@ -2545,7 +2545,11 @@
       "Back",
       "This track has no sources yet.",
       "Could not load the track.",
-      "Not set yet."
+      "Not set yet.",
+      "Delete this track?",
+      "Delete track",
+      "Cancel",
+      "Could not delete the track."
     ]
   },
   {
