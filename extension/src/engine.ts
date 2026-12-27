@@ -21,6 +21,7 @@ import { loadCloudKey, type StoredCloudKey } from "./cloudKey";
 import {
   cloudOriginPattern,
   guardBlocks,
+  relayReasonOf,
   runRoute,
   type RouteDeps,
 } from "./engineRoute";
@@ -241,6 +242,11 @@ async function attemptCloud(
     );
   };
   const posted = await (ctx.deps.cloudGate ? ctx.deps.cloudGate(send) : send());
+  if (posted.kind === "failure")
+    return {
+      kind: "ran",
+      outcome: { kind: "failure", reason: relayReasonOf(posted) },
+    };
   return { kind: "ran", outcome: toOutcome("cloud", posted) };
 }
 
@@ -330,9 +336,12 @@ export async function runEngine(
   if (localMissing === "images" && cloudMissing !== "permission") {
     return { kind: "failure", reason: "no_engine", missing: "images" };
   }
-  return {
-    kind: "failure",
-    reason: "no_engine",
-    missing: cloudMissing === "permission" ? "permission" : "both",
-  };
+  if (cloudMissing === "permission") {
+    return {
+      kind: "failure",
+      reason: "permission_missing",
+      missing: "permission",
+    };
+  }
+  return { kind: "failure", reason: "no_engine", missing: "both" };
 }

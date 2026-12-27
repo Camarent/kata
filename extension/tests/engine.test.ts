@@ -149,6 +149,13 @@ describe("runEngine", () => {
     expect(outcome).toEqual({ kind: "failure", reason: "no_engine", missing: "both" });
   });
 
+  it("ungranted_cloud_host_gives_permission_missing_and_no_cloud_request", async () => {
+    const { deps, urls } = await harness({ granted: false, answer: serve({ models: [] }) });
+    const outcome = await runEngine("local", request("local"), deps);
+    expect(outcome).toEqual({ kind: "failure", reason: "permission_missing", missing: "permission" });
+    expect(urls.some(isCloudUrl)).toBe(false);
+  });
+
   it("ungranted_cloud_host_falls_through_to_local", async () => {
     const { deps, urls } = await harness({ granted: false, order: "cloud", answer: serve({}) });
     const outcome = await runEngine("cloud", request("cloud"), deps);
