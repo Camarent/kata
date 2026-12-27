@@ -1,8 +1,10 @@
 import type { JSX } from "preact";
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
+import { askConfirm } from "../confirm";
 import { mountPreactRoot } from "../jsx/mount";
-import { QUIZ_RUN_TEXT, SIGNIN_TEXT, TRACK_DETAIL_TEXT } from "../strings";
+import { PIN_TEXT, QUIZ_RUN_TEXT, SIGNIN_TEXT, TRACK_DELETE_TEXT, TRACK_DETAIL_TEXT } from "../strings";
 import { SortControl, type SortOrder } from "../sortControl";
+import { deferCommit, type DeferredCommit } from "../undo";
 import type { TrackScreenState } from "./tracksTab";
 
 // The sort labels of TRACK_DETAIL_TEXT are not used on this screen.
@@ -59,12 +61,16 @@ interface TrackSourceRow {
 /** Props of the detail screen: its state and the track (ready only). */
 interface TrackDetailProps {
   state: TrackScreenState;
+  /** The id of the track this screen shows; the delete button passes it to onDeleteTrack. */
+  trackId: number;
   track: TrackDetailView | null;
   /** True while the server is down: Quiz is disabled and says why. */
   serverDown: boolean;
+  /** True when the last delete of this track was refused: the delete area shows its error line. */
+  deleteFailed?: boolean;
 }
 
-/** Handlers of the detail screen: go back, add a source, start a quiz, enter exam results. */
+/** Handlers of the detail screen: go back, add a source, start a quiz, enter exam results, delete the track. */
 export interface TrackDetailHandlers {
   onBack: () => void;
   onAddSource: () => void;
@@ -73,6 +79,71 @@ export interface TrackDetailHandlers {
   onQuiz: () => void;
   onGenerateCourse: () => void;
   onExamEntry: () => void;
+  /**
+   * Runs only after the delete is confirmed and its undo window passed: the track with this id is deleted.
+   * The id is the one the screen showed when Delete was pressed, not the screen open when the window ends.
+   */
+  onDeleteTrack: (trackId: number) => void;
+}
+
+/** Undo window of the delete-track screen in milliseconds, before the delete is committed: the delete-list window. */
+const TRACK_DELETE_UNDO_WINDOW_MS = 3000;
+
+/**
+ * Delete track: a Delete button asks for confirmation inline, then offers one Undo for the undo window
+ * before onDelete runs. Only one delete is pending at a time.
+ */
+function TrackDelete({ error, onDelete }: { error: boolean; onDelete: () => void }): JSX.Element {
+  const host = useRef<HTMLDivElement>(null);
+  const [undoOpen, setUndoOpen] = useState(false);
+  const pending = useRef<DeferredCommit | null>(null);
+  // True while a confirm box is open: a second Delete click must not open another one.
+  const confirming = useRef(false);
+
+  const request = async (): Promise<void> => {
+    const area = host.current;
+    if (area === null || confirming.current || pending.current?.pending) return;
+    confirming.current = true;
+    let ok: boolean;
+    try {
+      ok = await askConfirm(area, {
+        message: TRACK_DELETE_TEXT.question,
+        confirmLabel: TRACK_DELETE_TEXT.delete,
+        cancelLabel: TRACK_DELETE_TEXT.cancel,
+      });
+    } finally {
+      confirming.current = false;
+    }
+    if (!ok) return;
+    pending.current = deferCommit(
+      () => {
+        setUndoOpen(false);
+        onDelete();
+      },
+      TRACK_DELETE_UNDO_WINDOW_MS,
+    );
+    setUndoOpen(true);
+  };
+
+  return (
+    <div class="track-delete" ref={host}>
+      {error && <p class="error">{TRACK_DELETE_TEXT.error}</p>}
+      <wa-button class="btn delete-track" type="button" onClick={() => void request()}>
+        {TRACK_DELETE_TEXT.delete}
+      </wa-button>
+      {undoOpen && (
+        <wa-button
+          class="btn undo"
+          type="button"
+          onClick={() => {
+            if (pending.current?.undo()) setUndoOpen(false);
+          }}
+        >
+          {PIN_TEXT.undo}
+        </wa-button>
+      )}
+    </div>
+  );
 }
 
 /** The track's facts in one wa-card: name, goal, deadline, progress bar, velocity and the notes. */
@@ -135,8 +206,8 @@ function Sources({ sources }: { sources: TrackSourceRow[] }): JSX.Element {
 
 type TrackDetailViewProps = TrackDetailProps & { readonly handlers: TrackDetailHandlers };
 
-/** Track detail markup: the state message or the track facts and sources, then the action buttons. */
-function TrackDetail({ state, track, serverDown, handlers }: TrackDetailViewProps): JSX.Element {
+/** Track detail markup: the state message or the track facts and sources, then the action buttons and Delete track. */
+function TrackDetail({ state, trackId, track, serverDown, deleteFailed, handlers }: TrackDetailViewProps): JSX.Element {
   let body: JSX.Element = <></>;
   if (state === "error") {
     body = <p class="error">{LOAD_FAILED}</p>;
@@ -180,6 +251,9 @@ function TrackDetail({ state, track, serverDown, handlers }: TrackDetailViewProp
           {BACK}
         </button>
       </div>
+      {track !== null && state === "ready" && (
+        <TrackDelete error={deleteFailed === true} onDelete={() => handlers.onDeleteTrack(trackId)} />
+      )}
     </section>
   );
 }

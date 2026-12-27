@@ -724,6 +724,13 @@ export const TEXT_LIST_DELETE = [
   "Could not delete the list.",
 ] as const;
 
+export const TEXT_TRACK_DELETE = [
+  "Delete this track?",
+  "Delete track",
+  "Cancel",
+  "Could not delete the track.",
+] as const;
+
 export const TEXT_COURSE_GENERATE = [
   "Generate course",
   "New concepts are in the course.",
@@ -1226,6 +1233,13 @@ export const LIST_DELETE_TEXT = {
   delete: TEXT_LIST_DELETE[2],
   cancel: TEXT_LIST_DELETE[3],
   error: TEXT_LIST_DELETE[4],
+} as const;
+
+export const TRACK_DELETE_TEXT = {
+  question: TEXT_TRACK_DELETE[0],
+  delete: TEXT_TRACK_DELETE[1],
+  cancel: TEXT_TRACK_DELETE[2],
+  error: TEXT_TRACK_DELETE[3],
 } as const;
 
 export const TEXT_EM_SWITCH = [

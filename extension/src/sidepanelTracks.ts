@@ -206,6 +206,32 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
     }
   }
 
+  /**
+   * Deletes the track with trackId after its confirm and undo window (panel:deleteTrack). The id comes from the
+   * click, so a screen change inside the undo window does not redirect the delete. Success leaves the detail
+   * when it still shows this track and reloads the Tracks list without it. A refused delete sets the error line
+   * on that detail only.
+   */
+  async function deleteTrackFromDetail(trackId: number): Promise<void> {
+    const showsTrack = (): boolean =>
+      state.trackScreen?.kind === "detail" && state.trackScreen.trackId === trackId;
+    try {
+      await send<void>({ type: "panel:deleteTrack", trackId });
+    } catch {
+      if (showsTrack()) {
+        state.trackDeleteFailed = true;
+        draw();
+      }
+      return;
+    }
+    if (showsTrack()) {
+      state.trackDeleteFailed = false;
+      state.trackScreen = null;
+    }
+    await reloadTracks();
+    draw();
+  }
+
   /** Opens the exam result entry form from the track detail screen. */
   function openExamEntry(): void {
     // The entry form draws in the Settings tab, so opening it from the panel selects that tab.
@@ -230,6 +256,7 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
     onOpenTrack(trackId: number) {
       state.trackScreen = { kind: "detail", trackId };
       state.trackSourcesError = undefined;
+      state.trackDeleteFailed = false;
       draw();
       void loadTrackSources(state, send, draw, trackId);
     },
@@ -270,6 +297,9 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
         openCourseGenerate();
       },
       onExamEntry: openExamEntry,
+      onDeleteTrack: (trackId) => {
+        void deleteTrackFromDetail(trackId);
+      },
     },
     ...addSource,
     trackCreate: trackCreateHandlers({
