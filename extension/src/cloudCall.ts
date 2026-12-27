@@ -37,6 +37,9 @@ const KEY_TEST_RESULTS: Readonly<Record<AdapterFailureReason, CloudKeyTest>> = {
   model_error: "unreachable",
   timeout: "unreachable",
   refused: "unreachable",
+  no_credit: "auth",
+  model_not_found: "model",
+  too_large: "unreachable",
 };
 
 /** Headers every Anthropic call sends; the key appears only here. */

@@ -9,25 +9,10 @@ import type { CoreClient } from "./coreClient";
 import type { EngineName, NeutralRequest, NeutralResult } from "./neutral";
 import { parseNeutralRequest } from "./neutral";
 import type { Schemas } from "./generated/coreApi";
-import type { ProviderReason } from "./providerReasons";
 import type { FoundIn, SecretKind } from "./secretScan";
 
 /** Fixed failure reason codes the add-on may post for a leased call. */
-export type RelayFailureReason =
-  | "model_error"
-  | "model_rejected"
-  | "timeout"
-  | "refused"
-  | "no_key"
-  | "auth"
-  | "no_engine"
-  | "secret_blocked"
-  | "local_unreachable"
-  | "local_timeout"
-  | "local_busy"
-  | "cloud_error"
-  | "all_failed"
-  | ProviderReason;
+export type RelayFailureReason = Schemas["FailureReason"];
 
 /** One tier attempt of a routed call: the tier name and the reason it failed. */
 export type RelayAttempt = Schemas["Attempt"];

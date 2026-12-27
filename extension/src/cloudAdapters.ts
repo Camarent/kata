@@ -2,7 +2,15 @@ import { ANTHROPIC_API_VERSION, RELAY_MAX_ANSWER_BYTES } from "./config";
 import type { CloudFetch } from "./cloudCall";
 import { isRecord, type CloudKind, type NeutralRequest, type NeutralUsage } from "./neutral";
 
-export type AdapterFailureReason = "model_error" | "timeout" | "refused" | "auth" | "model_rejected";
+export type AdapterFailureReason =
+  | "model_error"
+  | "timeout"
+  | "refused"
+  | "auth"
+  | "model_rejected"
+  | "no_credit"
+  | "model_not_found"
+  | "too_large";
 
 /**
  * A failure. connectionDropped is set only when the fetch or the body read threw while the signal was
@@ -56,12 +64,36 @@ const SERVER_ERROR_MIN_STATUS = 500;
 /** Models that answered 400 about temperature: later calls leave the field out. Lives while the worker lives. */
 const modelsRefusingTemperature = new Set<string>();
 
+/** A reply status whose reason needs no body. */
 const STATUS_REASONS: ReadonlyMap<number, AdapterFailureReason> = new Map<number, AdapterFailureReason>([
   [401, "auth"],
   [403, "auth"],
-  [400, "model_rejected"],
-  [404, "model_rejected"],
+  [402, "no_credit"],
+  [404, "model_not_found"],
+  [413, "too_large"],
 ]);
+
+/** A reply status whose body names the reason; without a known marker the status gives this default. */
+const BODY_STATUS_DEFAULTS: ReadonlyMap<number, AdapterFailureReason> = new Map<number, AdapterFailureReason>([
+  [BAD_REQUEST_STATUS, "model_rejected"],
+  [RATE_LIMITED_STATUS, "model_error"],
+]);
+
+/** Body markers per reason, matched as lowercase substrings of the lowercased body. */
+const BODY_MARKER_REASONS: ReadonlyArray<{ reason: AdapterFailureReason; markers: readonly string[] }> = [
+  { reason: "no_credit", markers: ["credit balance is too low", "insufficient_quota"] },
+  { reason: "model_not_found", markers: ["model_not_found", "not a valid model"] },
+  { reason: "too_large", markers: ["prompt is too long", "context_length_exceeded"] },
+];
+
+/** The reason a body names through a marker, or null when no marker is in the body. */
+function reasonFromBody(text: string): AdapterFailureReason | null {
+  const lower = text.toLowerCase();
+  for (const { reason, markers } of BODY_MARKER_REASONS) {
+    if (markers.some((marker) => lower.includes(marker))) return reason;
+  }
+  return null;
+}
 
 /**
  * Reads the body as text, stopping at RELAY_MAX_ANSWER_BYTES. Returns null when the body is over
@@ -93,9 +125,10 @@ export async function readCapped(response: Response): Promise<string | null> {
 
 /**
  * POSTs the JSON payload and returns the raw body text. A thrown fetch or read is timeout when the
- * signal aborted, else model_error with connectionDropped set. Status 401/403 is auth, 400/404
- * model_rejected, other non-ok model_error, and a body over the cap refused. Every failure after a
- * reply carries that reply's status.
+ * signal aborted, else model_error with connectionDropped set. A status in STATUS_REASONS gives its
+ * reason; a 400 or 429 reads the body for a marker, else its BODY_STATUS_DEFAULTS reason; other
+ * non-ok model_error, and a body over the cap refused. Every failure after a reply carries that
+ * reply's status. No outcome carries the body text.
  */
 async function post(
   fetchFn: CloudFetch,
@@ -114,11 +147,13 @@ async function post(
     });
     const status = response.status;
     const statusReason = STATUS_REASONS.get(status);
-    if (statusReason !== undefined) {
-      if (status !== BAD_REQUEST_STATUS) return { kind: "failure", reason: statusReason, status };
+    if (statusReason !== undefined) return { kind: "failure", reason: statusReason, status };
+    const bodyDefault = BODY_STATUS_DEFAULTS.get(status);
+    if (bodyDefault !== undefined) {
       const errorText = await readCapped(response).catch(() => null);
-      const rejected = errorText !== null && errorText.includes(TEMPERATURE_REJECTED_MARKER);
-      return { kind: "failure", reason: statusReason, status, temperatureRejected: rejected };
+      const reason = (errorText === null ? null : reasonFromBody(errorText)) ?? bodyDefault;
+      const rejected = status === BAD_REQUEST_STATUS && errorText !== null && errorText.includes(TEMPERATURE_REJECTED_MARKER);
+      return { kind: "failure", reason, status, temperatureRejected: rejected };
     }
     if (!response.ok) return { kind: "failure", reason: "model_error", status };
     const text = await readCapped(response);
@@ -144,6 +179,8 @@ async function postWithRetry(
   const posted = await post(fetchFn, url, headers, payload, signal);
   if (options.retry === undefined || posted.kind !== "failure" || signal.aborted) return posted;
   const status = posted.status;
+  // A 429 that names a credit or quota marker is not transient: only a plain 429 or 5xx retries.
+  if (posted.reason !== "model_error") return posted;
   if (status !== RATE_LIMITED_STATUS && (status === undefined || status < SERVER_ERROR_MIN_STATUS)) return posted;
   await (options.sleep ?? defaultSleep)(options.retry.backoffMs);
   // The signal may have aborted during the backoff: then the retry is not sent.

@@ -144,6 +144,12 @@ function localReason(failure: AdapterFailure): RelayFailureReason {
       return "model_rejected";
     case "model_error":
       return "model_error";
+    case "no_credit":
+      return "no_credit";
+    case "model_not_found":
+      return "model_not_found";
+    case "too_large":
+      return "too_large";
   }
 }
 

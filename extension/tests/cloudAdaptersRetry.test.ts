@@ -82,6 +82,26 @@ function liveSignal(): AbortSignal {
   return new AbortController().signal;
 }
 
+describe("cloud adapter retry skips a 429 that names a credit marker", () => {
+  it("does not retry a 429 with insufficient_quota and gives no_credit", async () => {
+    const { fetchFn, calls } = scriptedFetch([
+      () => new Response('{"code":"insufficient_quota"}', { status: 429 }),
+      jsonReply(anthropicOkReply),
+    ]);
+    const { sleep, waits } = recordingSleep();
+    const outcome = await adaptersByKind.anthropic.call(
+      REQUEST,
+      ANTHROPIC_CONFIG,
+      fetchFn,
+      liveSignal(),
+      { retry: { backoffMs: BACKOFF_MS }, sleep },
+    );
+    expect(outcome).toEqual({ kind: "failure", reason: "no_credit", status: 429 });
+    expect(calls).toHaveLength(1);
+    expect(waits).toEqual([]);
+  });
+});
+
 describe("cloud adapter retry on 429 and 5xx", () => {
   it("retries once after a 429 and returns the answer from the second reply", async () => {
     const { fetchFn, calls } = scriptedFetch([
