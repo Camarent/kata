@@ -39,7 +39,7 @@ files = ["core", "worker/kata_worker"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["core", "reader"]
+pythonpath = [".", "core", "reader"]
 # strict_markers: an unregistered marker is an error, so a typo cannot silently skip a tier.
 strict_markers = true
 markers = [
