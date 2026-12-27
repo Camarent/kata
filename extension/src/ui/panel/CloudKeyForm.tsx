@@ -37,8 +37,8 @@ export interface CloudKeyDraft extends CloudKeySettings {
 export interface CloudKeyHandlers {
   /** Loads the stored key's mask, today's usage and the settings, then opens the page. */
   onOpen: () => Promise<void>;
-  /** Saves the typed key and the settings; the notice says whether they were saved or refused. */
-  onSave: (draft: CloudKeyDraft) => Promise<void>;
+  /** Saves the typed key and the settings; resolves true when saved, false when refused (the notice says why). */
+  onSave: (draft: CloudKeyDraft) => Promise<boolean>;
   onTest: () => Promise<void>;
   onClear: () => Promise<void>;
   onBack: () => void;
@@ -94,9 +94,21 @@ function CloudKeyForm({ view, handlers }: { view: CloudKeyView; handlers: CloudK
     setEngineOrder(ENGINE_ORDERS.find((candidate) => candidate === event.currentTarget.value) ?? engineOrder);
   };
 
+  /** The typed key leaves the DOM once it is stored; a refused save keeps it for another try. */
+  const clearKeyInput = (): void => {
+    if (keyInput.current) keyInput.current.value = "";
+  };
+
   const onSubmit = (event: TargetedEvent<HTMLFormElement>): void => {
     event.preventDefault();
-    void handlers.onSave({ apiKey: keyInput.current?.value ?? "", kind, model, baseUrl, engineOrder });
+    void handlers.onSave({ apiKey: keyInput.current?.value ?? "", kind, model, baseUrl, engineOrder }).then((saved) => {
+      if (saved) clearKeyInput();
+    });
+  };
+
+  const onClearClick = (): void => {
+    clearKeyInput();
+    void handlers.onClear();
   };
 
   return (
@@ -144,7 +156,7 @@ function CloudKeyForm({ view, handlers }: { view: CloudKeyView; handlers: CloudK
       <button type="button" class="btn cloud-key-test" onClick={() => void handlers.onTest()}>
         {TEXT_CLOUD_KEY.test}
       </button>
-      <button type="button" class="btn cloud-key-clear" onClick={() => void handlers.onClear()}>
+      <button type="button" class="btn cloud-key-clear" onClick={onClearClick}>
         {TEXT_CLOUD_KEY.clear}
       </button>
       <p class="cloud-key-storage">{TEXT_CLOUD_KEY.storage}</p>

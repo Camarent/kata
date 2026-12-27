@@ -147,7 +147,7 @@ export function cloudKeyHandlers(deps: CloudKeyDeps): CloudKeyHandlers {
       draw();
     },
 
-    async onSave(draft: CloudKeyDraft) {
+    async onSave(draft: CloudKeyDraft): Promise<boolean> {
       const key = draft.apiKey.trim();
       const baseUrl = draft.baseUrl.trim();
       const settings = originSettings(baseUrl);
@@ -158,11 +158,11 @@ export function cloudKeyHandlers(deps: CloudKeyDeps): CloudKeyHandlers {
         isLoopbackHost(settings.host);
       if (key === "" && !keyOptional) {
         showNotice(TEXT_CLOUD_KEY.emptyKey);
-        return;
+        return false;
       }
       if (draft.model.trim() === "") {
         showNotice(TEXT_CLOUD_KEY.emptyModel);
-        return;
+        return false;
       }
       // requestHostPermission is called before any await: the browser needs the click gesture on its call stack.
       if (settings !== null) {
@@ -172,7 +172,7 @@ export function cloudKeyHandlers(deps: CloudKeyDeps): CloudKeyHandlers {
         ).catch(() => false);
         if (!granted) {
           showNotice(TEXT_CLOUD_KEY.needsAccess);
-          return;
+          return false;
         }
       }
       try {
@@ -183,11 +183,12 @@ export function cloudKeyHandlers(deps: CloudKeyDeps): CloudKeyHandlers {
         await saveEngineOrder(area, draft.engineOrder);
       } catch (err) {
         showNotice(userMessage(err));
-        return;
+        return false;
       }
       setView(
         await viewFromStorage(area, currentView().usage, TEXT_CLOUD_KEY.saved),
       );
+      return true;
     },
 
     async onTest() {
