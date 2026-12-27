@@ -209,14 +209,18 @@ export function examModeWiring(deps: ExamModeDeps): ExamModeWiring {
    * Proposals after a saved result; core answers 409 while the session is still open, and that
    * (or any refusal) shows nothing. One fetch per saved result: no retry loop.
    * The reason is asked only when the list is empty.
+   * A list or failure that arrives after an import was opened, cancelled or failed is dropped.
    */
   const showExamModeProposals = async (): Promise<void> => {
+    const gen = importGen;
     try {
       const proposals = await send<ExamModeProposal[]>({ type: "panel:examMode:proposals" });
       const rows = await Promise.all(proposals.map((proposal) => proposalRow(proposal, listConceptAliases)));
       const reason = rows.length === 0 ? await proposalsReason() : undefined;
+      if (gen !== importGen) return;
       state.examScreen = { kind: "em-proposals", rows, reason };
     } catch {
+      if (gen !== importGen) return;
       state.examScreen = null;
     }
     draw();
@@ -241,7 +245,7 @@ export function examModeWiring(deps: ExamModeDeps): ExamModeWiring {
 
   /** Import state: the ticket of the file being previewed, or null when no import is open. */
   let importTicket: number | null = null;
-  /** Bumped by open, cancel and failure: a start that resolves after one of them is stale and dropped. */
+  /** Bumped by open, cancel and failure: a start, confirm or proposals load that resolves after one of them is stale and dropped. */
   let importGen = 0;
   /** Shows the import screen with its file chooser. */
   const openImport = (): void => {
@@ -313,6 +317,7 @@ export function examModeWiring(deps: ExamModeDeps): ExamModeWiring {
     const ticket = importTicket;
     if (ticket === null || state.examScreen?.kind !== "em-import" || state.examScreen.view.kind !== "ready") return;
     const positions = state.examScreen.view.questions.filter((row) => row.kept).map((row) => row.position);
+    const gen = importGen;
     try {
       await send<{ session_id: number }>({ type: "panel:examMode:importConfirm", ticket, positions });
     } catch (err) {
@@ -324,6 +329,8 @@ export function examModeWiring(deps: ExamModeDeps): ExamModeWiring {
       draw();
       return;
     }
+    // The user cancelled or reopened the import while the confirm was pending: leave their screen alone.
+    if (gen !== importGen) return;
     importTicket = null;
     await showExamModeProposals();
   };

@@ -211,7 +211,11 @@ describe("proposals wiring: the reason for an empty list", () => {
   };
 
   /** Wiring over a fake send; the proposals list and the reason call answer with the given replies. */
-  function wiringWith(proposalsReply: () => unknown, whyReply: () => unknown) {
+  function wiringWith(
+    proposalsReply: () => unknown,
+    whyReply: () => unknown,
+    confirmReply: () => unknown = () => ({ session_id: 9 }),
+  ) {
     const state = { session: null, status: { kind: "idle" } };
     const send = vi.fn(async (message: { type: string }) => {
       if (message.type === "panel:examMode:proposals") return proposalsReply();
@@ -220,7 +224,7 @@ describe("proposals wiring: the reason for an empty list", () => {
       if (message.type === "panel:examMode:importPreview") {
         return { status: 200, body: { ticket: 7, status: "ready", preview: READY_PREVIEW } };
       }
-      if (message.type === "panel:examMode:importConfirm") return { session_id: 9 };
+      if (message.type === "panel:examMode:importConfirm") return confirmReply();
       return {};
     });
     const wiring = examModeWiring({ state, send, sendMessage: vi.fn(), draw: vi.fn() });
@@ -269,5 +273,54 @@ describe("proposals wiring: the reason for an empty list", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(send.mock.calls.map(([m]) => m.type)).toContain("panel:examMode:proposalsWhy");
     expect(state.examScreen).toMatchObject({ kind: "em-proposals", rows: [], reason: "no_concepts" });
+  });
+
+  /** A reply the test settles by hand, to act while the call is in flight. */
+  function deferred() {
+    let resolve: (value: unknown) => void = () => {};
+    let reject: (reason: unknown) => void = () => {};
+    const promise = new Promise((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  }
+
+  async function confirmImportedFile(wiring) {
+    wiring.handlers.examModeImport?.onFile(new File(["What is TCP?"], "exam.txt", { type: "text/plain" }));
+    await vi.advanceTimersByTimeAsync(1000);
+    wiring.handlers.examModeImport?.onConfirm();
+    await vi.advanceTimersByTimeAsync(0);
+  }
+
+  it("a Cancel while the confirm is in flight keeps the screen closed", async () => {
+    const confirm = deferred();
+    const { state, wiring } = wiringWith(() => [], () => ({ reason: null }), () => confirm.promise);
+    await confirmImportedFile(wiring);
+    wiring.handlers.examModeImport?.onCancel();
+    confirm.resolve({ session_id: 9 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.examScreen).toBeNull();
+  });
+
+  it("a Cancel while the proposals load after a confirm keeps the screen closed", async () => {
+    const proposals = deferred();
+    const { state, wiring } = wiringWith(() => proposals.promise, () => ({ reason: null }));
+    await confirmImportedFile(wiring);
+    wiring.handlers.examModeImport?.onCancel();
+    proposals.resolve([]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.examScreen).toBeNull();
+  });
+
+  it("a failed proposals load does not close an import reopened after Cancel", async () => {
+    const proposals = deferred();
+    const { state, wiring } = wiringWith(() => proposals.promise, () => ({ reason: null }));
+    await confirmImportedFile(wiring);
+    wiring.handlers.examModeImport?.onCancel();
+    wiring.openImport();
+    proposals.reject(new Error("503"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.examScreen).toMatchObject({ kind: "em-import", view: { kind: "choose" } });
   });
 });
