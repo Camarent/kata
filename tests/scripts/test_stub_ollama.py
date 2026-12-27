@@ -363,6 +363,7 @@ def test_ok_mode_answers_the_exam_import_prompt_with_a_parseable_line_reply(
                 "question": "stub question",
                 "choices": ["stub a", "stub b"],
                 "answer": "stub a",
+                "picked": "stub a",
                 "correct": True,
             }
         ],
@@ -389,6 +390,7 @@ def test_exam_import_prompt_with_unmarked_text_answers_answer_null(
                 "question": "stub question",
                 "choices": ["stub a", "stub b"],
                 "answer": "",
+                "picked": "",
                 "correct": False,
             }
         ],
