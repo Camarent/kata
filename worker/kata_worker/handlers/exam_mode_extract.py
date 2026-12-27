@@ -10,7 +10,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from kata_worker.block_lines import is_none_line, joined_lines
-from kata_worker.handlers.exam_mode_analyse import EXAM_ANALYSE_CLASS
+from kata_worker.handlers.exam_mode_analyse import EXAM_ANALYSE_CLASS, relay_parts
 
 if TYPE_CHECKING:
     from kata_worker.core_client import CoreClient, ExamAnalysisItem
@@ -65,13 +65,20 @@ def parse_page_reply(reply: str) -> list[dict[str, Any]]:
 
 
 def handle_page(item: ExamAnalysisItem, router: Router, client: CoreClient) -> None:
-    """Read one leased exam page; post its questions to its ticket, or give the ticket back on failure."""
+    """Read one leased exam page in parts, in order; post all its questions to its ticket once, or give the ticket back on failure.
+
+    One failed part fails the whole page: no half exam is stored.
+    """
+    engine = ""
     try:
-        routed = router.route(EXAM_ANALYSE_CLASS, SYSTEM_PROMPT, item.question)
-        questions = parse_page_reply(routed.reply)
+        questions: list[dict[str, Any]] = []
+        for part in relay_parts(item.question, SYSTEM_PROMPT):
+            routed = router.route(EXAM_ANALYSE_CLASS, SYSTEM_PROMPT, part)
+            questions.extend(parse_page_reply(routed.reply))
+            engine = routed.engine
         client.report_exam_page(item.ticket, questions)
     except Exception as exc:  # noqa: BLE001 - any failure, a core call included, must give this ticket back, not stop the worker
         log.warning("exam page ticket %s failed: %s", item.ticket, type(exc).__name__)
         client.fail_exam_analysis(item.ticket)
         return
-    log.info("exam page ticket %s read by engine %s", item.ticket, routed.engine)
+    log.info("exam page ticket %s read by engine %s", item.ticket, engine)
