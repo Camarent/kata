@@ -104,6 +104,8 @@ export function courseHandlers(deps: {
   api: Pick<PanelChromeLike, "runtime">;
   state: PanelState;
   draw: () => void;
+  /** Starts the Courses list poll after a create or regenerate, when the new build is still in progress. */
+  startCoursePoll?: () => void;
 }): Pick<
   PanelHandlers,
   | "onOpenCourse"
@@ -127,7 +129,7 @@ export function courseHandlers(deps: {
   | "onCloseListCreate"
   | "onCreateList"
 > {
-  const { api, state, draw } = deps;
+  const { api, state, draw, startCoursePoll } = deps;
   const loadCourses = (): Promise<void> => loadPanelCourses(api, state);
   return {
     onOpenGenerate: () => {
@@ -256,11 +258,21 @@ export function courseHandlers(deps: {
     async onCreateCourse(title: string, listId?: number) {
       await panelSend<void>(api, { type: "panel:createCourse", title, listId });
       await loadCourses();
+      startCoursePoll?.();
       draw();
     },
     async onRegenerateCourse(courseId: number) {
       await panelSend<void>(api, { type: "panel:regenerateCourse", courseId });
       await loadCourses();
+      startCoursePoll?.();
+      // An open preview of this course takes the new version and its concepts, as a fresh open would.
+      const course = state.courses?.find((listed) => listed.id === courseId);
+      if (state.coursePreview?.courseId === courseId && course !== undefined) {
+        const preview: CoursePreviewState = { courseId, title: course.title, version: course.version };
+        state.coursePreview = preview;
+        draw();
+        await loadConcepts(api, preview, () => state.coursePreview === preview, courseId, draw);
+      }
       draw();
     },
     async onDeleteCourse(courseId: number) {

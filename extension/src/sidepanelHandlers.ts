@@ -60,6 +60,8 @@ export interface PanelHandlerDeps {
   settingsPages?: SettingsPageHandlers;
   /** Re-runs the server link probe at once (the connection detail's Retry now). */
   onRetry?: () => Promise<void>;
+  /** Starts the Courses list poll after a course create or regenerate; unset means no poll. */
+  startCoursePoll?: () => void;
   /** Reads a pasted source into track tree rows for one track; unset means the production reader (panel:readTrackSource). */
   readSource?: (trackId: number, body: string) => Promise<readonly TrackTreeInput[]>;
 }
@@ -105,7 +107,7 @@ function queuedMarkView(mark: QueuedMark): QueuedMarkView {
 
 /** Builds every handler the side panel renders with; the closures share deps.state and redraw with deps.draw. */
 export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
-  const { api, state, tokens, bearer, draw, send, examMode, localModel, cloudKey, settingsPages, onRetry } = deps;
+  const { api, state, tokens, bearer, draw, send, examMode, localModel, cloudKey, settingsPages, onRetry, startCoursePoll } = deps;
 
   /** Shows a sign-in or server message on the status line. */
   const notice = (text: string): void => {
@@ -227,7 +229,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     draw();
   };
 
-  const courses = courseHandlers({ api, state, draw });
+  const courses = courseHandlers({ api, state, draw, startCoursePoll });
   const review = reviewHandlers({ api, state, draw });
 
   const handlers: PanelHandlers = {

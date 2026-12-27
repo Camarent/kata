@@ -5,6 +5,7 @@ import type { CourseSummary } from "../src/coreClient";
 import { COURSE_ACTION_TEXT } from "../src/ui/courseStrings";
 import { COURSE_DETAIL_TEXT, COURSES_TAB_TEXT } from "../src/ui/strings";
 import { userMessage } from "../src/ui/userMessage";
+import { drawInScope, syncChildren } from "../src/ui/jsx/keptHosts";
 
 const course: CourseSummary = {
   id: 7,
@@ -97,6 +98,22 @@ describe("course preview Open course page and Start exam", () => {
     button(COURSE_DETAIL_TEXT.startExam).click();
     await settle();
     expect(actionError()).toBeNull();
+  });
+
+  it("a poll redraw keeps the not-ready message of a refused Start exam", async () => {
+    const onOpenCourse = vi.fn(async () => {
+      throw new Error(COURSES_TAB_TEXT.notPublished);
+    });
+    const handlers = { onDeleteCourse: vi.fn(async () => {}), onOpenCourse };
+    const props = { course, concepts: [], loadFailed: false, onBack: vi.fn(), onRegenerate: vi.fn() };
+    // Same draw scope as the panel's redraw: the course detail host is kept between draws.
+    const draw = (): void => drawInScope(root, "course-detail", () => syncChildren(root, [renderCourseDetail(handlers, props)]));
+    draw();
+    button(COURSE_DETAIL_TEXT.startExam).click();
+    await settle();
+    expect(actionError()).toBe(COURSE_ACTION_TEXT.notReady);
+    draw();
+    expect(actionError()).toBe(COURSE_ACTION_TEXT.notReady);
   });
 
   it("a resolving open shows no message", async () => {
