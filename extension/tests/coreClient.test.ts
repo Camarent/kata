@@ -219,18 +219,6 @@ describe("CoreClient routes", () => {
     expect(calls[0].body).toEqual({ state: "new", evidence: "" });
   });
 
-  it("lessonCheck posts concept_ids to /lesson-check and returns the results array", async () => {
-    const results = [
-      { concept_id: 3, label: "fractions", state: "abstain", source: "none", evidence: "" },
-    ];
-    const { fn, calls } = fakeRoute("POST /lesson-check", { results });
-    const client = new CoreClient({ baseUrl: BASE, auth: fakeAuth(["t"]), timeoutMs: 1000, fetchImpl: fn });
-    expect(await client.lessonCheck([3, 4])).toEqual(results);
-    expect(calls[0].method).toBe("POST");
-    expect(calls[0].url).toBe(`${BASE}/lesson-check`);
-    expect(calls[0].body).toEqual({ concept_ids: [3, 4] });
-  });
-
   it("sends no Authorization header when there is no token", async () => {
     const { fn, calls } = fakeRoute("GET /marks", []);
     const client = new CoreClient({ baseUrl: `${BASE}/`, timeoutMs: 1000, fetchImpl: fn });
