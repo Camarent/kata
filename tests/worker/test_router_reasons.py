@@ -12,7 +12,7 @@ from kata_core.jobs.failure import ProviderReason
 from kata_worker.config import worker_config
 from kata_worker.core_client import RelayCallState
 from kata_worker.model_retry import ask_lines
-from kata_worker.providers.client import ClientProvider
+from kata_worker.providers.client import LOCAL_REASON_FAILURES, ClientProvider
 from kata_worker.providers.router import Routed, RouteExhausted, Router
 from kata_worker.user_context import current_job_user
 
@@ -124,7 +124,9 @@ def test_provider_reason_is_the_outcome_of_the_attempt(reason: str) -> None:
     with current_job_user(JOB_USER), pytest.raises(RouteExhausted) as info:
         router.route(EXPLAIN, SYSTEM, USER)
 
-    assert info.value.attempts[0].outcome == reason
+    # A cloud-named reason is worded for the local target: its attempt carries the local code.
+    expected = LOCAL_REASON_FAILURES[reason][1] if reason in LOCAL_REASON_FAILURES else reason
+    assert info.value.attempts[0].outcome == expected
 
 
 def test_garbage_local_reply_sends_next_attempt_to_cloud(config_example: None) -> None:

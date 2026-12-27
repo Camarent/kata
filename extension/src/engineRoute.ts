@@ -130,7 +130,11 @@ function isDropped(posted: AdapterOutcome): boolean {
   return posted.kind === "failure" && posted.connectionDropped === true;
 }
 
-/** Maps a failed local call to its route reason. A busy server (503) and a deadline abort have their own reasons. */
+/**
+ * Maps a failed local call to its route reason. A busy server (503) and a deadline abort have their own reasons.
+ * A local call has no cloud key or account: a refused key, no credit and a missing model are all posted as
+ * model_error, whose copy names the local model and has no cloud wording or cloud key action.
+ */
 function localReason(failure: AdapterFailure): RelayFailureReason {
   if (failure.status === LOCAL_BUSY_STATUS) return "local_busy";
   switch (failure.reason) {
@@ -139,15 +143,12 @@ function localReason(failure: AdapterFailure): RelayFailureReason {
     case "refused":
       return "local_unreachable";
     case "auth":
-      return "auth";
+    case "no_credit":
+    case "model_error":
+    case "model_not_found":
+      return "model_error";
     case "model_rejected":
       return "model_rejected";
-    case "model_error":
-      return "model_error";
-    case "no_credit":
-      return "no_credit";
-    case "model_not_found":
-      return "model_not_found";
     case "too_large":
       return "too_large";
   }

@@ -325,3 +325,11 @@ describe("failureMessage for the shared provider reasons", () => {
     },
   );
 });
+
+describe("failureMessage: a failed local call gets local wording", () => {
+  it("model_error, the reason a local 401 or 404 posts, names the local model with no cloud wording or cloud key action", () => {
+    const message = failureMessage("model_error");
+    expect(message.message).not.toMatch(/cloud/i);
+    expect(message.action).not.toBe("cloudKey");
+  });
+});

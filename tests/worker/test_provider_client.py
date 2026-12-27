@@ -16,6 +16,8 @@ from kata_worker.providers.base import ProviderError, ProviderUnreachable
 from kata_worker.providers.client import (
     ClientProvider,
     FAILED_MESSAGE,
+    LOCAL_MODEL_NOT_FOUND_MESSAGE,
+    LOCAL_REFUSED_MESSAGE,
     MODEL_REJECTED_MESSAGE,
     NO_ENGINE_MESSAGE,
     PROVIDER_REASON_FAILURES,
@@ -320,14 +322,40 @@ def test_provider_reason_is_the_job_code_with_its_fixed_message(reason: str) -> 
     assert str(info.value) == PROVIDER_REASON_FAILURES[reason][0]
 
 
-@pytest.mark.parametrize("target", ["local", "cloud"], ids=["local", "cloud"])
-def test_legacy_auth_reason_is_read_as_key_rejected(target: str) -> None:
+@pytest.mark.parametrize(
+    ("target", "code"),
+    [("local", "model_error"), ("cloud", "key_rejected")],
+    ids=["local", "cloud"],
+)
+def test_legacy_auth_reason_is_read_as_key_rejected(target: str, code: str) -> None:
     core = FakeCore(states=[RelayCallState(state="failed", reason="auth")])
 
     with current_job_user(JOB_USER), pytest.raises(ProviderError) as info:
         _provider(core, FakeClock(), target).complete(SYSTEM, USER)
 
-    assert info.value.code == "key_rejected"
+    assert info.value.code == code
+
+
+@pytest.mark.parametrize(
+    ("reason", "message"),
+    [
+        ("key_rejected", LOCAL_REFUSED_MESSAGE),
+        ("auth", LOCAL_REFUSED_MESSAGE),
+        ("model_not_found", LOCAL_MODEL_NOT_FOUND_MESSAGE),
+        ("no_credit", FAILED_MESSAGE),
+    ],
+)
+def test_local_cloud_named_reason_gets_local_wording_and_model_error(
+    reason: str, message: str
+) -> None:
+    core = FakeCore(states=[RelayCallState(state="failed", reason=reason)])
+
+    with current_job_user(JOB_USER), pytest.raises(ProviderError) as info:
+        _provider(core, FakeClock(), "local").complete(SYSTEM, USER)
+
+    assert info.value.code == "model_error"
+    assert str(info.value) == message
+    assert "cloud" not in str(info.value).lower()
 
 
 @pytest.mark.parametrize(

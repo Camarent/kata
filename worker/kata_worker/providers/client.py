@@ -88,6 +88,16 @@ PROVIDER_REASON_FAILURES: dict[str, tuple[str, FailureCode]] = {
 }
 # Old add-on reason names, read as the current reason they stand for.
 LEGACY_REASON_ALIASES: dict[str, str] = {AUTH_REASON: "key_rejected"}
+LOCAL_REFUSED_MESSAGE = "the local engine refused the call: its access settings do not allow it"
+LOCAL_MODEL_NOT_FOUND_MESSAGE = (
+    "the local engine does not have the model: it was removed or never installed"
+)
+# The provider reasons that name the cloud, worded for the local target: a local call has no cloud key or account.
+LOCAL_REASON_FAILURES: dict[str, tuple[str, FailureCode]] = {
+    "key_rejected": (LOCAL_REFUSED_MESSAGE, "model_error"),
+    "no_credit": (FAILED_MESSAGE, "model_error"),
+    "model_not_found": (LOCAL_MODEL_NOT_FOUND_MESSAGE, "model_error"),
+}
 
 
 class ClientCore(Protocol):
@@ -206,7 +216,9 @@ def _failure(target: Target, state: RelayCallState) -> ProviderError:
     if target == CLOUD_TARGET and reason == NO_KEY_REASON:
         return ProviderError(NO_CLOUD_KEY_MESSAGE, code=NO_CLOUD_KEY_CODE)
     reason = LEGACY_REASON_ALIASES.get(reason, reason)
-    provider = PROVIDER_REASON_FAILURES.get(reason)
+    provider = LOCAL_REASON_FAILURES.get(reason) if target == LOCAL_TARGET else None
+    if provider is None:
+        provider = PROVIDER_REASON_FAILURES.get(reason)
     if provider is not None:
         message, code = provider
         return ProviderError(message, code=code)

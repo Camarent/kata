@@ -20,6 +20,8 @@ interface Options {
   cloudStatus?: number;
   /** Local chat: "ok" answers, "refuse" drops the connection every time. */
   local?: "ok" | "refuse";
+  /** HTTP status the local chat answers with instead of a reply, e.g. 401 or 404. */
+  localStatus?: number;
   /** Which host origins the fake permission grants. Default: all. */
   grants?: (origin: string) => boolean;
   /** Cloud key stored or not. Default: stored. */
@@ -66,6 +68,7 @@ function harness(options: Options = {}): Harness {
       return Promise.resolve(status === 200 ? chatOk() : json({ error: "no" }, status));
     }
     if (options.local === "refuse") return Promise.reject(new TypeError("fetch failed"));
+    if (options.localStatus !== undefined) return Promise.resolve(json({ error: "no" }, options.localStatus));
     return Promise.resolve(chatOk());
   };
   const grants = options.grants ?? (() => true);
@@ -105,6 +108,18 @@ describe("relayReasonOf: a cloud failure's posted reason", () => {
   it("maps a dropped connection to offline", () => {
     const failure: Failure = { kind: "failure", reason: "refused", connectionDropped: true };
     expect(relayReasonOf(failure)).toBe("offline");
+  });
+});
+
+describe("runRoute: a failed local call posts no cloud reason", () => {
+  it.each([
+    [401, "model_error"],
+    [404, "model_error"],
+  ])("a local %i posts %s and no cloud key reason", async (status, posted) => {
+    const h = harness({ localStatus: status });
+    const run = await runRoute(call([LOCAL_ENTRY]), request(), h.deps);
+    expect(run.outcome).toEqual({ kind: "failure", reason: posted });
+    expect(run.attempts.map((a) => a.reason)).toEqual([posted]);
   });
 });
 
