@@ -68,11 +68,31 @@ export function movedRootOf(host: HTMLElement): HTMLElement | undefined {
   return movedRoots.get(host);
 }
 
+/** True while a ref or effect callback runs (see runInCallback): a host made then is marked as a callback host. */
+let inCallback = false;
+
+/** The hosts made inside a ref or effect callback. */
+const callbackHosts = new WeakSet<HTMLElement>();
+
+/**
+ * Runs a ref or effect callback. A host that mountPreact makes inside it is marked at creation: the callback
+ * mounts it again on each render, so it is kept alive across panel redraws while it stays connected.
+ */
+export function runInCallback<T>(run: () => T): T {
+  const outer = inCallback;
+  inCallback = true;
+  try {
+    return run();
+  } finally {
+    inCallback = outer;
+  }
+}
+
 /**
  * Unmounts the hosts of the last draw that this draw did not reuse: their DOM nodes are gone, and without
  * the unmount Preact would keep the components alive, so their effects (polls, timers) would never stop.
- * A host still connected is a mount made from a ref or effect callback (or one whose root the caller
- * moved out while it stayed in the document); it is kept alive across panel redraws.
+ * A host stays mounted only while its root is connected: a callback host (see runInCallback) that is still
+ * connected, or a host whose root the caller moved out and that is still in the document.
  */
 function unmountDropped(last: LastDraw | undefined, used: HostsByComponent): void {
   if (last === undefined) return;
@@ -82,9 +102,14 @@ function unmountDropped(last: LastDraw | undefined, used: HostsByComponent): voi
   }
   for (const list of last.hosts.values()) {
     for (const host of list) {
-      if (!drawn.has(host) && !host.isConnected && !movedRootOf(host)?.isConnected) render(null, host);
+      if (!drawn.has(host) && !isKeptAlive(host)) render(null, host);
     }
   }
+}
+
+function isKeptAlive(host: HTMLElement): boolean {
+  if (movedRootOf(host)?.isConnected === true) return true;
+  return callbackHosts.has(host) && host.isConnected;
 }
 
 /**
@@ -132,6 +157,7 @@ export function hostForComponent(component: unknown, host?: HTMLElement): HTMLEl
   if (host !== undefined) return host;
   const kept = active?.free.get(component)?.shift();
   const target = kept ?? document.createElement("div");
+  if (kept === undefined && inCallback) callbackHosts.add(target);
   if (active !== null) {
     const list = active.used.get(component) ?? [];
     list.push(target);

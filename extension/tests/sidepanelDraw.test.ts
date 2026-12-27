@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPanel, type PanelHandlers, type PanelState } from "../src/sidepanel";
-import { drawInScope, syncChildren } from "../src/ui/jsx/keptHosts";
+import { h } from "preact";
+import { useLayoutEffect } from "preact/hooks";
+import { drawInScope, keptElement, syncChildren } from "../src/ui/jsx/keptHosts";
+import { mountPreact } from "../src/ui/jsx/mount";
 import { renderQuizEnd, type QuizEndActions } from "../src/ui/panel/quizEnd";
 
 const session = { baseUrl: "http://localhost:8000", token: "t" };
@@ -256,5 +259,42 @@ describe("ref-mounted quiz end controls across panel redraws", () => {
 
       expect(root.querySelector(".states .state-button"), `state menu after draw ${draw + 1}`).not.toBeNull();
     }
+  });
+});
+
+describe("component dropped from a kept wrapper across draws", () => {
+  let root: HTMLElement;
+
+  beforeEach(() => {
+    root = document.createElement("main");
+    document.body.append(root);
+  });
+
+  afterEach(() => {
+    root.remove();
+  });
+
+  it("runs the effect cleanup of a component no longer drawn while its kept wrapper stays in place", async () => {
+    const cleanup = vi.fn();
+    const Poll = (): ReturnType<typeof h> => {
+      useLayoutEffect(() => () => cleanup(), []);
+      return h("p", null, "poll");
+    };
+    // The wrapper is kept across draws and the poll host sits inside it, so the host stays connected when the poll is dropped.
+    const drawPoll = (withPoll: boolean): void => {
+      drawInScope(root, "poll-screen", () => {
+        const slot = keptElement("slot", () => document.createElement("div"));
+        if (withPoll && slot.childElementCount === 0) slot.append(mountPreact(Poll, {}));
+        syncChildren(root, [slot]);
+      });
+    };
+    drawPoll(true);
+    await settle();
+    expect(root.querySelector("p")).not.toBeNull();
+
+    drawPoll(false);
+    await settle();
+
+    expect(cleanup).toHaveBeenCalledTimes(1);
   });
 });
