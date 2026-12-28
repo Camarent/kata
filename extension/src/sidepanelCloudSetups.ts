@@ -65,7 +65,7 @@ const EMPTY_LEVEL_LISTS: CloudLevelListsView = {
   testResults: [],
   testing: false,
 };
-const EMPTY_CLOUD_SETUPS_VIEW: CloudSetupsView = {
+export const EMPTY_CLOUD_SETUPS_VIEW: CloudSetupsView = {
   setups: [],
   answeredBy: [],
   usage: [],

@@ -4,7 +4,7 @@ import { renderPanel } from "../src/sidepanel";
 import { buildPanelHandlers } from "../src/sidepanelHandlers";
 import type { PanelHandlers } from "../src/types";
 import { renderScanTab } from "../src/sidepanelViews";
-import { EMPTY_CLOUD_KEY_VIEW } from "../src/ui/panel/CloudKeyForm";
+import { EMPTY_CLOUD_SETUPS_VIEW } from "../src/sidepanelCloudSetups";
 import { renderTrackCreate } from "../src/ui/panel/trackCreate";
 import { TRACK_BUDGET_INVALID } from "../src/ui/strings";
 
@@ -96,19 +96,19 @@ describe("onOpenSettingsPage shows the Settings page in the DOM", () => {
 
   it("cloudKey opens the cloud key page on the Settings tab", async () => {
     const state = scanState();
-    // The real cloudKey.onOpen loads the stored key, then sets the page and draws; this stand-in does the same last step.
+    // The real cloudSetups onOpen loads the stored setups, then sets the page and draws; this stand-in does the same last step.
     const onOpen = vi.fn(async () => {
       state.settingsPage = "cloudKey";
-      state.cloudKey = EMPTY_CLOUD_KEY_VIEW;
+      state.cloudSetups = EMPTY_CLOUD_SETUPS_VIEW;
       renderPanel(root, state, handlers);
     });
     const handlers = openPanel(state, onOpen);
     renderPanel(root, state, handlers);
-    expect(root.querySelector(".cloud-key-settings")).toBeNull();
+    expect(root.querySelector(".cloud-setups")).toBeNull();
     await handlers.onOpenSettingsPage?.("cloudKey");
     expect(onOpen).toHaveBeenCalledOnce();
     expect(state.tab).toBe("settings");
-    expect(root.querySelector(".settings-tab .cloud-key-settings")).not.toBeNull();
+    expect(root.querySelector(".settings-tab .cloud-setups")).not.toBeNull();
   });
 });
 

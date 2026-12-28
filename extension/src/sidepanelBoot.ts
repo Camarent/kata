@@ -17,7 +17,7 @@ import { CLOUD_LEVELS } from "./cloudSetups";
 import { loadLocalModelSettings } from "./localModel";
 import { localModelHandlers } from "./sidepanelLocalModel";
 import { linkProbe } from "./sidepanelLink";
-import { cloudKeyHandlers } from "./sidepanelCloudKey";
+import { cloudSetupsHandlers } from "./sidepanelCloudSetups";
 import { requestActiveSite, settingsPageHandlers } from "./sidepanelSettings";
 import { SETTINGS_KEYS, SettingsStore, type Theme } from "./settingsStore";
 import type { AddonModelUsage } from "./coreClientUsage";
@@ -112,13 +112,14 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
   }
 
   const localModel = localModelHandlers({ area: api.storage.local, fetchFn: fetch, permissions: api.permissions, state, draw });
-  const cloudKey = cloudKeyHandlers({
+  const cloudKey = cloudSetupsHandlers({
     area: api.storage.local,
     fetchFn: fetch,
     permissions: api.permissions,
     state,
     draw,
     loadUsage: () => send<AddonModelUsage[]>({ type: "panel:cloudUsage" }),
+    newId: () => globalThis.crypto.randomUUID(),
   });
   // The sign-out confirm calls the panel's onDisconnect, built next; it runs only on a click, after the build.
   const settingsPages = settingsPageHandlers({
