@@ -93,7 +93,7 @@ tests/core/test_study_settings.py | keep | itself: study settings
 tests/core/test_study_route_model.py | keep | itself: study route model
 tests/core/test_study_store.py | keep | itself: study store
 tests/core/test_worker_scan_match.py | keep | itself: worker scan match
-tests/core/test_scan_graph_hook.py | keep | itself: scan graph hook
+tests/core/test_scan_graph_hook.py | remove | the scan graph hook and its module are gone; its storage claims are pinned in tests/core/test_scan_extract_rows.py
 tests/core/test_match_routes.py | keep | itself: match routes
 tests/core/test_retrieval.py | keep | itself: retrieval
 tests/core/test_study_project_check.py | keep | itself: study project check

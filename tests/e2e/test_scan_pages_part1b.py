@@ -1,6 +1,6 @@
 """Scan page fixtures, part 1b: pages a-09 (computer science, deadlock) and b-02 (medicine, iron-deficiency anemia).
 
-Each test runs through parse_scan and scan_graph_output_hook on its own scratch database from the e2e conftest.
+Each test runs through parse_extraction_counted and extract_output_hook on its own scratch database from the e2e conftest.
 Nothing here calls a model.
 """
 
