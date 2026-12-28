@@ -450,6 +450,22 @@ describe("renderCloudSetupsPage: back and redraw", () => {
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 
+  it("fills the level lists that storage loads after the first draw", async () => {
+    const host = document.createElement("div");
+    renderCloudSetupsPage(EMPTY_VIEW, noopHandlers(), host);
+    const loaded: CloudSetupsView = {
+      ...EMPTY_VIEW,
+      levelLists: {
+        ...EMPTY_VIEW.levelLists,
+        setups: [{ id: "s-claude", name: "Claude home", kind: "anthropic" }],
+        lists: [{ level: "quick", rows: [{ setupId: "s-claude", model: "claude-y" }] }],
+      },
+    };
+    renderCloudSetupsPage(loaded, noopHandlers(), host);
+    await flushRedraw();
+    expect(host.querySelector<HTMLButtonElement>("button.cloud-levels-test")?.disabled).toBe(false);
+  });
+
   it("keeps the typed text and the focus when the page is drawn again with the same view", async () => {
     const host = document.createElement("div");
     document.body.append(host);

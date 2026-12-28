@@ -29,6 +29,7 @@ import {
 import { defaultModelTable } from "./modelLevels";
 import type { LocalModelSettings } from "./localModel";
 import {
+  LOOPBACK_ORIGIN_PATTERNS,
   originPattern,
   requestHostPermission,
   type HostPermissionsApi,
@@ -229,7 +230,10 @@ export function cloudSetupsHandlers(deps: CloudSetupsDeps): CloudSetupsPanelHand
   /** One test run. The permission request comes before any await: the browser needs the click gesture. */
   async function runTest(lists: readonly LevelListDraft[]): Promise<void> {
     try {
-      const origins = testOrigins(lists);
+      // Loopback origins are manifest permissions, always granted; asking again would need a gesture.
+      const origins = testOrigins(lists).filter(
+        (origin) => !(LOOPBACK_ORIGIN_PATTERNS as readonly string[]).includes(origin),
+      );
       const granted =
         origins.length === 0 ||
         (await permissions.request({ origins }).catch(() => false));

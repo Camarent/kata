@@ -268,6 +268,20 @@ describe("cloud models page handlers", () => {
     expect(state.cloudSetups?.levelLists.testResults).toHaveLength(1);
   });
 
+  it("test_of_a_loopback_setup_asks_for_no_permission", async () => {
+    const { area, state, permissions, handlers } = setup();
+    await saveSetup(area, { ...TEAM, baseUrl: "http://127.0.0.1:8080/v1" });
+    await saveLevel(area, "quick", [{ setupId: TEAM.id, model: "gpt-x" }]);
+    await handlers.onOpen();
+
+    handlers.levelLists.onTest(state.cloudSetups?.levelLists.lists ?? []);
+
+    await vi.waitFor(() => {
+      expect(state.cloudSetups?.levelLists.testResults).toHaveLength(1);
+    });
+    expect(permissions.request).not.toHaveBeenCalled();
+  });
+
   it("back_navigates_to_settings_home_once", () => {
     const { state, draw, handlers } = setup();
     state.settingsPage = "cloudKey";
