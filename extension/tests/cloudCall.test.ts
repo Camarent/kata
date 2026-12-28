@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { askAnthropic, testCloudKey, type CloudFetch } from "../src/cloudCall";
+import type { CloudFetch } from "../src/cloudAdapters";
+import { askAnthropic, testCloudKey } from "../src/cloudCall";
 import {
   ANTHROPIC_API_VERSION,
   CLOUD_CALL_TIMEOUT_MS,

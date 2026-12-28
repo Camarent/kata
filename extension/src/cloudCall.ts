@@ -1,10 +1,7 @@
 import { ANTHROPIC_API_VERSION, CLOUD_CALL_TIMEOUT_MS } from "./config";
-import { adaptersByKind, readCapped, type AdapterFailureReason } from "./cloudAdapters";
+import { adaptersByKind, readCapped, type AdapterFailureReason, type CloudFetch } from "./cloudAdapters";
 import type { StoredCloudKey } from "./cloudKey";
 import type { NeutralRequest } from "./neutral";
-
-/** The fetch the module calls: a narrow type so tests pass a typed fake. */
-export type CloudFetch = (url: string, init: RequestInit) => Promise<Response>;
 
 /** Why a cloud call produced no answer. Never carries the key or the provider's error text. */
 type CloudFailure = "no_key" | "auth" | "timeout" | "model_error" | "refused";

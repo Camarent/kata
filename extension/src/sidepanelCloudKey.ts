@@ -5,7 +5,8 @@
  * ui/panel/CloudKeyForm.tsx.
  */
 
-import { testCloudKey, type CloudFetch, type CloudKeyTest } from "./cloudCall";
+import type { CloudFetch } from "./cloudAdapters";
+import { testCloudKey, type CloudKeyTest } from "./cloudCall";
 import { clearCloudKey, loadCloudKey, maskKey, saveCloudKey } from "./cloudKey";
 import type { AddonModelUsage } from "./coreClientUsage";
 import { loadEngineOrder, saveEngineOrder } from "./engineOrder";

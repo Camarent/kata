@@ -3,8 +3,8 @@ import {
   adaptersByKind,
   type AdapterConfig,
   type AdapterOutcome,
+  type CloudFetch,
 } from "../src/cloudAdapters";
-import type { CloudFetch } from "../src/cloudCall";
 import type { NeutralRequest } from "../src/neutral";
 
 const ANTHROPIC_CONFIG: AdapterConfig = {
