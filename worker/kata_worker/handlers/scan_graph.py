@@ -15,6 +15,7 @@ from kata_worker.config import worker_config
 from kata_worker.core_client import CoreError
 from kata_worker.handlers.scan_extract import SCAN_CLASS
 from kata_worker.providers.base import failure_detail, reason_code
+from kata_worker.scan_call_log import CallLog, log_scan_job
 from kata_worker.scan_lines import Row, parse_scan
 
 if TYPE_CHECKING:
@@ -97,12 +98,13 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
     keep the page order and bad_lines is summed over the replies. One failed request fails the whole job.
     """
     cap = int(worker_config().get("relay", "max_chunk_bytes"))
+    counted = CallLog(router)
     try:
         rows: list[Row] = []
         bad_lines = 0
         engine = ""
         for part in _parts(_page_text(job.payload), cap):
-            routed = router.route(SCAN_CLASS, SCAN_GRAPH_PROMPT, part)
+            routed = counted.route(SCAN_CLASS, SCAN_GRAPH_PROMPT, part)
             scan = parse_scan(routed.reply)
             rows.extend(scan["rows"])
             bad_lines += scan["bad_lines"]
@@ -113,6 +115,8 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
         log.warning("job %s failed while extracting the page graph: %s", job.id, exc)
         client.fail(job.id, reason_code(exc), failure_detail(exc))
         return
+    finally:
+        log_scan_job(KIND, job, counted)
     log.info("job %s extracted %d graph rows, %d bad lines", job.id, len(rows), bad_lines)
     client.output(
         job.id,

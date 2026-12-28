@@ -19,11 +19,13 @@ from kata_worker.core_client import CoreError
 from kata_worker.model_retry import ask_lines
 from kata_worker.providers.base import failure_detail, reason_code
 from kata_worker.reply_lines import split_fields, tagged_lines
+from kata_worker.scan_call_log import CallLog, log_scan_job
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from kata_worker.core_client import CoreClient, Job
+    from kata_worker.model_retry import ModelRouter
     from kata_worker.providers.router import Router
 
 KIND = "scan.extract"
@@ -238,7 +240,7 @@ def _half_shrink(dropped: list[dict[str, Any]]) -> Callable[[str], str]:
     return shrink
 
 
-def _ask_request(router: Router, payload: str) -> tuple[list[dict[str, Any]], str, int]:
+def _ask_request(router: ModelRouter, payload: str) -> tuple[list[dict[str, Any]], str, int]:
     """Ask for one request's blocks. Blocks cut by a shrunk retry get one more request, so none is lost.
 
     Returns (blocks, engine, bad_lines): bad_lines counts the dropped lines of every reply this request made.
@@ -278,12 +280,13 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
     are joined in input order. One failed request fails the whole job.
     """
     cap = int(worker_config().get("relay", "max_chunk_bytes"))
+    counted = CallLog(router)
     try:
         blocks: list[dict[str, Any]] = []
         engine = ""
         bad_lines = 0
         for payload in _payloads(job.payload, cap):
-            part, engine, part_bad_lines = _ask_request(router, payload)
+            part, engine, part_bad_lines = _ask_request(counted, payload)
             blocks.extend(part)
             bad_lines += part_bad_lines
     except CoreError:
@@ -292,5 +295,7 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
         log.warning("job %s failed while extracting concepts: %s", job.id, exc)
         client.fail(job.id, reason_code(exc), failure_detail(exc))
         return
+    finally:
+        log_scan_job(KIND, job, counted)
     log.info("job %s extracted concepts of %d blocks", job.id, len(blocks))
     client.output(job.id, {"blocks": blocks, "engine": engine, "bad_lines": bad_lines})
