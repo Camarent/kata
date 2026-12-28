@@ -87,7 +87,8 @@ def canonical_concept_id(conn: psycopg.Connection[Any], concept_id: int) -> int:
         seen.add(current)
 
 
-def _find_concept(conn: psycopg.Connection[Any], norm_name: str) -> int | None:
+def find_concept(conn: psycopg.Connection[Any], norm_name: str) -> int | None:
+    """Return the id of the concept whose norm name or norm alias is `norm_name`, or None. Reads only."""
     row = conn.execute(
         "SELECT c.id FROM kg_concepts c WHERE c.norm_name = %(name)s "
         "UNION SELECT a.concept_id FROM kg_aliases a WHERE a.norm_alias = %(name)s "
@@ -186,7 +187,7 @@ def upsert_concept(
     norm_name = norm(name)
     if not norm_name:
         raise ValueError(f"concept name {name!r} has nothing to compare")
-    found = _find_concept(conn, norm_name)
+    found = find_concept(conn, norm_name)
     if found is None:
         concept_id = _insert_concept(conn, name, norm_name, model, prompt_version)
     else:

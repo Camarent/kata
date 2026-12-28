@@ -12,7 +12,12 @@ from typing import Any
 
 import psycopg
 
+from kata_core.graph.concepts import canonical_concept_id, find_concept
 from kata_core.graph.merges import canonical_of
+from kata_core.graph.normalise import norm
+from kata_core.storage.concept_merges import canonical_of as study_canonical_of
+from kata_core.storage.concepts import concept_is_ignored, concept_label
+from kata_core.storage.scan_blocks import page_block_words
 
 _VISIBLE = "(owner_user_id IS NULL OR owner_user_id = %(user_id)s)"
 _CORE_FIRST = "CASE priority WHEN 'core' THEN 0 ELSE 1 END, id"
@@ -173,13 +178,36 @@ def _other_side_visible(other: str) -> str:
     return f"AND ({visible})"
 
 
+def _remembered_kg_concept_ids(
+    conn: psycopg.Connection[Any], user_id: int, page_key: str
+) -> list[int]:
+    """Return the canonical kg concept ids of the study concepts this user remembers on `page_key`.
+
+    Each remembered study concept is followed to its canonical id and skipped when the user ignores
+    it. Its label, normalised, finds the kg concept of that name. A study concept with no kg concept
+    adds nothing. Reads only: no row is created.
+    """
+    ids: set[int] = set()
+    for stored in page_block_words(conn, user_id, page_key).values():
+        for remembered_id in stored:
+            study_id = study_canonical_of(conn, user_id, remembered_id)
+            if concept_is_ignored(conn, user_id, study_id):
+                continue
+            kg_id = find_concept(conn, norm(concept_label(conn, study_id)))
+            if kg_id is not None:
+                ids.add(canonical_concept_id(conn, kg_id))
+    return sorted(ids)
+
+
 def page_view(conn: psycopg.Connection[Any], user_id: int, page_key: str) -> dict[str, Any]:
     """Return what one page holds: its concepts, visible points and contexts, and this user's mentions.
 
-    Points and contexts come from every source of `page_key`, filtered to what `user_id` may see.
-    Mentions come only from this user's own source of the page. A mention's concept is null when it
-    was not resolved to a concept.
+    Concepts are those of the page's points, contexts and this user's mentions, plus the kg concepts
+    this user remembers on the page (see `_remembered_kg_concept_ids`). Points and contexts come from
+    every source of `page_key`, filtered to what `user_id` may see. Mentions come only from this
+    user's own source of the page. A mention's concept is null when it was not resolved to a concept.
     """
+    remembered = _remembered_kg_concept_ids(conn, user_id, page_key)
     page_points = (
         "SELECT p.id FROM kg_points p "
         "JOIN kg_point_sources ps ON ps.point_id = p.id "
@@ -218,8 +246,9 @@ def page_view(conn: psycopg.Connection[Any], user_id: int, page_key: str) -> dic
         f"  UNION SELECT concept_id FROM kg_contexts WHERE id IN ({page_contexts}) AND {_VISIBLE}"
         "  UNION SELECT m.concept_id FROM kg_mentions m JOIN kg_sources s ON s.id = m.source_id "
         "  WHERE s.page_key = %(page_key)s AND s.user_id = %(user_id)s"
+        "  UNION SELECT unnest(%(remembered)s::bigint[])"
         ") ORDER BY c.name, c.id",
-        params,
+        {**params, "remembered": remembered},
     )
     return {
         "page_key": page_key,
