@@ -18,6 +18,8 @@
     "tests/helpers/scanPageOf.ts",
     "tests/routeSetups.ts",
     "src/generated/coreApi.ts",
-    "src/cloudLevelTest.ts"
+    "src/cloudLevelTest.ts",
+    "src/ui/cloudSetupStrings.ts",
+    "src/ui/panel/CloudSetupsPage.tsx"
   ]
 }
