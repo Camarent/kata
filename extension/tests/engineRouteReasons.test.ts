@@ -3,7 +3,8 @@ import type { AdapterOutcome } from "../src/cloudAdapters";
 import type { RelayCall } from "../src/coreClientRelay";
 import { DEFAULT_LOCAL_MODEL_SETTINGS, type LocalModelSettings } from "../src/localModel";
 import type { NeutralRequest } from "../src/neutral";
-import { relayReasonOf, runRoute, type RouteDeps } from "../src/engineRoute";
+import { relayReasonOf } from "../src/cloudLevel";
+import { runRoute, type RouteDeps } from "../src/engineRoute";
 import type { Schemas } from "../src/generated/coreApi";
 
 const CLOUD_BASE = "https://cloud.test/v1";

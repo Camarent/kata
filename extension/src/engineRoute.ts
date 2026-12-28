@@ -6,6 +6,7 @@
  */
 
 import { adaptersByKind, type AdapterOutcome } from "./cloudAdapters";
+import { cloudOriginPattern, guardBlocks, relayReasonOf } from "./cloudLevel";
 import type { StoredCloudKey } from "./cloudKey";
 import { RELAY_ANSWER_BUDGET_MS, REQUEST_TIMEOUT_MS } from "./config";
 import type { EngineCache, EngineClock } from "./engine";
@@ -27,7 +28,6 @@ import {
 } from "./localModelPermission";
 import type { NeutralRequest, NeutralResult } from "./neutral";
 import { resolveLocalModel } from "./relayModel";
-import { scanSecrets } from "./secretScan";
 
 /** How long a local probe answer is reused before the server is probed again. */
 const PROBE_CACHE_MS = 30000;
@@ -181,42 +181,6 @@ async function runLocal(
   }
   if (posted.kind === "ok") return okStep("local", posted);
   return failed(localReason(posted));
-}
-
-/** Origin pattern of a cloud base URL for the host permission; null when the URL does not parse. */
-export function cloudOriginPattern(baseUrl: string): string | null {
-  try {
-    return `${new URL(baseUrl).origin}/*`;
-  } catch {
-    return null;
-  }
-}
-
-/** The first secret finding in the system text, else in the user text; null when neither has one. */
-export function guardBlocks(request: NeutralRequest): SecretGuard | null {
-  const inSystem = scanSecrets(request.system)[0];
-  if (inSystem !== undefined) return { rule: inSystem.rule, foundIn: "system" };
-  const inUser = scanSecrets(request.user)[0];
-  if (inUser !== undefined) return { rule: inUser.rule, foundIn: "user" };
-  return null;
-}
-
-/** The posted reason of one failed cloud call: a dropped connection is offline; auth is key_rejected; every other cloud failure is cloud_error. */
-export function relayReasonOf(failure: AdapterFailure): RelayFailureReason {
-  if (failure.connectionDropped === true) return "offline";
-  switch (failure.reason) {
-    case "auth":
-      return "key_rejected";
-    case "no_credit":
-    case "model_not_found":
-    case "too_large":
-    case "model_rejected":
-      return failure.reason;
-    case "timeout":
-    case "refused":
-    case "model_error":
-      return "cloud_error";
-  }
 }
 
 async function runCloud(
