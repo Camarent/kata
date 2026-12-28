@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
 import type { JSX, TargetedEvent } from "preact";
-import { KIND_DEFAULTS } from "../../cloudKey";
+import { KIND_DEFAULTS } from "../../cloudSetups";
 import type { LevelTestResult } from "../../cloudLevelTest";
 import {
   CLOUD_LEVELS,

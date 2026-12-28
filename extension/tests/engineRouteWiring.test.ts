@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import { answeredByStorageKey } from "../src/answeredBy";
-import { saveCloudKey } from "../src/cloudKey";
 import { saveLevel } from "../src/cloudSetups";
 import { CoreClient } from "../src/coreClient";
 import { relayApi } from "../src/coreClientRelay";
@@ -127,10 +126,6 @@ async function harness(
 ) {
   const storage = memoryArea();
   await saveLocalModelSettings(storage, DEFAULT_LOCAL_MODEL_SETTINGS);
-  await saveCloudKey(storage, "sk-test-key", CLOUD_BASE, {
-    kind: "openai",
-    model: "cloud-model",
-  });
   await seedSetups(storage, "cloud-model", CLOUD_BASE);
   const core = fakeCore(body);
   const auth = {

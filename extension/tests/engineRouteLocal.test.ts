@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { runEngine, type EngineCache, type EngineDeps } from "../src/engine";
-import { saveCloudKey } from "../src/cloudKey";
 import type { RelayCall, RelayRouteEntry } from "../src/coreClientRelay";
 import { saveEngineOrder, type EngineOrder } from "../src/engineOrder";
 import { loadModelFallback, saveModelFallback } from "../src/engineStatus";
@@ -124,10 +123,6 @@ async function harness(options: Options = {}): Promise<Harness> {
     options.settings ?? DEFAULT_LOCAL_MODEL_SETTINGS,
   );
   if (options.key !== false) {
-    await saveCloudKey(storage, "sk-test-key", CLOUD_BASE, {
-      kind: "openai",
-      model: "cloud-model",
-    });
     await seedSetups(storage, "cloud-model", CLOUD_BASE);
   }
   if (options.order !== undefined)

@@ -20,8 +20,7 @@ extension/tests/cardSummaryAfterScan.test.tsx | keep | after a scan the summary 
 extension/tests/chromeIdDoc.test.ts | keep | docs/deployment.md names the chromiumapp.org redirect URL of the pinned key
 extension/tests/cloudAdapters.test.ts | keep | accepts a well-formed v2 request and drops unknown keys
 extension/tests/cloudAdaptersRetry.test.ts | keep | retries once after a 429 and returns the answer from the second reply
-extension/tests/cloudCall.test.ts | keep | returns the raw body text on success
-extension/tests/cloudKey.test.ts | keep | returns null when no key is stored
+extension/tests/cloudSetups.test.ts | keep | returns empty lists when nothing is stored
 extension/tests/cloudKeyLeak.test.ts | keep | sends the key only in the Authorization header of the cloud call
 extension/tests/conceptScan.test.ts | keep | carries each page block's heading onto its chunk blocks
 extension/tests/conceptScanConcurrency.test.ts | keep | returns the blocks in page order when the jobs finish out of order

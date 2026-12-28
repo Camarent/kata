@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { adaptersByKind, type AdapterConfig, type AdapterOutcome, type CloudFetch } from "../src/cloudAdapters";
+import { RELAY_MAX_ANSWER_BYTES } from "../src/config";
 import { isRecord, parseNeutralRequest, type NeutralRequest } from "../src/neutral";
 
 const FIXTURE_DIR = join(dirname(fileURLToPath(import.meta.url)), "../../tests/fixtures/ollama");
@@ -201,6 +202,36 @@ describe("anthropic adapter", () => {
     const { fetchFn } = fakeFetch(() => new Response("denied", { status: 401 }));
     const outcome = await adapter.call(makeRequest(), ANTHROPIC_CONFIG, fetchFn, new AbortController().signal);
     expect(outcome).toEqual({ kind: "failure", reason: "auth", status: 401 });
+  });
+
+  it("refuses a body over RELAY_MAX_ANSWER_BYTES", async () => {
+    const { fetchFn } = fakeFetch(() => new Response("x".repeat(RELAY_MAX_ANSWER_BYTES + 1), { status: 200 }));
+    const outcome = await adapter.call(makeRequest(), ANTHROPIC_CONFIG, fetchFn, new AbortController().signal);
+    expect(outcome).toEqual({ kind: "failure", reason: "refused", status: 200 });
+  });
+
+  it("stops reading an endless body once it passes RELAY_MAX_ANSWER_BYTES", async () => {
+    const chunk = new Uint8Array(1024);
+    let pulled = 0;
+    const endless = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled += chunk.byteLength;
+        controller.enqueue(chunk);
+      },
+    });
+    const { fetchFn } = fakeFetch(() => new Response(endless, { status: 200 }));
+    const outcome = await adapter.call(makeRequest(), ANTHROPIC_CONFIG, fetchFn, new AbortController().signal);
+    expect(outcome).toEqual({ kind: "failure", reason: "refused", status: 200 });
+    expect(pulled).toBeLessThan(RELAY_MAX_ANSWER_BYTES + 10 * chunk.byteLength);
+  });
+
+  it("accepts a body of exactly RELAY_MAX_ANSWER_BYTES", async () => {
+    const overhead = JSON.stringify({ content: [{ type: "text", text: "" }] }).length;
+    const body = JSON.stringify({ content: [{ type: "text", text: "x".repeat(RELAY_MAX_ANSWER_BYTES - overhead) }] });
+    expect(body.length).toBe(RELAY_MAX_ANSWER_BYTES);
+    const { fetchFn } = fakeFetch(() => new Response(body, { status: 200 }));
+    const outcome = await adapter.call(makeRequest(), ANTHROPIC_CONFIG, fetchFn, new AbortController().signal);
+    expect(outcome.kind).toBe("ok");
   });
 
   it("retries once without temperature when the model refuses it", async () => {

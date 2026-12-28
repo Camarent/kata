@@ -8,8 +8,6 @@
   "extension/tests/chromeIdDoc.test.ts",
   "extension/tests/cloudAdapters.test.ts",
   "extension/tests/cloudAdaptersRetry.test.ts",
-  "extension/tests/cloudCall.test.ts",
-  "extension/tests/cloudKey.test.ts",
   "extension/tests/cloudKeyLeak.test.ts",
   "extension/tests/conceptScan.test.ts",
   "extension/tests/conceptScanCancel.test.ts",

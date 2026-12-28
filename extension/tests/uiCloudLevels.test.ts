@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, type Mock } from "vitest";
-import { KIND_DEFAULTS } from "../src/cloudKey";
+import { KIND_DEFAULTS } from "../src/cloudSetups";
 import type { LevelTestResult } from "../src/cloudLevelTest";
 import type { CloudLevel } from "../src/cloudSetups";
 import {

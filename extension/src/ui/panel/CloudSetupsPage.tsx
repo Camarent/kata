@@ -1,7 +1,7 @@
 import { useRef, useState } from "preact/hooks";
 import type { JSX, TargetedEvent } from "preact";
 import type { AddonModelUsage } from "../../coreClientUsage";
-import { KIND_DEFAULTS } from "../../cloudKey";
+import { KIND_DEFAULTS } from "../../cloudSetups";
 import type { CloudLevel } from "../../cloudSetups";
 import type { EngineOrder } from "../../engineOrder";
 import type { CloudKind } from "../../neutral";

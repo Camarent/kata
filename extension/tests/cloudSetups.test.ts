@@ -4,6 +4,7 @@ import {
   dropOldCloudKey,
   deleteSetup,
   loadCloudSetups,
+  maskKey,
   MAX_LEVEL_ENTRIES,
   saveEntryTraits,
   saveLevel,
@@ -290,5 +291,16 @@ describe("dropOldCloudKey", () => {
     await dropOldCloudKey(area);
     expect("cloudKey" in area.data).toBe(false);
     expect(area.gets).toBe(gets);
+  });
+});
+
+describe("maskKey", () => {
+  it("shows the first 7 and last 4 characters", () => {
+    expect(maskKey("sk-ant-api03-abcdefgh1234")).toBe("sk-ant-...1234");
+  });
+
+  it("shows no part of a key of 11 characters or fewer", () => {
+    expect(maskKey("sk-ant-abc")).toBe("***");
+    expect(maskKey("")).toBe("***");
   });
 });

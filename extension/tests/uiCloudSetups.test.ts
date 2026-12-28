@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { KIND_DEFAULTS } from "../src/cloudKey";
+import { KIND_DEFAULTS } from "../src/cloudSetups";
 import type { AddonModelUsage } from "../src/coreClientUsage";
 import {
   renderCloudSetupsPage,

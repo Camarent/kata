@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import { saveAnsweredBy, type LevelAnswer } from "../src/answeredBy";
-import { KIND_DEFAULTS } from "../src/cloudKey";
+import { KIND_DEFAULTS } from "../src/cloudSetups";
 import { loadCloudSetups, saveLevel, saveSetup, type CloudSetup } from "../src/cloudSetups";
 import { loadEngineOrder } from "../src/engineOrder";
 import type { PanelState } from "../src/sidepanelState";
