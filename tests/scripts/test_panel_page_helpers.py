@@ -20,7 +20,10 @@ from browser.panel_page import (
     _DEEP_COLLECT_JS,
     _DEEP_FIND_ALL_JS,
     OVERLAY_HOST_SELECTOR,
+    PANEL_INPUT_SELECTOR,
+    PANEL_STATE_HTML_CHARS,
     deep_click,
+    open_panel,
 )
 
 PANEL_BUTTON_SELECTOR = ".pinbtn"
@@ -28,6 +31,14 @@ PANEL_BUTTON_SELECTOR = ".pinbtn"
 
 class _StaleElementReferenceException(Exception):
     """Stand-in for selenium's stale-element error; the gate tier has no selenium installed."""
+
+
+class _TimeoutException(Exception):
+    """Stand-in for selenium's TimeoutException, raised by the fake WebDriverWait on timeout."""
+
+
+class _WebDriverException(Exception):
+    """Stand-in for selenium's WebDriverException, the base of the driver's read errors."""
 
 
 _WAIT_ATTEMPTS = 5
@@ -50,7 +61,7 @@ class _WebDriverWait:
                 continue
             if value:
                 return value
-        raise AssertionError("fake WebDriverWait: condition not met")
+        raise _TimeoutException("fake WebDriverWait: condition not met")
 
 
 @pytest.fixture(autouse=True)
@@ -66,6 +77,8 @@ def _fake_selenium(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     support = types.ModuleType("selenium.webdriver.support")
     ui = types.ModuleType("selenium.webdriver.support.ui")
     setattr(exceptions, "StaleElementReferenceException", _StaleElementReferenceException)
+    setattr(exceptions, "TimeoutException", _TimeoutException)
+    setattr(exceptions, "WebDriverException", _WebDriverException)
     setattr(ui, "WebDriverWait", _WebDriverWait)
     setattr(selenium, "common", common)
     setattr(common, "exceptions", exceptions)
@@ -214,3 +227,57 @@ def test_deep_click_returns_false_when_nothing_matches() -> None:
     clicked = deep_click(page, PANEL_BUTTON_SELECTOR)
 
     assert clicked is False
+
+
+@dataclass(eq=False)
+class _PanelDriver:
+    """Driver stand-in for open_panel: the sign-in input never appears, and the page-state reads return canned values.
+
+    state_error, when set, is raised by every page-state read.
+    """
+
+    body_html: str = "<body>loading</body>"
+    state_error: Exception | None = None
+    current_url: str = "moz-extension://test-uuid/sidepanel.html"
+
+    def get(self, url: str) -> None:
+        self.opened = url
+
+    def execute_script(self, script: str, *args: Any) -> Any:
+        if script.startswith("return !!document.querySelector"):
+            return False
+        if self.state_error is not None:
+            raise self.state_error
+        if "readyState" in script:
+            return "complete"
+        return self.body_html
+
+
+def test_open_panel_timeout_names_the_selector_and_what_the_page_showed() -> None:
+    from selenium.common.exceptions import TimeoutException
+
+    long_body = "a" * (PANEL_STATE_HTML_CHARS * 2)
+    driver = _PanelDriver(body_html=long_body)
+
+    with pytest.raises(TimeoutException) as raised:
+        open_panel(driver, "firefox")
+
+    message = str(raised.value)
+    assert PANEL_INPUT_SELECTOR in message
+    assert driver.current_url in message
+    assert "complete" in message
+    assert "a" * PANEL_STATE_HTML_CHARS in message
+    assert "a" * (PANEL_STATE_HTML_CHARS + 1) not in message
+    assert isinstance(raised.value.__cause__, TimeoutException)
+
+
+def test_open_panel_timeout_says_the_page_state_could_not_be_read() -> None:
+    from selenium.common.exceptions import TimeoutException, WebDriverException
+
+    driver = _PanelDriver(state_error=WebDriverException("no such window"))
+
+    with pytest.raises(TimeoutException) as raised:
+        open_panel(driver, "firefox")
+
+    assert "page state could not be read" in str(raised.value)
+    assert "no such window" in str(raised.value)
