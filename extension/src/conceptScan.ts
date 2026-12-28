@@ -8,7 +8,7 @@ import type {
   ScanExtractInput,
   ScanTopicCandidate,
 } from "./coreClient";
-import { cancelOpenJobs, JobFailed, jobFailureFields, runJob } from "./conceptScanJobs";
+import { cancelMatchJobs, cancelOpenJobs, JobFailed, jobFailureFields, runJob } from "./conceptScanJobs";
 import { isFatalReason } from "./fatalReason";
 import {
   NO_MEMORY,
@@ -28,9 +28,14 @@ export type ConceptScanClient = Pick<
   "getClassification" | "scanClassify" | "scanExtract" | "jobStatus" | "cancelJob"
 >;
 
-/** A page to scan: its key (URL without fragment) and its text blocks in page order. */
+/**
+ * A page to scan: its key (URL without fragment) and its text blocks in page order. `url` and `title` are the
+ * page's own; without them the key stands as the URL and the title is empty.
+ */
 export interface ConceptScanPage {
   pageKey: string;
+  url?: string;
+  title?: string;
   blocks: { id: string; text: string; heading?: string }[];
 }
 
@@ -240,11 +245,23 @@ function readBadLines(out: Record<string, unknown>): number {
   return typeof out.bad_lines === "number" ? out.bad_lines : 0;
 }
 
-/** The output of one extracted chunk: its blocks, its bad lines and, when the core reports them, the provider and model. */
-type ChunkExtract = { blocks: ChunkBlock[]; badLines: number; noConcepts: boolean } & { provider?: string; model?: string };
+/** The ids of the match jobs an extract queued (`match_job_ids`); none when the output has no such list. */
+function readMatchJobIds(out: Record<string, unknown>): number[] {
+  const ids = Array.isArray(out.match_job_ids) ? out.match_job_ids : [];
+  return ids.filter((id): id is number => typeof id === "number");
+}
+
+/** Where one chunk extract sits: the page's URL and title, and the chunk's part (0-based index among the scan's chunks, and their count). */
+export type ChunkPlace = Pick<ScanExtractInput, "url" | "title" | "part">;
+
+/**
+ * The output of one extracted chunk: its blocks, its bad lines, the match jobs it queued and, when the core
+ * reports them, the provider and model.
+ */
+type ChunkExtract = { blocks: ChunkBlock[]; badLines: number; noConcepts: boolean; matchJobIds: number[] } & { provider?: string; model?: string };
 
 /** The extract of a block the scan remembers as having no concepts: no job runs for it. */
-const NO_CONCEPTS_EXTRACT: ChunkExtract = { blocks: [], badLines: 0, noConcepts: true };
+const NO_CONCEPTS_EXTRACT: ChunkExtract = { blocks: [], badLines: 0, noConcepts: true, matchJobIds: [] };
 
 /** Extract jobs a scan keeps in flight at once. The worker and relay cap the real parallelism; a larger window only queues jobs. */
 export const SCAN_EXTRACT_WINDOW = 4;
@@ -252,9 +269,16 @@ export const SCAN_EXTRACT_WINDOW = 4;
 /** The settled extract of one chunk, or the error it threw. */
 type ChunkOutcome = { index: number; blockId: string } & ({ ok: true; extract: ChunkExtract } | { ok: false; error: unknown });
 
+/** The part of a chunk extract the panel gets; the match job ids stay with the scan that cancels them. */
+function deliveredOf(extract: ChunkExtract): Omit<ChunkExtract, "noConcepts" | "matchJobIds"> {
+  const { blocks, badLines, provider, model } = extract;
+  return { blocks, badLines, ...(provider === undefined ? {} : { provider }), ...(model === undefined ? {} : { model }) };
+}
+
 /**
  * Extract the concepts of one chunk (one page block) under `target`. Throws with the reason when the
- * chunk fails or is aborted; the caller emits the chunk's events.
+ * chunk fails or is aborted; the caller emits the chunk's events. `place` is the page's URL and title and the
+ * chunk's part; without it the key stands as the URL, the title is empty and the chunk is the only part.
  */
 export async function extractConceptChunk(
   client: ConceptScanClient,
@@ -264,11 +288,15 @@ export async function extractConceptChunk(
   block: ConceptScanPage["blocks"][number],
   opts: ConceptScanOptions,
   openJobs?: Set<number>,
+  place: ChunkPlace = { url: pageKey, title: "", part: { index: 0, total: 1 } },
 ): Promise<ChunkExtract> {
   // The core's block id is the chunk index; the page block id (a content hash) is the block_hash.
   const input: ScanExtractInput = {
     ...target,
     pageKey,
+    url: place.url,
+    title: place.title,
+    part: place.part,
     blocks: [{ id: index, text: block.text, blockHash: block.id }],
     known: [],
   };
@@ -279,7 +307,7 @@ export async function extractConceptChunk(
     ...chunkBlock,
     concepts: chunkBlock.concepts.map((item) => ({ ...item, sources: [pageKey] })),
   }));
-  return { blocks, badLines: readBadLines(out), noConcepts, ...readProvenance(out) };
+  return { blocks, badLines: readBadLines(out), noConcepts, matchJobIds: readMatchJobIds(out), ...readProvenance(out) };
 }
 
 /** The memory of a page; a store that fails to read leaves the scan planned as a first scan, every chunk runs. */
@@ -334,6 +362,10 @@ export async function runConceptScan(
   const chunks: ScanChunkStatus[] = [];
   // Job ids the scan queued and that have not ended; the abort path cancels them.
   const openJobs = new Set<number>();
+  // Match job ids the finished extracts queued; a Stop or a fatal end cancels them once, a normal end cancels none.
+  const matchJobs = new Set<number>();
+  const pageUrl = page.url ?? page.pageKey;
+  const pageTitle = page.title ?? "";
   const emit = (index: number, state: ScanChunkState, extra: Omit<ScanChunkEvent, "chunkId" | "state" | "index" | "total" | "position"> = {}): void => {
     const status: ScanChunkStatus = { chunkId: index, state };
     if (extra.reason !== undefined) status.reason = extra.reason;
@@ -397,7 +429,11 @@ export async function runConceptScan(
     ): Promise<number> =>
       (memory.empty.has(block.id)
         ? Promise.resolve(NO_CONCEPTS_EXTRACT)
-        : extractConceptChunk(client, target, page.pageKey, index, block, opts, openJobs)
+        : extractConceptChunk(client, target, page.pageKey, index, block, opts, openJobs, {
+          url: pageUrl,
+          title: pageTitle,
+          part: { index: position, total },
+        })
       )
         .then(
           (extract): ChunkOutcome => ({ index, blockId: block.id, ok: true, extract }),
@@ -406,6 +442,7 @@ export async function runConceptScan(
         .then((outcome) => {
           outcomes.set(position, outcome);
           inFlight.delete(position);
+          if (outcome.ok) for (const jobId of outcome.extract.matchJobIds) matchJobs.add(jobId);
           // A Stop is never read as a fatal code: the abort path reports it as cancelled.
           if (!outcome.ok && opts.signal?.aborted !== true && stop.fatal === undefined) {
             stop.fatal = fatalFailureOf(outcome.error);
@@ -416,9 +453,8 @@ export async function runConceptScan(
       try {
         if (!outcome.ok) throw outcome.error;
         // Push only after the done event lands: a throwing onChunk marks the chunk failed, and its blocks stay out.
-        const { noConcepts, ...delivered } = outcome.extract;
-        emit(outcome.index, "done", { ...delivered, target });
-        if (noConcepts) empty.add(outcome.blockId);
+        emit(outcome.index, "done", { ...deliveredOf(outcome.extract), target });
+        if (outcome.extract.noConcepts) empty.add(outcome.blockId);
         blocks.push(...outcome.extract.blocks);
         badLines += outcome.extract.badLines;
       } catch (err) {
@@ -452,6 +488,8 @@ export async function runConceptScan(
       // below with the fatal code, and a part that finished keeps its blocks.
       await cancelOpenJobs(client, openJobs);
       await Promise.allSettled(inFlight.values());
+      // The match jobs of the parts that finished, including one that finished during this wait, are cancelled too.
+      await cancelMatchJobs(client, matchJobs);
       // A Stop during this wait still ends the scan as cancelled.
       if (opts.signal?.aborted) throw new Error(SCAN_CANCELLED);
       for (const [position, { index }] of plan.run.entries()) {
@@ -471,6 +509,8 @@ export async function runConceptScan(
       unseen: blockIdsSkipped(plan.skipped, UNSEEN_SKIP_REASON),
       empty: [...empty],
     });
+    // A Stop that came after the last chunk reported still cancels the match jobs the finished extracts kept.
+    if (opts.signal?.aborted) await cancelMatchJobs(client, matchJobs);
     return { ...target, blocks, chunks, badLines };
   } catch (err) {
     // An early end keeps the empty blocks found so far, so a repeat scan runs no job for them.
@@ -483,7 +523,10 @@ export async function runConceptScan(
     }
     // The abort path: every job the scan queued and that has not ended gets one cancelJob, also one
     // that timed out or whose status poll threw before the Stop.
-    if (opts.signal?.aborted) await cancelOpenJobs(client, openJobs);
+    if (opts.signal?.aborted) {
+      await cancelOpenJobs(client, openJobs);
+      await cancelMatchJobs(client, matchJobs);
+    }
     const failure = jobFailureFields(err);
     const job = err instanceof JobFailed ? { jobId: err.jobId, time: err.time } : {};
     const cancelled: { cancelled?: true } = opts.signal?.aborted ? { cancelled: true } : {};

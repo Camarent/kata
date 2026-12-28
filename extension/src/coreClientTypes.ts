@@ -58,11 +58,15 @@ export interface ScanBlockOutput {
 /**
  * Input of `scanExtract`: the page and topic, and the blocks to extract concepts from.
  * Each block has an integer `id` (its index in the page) and `blockHash` (its content hash, for the per-block memory).
+ * `url` and `title` are the page's; `part` is the job's place among the chunks of its scan (0-based index, and their count).
  */
 export interface ScanExtractInput {
   areaId: number;
   topicId: number;
   pageKey: string;
+  url: string;
+  title: string;
+  part: { index: number; total: number };
   blocks: { id: number; text: string; blockHash: string }[];
   area: string;
   topic: string;

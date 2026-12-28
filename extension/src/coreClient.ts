@@ -211,6 +211,9 @@ export class CoreClient {
       area_id: input.areaId,
       topic_id: input.topicId,
       page_key: input.pageKey,
+      url: input.url,
+      title: input.title,
+      part: { index: input.part.index, total: input.part.total },
       blocks: input.blocks.map((block) => ({
         id: block.id,
         text: block.text,
