@@ -17,13 +17,6 @@
     "tests/helpers/nodeFs.ts",
     "tests/helpers/scanPageOf.ts",
     "tests/routeSetups.ts",
-    "src/generated/coreApi.ts",
-    "src/cloudLevelTest.ts",
-    "src/cloudCall.ts",
-    "src/ui/cloudSetupStrings.ts",
-    "src/ui/cloudLevelStrings.ts",
-    "src/ui/panel/CloudLevelLists.tsx",
-    "src/ui/panel/CloudSetupsPage.tsx",
-    "src/sidepanelCloudSetups.ts"
+    "src/generated/coreApi.ts"
   ]
 }
