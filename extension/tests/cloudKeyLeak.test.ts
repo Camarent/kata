@@ -43,7 +43,7 @@ const AWS_KEY = "AKIA" + "ABCDEFGH" + "IJKLMNOP";
 const ROUTE = {
   entries: [{ tier: "cloud_quick", engine: "cloud", model: "quick-list", deadline_ms: 90000 }],
   cloud_retry_backoff_ms: 0,
-  level: "quick",
+  level: "quick" as const,
 };
 
 const CONSOLE_METHODS = ["log", "info", "warn", "error", "debug"] as const;
