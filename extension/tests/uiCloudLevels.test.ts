@@ -297,4 +297,26 @@ describe("cloud level lists", () => {
     expect(root.querySelectorAll(".cloud-level-hint")).toHaveLength(2);
     expect(root.querySelector(".cloud-level-row")).toBeNull();
   });
+
+  it("takes the stored lists that arrive after the first draw", async () => {
+    const page = handlers().page;
+    const root = renderCloudSetupsPage(viewWith([], []), page);
+
+    renderCloudSetupsPage(viewWith([CLAUDE], lists([])), page, root);
+    await click(levelSection(root, "strong"), ".cloud-level-add");
+
+    expect(levelSection(root, "strong").querySelectorAll(".cloud-level-row")).toHaveLength(1);
+  });
+
+  it("keeps the unsaved rows of one level when the other level's stored rows change", async () => {
+    const page = handlers().page;
+    const root = renderCloudSetupsPage(viewWith([CLAUDE], lists([])), page);
+    await click(levelSection(root, "strong"), ".cloud-level-add");
+
+    renderCloudSetupsPage(viewWith([CLAUDE], lists([CLAUDE_ROW])), page, root);
+    await flushRedraw();
+
+    expect(levelSection(root, "quick").querySelectorAll(".cloud-level-row")).toHaveLength(1);
+    expect(levelSection(root, "strong").querySelectorAll(".cloud-level-row")).toHaveLength(1);
+  });
 });

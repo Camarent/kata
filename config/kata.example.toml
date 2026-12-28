@@ -374,6 +374,7 @@ cloud_retry_backoff_seconds = 2
 # [model_tiers]: one entry per tier. engine "local" (the client's own model, model "") or "cloud" (a named cloud model).
 # deadline_seconds: longest one call on the tier may take. soft_limit_tokens and soft_limit_calls: cloud usage level
 # that deep health reports as a warning; 0 means no limit.
+# The model of a cloud tier is never sent to the add-on: it only matches usage rows to the soft limits.
 [model_tiers]
 kata-l = { engine = "local", model = "", deadline_seconds = 45, soft_limit_tokens = 0, soft_limit_calls = 0 }
 kata-m = { engine = "local", model = "", deadline_seconds = 90, soft_limit_tokens = 0, soft_limit_calls = 0 }

@@ -101,6 +101,29 @@ function withRows(
   );
 }
 
+/** The rows as edited, and the stored lists the edit started from. */
+interface ListEdit {
+  stored: readonly LevelListDraft[];
+  lists: readonly LevelListDraft[];
+}
+
+/**
+ * The lists to show: the stored rows of each level, or the edited rows while that level's stored rows are
+ * still the ones the edit started from. The page first draws before storage is read, and a save redraws it.
+ */
+function shownLists(
+  edit: ListEdit,
+  stored: readonly LevelListDraft[],
+): readonly LevelListDraft[] {
+  const rowsText = (lists: readonly LevelListDraft[], level: CloudLevel) =>
+    JSON.stringify(lists.find((draft) => draft.level === level)?.rows);
+  return stored.map((draft) =>
+    rowsText(edit.stored, draft.level) === rowsText(stored, draft.level)
+      ? (edit.lists.find((edited) => edited.level === draft.level) ?? draft)
+      : draft,
+  );
+}
+
 /** The Quick and Strong lists: one section per level, its rows, Save, and the Test button with its results. */
 export function CloudLevelLists({
   view,
@@ -109,7 +132,11 @@ export function CloudLevelLists({
   view: CloudLevelListsView;
   handlers: CloudLevelListsHandlers;
 }): JSX.Element {
-  const [lists, setLists] = useState<readonly LevelListDraft[]>(view.lists);
+  const [edit, setEdit] = useState<ListEdit>({
+    stored: view.lists,
+    lists: view.lists,
+  });
+  const lists = shownLists(edit, view.lists);
   const hasSetups = view.setups.length > 0;
   const allEmpty = lists.every((draft) => draft.rows.length === 0);
 
@@ -117,7 +144,10 @@ export function CloudLevelLists({
     lists.find((draft) => draft.level === level)?.rows ?? [];
 
   const setRows = (level: CloudLevel, rows: readonly LevelListRow[]): void => {
-    setLists((current) => withRows(current, level, rows));
+    setEdit((current) => ({
+      stored: view.lists,
+      lists: withRows(shownLists(current, view.lists), level, rows),
+    }));
   };
 
   /** Choosing an Anthropic setup fills an empty model with the level default; an OpenAI-compatible setup leaves it as is. */

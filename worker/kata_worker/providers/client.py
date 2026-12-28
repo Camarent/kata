@@ -70,8 +70,8 @@ ENGINE_FAILURES: dict[str, tuple[str, FailureCode]] = {
 NO_KEY_REASON = "no_key"
 AUTH_REASON = "auth"
 NO_CLOUD_KEY_CODE: FailureCode = "no_cloud_key"
-NO_CLOUD_KEY_MESSAGE = "No cloud key: add yours in the add-on under Settings, Cloud key."
-AUTH_MESSAGE = "Cloud key rejected: check it in the add-on under Settings, Cloud key."
+NO_CLOUD_KEY_MESSAGE = "No cloud key: add yours in the add-on under Settings, Cloud models."
+AUTH_MESSAGE = "Cloud key rejected: check it in the add-on under Settings, Cloud models."
 TOO_LARGE_MESSAGE = "the relay call is too large: the core refused the request"
 # Provider reasons of the add-on contract: the job code is the reason itself. Keys are every ProviderReason.
 PROVIDER_REASON_FAILURES: dict[str, tuple[str, FailureCode]] = {
