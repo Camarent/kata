@@ -1,9 +1,9 @@
 """Score the current scan prompt on the scan page fixtures (owner run).
 
 Each page folder holds `page.md` (the page text) and `truth.json` (what a correct scan stores). The
-worker handler kata_worker.handlers.scan_graph runs on each page with the router `main` is given; it is
-the handler's own prompt that is scored, never a copy. The tests pass a fake router; the __main__ block
-passes the cloud target.
+worker handler kata_worker.handlers.scan_extract runs one job per blank-line block of the page text that
+passes kata_core.scan.teachable, with the router `main` is given; it is the handler's own prompt that is
+scored, never a copy. The tests pass a fake router; the __main__ block passes the cloud target.
 Usage: .venv/bin/python scripts/scan_eval.py [--config PATH] [--out PATH] [--fixtures DIR]
 Prints one line per page with each part of the score, then the mean and the prompt version.
 """
@@ -11,10 +11,12 @@ Prints one line per page with each part of the score, then the mean and the prom
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import os
+import re
 import sys
-from collections.abc import Callable, Generator, Mapping, Sequence
+from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,9 +24,10 @@ from typing import Any, cast
 
 from kata_core.config import CONFIG_ENV, Config, load_config
 from kata_core.graph.normalise import norm
+from kata_core.scan.teachable import teachable
 from kata_worker.config import worker_config
 from kata_worker.core_client import CoreClient, Job
-from kata_worker.handlers import scan_graph
+from kata_worker.handlers import scan_extract
 from kata_worker.providers.client import CLOUD_TARGET, ClientProvider
 from kata_worker.providers.router import Routed, Router
 from kata_worker.scan_lines import Row
@@ -159,17 +162,53 @@ def _total(parts: Mapping[str, float]) -> float:
     return sum(WEIGHTS[part] * parts[part] for part in WEIGHTS)
 
 
-def _run_page(job_id: int, folder: Path, router: Router) -> PageResult:
-    """Run the worker handler on one page. A failed job scores 0 in every part."""
+def _page_blocks(text: str, min_chars: int) -> list[str]:
+    """The blank-line blocks of the page text that pass the teachable check."""
+    return [
+        block
+        for part in re.split(r"\n\s*\n", text)
+        if (block := part.strip()) and teachable(block, min_chars)[0]
+    ]
+
+
+def _rows_of_result(result: Mapping[str, Any]) -> list[Row]:
+    """One concept row per concept of each output block, plus the row lines of every output block."""
+    rows: list[Row] = []
+    for block in result["blocks"]:
+        rows.extend({"kind": "concept", "name": concept["name"]} for concept in block["concepts"])
+        rows.extend(cast(list[Row], block["rows"]))
+    return rows
+
+
+def _run_page(job_ids: Iterator[int], folder: Path, router: Router, min_chars: int) -> PageResult:
+    """Run the worker handler on each teachable block of one page, one job per block. A failed job scores 0 in every part.
+
+    Job ids come from `job_ids`, a counter shared by every page, so they never overlap across pages.
+    """
     text = (folder / "page.md").read_text(encoding="utf-8")
     truth = _load_truth(folder / "truth.json")
-    job = Job(id=job_id, payload=json.dumps({"text": text}), kind=scan_graph.KIND)
-    capture = _Capture()
-    scan_graph.handle(job, router, cast(CoreClient, capture))
-    if capture.result is None:
+    rows: list[Row] = []
+    failed = False
+    for block_text in _page_blocks(text, min_chars):
+        payload = json.dumps(
+            {
+                "area": folder.name,
+                "topic": folder.name,
+                "blocks": [{"id": 1, "text": block_text}],
+                "known": [],
+            }
+        )
+        job = Job(id=next(job_ids), payload=payload, kind=scan_extract.KIND)
+        capture = _Capture()
+        scan_extract.handle(job, router, cast(CoreClient, capture))
+        if capture.result is None:
+            failed = True
+            break
+        rows.extend(_rows_of_result(capture.result))
+    if failed:
         parts = {part: 0.0 for part in WEIGHTS}
     else:
-        parts = score_page(truth, text, cast(list[Row], capture.result["rows"]))
+        parts = score_page(truth, text, rows)
     return PageResult(page_id=folder.name, parts=parts, total=_total(parts))
 
 
@@ -180,7 +219,7 @@ def _report_lines(results: Sequence[PageResult]) -> list[str]:
         for result in results
     ]
     mean = sum(result.total for result in results) / len(results) if results else 0.0
-    lines.append(f"mean {mean:.1f} prompt {scan_graph.PROMPT_VERSION}")
+    lines.append(f"mean {mean:.1f} prompt {scan_extract.PROMPT_VERSION}")
     return lines
 
 
@@ -235,12 +274,14 @@ def main(argv: Sequence[str] | None = None, make_router: RouterFactory | None = 
         print("scan_eval: no router factory given; no page was scored", file=sys.stderr)
         return 2
     cfg = load_config(args.config)
+    min_chars = int(cfg.get("scan", "min_block_chars"))
     folders = sorted(
         folder for folder in args.fixtures.iterdir() if (folder / "truth.json").is_file()
     )
     with _config_env(args.config):
         router = make_router(cfg)
-        results = [_run_page(index, folder, router) for index, folder in enumerate(folders, 1)]
+        job_ids = itertools.count(1)
+        results = [_run_page(job_ids, folder, router, min_chars) for folder in folders]
     lines = _report_lines(results)
     for line in lines:
         print(line)

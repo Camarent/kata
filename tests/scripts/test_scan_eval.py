@@ -32,10 +32,10 @@ TRUTH = {
 }
 TRUTH_REPLY = "\n".join(
     [
-        "TOPIC: Software engineering > Debugging",
-        "CONCEPT: Rubber duck debugging",
+        "BLOCK: 1",
+        "CONCEPT: Rubber duck debugging | Rubber duck debugging | Explaining code step by step to reveal mistakes",
+        "POINT: What is it? | Explaining code step by step | explaining code step by step | core | type: recall",
         "CONTEXT: The name comes from a book anecdote about a programmer who carried a duck",
-        "POINT: What is it? | Explaining code step by step. | explaining code step by step | core | type: recall",
         "MENTIONED: Code review",
     ]
 )
@@ -92,14 +92,14 @@ def _fixtures(tmp_path: Path, page_text: str = PAGE_TEXT) -> Path:
 
 
 def _run(
-    tmp_path: Path, router: FakeRouter, extra: list[str] | None = None
+    tmp_path: Path, router: FakeRouter, extra: list[str] | None = None, page_text: str = PAGE_TEXT
 ) -> tuple[int, list[str]]:
     out = tmp_path / "report.txt"
     argv = [
         "--config",
         str(EXAMPLE_PATH),
         "--fixtures",
-        str(_fixtures(tmp_path)),
+        str(_fixtures(tmp_path, page_text)),
         "--out",
         str(out),
     ]
@@ -120,13 +120,26 @@ def test_reply_equal_to_truth_scores_100(tmp_path: Path) -> None:
 
 def test_reply_missing_the_concept_loses_the_concept_part(tmp_path: Path) -> None:
     router = FakeRouter(
-        reply=TRUTH_REPLY.replace("CONCEPT: Rubber duck debugging", "CONCEPT: Pair work")
+        reply=TRUTH_REPLY.replace(
+            "CONCEPT: Rubber duck debugging | Rubber duck debugging",
+            "CONCEPT: Rubber duck debugging | Pair work",
+        )
     )
 
     _, report = _run(tmp_path, router)
 
     assert "concepts 0.00" in report[0]
     assert report[0].startswith(f"{PAGE_ID}: score 65.0 ")
+
+
+def test_unteachable_block_gets_no_job(tmp_path: Path) -> None:
+    router = FakeRouter(reply=TRUTH_REPLY)
+
+    code, report = _run(tmp_path, router, page_text=PAGE_TEXT + "\n\nToo short.\n")
+
+    assert code == 0
+    assert router.calls == [SCAN_CLASS]
+    assert report[0].startswith(f"{PAGE_ID}: score 100.0 ")
 
 
 def test_failed_call_scores_zero(tmp_path: Path) -> None:

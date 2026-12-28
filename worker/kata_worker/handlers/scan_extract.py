@@ -18,8 +18,9 @@ from kata_worker.config import worker_config
 from kata_worker.core_client import CoreError
 from kata_worker.model_retry import ask_lines
 from kata_worker.providers.base import failure_detail, reason_code
-from kata_worker.reply_lines import split_fields, tagged_lines
+from kata_worker.reply_lines import BadLine, split_fields, tagged_lines
 from kata_worker.scan_call_log import CallLog, log_scan_job
+from kata_worker.scan_lines import Row, parse_context, parse_edge, parse_mentioned, parse_point
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -45,11 +46,32 @@ SCAN_SYSTEM_PROMPT = (
     "Fill candidates only when the word could mean several concepts. "
     "Add same_as with confidence only when the word clearly names a known concept under another name; "
     "omit them when unsure. "
+    "After the CONCEPT line of a concept, write its own lines: "
+    "POINT: <question> | <answer> | <quote> | <core or detail>, then optional trailing fields "
+    "type: <recall, why, apply or compare>, claim: <source>, scope: <public or private>; "
+    "CONTEXT: <text>, then an optional scope: <public or private> field; "
+    "MENTIONED: <name>; "
+    "EDGE: <from> | <part of, requires, example of or related> | <to>. "
+    "A claim (X says, according to, or the opinion of a named source) is a POINT with claim: <source>, never a plain fact. "
+    "A taught fact is a POINT, never a CONTEXT. "
+    "History, uses and examples from history are CONTEXT; worked examples are POINTs. "
+    "A process is a CONCEPT whose steps are concepts linked by EDGE part of. "
+    "A name only mentioned in passing is MENTIONED, not a CONCEPT. "
+    "Scope public only for general knowledge; otherwise scope private, or omit the scope. "
+    "A quote is copied verbatim from the page, as bare text with no label. "
+    "Separate fields with ' | ' only, never commas. "
+    "Use the edge kind exactly as listed. "
     "Write only those lines: no prose, no code fence."
 )
 
 BLOCK_TAG = "BLOCK"
 CONCEPT_TAG = "CONCEPT"
+POINT_TAG = "POINT"
+CONTEXT_TAG = "CONTEXT"
+MENTIONED_TAG = "MENTIONED"
+EDGE_TAG = "EDGE"
+ROW_TAGS = (POINT_TAG, CONTEXT_TAG, MENTIONED_TAG, EDGE_TAG)
+PROMPT_VERSION = "scan-extract-1"
 CONCEPT_FIELDS = 3  # word, name, definition
 CANDIDATE_LABEL = "candidate"
 SAME_AS_LABEL = "same_as"
@@ -141,39 +163,64 @@ def _concept(body: str) -> dict[str, Any] | None:
     return concept
 
 
+def _row(tag: str, body: str, concept: str | None) -> Row:
+    """Parse the body of a POINT, CONTEXT, MENTIONED or EDGE line into its row; raise BadLine when it is bad."""
+    if tag == POINT_TAG:
+        return parse_point(body, concept)
+    if tag == CONTEXT_TAG:
+        return parse_context(body, concept, None)
+    if tag == MENTIONED_TAG:
+        return parse_mentioned(body)
+    return parse_edge(body)
+
+
 def parse_extraction_counted(reply: str) -> tuple[list[dict[str, Any]], int]:
-    """Read the reply lines: each BLOCK line starts a block, each CONCEPT line after it adds a concept to that block.
+    """Read the reply lines: each BLOCK line starts a block, its CONCEPT lines add concepts, its row lines add rows.
 
     A repeated BLOCK id goes on with the same block; blocks keep the order of their first BLOCK line.
+    A row line (POINT, CONTEXT, MENTIONED, EDGE) belongs to the block of the last BLOCK line, and a POINT to the
+    concept of the last CONCEPT line of that block. A BLOCK line resets the concept; a dropped CONCEPT line too.
 
-    A CONCEPT line before any valid BLOCK line, a BLOCK line whose id is not an integer, and a CONCEPT line
-    with too few fields are dropped and counted in one log line that holds no reply text. Returns the blocks
-    and the count of dropped lines.
-    Raise TypeError when the reply has no valid BLOCK line, or when it has a CONCEPT line and no block keeps
-    a concept, so ask_lines asks again.
+    A CONCEPT line before any valid BLOCK line, a BLOCK line whose id is not an integer, a CONCEPT line with too
+    few fields, and a row line that is bad or has no block are dropped and counted in one log line that holds no
+    reply text. Returns the blocks and the count of dropped lines.
+    Raise TypeError when the reply has no valid BLOCK line, or when it has a CONCEPT line and no block keeps a
+    concept, so ask_lines asks again.
     """
     blocks: dict[int, dict[str, Any]] = {}
     current: dict[str, Any] | None = None
+    concept_name: str | None = None
     dropped = 0
     has_concept_line = False
     for tag, body in tagged_lines(reply):
         if tag == BLOCK_TAG:
             block_id = _block_id(body)
+            concept_name = None
             if block_id is None:
                 dropped += 1
                 current = None
                 continue
-            current = blocks.setdefault(block_id, {"id": block_id, "concepts": []})
+            current = blocks.setdefault(block_id, {"id": block_id, "concepts": [], "rows": []})
         elif tag == CONCEPT_TAG:
             has_concept_line = True
             concept = _concept(body)
+            concept_name = None
             if current is None or concept is None:
                 dropped += 1
                 continue
             current["concepts"].append(concept)
+            concept_name = concept["name"]
+        elif tag in ROW_TAGS:
+            if current is None:
+                dropped += 1
+                continue
+            try:
+                current["rows"].append(_row(tag, body, concept_name))
+            except BadLine:
+                dropped += 1
     if dropped:
         log.warning(
-            "scan extract reply: %d line(s) dropped for a bad BLOCK or CONCEPT line", dropped
+            "scan extract reply: %d line(s) dropped for a bad BLOCK, CONCEPT or row line", dropped
         )
     if not blocks:
         raise TypeError("reply has no valid BLOCK line")
@@ -298,4 +345,7 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
     finally:
         log_scan_job(KIND, job, counted)
     log.info("job %s extracted concepts of %d blocks", job.id, len(blocks))
-    client.output(job.id, {"blocks": blocks, "engine": engine, "bad_lines": bad_lines})
+    client.output(
+        job.id,
+        {"blocks": blocks, "engine": engine, "bad_lines": bad_lines, "prompt_version": PROMPT_VERSION},
+    )

@@ -82,8 +82,9 @@ def _concept(body: str, state: _Scan) -> Row:
     return {"kind": "concept", "name": name, "topic": state.topic}
 
 
-def _point(body: str, state: _Scan) -> Row:
-    if state.concept is None:
+def parse_point(body: str, concept: str | None) -> Row:
+    """Parse the body of a POINT line under `concept`; raise BadLine when there is no concept or a field is bad."""
+    if concept is None:
         raise BadLine
     parts = split_fields(body, PIPE)
     if len(parts) < 4 or "" in parts:
@@ -112,7 +113,7 @@ def _point(body: str, state: _Scan) -> Row:
             scope = _scope(value)
     return {
         "kind": "point",
-        "concept": state.concept,
+        "concept": concept,
         "question": question,
         "answer": answer,
         "quote": quote,
@@ -123,7 +124,8 @@ def _point(body: str, state: _Scan) -> Row:
     }
 
 
-def _context(body: str, state: _Scan) -> Row:
+def parse_context(body: str, concept: str | None, topic: list[str] | None) -> Row:
+    """Parse the body of a CONTEXT line under `concept` and `topic`; raise BadLine on a bad field."""
     parts = split_fields(body, PIPE)
     if len(parts) > 2 or "" in parts:
         raise BadLine
@@ -134,17 +136,19 @@ def _context(body: str, state: _Scan) -> Row:
     return {
         "kind": "context",
         "text": parts[0],
-        "concept": state.concept,
-        "topic": state.topic,
+        "concept": concept,
+        "topic": topic,
         "scope": scope,
     }
 
 
-def _mentioned(body: str, _state: _Scan) -> Row:
+def parse_mentioned(body: str) -> Row:
+    """Parse the body of a MENTIONED line; raise BadLine when the name is empty."""
     return {"kind": "mentioned", "name": require_fields(body, 1, PIPE)[0]}
 
 
-def _edge(body: str, _state: _Scan) -> Row:
+def parse_edge(body: str) -> Row:
+    """Parse the body of an EDGE line `from | relation | to`; raise BadLine on a bad field or relation."""
     parts = require_fields(body, 3, PIPE)
     relation = RELATION_ALIASES.get(parts[1], parts[1])
     if relation not in RELATIONS:
@@ -155,10 +159,10 @@ def _edge(body: str, _state: _Scan) -> Row:
 HANDLERS: dict[str, Callable[[str, _Scan], Row]] = {
     "TOPIC": _topic,
     "CONCEPT": _concept,
-    "POINT": _point,
-    "CONTEXT": _context,
-    "MENTIONED": _mentioned,
-    "EDGE": _edge,
+    "POINT": lambda body, state: parse_point(body, state.concept),
+    "CONTEXT": lambda body, state: parse_context(body, state.concept, state.topic),
+    "MENTIONED": lambda body, _state: parse_mentioned(body),
+    "EDGE": lambda body, _state: parse_edge(body),
 }
 
 
