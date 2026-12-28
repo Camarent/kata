@@ -1,0 +1,253 @@
+"""Score the current scan prompt on the scan page fixtures (owner run).
+
+Each page folder holds `page.md` (the page text) and `truth.json` (what a correct scan stores). The
+worker handler kata_worker.handlers.scan_graph runs on each page with the router `main` is given; it is
+the handler's own prompt that is scored, never a copy. The tests pass a fake router; the __main__ block
+passes the cloud target.
+Usage: .venv/bin/python scripts/scan_eval.py [--config PATH] [--out PATH] [--fixtures DIR]
+Prints one line per page with each part of the score, then the mean and the prompt version.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from collections.abc import Callable, Generator, Mapping, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, cast
+
+from kata_core.config import CONFIG_ENV, Config, load_config
+from kata_core.graph.normalise import norm
+from kata_worker.config import worker_config
+from kata_worker.core_client import CoreClient, Job
+from kata_worker.handlers import scan_graph
+from kata_worker.providers.client import CLOUD_TARGET, ClientProvider
+from kata_worker.providers.router import Routed, Router
+from kata_worker.scan_lines import Row
+
+DEFAULT_FIXTURES = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "scan_pages"
+# Weight of each part of the page score; the weights sum to 100.
+WEIGHTS: dict[str, int] = {
+    "concepts": 35,
+    "points": 20,
+    "quotes": 20,
+    "claims": 5,
+    "mentions": 10,
+    "contexts": 10,
+}
+# A history context counts when one stored context row holds this share of its words.
+CONTEXT_WORD_SHARE = 0.6
+
+RouterFactory = Callable[[Config], Router]
+
+
+@dataclass(frozen=True, slots=True)
+class PageTruth:
+    """What a correct scan stores for one page."""
+
+    concepts: tuple[str, ...]
+    points_min: int
+    points_max: int
+    claim_count: int
+    mentions: tuple[str, ...]
+    contexts: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class PageResult:
+    """The score of one page: the fraction 0 to 1 of each part, and the total out of 100."""
+
+    page_id: str
+    parts: Mapping[str, float]
+    total: float
+
+
+class _Capture:
+    """Stands in for the core client: keeps the output of the one job, or notes that it failed."""
+
+    def __init__(self) -> None:
+        self.result: Mapping[str, Any] | None = None
+
+    def output(self, job_id: int, obj: Mapping[str, Any]) -> None:
+        self.result = obj
+
+    def fail(self, job_id: int, error: str | None = None, detail: Any = None) -> None:
+        self.result = None
+
+
+def _load_truth(path: Path) -> PageTruth:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    points = data["points"]
+    return PageTruth(
+        concepts=tuple(data["concepts"]),
+        points_min=int(points["min"]),
+        points_max=int(points["max"]),
+        claim_count=int(data["claims"]["count"]),
+        mentions=tuple(data["mentions"]),
+        contexts=tuple(data["history_contexts"]),
+    )
+
+
+def _f1(predicted: set[str], expected: set[str]) -> float:
+    """F1 of two name sets; full when both are empty."""
+    if not predicted and not expected:
+        return 1.0
+    hits = len(predicted & expected)
+    if hits == 0:
+        return 0.0
+    precision = hits / len(predicted)
+    recall = hits / len(expected)
+    return 2 * precision * recall / (precision + recall)
+
+
+def _points_part(count: int, low: int, high: int) -> float:
+    """Full inside the truth range; else the ratio to the nearest bound."""
+    if low <= count <= high:
+        return 1.0
+    if count < low:
+        return count / low
+    return high / count
+
+
+def _rows_of(rows: Sequence[Row], kind: str) -> list[Row]:
+    return [row for row in rows if row.get("kind") == kind]
+
+
+def _context_part(expected: Sequence[str], rows: Sequence[Row]) -> float:
+    """Share of the expected history contexts that one stored context row covers."""
+    if not expected:
+        return 1.0
+    stored = [set(norm(str(row["text"])).split()) for row in _rows_of(rows, "context")]
+    found = 0
+    for context in expected:
+        words = set(norm(context).split())
+        if words and any(
+            len(words & row_words) / len(words) >= CONTEXT_WORD_SHARE for row_words in stored
+        ):
+            found += 1
+    return found / len(expected)
+
+
+def score_page(truth: PageTruth, page_text: str, rows: Sequence[Row]) -> dict[str, float]:
+    """The fraction 0 to 1 of each part of the page score, from the rows the handler stored."""
+    points = _rows_of(rows, "point")
+    quotes = [norm(str(point["quote"])) for point in points]
+    page = norm(page_text)
+    claims = sum(1 for point in points if point.get("claim_source") is not None)
+    claim_low, claim_high = sorted((claims, truth.claim_count))
+    return {
+        "concepts": _f1(
+            {norm(str(row["name"])) for row in _rows_of(rows, "concept")},
+            {norm(name) for name in truth.concepts},
+        ),
+        "points": _points_part(len(points), truth.points_min, truth.points_max),
+        "quotes": sum(1 for quote in quotes if quote in page) / len(quotes) if quotes else 0.0,
+        "claims": 1.0 if claim_high == 0 else claim_low / claim_high,
+        "mentions": _f1(
+            {norm(str(row["name"])) for row in _rows_of(rows, "mentioned")},
+            {norm(name) for name in truth.mentions},
+        ),
+        "contexts": _context_part(truth.contexts, rows),
+    }
+
+
+def _total(parts: Mapping[str, float]) -> float:
+    return sum(WEIGHTS[part] * parts[part] for part in WEIGHTS)
+
+
+def _run_page(job_id: int, folder: Path, router: Router) -> PageResult:
+    """Run the worker handler on one page. A failed job scores 0 in every part."""
+    text = (folder / "page.md").read_text(encoding="utf-8")
+    truth = _load_truth(folder / "truth.json")
+    job = Job(id=job_id, payload=json.dumps({"text": text}), kind=scan_graph.KIND)
+    capture = _Capture()
+    scan_graph.handle(job, router, cast(CoreClient, capture))
+    if capture.result is None:
+        parts = {part: 0.0 for part in WEIGHTS}
+    else:
+        parts = score_page(truth, text, cast(list[Row], capture.result["rows"]))
+    return PageResult(page_id=folder.name, parts=parts, total=_total(parts))
+
+
+def _report_lines(results: Sequence[PageResult]) -> list[str]:
+    lines = [
+        f"{result.page_id}: score {result.total:.1f} "
+        + " ".join(f"{part} {result.parts[part]:.2f}" for part in WEIGHTS)
+        for result in results
+    ]
+    mean = sum(result.total for result in results) / len(results) if results else 0.0
+    lines.append(f"mean {mean:.1f} prompt {scan_graph.PROMPT_VERSION}")
+    return lines
+
+
+@contextmanager
+def _config_env(path: Path | None) -> Generator[None]:
+    """Point KATA_CONFIG at the given config, so the handler's worker_config() reads it; then restore."""
+    if path is None:
+        yield
+        return
+    previous = os.environ.get(CONFIG_ENV)
+    os.environ[CONFIG_ENV] = str(path)
+    worker_config.cache_clear()
+    try:
+        yield
+    finally:
+        if previous is None:
+            os.environ.pop(CONFIG_ENV, None)
+        else:
+            os.environ[CONFIG_ENV] = previous
+        worker_config.cache_clear()
+
+
+class _CloudRoute:
+    """The router's route call, answered by the cloud target: the one method the handler uses."""
+
+    def __init__(self, provider: ClientProvider) -> None:
+        self._provider = provider
+
+    def route(self, task_class: str, system: str, user: str, *, skip_local: bool = False) -> Routed:
+        return Routed(reply=self._provider.complete(system, user), engine="cloud")
+
+
+def cloud_router(cfg: Config) -> Router:
+    """The real router: every call goes to the cloud target. Built only by the __main__ block."""
+    provider = ClientProvider(cfg, CoreClient(cfg), CLOUD_TARGET)
+    return cast(Router, _CloudRoute(provider))
+
+
+def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Score the current scan prompt on the page fixtures."
+    )
+    parser.add_argument("--config", type=Path, default=None)
+    parser.add_argument("--out", type=Path, default=None, help="also write the report to this file")
+    parser.add_argument("--fixtures", type=Path, default=DEFAULT_FIXTURES)
+    return parser.parse_args(argv)
+
+
+def main(argv: Sequence[str] | None = None, make_router: RouterFactory | None = None) -> int:
+    args = _parse_args(argv)
+    if make_router is None:
+        print("scan_eval: no router factory given; no page was scored", file=sys.stderr)
+        return 2
+    cfg = load_config(args.config)
+    folders = sorted(
+        folder for folder in args.fixtures.iterdir() if (folder / "truth.json").is_file()
+    )
+    with _config_env(args.config):
+        router = make_router(cfg)
+        results = [_run_page(index, folder, router) for index, folder in enumerate(folders, 1)]
+    lines = _report_lines(results)
+    for line in lines:
+        print(line)
+    if args.out is not None:
+        args.out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(make_router=cloud_router))
