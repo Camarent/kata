@@ -30,7 +30,6 @@ tests/browser/test_list_picker.py | keep | test_list_picker_opens_from_block_men
 tests/browser/test_loopback_spike.py | keep | test_background_reaches_loopback_model
 tests/browser/test_match_question.py | keep | test_open_question_accepted_and_merge_undone_in_panel
 tests/browser/test_panel_a11y.py | keep | test_signin_tab_order_and_focus_indicator
-tests/browser/test_panel_cloud_key.py | keep | test_cloud_key_round_trip
 tests/browser/test_panel_contrast.py | keep | test_panel_signin_theme_contrast
 tests/browser/test_panel_course.py | keep | test_panel_course_page_with_version
 tests/browser/test_panel_courses_fixes.py | keep | test_panel_course_title_and_version_stack

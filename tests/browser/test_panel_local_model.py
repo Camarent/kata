@@ -42,6 +42,12 @@ RELAY_REQUEST = (
     '{"v":2,"target":"local","task_class":"chat","system":"","user":"hi",'
     '"images":[],"temperature":null,"max_tokens":64}'
 )
+# The route of the leased call: one quick level local entry, so the answer comes from the local model alone.
+RELAY_ROUTE = {
+    "entries": [{"tier": "local_quick", "engine": "local", "deadline_ms": 30000}],
+    "cloud_retry_backoff_ms": 0,
+    "level": "quick",
+}
 # A job the core fails with the relay_offline reason (extension/src/localModel.ts JOB_FAILURE_TEXT map).
 FAILED_JOB_ID = 7
 OFFLINE_JOB_TEXT = "The PC worker is offline. It is not running or cannot reach the server. Start the PC worker, then try again."
@@ -118,7 +124,12 @@ def test_queued_call_is_relayed_and_answer_posted(browser_name: str, driver: Any
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
     received: list[str] = []
     bodies: list[str] = []
-    call = {"id": RELAY_CALL_ID, "lease_expires_at": RELAY_LEASE, "request": RELAY_REQUEST}
+    call = {
+        "id": RELAY_CALL_ID,
+        "lease_expires_at": RELAY_LEASE,
+        "request": RELAY_REQUEST,
+        "route": RELAY_ROUTE,
+    }
     with (
         fake_local_model() as model_base,
         stub_core(relay_routes(call), received, bodies) as core_base,

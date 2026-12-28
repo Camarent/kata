@@ -8,6 +8,7 @@
 import { LOCAL_CALL_CONCURRENCY_DEFAULT, REQUEST_TIMEOUT_MS } from "./config";
 import { type EngineDeps, type EngineOutcome, runEngine } from "./engine";
 import { type EngineOrder, loadEngineOrder } from "./engineOrder";
+import { dropOldCloudKey } from "./cloudSetups";
 import { saveEngineMissing } from "./engineStatus";
 import { addScanUsage } from "./scanUsage";
 import { CoreClient, CoreHttpError } from "./coreClient";
@@ -161,6 +162,8 @@ export function startLocalRelay(
   permissions: HostPermissionsApi,
 ): RelayLoop {
   const { tokens, auth } = core;
+  // The old single cloud key is dropped at start. A failed clear is logged without the value and never stops the loop.
+  void dropOldCloudKey(area).catch(() => console.error("could not clear the old cloud key"));
   return startRelayLoop(
     {
       signedInSession: async () => {

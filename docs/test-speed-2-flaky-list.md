@@ -32,11 +32,6 @@ Sources read:
 
 Entries are ordered by how strong the evidence is. Cause column: what the report already says.
 
-4. `tests/browser/test_panel_cloud_key.py::test_cloud_key_round_trip[firefox]` and `[chrome]`
-   - Selenium timeouts in several `addon-cloud-key` stage runs.
-   - Report-a135 (addon-cloud-key) named an append race in the stub server. That race is ruled out: `_answer` in the stub appends bodies, queries, headers and received under `record_lock`, so overlapping requests cannot misalign them. Cause not found.
-   - Status: flaky, open.
-   - Stage later-sweep task-11 (cloud key round trip): commit `2069e7e7` ("fix(tests): cloud key round trip sends the neutral request and leases only cloud polls"), report-a105 (commit `03b92c08` in that report). Repeat proof in report-a105: "repeat-loaded: 10 repeats, 10 passed of 10" for firefox and chrome.
 5. `tests/browser/test_loopback_spike.py::test_background_reaches_loopback_model[chrome-granted]`
    - Red in `addon-local-model` runs ("no extension service worker within the deadline") and in `addon-model-host` report-a134 and report-a135: "flake under full-gate load, green alone (84 passed)".
    - Status: fixed before this phase. Base `e42c8e3f` already waits for the extension service worker on the browser's `Target.targetCreated` event with one overall deadline, not a `/json/list` clock poll. The commit that added it, `bd1d6756`, is not reachable from any branch.
