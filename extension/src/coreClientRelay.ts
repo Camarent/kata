@@ -19,8 +19,8 @@ export type RelayFailureReason = Schemas["FailureReason"];
 export type RelayAttempt = Schemas["Attempt"];
 
 /**
- * One tier of a leased call's chain, as the add-on checks it. An absent or empty model means the
- * model of the user's stored key.
+ * One tier of a leased call's chain, as the add-on checks it. The route carries no model: the add-on
+ * runs the level list of the leased level.
  */
 export interface RelayRouteEntry {
   tier: string;
@@ -163,7 +163,7 @@ function isCloudLevel(value: unknown): value is CloudLevel {
 
 /**
  * Checks the tier chain sent with a leased call. Returns undefined when the chain is absent or fails a
- * check: the call then runs on the legacy path without a route, it is not failed.
+ * check; a call without a valid route fails with no_engine.
  */
 function checkRoute(value: unknown): RelayRoute | undefined {
   if (typeof value !== "object" || value === null) return undefined;
