@@ -4,6 +4,7 @@ import { RELAY_ANSWER_BUDGET_MS } from "../src/config";
 import { DEFAULT_LOCAL_MODEL_SETTINGS } from "../src/localModel";
 import type { NeutralRequest } from "../src/neutral";
 import { runRoute, type RouteDeps } from "../src/engineRoute";
+import { storedSetups, twoSetups } from "./routeSetups";
 
 const CLOUD_BASE = "https://cloud.test/v1";
 const LOCAL_HOST = "http://127.0.0.1:";
@@ -12,13 +13,11 @@ const STORED_KEY_MODEL = "stored-model";
 const LOCAL_ENTRY: RelayRouteEntry = {
   tier: "kata-m",
   engine: "local",
-  model: "kata-m",
   deadline_ms: LOCAL_DEADLINE_MS,
 };
 const CLOUD_ENTRY: RelayRouteEntry = {
   tier: "kata-c",
   engine: "cloud",
-  model: "cloud-model",
   deadline_ms: 5000,
 };
 
@@ -131,12 +130,7 @@ function harness(local: LocalMode, cloud: CloudMode, startedAt = 0): Harness {
     clock: { now: () => state.nowMs },
     cache: { model: {} },
     settings: DEFAULT_LOCAL_MODEL_SETTINGS,
-    key: {
-      kind: "openai",
-      model: STORED_KEY_MODEL,
-      apiKey: "sk-test-key",
-      baseUrl: CLOUD_BASE,
-    },
+    setups: storedSetups(STORED_KEY_MODEL, CLOUD_BASE),
     startedAt,
   };
   return { deps, urls, cloudBodies, cloudStartsMs };
@@ -172,7 +166,7 @@ describe("runRoute: local entry fails, cloud entry answers", () => {
         result: { engine: "cloud", text: "answer" },
       });
       expect(run.attempts).toEqual([{ reason, tier: "kata-m" }]);
-      expect(cloudModels(h)).toEqual(["cloud-model"]);
+      expect(cloudModels(h)).toEqual([STORED_KEY_MODEL]);
       expect(h.cloudStartsMs).toHaveLength(1);
       expect(h.cloudStartsMs[0]).toBeLessThanOrEqual(LOCAL_DEADLINE_MS);
     },
@@ -262,8 +256,33 @@ describe("runRoute: cloud failures", () => {
   });
 });
 
-describe("runRoute: cloud entry with no model calls the stored key's model", () => {
-  it("an entry with no model field sends the stored key model", async () => {
+describe("runRoute: attempts stay within the four the core accepts", () => {
+  it("holds two local entries and two setups when the chain names two tiers of each engine", async () => {
+    const h = harness("refuse", "fail");
+    h.deps.setups = twoSetups(STORED_KEY_MODEL, CLOUD_BASE, `${CLOUD_BASE}/second`);
+    const run = await runRoute(
+      call([LOCAL_ENTRY, LOCAL_ENTRY, CLOUD_ENTRY, CLOUD_ENTRY], "local"),
+      request(),
+      h.deps,
+    );
+    expect(run.attempts.map((attempt) => attempt.tier)).toEqual(["kata-m", "kata-m", "kata-c", "kata-c"]);
+  });
+});
+
+describe("runRoute: cloud entry calls the model of the person's level entry", () => {
+  it("a route entry that names another model still sends the stored model", async () => {
+    const h = harness("refuse", "ok");
+    const entry: RelayRouteEntry = {
+      tier: "kata-c",
+      engine: "cloud",
+      model: "cloud-model",
+      deadline_ms: 5000,
+    };
+    await runRoute(call([entry], "cloud"), request(), h.deps);
+    expect(cloudModels(h)).toEqual([STORED_KEY_MODEL]);
+  });
+
+  it("an entry with no model field sends the stored model", async () => {
     const h = harness("refuse", "ok");
     const entry: RelayRouteEntry = {
       tier: "kata-c",
@@ -272,6 +291,21 @@ describe("runRoute: cloud entry with no model calls the stored key's model", () 
     };
     await runRoute(call([entry], "cloud"), request(), h.deps);
     expect(cloudModels(h)).toEqual([STORED_KEY_MODEL]);
+  });
+
+  it("the posted result names the stored model in usage.model", async () => {
+    const h = harness("refuse", "ok");
+    const entry: RelayRouteEntry = {
+      tier: "kata-c",
+      engine: "cloud",
+      model: "cloud-model",
+      deadline_ms: 5000,
+    };
+    const run = await runRoute(call([entry], "cloud"), request(), h.deps);
+    expect(run.outcome).toMatchObject({
+      kind: "ok",
+      result: { usage: { model: STORED_KEY_MODEL } },
+    });
   });
 
   it("an entry with an empty model sends the stored key model", async () => {

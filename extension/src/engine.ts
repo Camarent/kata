@@ -19,6 +19,8 @@ import type {
 } from "./coreClientRelay";
 import { loadCloudKey, type StoredCloudKey } from "./cloudKey";
 import { cloudOriginPattern, guardBlocks, relayReasonOf } from "./cloudLevel";
+import { saveAnsweredBy } from "./answeredBy";
+import { loadCloudSetups } from "./cloudSetups";
 import { runRoute, type RouteDeps } from "./engineRoute";
 import { loadEngineOrder, type EngineOrder } from "./engineOrder";
 import {
@@ -267,12 +269,15 @@ async function runRouted(
     clock: deps.clock,
     cache: deps.cache,
     settings: await loadLocalModelSettings(deps.storage),
-    key: await loadCloudKey(deps.storage),
+    setups: await loadCloudSetups(deps.storage),
     startedAt,
     order: await loadEngineOrder(deps.storage),
     ...(deps.cloudGate === undefined ? {} : { cloudGate: deps.cloudGate }),
   };
   const run = await runRoute(call, request, routeDeps);
+  // The answered-by record of the level is written only when a setup of the level was tried.
+  if (run.answer !== null && call.route !== undefined)
+    await saveAnsweredBy(deps.storage, call.route.level, run.answer);
   if (run.outcome.kind === "ok") {
     // The model fallback is written for a local answer only; a failed call writes neither it nor lastEngine.
     if (run.outcome.result.engine === "local")

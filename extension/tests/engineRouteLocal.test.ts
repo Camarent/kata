@@ -10,6 +10,8 @@ import {
   type LocalModelSettings,
 } from "../src/localModel";
 import { defaultModelTable, CLOUD_ONLY_LEVEL } from "../src/modelLevels";
+import { SETUP_ID, seedSetups } from "./routeSetups";
+import { saveEntryTraits } from "../src/cloudSetups";
 import type { EngineName, NeutralRequest } from "../src/neutral";
 import type { StorageArea } from "../src/tokenStore";
 
@@ -23,7 +25,6 @@ const LOCAL_ENTRY: RelayRouteEntry = {
 const CLOUD_ENTRY: RelayRouteEntry = {
   tier: "kata-c",
   engine: "cloud",
-  model: "cloud-model",
   deadline_ms: 5000,
 };
 /** A non-loopback local host: its host permission is checked. Fake host, not a real address. */
@@ -127,6 +128,7 @@ async function harness(options: Options = {}): Promise<Harness> {
       kind: "openai",
       model: "cloud-model",
     });
+    await seedSetups(storage, "cloud-model", CLOUD_BASE);
   }
   if (options.order !== undefined)
     await saveEngineOrder(storage, options.order);
@@ -399,10 +401,32 @@ describe("runEngine routed: the posted reason and missing note of a failed call 
     });
     expect(h.localChats).toHaveLength(0);
   });
+
+  it("(c) a list whose every entry cannot read images gives no_engine and the images note", async () => {
+    const h = await harness({ key: false });
+    await seedSetups(h.storage, "cloud-model", CLOUD_BASE);
+    await saveEntryTraits(h.storage, "quick", SETUP_ID, "cloud-model", {
+      limitField: "max_tokens",
+      readsImages: false,
+    });
+    const outcome = await runEngine(
+      "cloud",
+      { ...imageRequest(), target: "cloud" },
+      h.deps,
+      call([CLOUD_ENTRY], "cloud"),
+    );
+    expect(outcome).toEqual({
+      kind: "failure",
+      reason: "no_engine",
+      missing: "images",
+      attempts: [],
+    });
+    expect(h.cloudRequests()).toBe(0);
+  });
 });
 
 describe("runEngine routed: a failed call writes no lastEngine and no modelFallback (C8)", () => {
-  it("writes nothing when the local model listed no chosen model and the cloud fails", async () => {
+  it("writes only the failed answered-by record when the local model listed no chosen model and the cloud fails", async () => {
     const h = await harness({
       localStatus: 500,
       cloudStatus: 500,
@@ -420,6 +444,7 @@ describe("runEngine routed: a failed call writes no lastEngine and no modelFallb
       call([LOCAL_ENTRY, CLOUD_ENTRY], "local"),
     );
     expect(outcome).toMatchObject({ kind: "failure" });
-    expect(h.storage.writes.slice(before)).toEqual([]);
+    // The cloud setup was tried and failed: its failed record is written; no lastEngine, no modelFallback.
+    expect(h.storage.writes.slice(before)).toEqual(["answeredBy.quick"]);
   });
 });

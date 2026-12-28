@@ -8,18 +8,18 @@ import {
 import type { NeutralRequest } from "../src/neutral";
 import { relayReasonOf } from "../src/cloudLevel";
 import { runRoute, type RouteDeps } from "../src/engineRoute";
+import { NO_SETUPS, storedSetups, twoSetups } from "./routeSetups";
 
 const CLOUD_BASE = "https://cloud.test/v1";
+const SECOND_BASE = "https://cloud-second.test/v1";
 const LOCAL_ENTRY: RelayRouteEntry = {
   tier: "kata-m",
   engine: "local",
-  model: "kata-m",
   deadline_ms: 20,
 };
 const CLOUD_ENTRY: RelayRouteEntry = {
   tier: "kata-c",
   engine: "cloud",
-  model: "cloud-model",
   deadline_ms: 5000,
 };
 const AWS_KEY = "AKIA" + "ABCDEFGH" + "IJKLMNOP";
@@ -41,7 +41,7 @@ interface Options {
   localStatus?: number;
   /** Which host origins the fake permission grants. Default: all. */
   grants?: (origin: string) => boolean;
-  /** Cloud key stored or not. Default: stored. */
+  /** Cloud setups stored or not. Default: stored. */
   key?: boolean;
 }
 
@@ -120,15 +120,8 @@ function harness(options: Options = {}): Harness {
     clock: { now: () => 0 },
     cache: { model: {} },
     settings: DEFAULT_LOCAL_MODEL_SETTINGS,
-    key:
-      options.key === false
-        ? null
-        : {
-            kind: "openai",
-            model: "stored-model",
-            apiKey: "sk-test-key",
-            baseUrl: CLOUD_BASE,
-          },
+    setups:
+      options.key === false ? NO_SETUPS : storedSetups("stored-model", CLOUD_BASE),
     startedAt: 0,
   };
   return { deps, cloudRequests: () => cloudCount };
@@ -298,6 +291,53 @@ describe("runRoute: a stopped cloud chain", () => {
     expect(run.outcome).toMatchObject({
       kind: "ok",
       result: { engine: "local" },
+    });
+  });
+});
+
+describe("runRoute: two setups in the level list", () => {
+  /** A harness whose first and second setup answer with their own HTTP status. */
+  function twoSetupHarness(firstStatus: number, secondStatus: number): Harness {
+    const h = harness();
+    h.deps.setups = twoSetups("stored-model", CLOUD_BASE, SECOND_BASE);
+    h.deps.fetch = (input: RequestInfo | URL): Promise<Response> =>
+      Promise.resolve(
+        json({ error: "no" }, String(input).startsWith(SECOND_BASE) ? secondStatus : firstStatus),
+      );
+    return h;
+  }
+
+  it.each([
+    [500, "cloud_error", 402, "no_credit", "no_credit"],
+    [401, "key_rejected", 402, "no_credit", "no_credit"],
+    [500, "cloud_error", 401, "key_rejected", "key_rejected"],
+    [500, "cloud_error", 500, "cloud_error", "all_failed"],
+  ] as const)(
+    "posts one attempt per setup: %i %s then %i %s gives %s",
+    async (firstStatus, first, secondStatus, second, posted) => {
+      const h = twoSetupHarness(firstStatus, secondStatus);
+      const run = await runRoute(call([CLOUD_ENTRY], "cloud"), request(), h.deps);
+      expect(run.attempts).toEqual([
+        { tier: "kata-c", reason: first },
+        { tier: "kata-c", reason: second },
+      ]);
+      expect(run.outcome).toEqual({ kind: "failure", reason: posted });
+    },
+  );
+});
+
+describe("runRoute: the model named in the posted result", () => {
+  it.each([
+    ["stored-model", "stored-model"],
+    ["m".repeat(101), "m".repeat(100)],
+  ])("names the model %s with zero counts when the reply has no usage", async (stored, named) => {
+    const h = harness();
+    h.deps.setups = storedSetups(stored, CLOUD_BASE);
+    h.deps.fetch = () => Promise.resolve(json({ choices: [{ message: { content: "answer" } }] }));
+    const run = await runRoute(call([CLOUD_ENTRY], "cloud"), request(), h.deps);
+    expect(run.outcome).toMatchObject({
+      kind: "ok",
+      result: { usage: { input_tokens: 0, output_tokens: 0, model: named } },
     });
   });
 });

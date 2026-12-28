@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import { answeredByStorageKey } from "../src/answeredBy";
 import { saveCloudKey } from "../src/cloudKey";
+import { saveLevel } from "../src/cloudSetups";
 import { CoreClient } from "../src/coreClient";
 import { relayApi } from "../src/coreClientRelay";
 import {
@@ -10,6 +12,7 @@ import type { NeutralRequest } from "../src/neutral";
 import { type RelayDeps, relayPass } from "../src/relayLoop";
 import type { StorageArea } from "../src/tokenStore";
 import type { Session } from "../src/types";
+import { seedSetups } from "./routeSetups";
 
 const CORE = "http://core.test";
 const CLOUD_BASE = "https://cloud.test/v1";
@@ -19,8 +22,8 @@ const LEASE = "2026-12-09T10:00:00+00:00";
 /** The chain the core sends: the local tier kata-m first, then the cloud tier mid. */
 const ROUTE = {
   entries: [
-    { tier: "kata-m", engine: "local", model: "kata-m", deadline_ms: 5000 },
-    { tier: "mid", engine: "cloud", model: "cloud-model", deadline_ms: 5000 },
+    { tier: "kata-m", engine: "local", deadline_ms: 5000 },
+    { tier: "mid", engine: "cloud", deadline_ms: 5000 },
   ],
   cloud_retry_backoff_ms: 0,
   level: "quick",
@@ -108,10 +111,18 @@ function answeringLocal(input: RequestInfo | URL): Promise<Response> {
   return Promise.resolve(chatAnswer());
 }
 
+/** Fake local host that lists the kata-l model the table names for the test class, and answers chat. */
+function answeringKataLocal(input: RequestInfo | URL): Promise<Response> {
+  if (String(input).endsWith("/v1/models"))
+    return Promise.resolve(Response.json({ data: [{ id: "kata-l" }] }));
+  return Promise.resolve(chatAnswer());
+}
+
 /** Relay deps over a fake core; the cloud host always answers, the local host answers with localFetch. */
 async function harness(
   body: Record<string, unknown>,
   localFetch: (input: RequestInfo | URL) => Promise<Response>,
+  cloudFetch: () => Response = chatAnswer,
 ) {
   const storage = memoryArea();
   await saveLocalModelSettings(storage, DEFAULT_LOCAL_MODEL_SETTINGS);
@@ -119,6 +130,7 @@ async function harness(
     kind: "openai",
     model: "cloud-model",
   });
+  await seedSetups(storage, "cloud-model", CLOUD_BASE);
   const core = fakeCore(body);
   const auth = {
     accessToken: async () => "tok-user",
@@ -137,14 +149,14 @@ async function harness(
       ),
     engine: {
       fetch: async (input: RequestInfo | URL) =>
-        String(input).startsWith(CLOUD_BASE) ? chatAnswer() : localFetch(input),
+        String(input).startsWith(CLOUD_BASE) ? cloudFetch() : localFetch(input),
       storage,
       permissions: { contains: async () => true },
       clock: { now: () => 1000 },
       cache: { model: {} },
     },
   };
-  return { deps, core };
+  return { deps, core, storage };
 }
 
 describe("relayPass mounts the route runner for a leased call with a route", () => {
@@ -169,6 +181,94 @@ describe("relayPass mounts the route runner for a leased call with a route", () 
       result: { engine: "cloud" },
       attempts: [{ tier: "kata-m", reason: "local_unreachable" }],
     });
+  });
+});
+
+describe("relayPass stores the answered-by record of the level", () => {
+  it("writes the answering setup and model after a cloud answer", async () => {
+    // Arrange
+    const { deps, storage } = await harness(
+      {
+        id: 8,
+        lease_expires_at: LEASE,
+        request: JSON.stringify(neutral("local")),
+        route: ROUTE,
+      },
+      refusingLocal,
+    );
+    // Act
+    await relayPass(deps);
+    // Assert
+    expect(await storage.get(answeredByStorageKey("quick"))).toEqual({
+      [answeredByStorageKey("quick")]: {
+        kind: "answered",
+        setupName: "Main",
+        model: "cloud-model",
+        at: 1000,
+        because: null,
+      },
+    });
+  });
+
+  it("writes no answered-by record after a local answer", async () => {
+    // Arrange
+    const { deps, storage } = await harness(
+      {
+        id: 9,
+        lease_expires_at: LEASE,
+        request: JSON.stringify(neutral("local")),
+        route: ROUTE,
+      },
+      answeringKataLocal,
+    );
+    // Act
+    await relayPass(deps);
+    // Assert
+    expect(await storage.get(answeredByStorageKey("quick"))).toEqual({});
+  });
+});
+
+describe("relayPass writes the answered-by record only for a level that tried a setup", () => {
+  const leased = (request: NeutralRequest): Record<string, unknown> => ({
+    id: 10,
+    lease_expires_at: LEASE,
+    request: JSON.stringify(request),
+    route: ROUTE,
+  });
+
+  it("names each tried setup with its reason when every one failed", async () => {
+    const { deps, storage } = await harness(
+      leased(neutral("local")),
+      refusingLocal,
+      () => new Response(null, { status: 500 }),
+    );
+    await relayPass(deps);
+    expect(await storage.get(answeredByStorageKey("quick"))).toEqual({
+      [answeredByStorageKey("quick")]: {
+        kind: "failed",
+        tries: [{ setupName: "Main", model: "cloud-model", reason: "cloud_error" }],
+        at: 1000,
+      },
+    });
+  });
+
+  it("writes none after a secret block", async () => {
+    const secret = "AKIA" + "ABCDEFGH" + "IJKLMNOP";
+    const { deps, core, storage } = await harness(
+      leased({ ...neutral("local"), user: secret }),
+      refusingLocal,
+    );
+    await relayPass(deps);
+    expect(JSON.stringify(postedBodies(core.sent))).toContain("secret_blocked");
+    expect(await storage.get(answeredByStorageKey("quick"))).toEqual({});
+  });
+
+  it("writes none with an empty list", async () => {
+    const { deps, core, storage } = await harness(leased(neutral("local")), refusingLocal);
+    await saveLevel(storage, "quick", []);
+    await relayPass(deps);
+    expect(postedBodies(core.sent)).toHaveLength(1);
+    expect(await storage.get(answeredByStorageKey("quick"))).toEqual({});
   });
 });
 

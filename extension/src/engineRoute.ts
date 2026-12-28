@@ -2,12 +2,21 @@
  * Runs one leased call down its add-on chain: the tier entries the core sent, in order, from the first
  * entry whose engine is the call target. Each entry gets an abort timeout of its deadline or the answer
  * budget left, whichever is smaller. A usable entry that fails hands over to the next one; secret_blocked
- * returns at once.
+ * returns at once. The cloud entries of the chain run the person's level list once (runCloudLevel).
  */
 
-import { adaptersByKind, type AdapterOutcome } from "./cloudAdapters";
-import { cloudOriginPattern, guardBlocks, relayReasonOf } from "./cloudLevel";
-import type { StoredCloudKey } from "./cloudKey";
+import { adaptersByKind, USAGE_MODEL_MAX_CHARS, type AdapterOutcome } from "./cloudAdapters";
+import {
+  runCloudLevel,
+  type AnsweredBy,
+  type CloudTry,
+} from "./cloudLevel";
+import {
+  isTryReason,
+  type LevelAnswer,
+  type StoredTry,
+} from "./answeredBy";
+import type { CloudSetups } from "./cloudSetups";
 import { RELAY_ANSWER_BUDGET_MS, REQUEST_TIMEOUT_MS } from "./config";
 import type { EngineCache, EngineClock } from "./engine";
 import type {
@@ -50,10 +59,12 @@ type RouteOutcome =
 
 interface RouteRun {
   outcome: RouteOutcome;
-  /** One entry per entry that ran and failed, in chain order. */
+  /** One entry per tried setup that failed, in chain order, under the tier name of its cloud entry. */
   attempts: RelayAttempt[];
   /** The model the local server did not list, when a local answer used another one; null otherwise. */
   fallback: ModelFallback | null;
+  /** The answered-by record of the level list when a setup was tried; null when no setup was tried. */
+  answer: LevelAnswer | null;
 }
 
 /** Everything runRoute reaches outside itself. The caller builds each one; there is no default. */
@@ -63,8 +74,8 @@ export interface RouteDeps {
   clock: EngineClock;
   cache: EngineCache;
   settings: LocalModelSettings;
-  /** The user's cloud key; null when none is stored. */
-  key: StoredCloudKey | null;
+  /** The stored setups and the level lists; an empty list of setups means no stored key. */
+  setups: CloudSetups;
   /** Clock reading when the relay call was leased; the answer budget counts from it. */
   startedAt: number;
   /** Runs one cloud call at a time across relay lanes; absent means no limit. */
@@ -79,29 +90,23 @@ type SkipCause = "permission" | "images" | "cloud_only";
 /** What a local entry that ran found: the server down (refused or dropped twice), no model listed, or the model answered with a failure. */
 type LocalState = "down" | "no_model" | "reached";
 
-/** What one entry did: skipped (not usable), answered, failed with a reason, or blocked by the secret scan. */
+/** What one local entry did: skipped (not usable), answered, or failed with a reason. */
 type Step =
   | { kind: "skip"; cause?: SkipCause }
   | { kind: "ok"; result: NeutralResult; fallback: ModelFallback | null }
-  | { kind: "failed"; reason: RelayFailureReason; local?: LocalState }
-  | { kind: "secret"; guard: SecretGuard };
+  | { kind: "failed"; reason: RelayFailureReason; local?: LocalState };
 
 function skip(cause: SkipCause): Step {
   return { kind: "skip", cause };
 }
 
-function failed(reason: RelayFailureReason): Step {
-  return { kind: "failed", reason };
-}
-
 function okStep(
-  engine: "local" | "cloud",
   posted: Extract<AdapterOutcome, { kind: "ok" }>,
   fallback: ModelFallback | null,
 ): Step {
   return {
     kind: "ok",
-    result: { v: 2, engine, text: posted.text, usage: posted.usage },
+    result: { v: 2, engine: "local", text: posted.text, usage: posted.usage },
     fallback,
   };
 }
@@ -210,73 +215,9 @@ async function runLocal(
     if (isDropped(posted))
       return { kind: "failed", reason: "local_unreachable", local: "down" };
   }
-  if (posted.kind === "ok") return okStep("local", posted, resolved.fallback);
+  if (posted.kind === "ok") return okStep(posted, resolved.fallback);
   return { kind: "failed", reason: localReason(posted), local: "reached" };
 }
-
-/** The model a cloud entry calls: the entry's own, or the stored key's when the entry names none. */
-function cloudModelOf(entry: RelayRouteEntry, key: StoredCloudKey): string {
-  return entry.model === undefined || entry.model === ""
-    ? key.model
-    : entry.model;
-}
-
-async function runCloud(
-  entry: RelayRouteEntry,
-  request: NeutralRequest,
-  deps: RouteDeps,
-  backoffMs: number,
-): Promise<Step> {
-  const key = deps.key;
-  if (key === null) return failed("no_key");
-  const pattern = cloudOriginPattern(key.baseUrl);
-  const granted =
-    pattern !== null &&
-    (await deps.permissions.contains({ origins: [pattern] }));
-  if (!granted) return failed("permission_missing");
-  const guard = guardBlocks(request);
-  if (guard !== null) return { kind: "secret", guard };
-  // Checked when the gate hands over the turn, not earlier: a call that waited for the cloud lane may no longer fit the budget.
-  const send = (): Promise<AdapterOutcome> => {
-    const timeoutMs = entryTimeoutMs(entry, deps);
-    if (timeoutMs === null)
-      return Promise.resolve({ kind: "failure", reason: "timeout" });
-    return adaptersByKind[key.kind].call(
-      request,
-      {
-        baseUrl: key.baseUrl,
-        model: cloudModelOf(entry, key),
-        key: key.apiKey,
-      },
-      deps.fetch,
-      AbortSignal.timeout(timeoutMs),
-      { retry: { backoffMs }, omitTemperature: true },
-    );
-  };
-  const posted = await (deps.cloudGate ? deps.cloudGate(send) : send());
-  if (posted.kind === "ok") return okStep("cloud", posted, null);
-  return failed(relayReasonOf(posted));
-}
-
-function runEntry(
-  entry: RelayRouteEntry,
-  request: NeutralRequest,
-  deps: RouteDeps,
-  backoffMs: number,
-): Promise<Step> {
-  if (entry.engine === "local") return runLocal(entry, request, deps);
-  if (entry.engine === "cloud")
-    return runCloud(entry, request, deps, backoffMs);
-  return Promise.resolve({ kind: "skip" });
-}
-
-/** A cloud failure that stops the later cloud entries: the same key or host would fail again. */
-const CLOUD_STOP_REASONS: readonly RelayFailureReason[] = [
-  "no_credit",
-  "key_rejected",
-  "permission_missing",
-  "no_key",
-];
 
 /** With several failed entries, the first of these found in the attempts is posted; otherwise all_failed. */
 const FINAL_REASON_PRIORITY: readonly RelayFailureReason[] = [
@@ -348,7 +289,8 @@ function verdictOf(
   if (facts.localReached === null) {
     if (facts.skips.has("permission"))
       return { reason: "no_engine", missing: "local_permission" };
-    if (facts.skips.has("images") && !keyStored)
+    // An image request no cloud setup reads (none tried) is named as the images.
+    if (facts.skips.has("images") && (!keyStored || attempts.length === 0))
       return { reason: "no_engine", missing: "images" };
     if (attempts.some((attempt) => attempt.reason === "permission_missing"))
       return { reason: "permission_missing", missing: "permission" };
@@ -376,21 +318,64 @@ function verdictOf(
   return { reason };
 }
 
+/** A list try as a posted attempt under the tier name; a try the entry skipped (no_vision) is no attempt. */
+function postedAttempt(
+  attempt: CloudTry,
+  tier: string,
+): RelayAttempt | null {
+  if (attempt.reason === "no_vision") return null;
+  return { reason: attempt.reason, tier };
+}
+
+/** A list try as a stored try; null for a reason the answered-by record does not carry. */
+function storedTry(attempt: CloudTry): StoredTry | null {
+  if (!isTryReason(attempt.reason)) return null;
+  return {
+    setupName: attempt.setupName,
+    model: attempt.model,
+    reason: attempt.reason,
+  };
+}
+
+/** The answered-by record of the setup that answered; because is the first try that did not answer. */
+function answeredRecord(by: AnsweredBy): LevelAnswer {
+  const first = by.because;
+  const because =
+    first === null || !isTryReason(first.reason)
+      ? null
+      : { setupName: first.setupName, reason: first.reason };
+  return {
+    kind: "answered",
+    setupName: by.setupName,
+    model: by.model,
+    at: by.at,
+    because,
+  };
+}
+
+/** The posted result names the model that answered in usage.model; a reply with no token counts posts zero counts. */
+function namedModel(result: NeutralResult, model: string): NeutralResult {
+  const counts = result.usage ?? { input_tokens: 0, output_tokens: 0 };
+  return { ...result, usage: { ...counts, model: model.slice(0, USAGE_MODEL_MAX_CHARS) } };
+}
+
 /**
  * Runs the leased call's chain (chainToRun) and returns the outcome with the attempts that failed. The answer
- * is the first usable entry's answer; fallback is the local model fallback of that answer.
+ * is the first usable entry's answer; fallback is the local model fallback of that answer. The cloud entries
+ * run the person's level list once; a local entry after them still runs.
  */
 export async function runRoute(
   call: RelayCall,
   request: NeutralRequest,
   deps: RouteDeps,
 ): Promise<RouteRun> {
+  const route = call.route;
   const chain = chainToRun(
-    call.route?.entries ?? [],
+    route?.entries ?? [],
     deps.order ?? "auto",
     call.target,
   );
-  const backoffMs = call.route?.cloud_retry_backoff_ms ?? 0;
+  const backoffMs = route?.cloud_retry_backoff_ms ?? 0;
   const attempts: RelayAttempt[] = [];
   const facts: RouteFacts = {
     skips: new Set(),
@@ -398,11 +383,59 @@ export async function runRoute(
     localNoModel: false,
     localReached: null,
   };
-  let cloudStopped = false;
+  let answer: LevelAnswer | null = null;
+  let listRan = false;
   // Entries run one after another: each one waits for the one before it to fail.
   for (const entry of chain) {
-    if (cloudStopped && entry.engine === "cloud") continue;
-    const step = await runEntry(entry, request, deps, backoffMs);
+    if (entry.engine === "cloud") {
+      if (listRan || route === undefined) continue;
+      listRan = true;
+      const list = await runCloudLevel(
+        route.level,
+        request,
+        deps.setups,
+        { deadlineMs: entry.deadline_ms, backoffMs },
+        deps,
+      );
+      if (list.kind === "secret_blocked")
+        return {
+          outcome: { kind: "failure", reason: "secret_blocked", guard: list.guard },
+          attempts,
+          fallback: null,
+          answer: null,
+        };
+      const listAttempts: readonly CloudTry[] = list.attempts;
+      const posted = listAttempts.flatMap((attempt) => {
+        const found = postedAttempt(attempt, entry.tier);
+        return found === null ? [] : [found];
+      });
+      if (list.kind === "ok")
+        return {
+          outcome: {
+            kind: "ok",
+            result: namedModel(list.result, list.answeredBy.model),
+          },
+          attempts: [...attempts, ...posted],
+          fallback: null,
+          answer: answeredRecord(list.answeredBy),
+        };
+      // A list whose every entry cannot read the images tried no setup: the request is named as the images.
+      if (list.reason === "no_vision") {
+        facts.skips.add("images");
+        continue;
+      }
+      const tried = listAttempts.flatMap((attempt) => {
+        const stored = storedTry(attempt);
+        return stored === null ? [] : [stored];
+      });
+      if (tried.length > 0)
+        answer = { kind: "failed", tries: tried, at: deps.clock.now() };
+      if (listAttempts.length === 0)
+        attempts.push({ reason: list.reason, tier: entry.tier });
+      else attempts.push(...posted);
+      continue;
+    }
+    const step = await runEntry(entry, request, deps);
     if (step.kind === "skip") {
       if (step.cause !== undefined) facts.skips.add(step.cause);
       continue;
@@ -412,25 +445,14 @@ export async function runRoute(
         outcome: { kind: "ok", result: step.result },
         attempts,
         fallback: step.fallback,
+        answer,
       };
-    if (step.kind === "secret") {
-      return {
-        outcome: {
-          kind: "failure",
-          reason: "secret_blocked",
-          guard: step.guard,
-        },
-        attempts,
-        fallback: null,
-      };
-    }
     attempts.push({ reason: step.reason, tier: entry.tier });
     if (step.local === "down") facts.localDown = true;
     if (step.local === "no_model") facts.localNoModel = true;
     if (step.local === "reached") facts.localReached = step.reason;
-    if (CLOUD_STOP_REASONS.includes(step.reason)) cloudStopped = true;
   }
-  const verdict = verdictOf(facts, chain, attempts, deps.key !== null);
+  const verdict = verdictOf(facts, chain, attempts, deps.setups.setups.length > 0);
   return {
     outcome: {
       kind: "failure",
@@ -439,5 +461,16 @@ export async function runRoute(
     },
     attempts,
     fallback: null,
+    answer,
   };
+}
+
+/** One local entry: its engine runs here; a cloud entry is run by runRoute as the level list. */
+function runEntry(
+  entry: RelayRouteEntry,
+  request: NeutralRequest,
+  deps: RouteDeps,
+): Promise<Step> {
+  if (entry.engine === "local") return runLocal(entry, request, deps);
+  return Promise.resolve({ kind: "skip" });
 }

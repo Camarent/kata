@@ -59,7 +59,7 @@ export async function saveAnsweredBy(area: StorageArea, level: CloudLevel, answe
   await area.set({ [answeredByStorageKey(level)]: answer });
 }
 
-function isTryReason(value: unknown): value is TryReason {
+export function isTryReason(value: unknown): value is TryReason {
   return TRY_REASONS.some((reason) => reason === value);
 }
 

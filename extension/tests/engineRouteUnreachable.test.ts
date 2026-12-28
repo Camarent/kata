@@ -3,11 +3,11 @@ import type { RelayCall, RelayRouteEntry } from "../src/coreClientRelay";
 import { DEFAULT_LOCAL_MODEL_SETTINGS } from "../src/localModel";
 import type { NeutralRequest } from "../src/neutral";
 import { runRoute, type RouteDeps } from "../src/engineRoute";
+import { NO_SETUPS } from "./routeSetups";
 
 const LOCAL_ENTRY: RelayRouteEntry = {
   tier: "kata-m",
   engine: "local",
-  model: "kata-m",
   deadline_ms: 5000,
 };
 
@@ -95,7 +95,7 @@ function harness(script: LocalScript): Harness {
     clock: { now: () => 0 },
     cache: { model: {} },
     settings: DEFAULT_LOCAL_MODEL_SETTINGS,
-    key: null,
+    setups: NO_SETUPS,
     startedAt: 0,
   };
   return { deps, chatCalls };

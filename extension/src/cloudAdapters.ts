@@ -222,7 +222,7 @@ function parseJsonObject(text: string): Record<string, unknown> | null {
 }
 
 /** Longest model name a usage record keeps; a longer name is cut to this many characters. */
-const USAGE_MODEL_MAX_CHARS = 100;
+export const USAGE_MODEL_MAX_CHARS = 100;
 
 /**
  * Token counts under the provider's key names, with the model that answered: the reply's model field,
