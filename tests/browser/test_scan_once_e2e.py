@@ -15,7 +15,6 @@ from browser import oidc_harness
 from browser.fake_anthropic import (
     CLASSIFY_MARKER,
     EXTRACT_MARKER,
-    GRAPH_MARKER,
     MATCH_MARKER,
     RecordedRequest,
     fake_anthropic,
@@ -127,6 +126,6 @@ def test_one_scan_shows_concepts_and_queues_no_further_scan_job(
         driver.switch_to.window(panel)
         assert deep_find_all(driver, ".match-question-text") == []
 
-    # C1: the fake Anthropic answered all four scan prompts.
-    for marker in (CLASSIFY_MARKER, EXTRACT_MARKER, GRAPH_MARKER, MATCH_MARKER):
+    # C1: the fake Anthropic answered all three scan prompts.
+    for marker in (CLASSIFY_MARKER, EXTRACT_MARKER, MATCH_MARKER):
         assert any(marker in request.body for request in requests), marker

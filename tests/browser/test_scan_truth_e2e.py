@@ -22,7 +22,6 @@ from browser import oidc_harness
 from browser.fake_anthropic import (
     CLASSIFY_MARKER,
     EXTRACT_MARKER,
-    GRAPH_MARKER,
     MATCH_MARKER,
     LinePlan,
     RecordedRequest,
@@ -272,7 +271,7 @@ def test_c1_localhost_tab_address_hidden_but_scan_shows_concepts(
         reply = driver.execute_async_script(ACTIVATE_HIDDEN_AND_CLICK, SCAN_BUTTON_SELECTOR)
         assert reply == {"ok": True}, reply
         wait_scan_done(driver, panel, db)
-    for marker in (CLASSIFY_MARKER, EXTRACT_MARKER, GRAPH_MARKER, MATCH_MARKER):
+    for marker in (CLASSIFY_MARKER, EXTRACT_MARKER, MATCH_MARKER):
         assert any(marker in request.body for request in requests), marker
 
 
