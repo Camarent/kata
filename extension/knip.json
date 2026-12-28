@@ -22,6 +22,7 @@
     "src/ui/cloudSetupStrings.ts",
     "src/ui/cloudLevelStrings.ts",
     "src/ui/panel/CloudLevelLists.tsx",
-    "src/ui/panel/CloudSetupsPage.tsx"
+    "src/ui/panel/CloudSetupsPage.tsx",
+    "src/sidepanelCloudSetups.ts"
   ]
 }
