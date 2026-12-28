@@ -32,12 +32,9 @@ from kata_core.jobs.queue import (
     extend_lease,
     fail,
     get_job,
-    has_cancelled_match_job,
-    scheduled_job,
     store_output,
     topic_row,
 )
-from kata_core.graph.job_kinds import SCAN_GRAPH_KIND
 from kata_core.jobs.runner import Registry, run_output_hook
 from kata_core.modelhost import spec as modelhost_spec
 from kata_core.planning.job_kinds import SOURCE_READ_KIND
@@ -73,10 +70,6 @@ WORKER_ONLY_KINDS = frozenset(
         STUDY_ASK_KIND,
     }
 )
-
-# Kinds that answer an identical payload with the job already queued, leased or done: the hook only
-# adds rows, so a second read of an unchanged page part would add the model's new names beside the old.
-REUSED_KINDS = frozenset({SCAN_GRAPH_KIND})
 
 Caller = Annotated[UserContext, Depends(current_user)]
 # Worker routes: a machine token passes (it leases and reports across users), an interactive token is scoped to its user.
@@ -161,10 +154,6 @@ def create_job(body: EnqueueRequest, ctx: Caller, conn: Conn) -> EnqueueResponse
             modelhost_spec.validate_payload(body.kind, body.payload)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-    if body.kind in REUSED_KINDS:
-        job_id = scheduled_job(conn, ctx.user_id, body.payload, body.kind)
-        if job_id is not None and not has_cancelled_match_job(conn, ctx.user_id, job_id):
-            return EnqueueResponse(id=job_id)
     return EnqueueResponse(id=enqueue(conn, ctx.user_id, body.payload, kind=body.kind))
 
 
