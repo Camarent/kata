@@ -5,7 +5,7 @@ import {
   providerOutcomes,
   type ProviderOutcome,
 } from "../src/ui/failureMessages";
-import { FAILURE_PENDING_COPY, SCAN_STATUS_COPY } from "../src/ui/strings";
+import { FAILURE_PENDING_COPY, PROVIDER_REASON_COPY, SCAN_STATUS_COPY } from "../src/ui/strings";
 import { PROVIDER_REASONS, type ProviderReason } from "../src/providerReasons";
 
 /** Every failure code the table must cover: server codes and client errors. */
@@ -90,7 +90,7 @@ describe("failureMessage", () => {
 
   it("no_engine names one place, Settings, and carries the models action", () => {
     const { message, action } = failureMessage("no_engine");
-    expect(message).toBe("No model available. Set up a local model or a cloud key in Settings.");
+    expect(message).toBe("No model available. Set up a local model or a cloud model under Cloud models in Settings.");
     expect(action).toBe("models");
   });
 
@@ -142,10 +142,22 @@ describe("failureMessage", () => {
     expect(failureMessage(code).action, code).toBe(SETTINGS_PAGE_BY_CODE[code]);
   });
 
-  it("says no cloud key was set and to add one in Settings when a timeout had no fallback", () => {
+  it("says no cloud model was set up and to set one up under Cloud models when a timeout had no fallback", () => {
     expect(failureMessage("relay_timeout", TIMEOUT_NO_CLOUD).message).toBe(
-      "The PC worker did not answer in time. No cloud key was set, so there was no fallback to a cloud model. Add a cloud key in Settings, then try again.",
+      "The PC worker did not answer in time. No cloud model was set up, so there was no fallback to a cloud model. Set up a cloud model under Cloud models in Settings, then try again.",
     );
+  });
+
+  it("rejects a cloudKey copy that names the Test key button or the Cloud key page", () => {
+    const copies = [...Object.values(PROVIDER_REASON_COPY), ...Object.values(FAILURE_PENDING_COPY)];
+    const cloudKeyTexts = copies.flatMap((copy) => {
+      if (typeof copy === "string" || !("action" in copy) || copy.action !== "cloudKey") return [];
+      return Object.values<unknown>(copy).filter((text): text is string => typeof text === "string");
+    });
+    expect(cloudKeyTexts.length).toBeGreaterThan(0);
+    for (const text of cloudKeyTexts) {
+      expect(text).not.toMatch(/Test key|Cloud key/);
+    }
   });
 
   it("keeps the plain timeout copy when the cloud provider was tried", () => {
@@ -269,12 +281,12 @@ const PROVIDER_REASON_TEXT: Record<
   },
   key_rejected: {
     message:
-      "The cloud provider rejected the key. The key is wrong, expired or revoked. Check the key in Settings and save it again.",
+      "The cloud provider rejected the key. The key is wrong, expired or revoked. Check the setup under Cloud models in Settings and save it again.",
     action: "cloudKey",
   },
   model_not_found: {
     message:
-      "The cloud provider does not know the model. The model name is wrong or this key cannot use it. Check the provider and the model in Settings.",
+      "The cloud provider does not know the model. The model name is wrong or this key cannot use it. Check the provider and the model under Cloud models in Settings.",
     action: "cloudKey",
   },
   too_large: {
@@ -293,7 +305,7 @@ const PROVIDER_REASON_TEXT: Record<
   },
   permission_missing: {
     message:
-      "The browser does not allow access to the address of the cloud provider. Access to that address was not granted. Open the cloud key page in Settings and press Test key to allow it.",
+      "The browser does not allow access to the address of the cloud provider. Access to that address was not granted. Open Cloud models in Settings and press Test models to allow it.",
     action: "cloudKey",
   },
 };

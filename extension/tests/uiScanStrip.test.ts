@@ -164,7 +164,7 @@ describe("scan strip", () => {
     expect(details?.querySelector("pre")?.textContent).toBe("Error code: relay_timeout\nlocal: timeout\nanthropic: not_configured\nPart: 1 of 3");
     const reason = row?.querySelector(".scan-failed-reason")?.textContent ?? "";
     expect(reason).toBe(
-      "The PC worker did not answer in time. No cloud key was set, so there was no fallback to a cloud model. Add a cloud key in Settings, then try again.",
+      "The PC worker did not answer in time. No cloud model was set up, so there was no fallback to a cloud model. Set up a cloud model under Cloud models in Settings, then try again.",
     );
     for (const name of ["relay_timeout", "local", "timeout", "not_configured", "code:"]) {
       expect(reason, name).not.toContain(name);
@@ -186,7 +186,7 @@ describe("scan strip", () => {
         engineMissing: "images",
       }),
     );
-    expect(root.querySelector(".scan-failed-reason")?.textContent).toBe("Reading images needs a cloud key.");
+    expect(root.querySelector(".scan-failed-reason")?.textContent).toBe("Reading images needs a cloud model set up under Cloud models in Settings.");
   });
 
   it("a no_engine chunk with no note keeps the generic copy", () => {
@@ -200,7 +200,7 @@ describe("scan strip", () => {
       }),
     );
     expect(root.querySelector(".scan-failed-reason")?.textContent).toBe(failureMessage("no_engine").message);
-    expect(root.querySelector(".scan-failed-reason")?.textContent).not.toBe("Reading images needs a cloud key.");
+    expect(root.querySelector(".scan-failed-reason")?.textContent).not.toBe("Reading images needs a cloud model set up under Cloud models in Settings.");
   });
 
   it("a partly failed scan says how many chunks succeeded of the total", () => {

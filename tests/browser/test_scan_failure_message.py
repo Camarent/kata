@@ -72,8 +72,8 @@ RELAY_TIMEOUT_FAILURE = FailedJob(
 COST_CAP_FAILURE = FailedJob({"error": "cost_cap", "detail": []})
 EXPECTED_REASON = (
     "The PC worker did not answer in time. "
-    "No cloud key was set, so there was no fallback to a cloud model. "
-    "Add a cloud key in Settings, then try again."
+    "No cloud model was set up, so there was no fallback to a cloud model. "
+    "Set up a cloud model under Cloud models in Settings, then try again."
 )
 EXPECTED_DETAILS = (
     "Error code: relay_timeout\nlocal: timeout\nanthropic: not_configured\nPart: 2 of 3"
