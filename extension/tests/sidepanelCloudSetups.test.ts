@@ -92,14 +92,16 @@ function draftOf(overrides: Partial<CloudSetupDraft> = {}): CloudSetupDraft {
 }
 
 /** Builds the handlers over fresh fakes; the caller seeds storage first when a case needs it. */
-function setup(options: { granted?: boolean; usage?: () => Promise<AddonModelUsage[]> } = {}) {
+function setup(
+  options: { granted?: boolean; usage?: () => Promise<AddonModelUsage[]>; fetchFn?: typeof fetch } = {},
+) {
   const area = memoryArea();
   const state = panelState();
   const draw = vi.fn();
   const permissions = permissionsApi(options.granted ?? true);
   const handlers = cloudSetupsHandlers({
     area,
-    fetchFn: answeringStatus(200),
+    fetchFn: options.fetchFn ?? answeringStatus(200),
     permissions,
     state,
     draw,
@@ -280,6 +282,48 @@ describe("cloud models page handlers", () => {
       expect(state.cloudSetups?.levelLists.testResults).toHaveLength(1);
     });
     expect(permissions.request).not.toHaveBeenCalled();
+  });
+
+  it("test_runs_the_model_shown_in_an_edited_unsaved_row", async () => {
+    const requested: string[] = [];
+    const fetchFn: typeof fetch = async (_input, init) => {
+      requested.push(String(init?.body));
+      return new Response("{}", { status: 200 });
+    };
+    const { area, state, handlers } = setup({ fetchFn });
+    await saveSetup(area, TEAM);
+    await saveLevel(area, "quick", [{ setupId: TEAM.id, model: "gpt-x" }]);
+    await handlers.onOpen();
+    // The row is edited on screen and not saved.
+    const shown = (state.cloudSetups?.levelLists.lists ?? []).map((draft) =>
+      draft.level === "quick" ? { level: draft.level, rows: [{ setupId: TEAM.id, model: "gpt-z" }] } : draft,
+    );
+
+    handlers.levelLists.onTest(shown);
+
+    await vi.waitFor(() => {
+      expect(state.cloudSetups?.levelLists.testing).toBe(false);
+    });
+    expect(requested.join("\n")).toContain("gpt-z");
+    expect(requested.join("\n")).not.toContain("gpt-x");
+  });
+
+  it("test_of_a_removed_unsaved_row_does_not_request_its_origin", async () => {
+    const { area, state, permissions, handlers } = setup();
+    await saveSetup(area, TEAM);
+    await saveLevel(area, "quick", [{ setupId: TEAM.id, model: "gpt-x" }]);
+    await handlers.onOpen();
+    // The row is removed on screen and not saved: its setup's origin is not asked for, so nothing is reported missing.
+    handlers.levelLists.onTest([
+      { level: "quick", rows: [] },
+      { level: "strong", rows: [] },
+    ]);
+
+    await vi.waitFor(() => {
+      expect(state.cloudSetups?.levelLists.testing).toBe(false);
+    });
+    expect(permissions.request).not.toHaveBeenCalled();
+    expect(state.cloudSetups?.levelLists.testResults).toEqual([]);
   });
 
   it("back_navigates_to_settings_home_once", () => {

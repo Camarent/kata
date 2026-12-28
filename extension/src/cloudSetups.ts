@@ -348,6 +348,31 @@ export function saveLevel(
 }
 
 /**
+ * The store as the level lists show it, for a test run: each level holds the rows as shown, in order,
+ * with the traits of a stored entry that has the same setup and model. A row with an empty model is not
+ * sent, so it is left out. Nothing is written.
+ */
+export function storeAsShown(
+  store: CloudSetups,
+  lists: readonly { readonly level: CloudLevel; readonly rows: readonly LevelChoice[] }[],
+): CloudSetups {
+  const shownEntries = (level: CloudLevel): LevelEntry[] =>
+    (lists.find((draft) => draft.level === level)?.rows ?? [])
+      .map((row) => ({ setupId: row.setupId, model: row.model.trim() }))
+      .filter((row) => row.model !== "")
+      .map(({ setupId, model }) => {
+        const kept = store.levels[level].find(
+          (entry) => entry.setupId === setupId && entry.model === model,
+        );
+        return { setupId, model, ...(kept === undefined ? UNKNOWN_TRAITS : kept) };
+      });
+  return {
+    setups: store.setups,
+    levels: { quick: shownEntries("quick"), strong: shownEntries("strong") },
+  };
+}
+
+/**
  * Removes the setup and its entries from both level lists in one write.
  * Returns the levels that lost an entry.
  */

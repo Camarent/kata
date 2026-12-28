@@ -13,6 +13,7 @@ import {
   maskKey,
   saveLevel,
   saveSetup,
+  storeAsShown,
   type CloudLevel,
   type CloudSetup,
   type CloudSetups,
@@ -241,7 +242,8 @@ export function cloudSetupsHandlers(deps: CloudSetupsDeps): CloudSetupsPanelHand
         finishTest(failureMessage("permission_missing").message, null);
         return;
       }
-      const store = await loadCloudSetups(area);
+      // The run tests the rows as shown, including rows not saved yet. Setups come from storage.
+      const store = storeAsShown(await loadCloudSetups(area), lists);
       finishTest(null, await testLevels(store, area, { fetch: fetchFn, permissions }));
     } catch (err) {
       finishTest(userMessage(err), null);
