@@ -20,13 +20,19 @@ import {
 import { testLevels, type LevelTestResult } from "./cloudLevelTest";
 import type { AddonModelUsage } from "./coreClientUsage";
 import { loadEngineOrder, saveEngineOrder } from "./engineOrder";
-import { loadEngineMissing, loadLastEngine } from "./engineStatus";
+import {
+  loadEngineMissing,
+  loadLastEngine,
+  type EngineMissing,
+  type LastEngine,
+} from "./engineStatus";
+import { defaultModelTable } from "./modelLevels";
+import type { LocalModelSettings } from "./localModel";
 import {
   originPattern,
   requestHostPermission,
   type HostPermissionsApi,
 } from "./localModelPermission";
-import { engineStatusLine, originSettings } from "./sidepanelCloudKey";
 import type { PanelState } from "./sidepanelState";
 import type { StorageArea } from "./tokenStore";
 import { answeredByText } from "./ui/answeredByStrings";
@@ -42,8 +48,41 @@ import {
   type CloudSetupsView,
 } from "./ui/panel/CloudSetupsPage";
 import { failureMessage } from "./ui/failureMessages";
+import { ENGINE_MISSING_TEXT } from "./ui/scanStateStrings";
 import { TEXT_CLOUD_KEY } from "./ui/strings";
 import { userMessage } from "./ui/userMessage";
+
+/**
+ * The engine status line. A missing note from the last call wins: that call failed for the reason it names.
+ * Otherwise the last engine that answered, or no call yet when nothing is recorded.
+ */
+export function engineStatusLine(last: LastEngine | null, missing: EngineMissing | null): string {
+  if (missing !== null) return ENGINE_MISSING_TEXT[missing];
+  if (last === null) return TEXT_CLOUD_KEY.engineStatusNone;
+  const engine = last.engine === "local" ? TEXT_CLOUD_KEY.engineStatusLocal : TEXT_CLOUD_KEY.engineStatusCloud;
+  return `${TEXT_CLOUD_KEY.engineStatusLast} ${engine}`;
+}
+
+/**
+ * The origin of a base URL as the settings the host permission check takes. Null when the URL is not an
+ * http or https URL; the save step then reports it. port is 0 without an explicit port: the check reads
+ * only the scheme and the host.
+ */
+export function originSettings(baseUrl: string): LocalModelSettings | null {
+  let url: URL;
+  try {
+    url = new URL(baseUrl);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+  return {
+    scheme: url.protocol === "https:" ? "https" : "http",
+    host: url.hostname,
+    port: Number(url.port),
+    models: defaultModelTable(),
+  };
+}
 
 /** Notice when the browser refuses the host permission of a setup; names the setup, which is not saved. */
 const setupAccessRefusedNotice = (name: string): string =>

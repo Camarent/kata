@@ -74,7 +74,6 @@
   "extension/tests/secretScan.test.ts",
   "extension/tests/serverUrl.test.ts",
   "extension/tests/settingsStore.test.ts",
-  "extension/tests/sidepanelCloudKey.test.ts",
   "extension/tests/sidepanelFailureMessages.test.ts",
   "extension/tests/studyConcept.test.ts",
   "extension/tests/studyQuizPlumbing.test.ts",

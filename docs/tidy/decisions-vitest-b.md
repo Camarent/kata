@@ -36,7 +36,6 @@ extension/tests/settingsStore.test.ts | keep | itself
 extension/tests/shadowHost.test.tsx | keep | itself
 extension/tests/sidepanel.test.ts | keep | itself
 extension/tests/sidepanelBoot.test.ts | keep | itself
-extension/tests/sidepanelCloudKey.test.ts | keep | itself
 extension/tests/sidepanelDraw.test.ts | keep | itself
 extension/tests/sidepanelFailureMessages.test.ts | keep | itself
 extension/tests/sidepanelGraph.test.ts | keep | itself
@@ -60,7 +59,6 @@ extension/tests/uiCard.test.ts | keep | itself
 extension/tests/uiCardAssistant.test.tsx | keep | itself
 extension/tests/uiCardCalibrate.test.tsx | keep | itself
 extension/tests/uiCardDaily.test.tsx | keep | itself
-extension/tests/uiCloudKey.test.ts | keep | itself
 extension/tests/uiConceptTooltip.test.tsx | keep | itself
 extension/tests/uiCourseGenerateList.test.tsx | keep | itself
 extension/tests/uiCourseRemove.test.tsx | keep | itself
