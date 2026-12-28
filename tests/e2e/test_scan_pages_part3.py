@@ -16,7 +16,7 @@ from support.scratch_db import ScratchDatabase
 PAGE_ID = "b-09"
 SNAPSHOT_QUERIES = {
     "kg_sources": "SELECT id FROM kg_sources ORDER BY id",
-    "kg_concepts": "SELECT id FROM kg_concepts ORDER BY id",
+    "concepts": "SELECT id FROM concepts ORDER BY id",
     "kg_points": "SELECT id FROM kg_points ORDER BY id",
     "kg_contexts": "SELECT id FROM kg_contexts ORDER BY id",
     "kg_mentions": "SELECT id FROM kg_mentions ORDER BY id",
@@ -47,7 +47,7 @@ def test_b09_stored_counts_match_truth(db: ScratchDatabase, page: PageFixture) -
     with db.connect() as conn:
         user = _user(conn, "owner")
         run_page(conn, user, page)
-        concepts = _column(conn, "SELECT name FROM kg_concepts ORDER BY id")
+        concepts = _column(conn, "SELECT label FROM concepts ORDER BY id")
         point_count = len(_column(conn, "SELECT id FROM kg_points"))
         claims = _column(conn, "SELECT claim_source FROM kg_points WHERE claim_source IS NOT NULL")
         mentions = _column(conn, "SELECT name FROM kg_mentions ORDER BY id")
@@ -82,5 +82,5 @@ def test_b09_rescan_keeps_every_id(db: ScratchDatabase, page: PageFixture) -> No
         first = _snapshot(conn)
         run_page(conn, user, page)
         second = _snapshot(conn)
-    assert first["kg_points"] and first["kg_concepts"]
+    assert first["kg_points"] and first["concepts"]
     assert second == first
