@@ -1072,8 +1072,8 @@ export const TEXT_CLOUD_KEY = {
   engineStatusCloud: "cloud",
   engineStatusNone: "No call yet",
   engineMissingLocal: "No local model reachable",
-  engineMissingCloud: "No cloud key saved",
-  engineMissingBoth: "No local model reachable and no cloud key saved",
+  engineMissingCloud: "No cloud model set up",
+  engineMissingBoth: "No local model reachable and no cloud model set up",
   engineMissingImages: "Reading images needs a cloud key.",
   engineMissingPermission: "Press Save in Settings to allow this host",
   engineMissingLocalPermission:

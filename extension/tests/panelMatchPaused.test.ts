@@ -6,7 +6,7 @@ import { renderScanTab } from "../src/sidepanelViews";
 const session = { baseUrl: "http://localhost:8000" };
 
 const PAUSED_LEAD = "Matching concepts is paused.";
-const NO_CLOUD_KEY = "No cloud key saved";
+const NO_CLOUD_KEY = "No cloud model set up";
 
 const handlers = { onScan: vi.fn() } as unknown as PanelHandlers;
 
