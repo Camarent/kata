@@ -1,22 +1,12 @@
-import { ANTHROPIC_BASE_URL, OPENAI_BASE_URL } from "./config";
-import { isLoopbackHost } from "./loopbackHost";
+import { ANTHROPIC_BASE_URL } from "./config";
+import { checkCloudSettings, KIND_DEFAULTS } from "./cloudSetups";
 import type { CloudKind } from "./neutral";
 import type { StorageArea } from "./tokenStore";
 
+export { KIND_DEFAULTS, maskKey } from "./cloudSetups";
+
 /** Storage key holding the cloud key as one value. Kept in local storage only, never synced. */
 const CLOUD_KEY_STORAGE_KEY = "cloudKey";
-
-/** Characters shown at the start of a masked key. */
-const MASK_HEAD_CHARS = 7;
-
-/** Characters shown at the end of a masked key. */
-const MASK_TAIL_CHARS = 4;
-
-/** Default model and API base URL per cloud kind. The anthropic model is the one the add-on's cloud test call names. */
-export const KIND_DEFAULTS: Readonly<Record<CloudKind, { model: string; baseUrl: string }>> = {
-  anthropic: { model: "claude-haiku-5-5", baseUrl: ANTHROPIC_BASE_URL },
-  openai: { model: "gpt-4o-mini", baseUrl: OPENAI_BASE_URL },
-};
 
 /** Which provider a key is for and the model it calls. */
 interface CloudTarget {
@@ -91,50 +81,6 @@ export async function loadCloudKey(
   return migrated;
 }
 
-/** Parses value as an absolute URL, or returns null. */
-function parseUrl(value: string): URL | null {
-  try {
-    return new URL(value);
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Throws when the key must not be saved. Anthropic: a non-empty key and an https base URL.
- * OpenAI: https, or http to a loopback host only; an empty key only for a loopback host.
- * Messages never carry the key.
- */
-function checkCloudSettings(
-  kind: CloudKind,
-  apiKey: string,
-  baseUrl: string,
-): void {
-  const url = parseUrl(baseUrl);
-  if (kind === "anthropic") {
-    if (apiKey === "")
-      throw new Error("cloud key is empty; enter the Anthropic key to save");
-    if (url?.protocol !== "https:")
-      throw new Error(
-        "cloud base URL must be an https URL; the key is not saved",
-      );
-    return;
-  }
-  if (url === null || (url.protocol !== "https:" && url.protocol !== "http:")) {
-    throw new Error(
-      "cloud base URL must be an http or https URL; the key is not saved",
-    );
-  }
-  const loopback = isLoopbackHost(url.hostname);
-  if (url.protocol === "http:" && !loopback) {
-    throw new Error(
-      "cloud base URL must be https unless it is a loopback host; the key is not saved",
-    );
-  }
-  if (apiKey === "" && !loopback)
-    throw new Error("cloud key is empty; enter the OpenAI key to save");
-}
-
 /**
  * Writes the cloud key, replacing any earlier one. baseUrl defaults to ANTHROPIC_BASE_URL;
  * target defaults to the anthropic kind and its default model. Throws when the key must not be saved.
@@ -158,10 +104,4 @@ export async function saveCloudKey(
 /** Removes the stored cloud key. Does nothing when none is stored. */
 export async function clearCloudKey(area: StorageArea): Promise<void> {
   await area.remove(CLOUD_KEY_STORAGE_KEY);
-}
-
-/** Shows the first 7 and last 4 characters of a key. Keys of 11 characters or fewer show no part of the key. */
-export function maskKey(key: string): string {
-  if (key.length <= MASK_HEAD_CHARS + MASK_TAIL_CHARS) return "***";
-  return `${key.slice(0, MASK_HEAD_CHARS)}...${key.slice(-MASK_TAIL_CHARS)}`;
 }
