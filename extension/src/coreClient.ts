@@ -21,7 +21,11 @@ import type {
 import { coursesApi, type CoursesApi } from "./coreClientCourses";
 import { modelhostApi, type ModelhostApi } from "./coreClientModelhost";
 import { libraryApi, type LibraryApi } from "./coreClientLibrary";
-import { getClassification, getPageMarks, topicOverview } from "./coreClientConcepts";
+import {
+  getClassification,
+  getPageMarks,
+  topicOverview,
+} from "./coreClientConcepts";
 import * as marks from "./coreClientMarks";
 import * as graph from "./coreClientGraph";
 export * from "./coreClientErrors";
@@ -112,9 +116,8 @@ import type {
   GraphConceptOut,
   GraphPageOut,
   GraphTopicOut,
-  ScanGraphInput,
 } from "./coreClientGraph";
-export type { GraphConceptOut, GraphPageOut, GraphTopicOut, ScanGraphInput };
+export type { GraphConceptOut, GraphPageOut, GraphTopicOut };
 
 export class CoreClient {
   private readonly transport: CoreTransport;
@@ -224,11 +227,6 @@ export class CoreClient {
       known: input.known,
     };
     return this.enqueueKind("scan.extract", JSON.stringify(payload));
-  }
-
-  /** Queue `scan.graph` for one page (its key, URL, title and text); returns the job id. */
-  scanGraph(input: ScanGraphInput): Promise<number> {
-    return graph.scanGraph(this, input);
   }
 
   /** Topic tree of the caller's knowledge graph (`GET /v1/graph/topics`). */

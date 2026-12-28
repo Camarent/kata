@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ConceptScanResult, ScanChunkStatus } from "../src/conceptScan";
-import { CoreHttpError, type CoreClient, type GraphPageOut, type GraphTopicOut } from "../src/coreClient";
+import {
+  CoreHttpError,
+  type CoreClient,
+  type GraphPageOut,
+  type GraphTopicOut,
+} from "../src/coreClient";
 import type { ScanProgressMessage } from "../src/messages";
 import type { PanelHandlers } from "../src/types";
 import type { PanelState } from "../src/sidepanelState";
@@ -50,14 +55,24 @@ const OTHER_GRAPH_PAGE: GraphPageOut = {
 };
 
 const GRAPH_TOPICS: GraphTopicOut[] = [
-  { id: 1, name: "Systems", concepts: [{ id: 7, name: "Pregel", trust: "high" }], children: [] },
+  {
+    id: 1,
+    name: "Systems",
+    concepts: [{ id: 7, name: "Pregel", trust: "high" }],
+    children: [],
+  },
 ];
 
-/** A rows client whose calls the tests count; a scanGraph spy proves no graph job is queued. */
-function rowsClient(graphPageImpl?: (pageKey: string) => Promise<GraphPageOut>) {
+/** A rows client whose calls the tests count. */
+function rowsClient(
+  graphPageImpl?: (pageKey: string) => Promise<GraphPageOut>,
+) {
   return {
-    scanGraph: vi.fn(async () => 42),
-    jobStatus: vi.fn(async () => ({ status: "done", known: null, topic: null })),
+    jobStatus: vi.fn(async () => ({
+      status: "done",
+      known: null,
+      topic: null,
+    })),
     cancelJob: vi.fn(async () => undefined),
     graphPage: vi.fn(graphPageImpl ?? (async (_pageKey: string) => GRAPH_PAGE)),
     graphTopics: vi.fn(async () => GRAPH_TOPICS as GraphTopicOut[]),
@@ -67,23 +82,32 @@ function rowsClient(graphPageImpl?: (pageKey: string) => Promise<GraphPageOut>) 
 type RowsClient = ReturnType<typeof rowsClient>;
 
 /** A panel api over the given per-message answers; scanConcepts and scanPage may hold their reply. */
-function makeApi(overrides: {
-  scanConcepts?: () => unknown | Promise<unknown>;
-  scanPage?: () => unknown | Promise<unknown>;
-  scanPageOk?: boolean;
-  scanRetryChunk?: (chunkId: number) => unknown;
-} = {}) {
+function makeApi(
+  overrides: {
+    scanConcepts?: () => unknown | Promise<unknown>;
+    scanPage?: () => unknown | Promise<unknown>;
+    scanPageOk?: boolean;
+    scanRetryChunk?: (chunkId: number) => unknown;
+  } = {},
+) {
   return {
     runtime: {
       sendMessage: async (message: { type: string; chunkId?: number }) => {
         if (message.type === "panel:scanConcepts")
           return { ok: true as const, data: await overrides.scanConcepts?.() };
         if (message.type === "panel:scanPage") {
-          if (overrides.scanPageOk === false) return { ok: false as const, error: "no page" };
-          return { ok: true as const, data: (await overrides.scanPage?.()) ?? PAGE };
+          if (overrides.scanPageOk === false)
+            return { ok: false as const, error: "no page" };
+          return {
+            ok: true as const,
+            data: (await overrides.scanPage?.()) ?? PAGE,
+          };
         }
         if (message.type === "panel:scanRetryChunk")
-          return { ok: true as const, data: overrides.scanRetryChunk?.(message.chunkId ?? 0) };
+          return {
+            ok: true as const,
+            data: overrides.scanRetryChunk?.(message.chunkId ?? 0),
+          };
         return { ok: true as const };
       },
     },
@@ -92,7 +116,15 @@ function makeApi(overrides: {
 
 /** A finished scan result with the given chunk states. */
 function resultWith(chunks: ScanChunkStatus[]): ConceptScanResult {
-  return { areaId: 1, topicId: 2, area: "Area", topic: "Topic", blocks: [], chunks, badLines: 0 };
+  return {
+    areaId: 1,
+    topicId: 2,
+    area: "Area",
+    topic: "Topic",
+    blocks: [],
+    chunks,
+    badLines: 0,
+  };
 }
 
 function stateWith(): PanelState {
@@ -104,7 +136,11 @@ const handlers = { onScan: vi.fn() } as unknown as PanelHandlers;
 type Scan = ReturnType<typeof scanHandlers>;
 
 /** One progress event through the panel's listener order: applyScanProgress, then the scan handler. */
-function progress(scan: Scan, state: PanelState, message: Omit<ScanProgressMessage, "type">) {
+function progress(
+  scan: Scan,
+  state: PanelState,
+  message: Omit<ScanProgressMessage, "type">,
+) {
   const full: ScanProgressMessage = { type: "scan:progress", ...message };
   applyScanProgress(state, full);
   scan.onScanProgress(full);
@@ -112,12 +148,14 @@ function progress(scan: Scan, state: PanelState, message: Omit<ScanProgressMessa
 
 /** Lets the queued row loads and their continuations run. */
 async function settle(): Promise<void> {
-  for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+  for (let i = 0; i < 5; i += 1)
+    await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 /** The state word the strip shows. */
 function stripState(state: PanelState): string | null | undefined {
-  return renderScanTab(state, handlers).querySelector(".scan-strip-state")?.textContent;
+  return renderScanTab(state, handlers).querySelector(".scan-strip-state")
+    ?.textContent;
 }
 
 /** A promise the test resolves by hand. */
@@ -147,21 +185,42 @@ describe("C1: a panel scan reloads the stored rows after each done chunk through
       api: makeApi({ scanConcepts: () => scanReply }),
       state,
       draw: () => {},
-      graph: { client: () => client as unknown as Pick<CoreClient, "graphPage" | "graphTopics"> },
+      graph: {
+        client: () =>
+          client as unknown as Pick<CoreClient, "graphPage" | "graphTopics">,
+      },
     });
     const running = scan.onScan();
     // Three planned chunks; the first finishes while its row load is held.
     progress(scan, state, { chunkId: 0, state: "waiting", index: 0, total: 3 });
     progress(scan, state, { chunkId: 1, state: "waiting", index: 1, total: 3 });
     progress(scan, state, { chunkId: 2, state: "waiting", index: 2, total: 3 });
-    progress(scan, state, { chunkId: 0, state: "done", index: 0, position: 1, total: 3 });
+    progress(scan, state, {
+      chunkId: 0,
+      state: "done",
+      index: 0,
+      position: 1,
+      total: 3,
+    });
     await settle();
     expect(client.graphPage).toHaveBeenCalledTimes(1);
     expect(client.graphPage).toHaveBeenCalledWith(PAGE.pageKey);
     expect(state.graph).toBeUndefined();
     // Two more done events land while the load is in flight: they wait behind it as one load.
-    progress(scan, state, { chunkId: 1, state: "done", index: 1, position: 2, total: 3 });
-    progress(scan, state, { chunkId: 2, state: "done", index: 2, position: 3, total: 3 });
+    progress(scan, state, {
+      chunkId: 1,
+      state: "done",
+      index: 1,
+      position: 2,
+      total: 3,
+    });
+    progress(scan, state, {
+      chunkId: 2,
+      state: "done",
+      index: 2,
+      position: 3,
+      total: 3,
+    });
     loadGate.open();
     await settle();
     // One load in flight plus at most one waiting: three done events caused exactly two loads.
@@ -181,19 +240,30 @@ describe("C1: a panel scan reloads the stored rows after each done chunk through
       api: makeApi({ scanConcepts: () => new Promise<unknown>(() => {}) }),
       state,
       draw: () => {},
-      graph: { client: () => client as unknown as Pick<CoreClient, "graphPage" | "graphTopics"> },
+      graph: {
+        client: () =>
+          client as unknown as Pick<CoreClient, "graphPage" | "graphTopics">,
+      },
     });
     void scan.onScan();
     progress(scan, state, { chunkId: 0, state: "waiting", index: 0, total: 2 });
     progress(scan, state, { chunkId: 1, state: "waiting", index: 1, total: 2 });
-    progress(scan, state, { chunkId: 0, state: "done", index: 0, position: 1, total: 2 });
+    progress(scan, state, {
+      chunkId: 0,
+      state: "done",
+      index: 0,
+      position: 1,
+      total: 2,
+    });
     await settle();
     // The first part's rows are shown while the second part still runs.
     expect(state.graph).toEqual(GRAPH_PAGE);
     expect(state.scan?.running).toBe(true);
     const tab = renderScanTab(state, handlers);
     expect(tab.textContent).toContain("Pregel");
-    expect(tab.querySelector(".scan-strip-state")?.textContent).toBe(SCAN_STATUS_COPY.state.scanning);
+    expect(tab.querySelector(".scan-strip-state")?.textContent).toBe(
+      SCAN_STATUS_COPY.state.scanning,
+    );
   });
 });
 
@@ -205,10 +275,26 @@ describe("C2: a card-started scan reloads the stored rows after each done chunk"
       api: makeApi(),
       state,
       draw: () => {},
-      graph: { client: () => client as unknown as Pick<CoreClient, "graphPage" | "graphTopics"> },
+      graph: {
+        client: () =>
+          client as unknown as Pick<CoreClient, "graphPage" | "graphTopics">,
+      },
     });
-    progress(scan, state, { chunkId: 0, state: "waiting", index: 0, total: 1, scanId: "card-1" });
-    progress(scan, state, { chunkId: 0, state: "done", index: 0, position: 1, total: 1, scanId: "card-1" });
+    progress(scan, state, {
+      chunkId: 0,
+      state: "waiting",
+      index: 0,
+      total: 1,
+      scanId: "card-1",
+    });
+    progress(scan, state, {
+      chunkId: 0,
+      state: "done",
+      index: 0,
+      position: 1,
+      total: 1,
+      scanId: "card-1",
+    });
     await settle();
     expect(client.graphPage).toHaveBeenCalledWith(PAGE.pageKey);
     expect(client.graphTopics).toHaveBeenCalled();
@@ -228,18 +314,47 @@ describe("C3: a rescan on page change reloads the stored rows after each done ch
       api: makeApi({ scanPage: () => page }),
       state,
       draw: () => {},
-      graph: { client: () => client as unknown as Pick<CoreClient, "graphPage" | "graphTopics"> },
+      graph: {
+        client: () =>
+          client as unknown as Pick<CoreClient, "graphPage" | "graphTopics">,
+      },
     });
-    progress(scan, state, { chunkId: 0, state: "waiting", index: 0, total: 1, scanId: "scan-a" });
-    progress(scan, state, { chunkId: 0, state: "done", index: 0, position: 1, total: 1, scanId: "scan-a" });
+    progress(scan, state, {
+      chunkId: 0,
+      state: "waiting",
+      index: 0,
+      total: 1,
+      scanId: "scan-a",
+    });
+    progress(scan, state, {
+      chunkId: 0,
+      state: "done",
+      index: 0,
+      position: 1,
+      total: 1,
+      scanId: "scan-a",
+    });
     await settle();
     expect(state.graph).toEqual(GRAPH_PAGE);
     // The page changes and the page is rescanned: the new run's done chunk reloads the rows.
     page = PAGE2;
     client.graphPage = vi.fn(async () => OTHER_GRAPH_PAGE);
-    progress(scan, state, { chunkId: 5, state: "waiting", index: 0, total: 1, scanId: "scan-b" });
+    progress(scan, state, {
+      chunkId: 5,
+      state: "waiting",
+      index: 0,
+      total: 1,
+      scanId: "scan-b",
+    });
     expect(state.scan?.running).toBe(true);
-    progress(scan, state, { chunkId: 5, state: "done", index: 0, position: 1, total: 1, scanId: "scan-b" });
+    progress(scan, state, {
+      chunkId: 5,
+      state: "done",
+      index: 0,
+      position: 1,
+      total: 1,
+      scanId: "scan-b",
+    });
     await settle();
     expect(client.graphPage).toHaveBeenCalledWith(PAGE2.pageKey);
     expect(state.graph).toEqual(OTHER_GRAPH_PAGE);
@@ -259,23 +374,38 @@ describe("C4: the strip and the jobs line read Done only after the last part's r
       return GRAPH_PAGE;
     });
     const scan = scanHandlers({
-      api: makeApi({ scanConcepts: () => resultWith([{ chunkId: 0, state: "done" }]) }),
+      api: makeApi({
+        scanConcepts: () => resultWith([{ chunkId: 0, state: "done" }]),
+      }),
       state,
       draw: () => {},
-      graph: { client: () => client as unknown as Pick<CoreClient, "graphPage" | "graphTopics"> },
+      graph: {
+        client: () =>
+          client as unknown as Pick<CoreClient, "graphPage" | "graphTopics">,
+      },
     });
     const running = scan.onScan();
     progress(scan, state, { chunkId: 0, state: "waiting", index: 0, total: 1 });
-    progress(scan, state, { chunkId: 0, state: "done", index: 0, position: 1, total: 1 });
+    progress(scan, state, {
+      chunkId: 0,
+      state: "done",
+      index: 0,
+      position: 1,
+      total: 1,
+    });
     await settle();
     expect(stripState(state)).toBe(SCAN_STATUS_COPY.state.scanning);
-    expect(renderJobsLine(state, handlers, "tracks")?.textContent).toContain(SCAN_STATUS_COPY.state.scanning);
+    expect(renderJobsLine(state, handlers, "tracks")?.textContent).toContain(
+      SCAN_STATUS_COPY.state.scanning,
+    );
     loadGate.open();
     await running;
     await settle();
     expect(stripState(state)).toBe(SCAN_STATUS_COPY.state.done);
     expect(state.lastJob).toEqual({ kind: "scan", outcome: "done" });
-    expect(renderJobsLine(state, handlers, "tracks")?.textContent).toContain(SCAN_STATUS_COPY.state.done);
+    expect(renderJobsLine(state, handlers, "tracks")?.textContent).toContain(
+      SCAN_STATUS_COPY.state.done,
+    );
 
     // A card scan on a page whose read is refused: the final load fails, the rows shown stay.
     const refusedClient = rowsClient();
@@ -283,10 +413,29 @@ describe("C4: the strip and the jobs line read Done only after the last part's r
       api: makeApi({ scanPageOk: false }),
       state,
       draw: () => {},
-      graph: { client: () => refusedClient as unknown as Pick<CoreClient, "graphPage" | "graphTopics"> },
+      graph: {
+        client: () =>
+          refusedClient as unknown as Pick<
+            CoreClient,
+            "graphPage" | "graphTopics"
+          >,
+      },
     });
-    progress(refusedScan, state, { chunkId: 9, state: "waiting", index: 0, total: 1, scanId: "scan-c" });
-    progress(refusedScan, state, { chunkId: 9, state: "done", index: 0, position: 1, total: 1, scanId: "scan-c" });
+    progress(refusedScan, state, {
+      chunkId: 9,
+      state: "waiting",
+      index: 0,
+      total: 1,
+      scanId: "scan-c",
+    });
+    progress(refusedScan, state, {
+      chunkId: 9,
+      state: "done",
+      index: 0,
+      position: 1,
+      total: 1,
+      scanId: "scan-c",
+    });
     await settle();
     expect(stripState(state)).toBe(SCAN_STATUS_COPY.state.failed);
     expect(state.lastJob).toEqual({ kind: "scan", outcome: "failed" });
@@ -301,14 +450,25 @@ describe("C4: the strip and the jobs line read Done only after the last part's r
       throw new CoreHttpError(404);
     });
     const scan = scanHandlers({
-      api: makeApi({ scanConcepts: () => resultWith([{ chunkId: 0, state: "done" }]) }),
+      api: makeApi({
+        scanConcepts: () => resultWith([{ chunkId: 0, state: "done" }]),
+      }),
       state,
       draw: () => {},
-      graph: { client: () => client as unknown as Pick<CoreClient, "graphPage" | "graphTopics"> },
+      graph: {
+        client: () =>
+          client as unknown as Pick<CoreClient, "graphPage" | "graphTopics">,
+      },
     });
     const running = scan.onScan();
     progress(scan, state, { chunkId: 0, state: "waiting", index: 0, total: 1 });
-    progress(scan, state, { chunkId: 0, state: "done", index: 0, position: 1, total: 1 });
+    progress(scan, state, {
+      chunkId: 0,
+      state: "done",
+      index: 0,
+      position: 1,
+      total: 1,
+    });
     await running;
     await settle();
     expect(client.graphPage).toHaveBeenCalledWith(PAGE.pageKey);
@@ -326,12 +486,18 @@ describe("C5: a chunk retry reloads the rows; a failed part keeps its Retry", ()
     let retryData: unknown = { chunkId: 0, state: "done" };
     const scan = scanHandlers({
       api: makeApi({
-        scanConcepts: () => resultWith([{ chunkId: 0, state: "failed" as const, code: "relay_timeout" }]),
+        scanConcepts: () =>
+          resultWith([
+            { chunkId: 0, state: "failed" as const, code: "relay_timeout" },
+          ]),
         scanRetryChunk: () => retryData,
       }),
       state,
       draw: () => {},
-      graph: { client: () => client as unknown as Pick<CoreClient, "graphPage" | "graphTopics"> },
+      graph: {
+        client: () =>
+          client as unknown as Pick<CoreClient, "graphPage" | "graphTopics">,
+      },
     });
     await scan.onScan();
     expect(state.scan?.chunks[0]?.state).toBe("failed");
@@ -346,7 +512,13 @@ describe("C5: a chunk retry reloads the rows; a failed part keeps its Retry", ()
     state.scan = {
       running: false,
       chunks: [
-        { chunkId: 0, state: "failed", position: 1, total: 2, failedCode: "relay_timeout" },
+        {
+          chunkId: 0,
+          state: "failed",
+          position: 1,
+          total: 2,
+          failedCode: "relay_timeout",
+        },
         { chunkId: 1, state: "done", position: 2, total: 2 },
       ],
     };
@@ -367,7 +539,10 @@ describe("C6: Stop loads what is stored", () => {
       api: makeApi({ scanConcepts: () => new Promise<unknown>(() => {}) }),
       state,
       draw: () => {},
-      graph: { client: () => client as unknown as Pick<CoreClient, "graphPage" | "graphTopics"> },
+      graph: {
+        client: () =>
+          client as unknown as Pick<CoreClient, "graphPage" | "graphTopics">,
+      },
     });
     void scan.onScan();
     progress(scan, state, { chunkId: 0, state: "waiting", index: 0, total: 1 });
@@ -392,14 +567,30 @@ describe("C7: a fatal failure keeps one message and one retry button and shows t
       api: makeApi({ scanConcepts: () => scanReply }),
       state,
       draw: () => {},
-      graph: { client: () => client as unknown as Pick<CoreClient, "graphPage" | "graphTopics"> },
+      graph: {
+        client: () =>
+          client as unknown as Pick<CoreClient, "graphPage" | "graphTopics">,
+      },
     });
     const running = scan.onScan();
     progress(scan, state, { chunkId: 0, state: "waiting", index: 0, total: 2 });
     progress(scan, state, { chunkId: 1, state: "waiting", index: 1, total: 2 });
-    progress(scan, state, { chunkId: 0, state: "done", index: 0, position: 1, total: 2 });
+    progress(scan, state, {
+      chunkId: 0,
+      state: "done",
+      index: 0,
+      position: 1,
+      total: 2,
+    });
     await settle();
-    progress(scan, state, { chunkId: 1, state: "failed", index: 1, position: 2, total: 2, failedCode: "no_credit" });
+    progress(scan, state, {
+      chunkId: 1,
+      state: "failed",
+      index: 1,
+      position: 2,
+      total: 2,
+      failedCode: "no_credit",
+    });
     answerScan(
       resultWith([
         { chunkId: 0, state: "done" },
@@ -431,7 +622,6 @@ describe("C8: the stored rows on panel open work as before", () => {
     expect(client.graphPage).toHaveBeenCalledWith(PAGE.pageKey);
     expect(client.graphTopics).toHaveBeenCalled();
     expect(state.graph).toEqual(GRAPH_PAGE);
-    expect(client.scanGraph).not.toHaveBeenCalled();
     expect(client.jobStatus).not.toHaveBeenCalled();
     expect(renderScanTab(state, handlers).textContent).toContain("Pregel");
   });
@@ -439,16 +629,36 @@ describe("C8: the stored rows on panel open work as before", () => {
 
 describe("C9: exam mode loads no rows", () => {
   it("a done chunk in exam mode queues no row load", async () => {
-    const state: PanelState = { session, status: { kind: "idle" }, examMode: true };
+    const state: PanelState = {
+      session,
+      status: { kind: "idle" },
+      examMode: true,
+    };
     const client = rowsClient();
     const scan = scanHandlers({
       api: makeApi(),
       state,
       draw: () => {},
-      graph: { client: () => client as unknown as Pick<CoreClient, "graphPage" | "graphTopics"> },
+      graph: {
+        client: () =>
+          client as unknown as Pick<CoreClient, "graphPage" | "graphTopics">,
+      },
     });
-    progress(scan, state, { chunkId: 0, state: "waiting", index: 0, total: 1, scanId: "exam-1" });
-    progress(scan, state, { chunkId: 0, state: "done", index: 0, position: 1, total: 1, scanId: "exam-1" });
+    progress(scan, state, {
+      chunkId: 0,
+      state: "waiting",
+      index: 0,
+      total: 1,
+      scanId: "exam-1",
+    });
+    progress(scan, state, {
+      chunkId: 0,
+      state: "done",
+      index: 0,
+      position: 1,
+      total: 1,
+      scanId: "exam-1",
+    });
     await settle();
     expect(client.graphPage).not.toHaveBeenCalled();
     expect(state.graph).toBeUndefined();
@@ -469,22 +679,51 @@ describe("C10: a late load of an older scan changes nothing", () => {
       api: makeApi(),
       state,
       draw: () => {},
-      graph: { client: () => client as unknown as Pick<CoreClient, "graphPage" | "graphTopics"> },
+      graph: {
+        client: () =>
+          client as unknown as Pick<CoreClient, "graphPage" | "graphTopics">,
+      },
     });
     // Scan A's done chunk starts a row load that is held.
-    progress(scan, state, { chunkId: 0, state: "waiting", index: 0, total: 1, scanId: "scan-a" });
-    progress(scan, state, { chunkId: 0, state: "done", index: 0, position: 1, total: 1, scanId: "scan-a" });
+    progress(scan, state, {
+      chunkId: 0,
+      state: "waiting",
+      index: 0,
+      total: 1,
+      scanId: "scan-a",
+    });
+    progress(scan, state, {
+      chunkId: 0,
+      state: "done",
+      index: 0,
+      position: 1,
+      total: 1,
+      scanId: "scan-a",
+    });
     await settle();
     expect(client.graphPage).toHaveBeenCalledTimes(1);
     // A rescan (new scan id) opens a new strip while scan A's load is still in flight.
-    progress(scan, state, { chunkId: 5, state: "waiting", index: 0, total: 1, scanId: "scan-b" });
+    progress(scan, state, {
+      chunkId: 5,
+      state: "waiting",
+      index: 0,
+      total: 1,
+      scanId: "scan-b",
+    });
     loadGate.open();
     await settle();
     // The late load of scan A changed nothing.
     expect(state.graph).toBeUndefined();
     expect(client.graphPage).toHaveBeenCalledTimes(1);
     // The new scan's done chunk loads its rows.
-    progress(scan, state, { chunkId: 5, state: "done", index: 0, position: 1, total: 1, scanId: "scan-b" });
+    progress(scan, state, {
+      chunkId: 5,
+      state: "done",
+      index: 0,
+      position: 1,
+      total: 1,
+      scanId: "scan-b",
+    });
     await settle();
     expect(state.graph).toEqual(GRAPH_PAGE);
     expect(client.graphPage).toHaveBeenCalledTimes(2);
@@ -496,13 +735,14 @@ describe("C11: no scan.graph job is queued and no graph part state exists", () =
     const state = stateWith();
     const client = rowsClient();
     const scan = scanHandlers({
-      api: makeApi({ scanConcepts: () => resultWith([{ chunkId: 0, state: "done" }]) }),
+      api: makeApi({
+        scanConcepts: () => resultWith([{ chunkId: 0, state: "done" }]),
+      }),
       state,
       draw: () => {},
       graph: { client: () => client as unknown as RowsClient },
     });
     await scan.onScan();
-    expect(client.scanGraph).not.toHaveBeenCalled();
     expect(client.jobStatus).not.toHaveBeenCalled();
     expect(client.cancelJob).not.toHaveBeenCalled();
     expect("graphPartFailures" in state).toBe(false);

@@ -4,7 +4,6 @@ import type {
   CoreClient,
   GraphPageOut,
   GraphTopicOut,
-  ScanGraphInput,
 } from "../src/coreClient";
 import type { PanelHandlers } from "../src/types";
 import type { PanelState } from "../src/sidepanelState";
@@ -78,16 +77,14 @@ const GRAPH_TOPICS: GraphTopicOut[] = [
 
 type GraphClient = Pick<
   CoreClient,
-  "scanGraph" | "jobStatus" | "cancelJob" | "graphPage" | "graphTopics"
+  "jobStatus" | "cancelJob" | "graphPage" | "graphTopics"
 >;
 
 /** A fake graph client whose calls are recorded; jobStatus answers "done" unless a test replaces it. */
 function graphClient(): GraphClient & {
-  scanGraph: ReturnType<typeof vi.fn>;
   graphPage: ReturnType<typeof vi.fn>;
 } {
   return {
-    scanGraph: vi.fn(async (_input: ScanGraphInput) => 42),
     jobStatus: vi.fn(async () => ({
       status: "done",
       known: null,
@@ -157,7 +154,6 @@ describe("panel stored graph", () => {
     });
     await scan.loadStoredGraph();
     expect(client.graphPage).toHaveBeenCalledWith(PAGE.pageKey);
-    expect(client.scanGraph).not.toHaveBeenCalled();
     expect(state.graph).toEqual(GRAPH_PAGE);
     const tab = renderScanTab(state, handlers);
     expect(tab.textContent).toContain("Pregel");
@@ -196,7 +192,6 @@ describe("panel stored graph", () => {
       graph: { client: () => client },
     });
     await scan.loadStoredGraph();
-    expect(client.scanGraph).not.toHaveBeenCalled();
     expect(state.graph).toBeUndefined();
     expect(renderScanTab(state, handlers).textContent).toContain(EMPTY_LINE);
   });
@@ -316,7 +311,12 @@ describe("panel stored graph", () => {
   });
 
   it("clears the stored graph when exam mode turns on", async () => {
-    const state = { ...stateWith(), graph: GRAPH_PAGE, graphTopics: GRAPH_TOPICS, examMode: false };
+    const state = {
+      ...stateWith(),
+      graph: GRAPH_PAGE,
+      graphTopics: GRAPH_TOPICS,
+      examMode: false,
+    };
     const wiring = examModeWiring({
       state,
       send: async <T>(): Promise<T> => {

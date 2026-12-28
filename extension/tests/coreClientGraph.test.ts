@@ -96,35 +96,3 @@ describe("graph read methods", () => {
     await expect(client.graphConcept(99)).rejects.toBeInstanceOf(CoreHttpError);
   });
 });
-
-describe("scanGraph", () => {
-  it("posts kind scan.graph with page_key, url, title and text, and returns the job id", async () => {
-    const fetchImpl = fakeCoreFetch({
-      "POST /jobs": () => coreReply("POST /jobs", { id: 21 }),
-    });
-    const client = new CoreClient({
-      baseUrl: BASE,
-      timeoutMs: 1000,
-      fetchImpl,
-    });
-    const id = await client.scanGraph({
-      pageKey: "https://ex.test/p",
-      url: "https://ex.test/p#top",
-      title: "Page",
-      text: "Body text",
-      partIndex: 1,
-      partTotal: 3,
-    });
-    expect(id).toBe(21);
-    expect(fetchImpl.calls[0].method).toBe("POST");
-    const body = fetchImpl.calls[0].body as { kind: string; payload: string };
-    expect(body.kind).toBe("scan.graph");
-    expect(JSON.parse(body.payload)).toEqual({
-      page_key: "https://ex.test/p",
-      url: "https://ex.test/p#top",
-      title: "Page",
-      text: "Body text",
-      part: { index: 1, total: 3 },
-    });
-  });
-});
