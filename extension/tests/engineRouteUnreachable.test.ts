@@ -1,14 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { RelayCall } from "../src/coreClientRelay";
+import type { RelayCall, RelayRouteEntry } from "../src/coreClientRelay";
 import { DEFAULT_LOCAL_MODEL_SETTINGS } from "../src/localModel";
 import type { NeutralRequest } from "../src/neutral";
 import { runRoute, type RouteDeps } from "../src/engineRoute";
-import type { Schemas } from "../src/generated/coreApi";
+import { NO_SETUPS } from "./routeSetups";
 
-const LOCAL_ENTRY: Schemas["RouteEntry"] = {
+const LOCAL_ENTRY: RelayRouteEntry = {
   tier: "kata-m",
   engine: "local",
-  model: "kata-m",
   deadline_ms: 5000,
 };
 
@@ -63,7 +62,11 @@ function call(): RelayCall {
     leaseExpiresAt: "2030-01-01T00:00:00Z",
     request: request(),
     target: "local",
-    route: { entries: [LOCAL_ENTRY], cloud_retry_backoff_ms: 0 },
+    route: {
+      entries: [LOCAL_ENTRY],
+      cloud_retry_backoff_ms: 0,
+      level: "quick",
+    },
   };
 }
 
@@ -92,7 +95,7 @@ function harness(script: LocalScript): Harness {
     clock: { now: () => 0 },
     cache: { model: {} },
     settings: DEFAULT_LOCAL_MODEL_SETTINGS,
-    key: null,
+    setups: NO_SETUPS,
     startedAt: 0,
   };
   return { deps, chatCalls };
@@ -102,14 +105,22 @@ describe("runRoute: local connection refused or dropped", () => {
   it("refused fetch and failed probe gives local_unreachable", async () => {
     const h = harness({ chats: ["drop"], upAfterDrop: false });
     const run = await runRoute(call(), request(), h.deps);
-    expect(run.outcome).toEqual({ kind: "failure", reason: "local_unreachable" });
+    expect(run.outcome).toEqual({
+      kind: "failure",
+      reason: "local_unreachable",
+      missing: "local",
+    });
     expect(h.chatCalls).toHaveLength(1);
   });
 
   it("server down before any chat gives local_unreachable with no send", async () => {
     const h = harness({ chats: ["ok"], upAfterDrop: true, upAtStart: false });
     const run = await runRoute(call(), request(), h.deps);
-    expect(run.outcome).toEqual({ kind: "failure", reason: "local_unreachable" });
+    expect(run.outcome).toEqual({
+      kind: "failure",
+      reason: "local_unreachable",
+      missing: "local",
+    });
     expect(h.chatCalls).toHaveLength(0);
   });
 
@@ -126,7 +137,11 @@ describe("runRoute: local connection refused or dropped", () => {
   it("two dropped connections give local_unreachable with no third send", async () => {
     const h = harness({ chats: ["drop"], upAfterDrop: true });
     const run = await runRoute(call(), request(), h.deps);
-    expect(run.outcome).toEqual({ kind: "failure", reason: "local_unreachable" });
+    expect(run.outcome).toEqual({
+      kind: "failure",
+      reason: "local_unreachable",
+      missing: "local",
+    });
     expect(h.chatCalls).toHaveLength(2);
   });
 

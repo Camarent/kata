@@ -11,7 +11,7 @@ import type { PanelState, QuizSourceAddState, QuizSourceNotice } from "./sidepan
 import { CoreHttpError } from "./coreClientErrors";
 import { loadMiniQuiz } from "./sidepanelMiniQuiz";
 import type { LocalModelHandlers } from "./sidepanelLocalModel";
-import type { CloudKeyHandlers } from "./ui/panel/CloudKeyForm";
+import type { CloudSetupsPanelHandlers } from "./sidepanelCloudSetups";
 import type { PanelHandlers, PanelTab, QuizSourceAddHandlers, SettingsPageHandlers } from "./types";
 import type { ConceptAlias, ExamResult, IgnoredConcept, Joke, JokeSource, SummaryReply } from "./coreClientTypes";
 import { OfflineQueue, type MarkOutcome, type QueuedMark } from "./offlineQueue";
@@ -56,7 +56,7 @@ export interface PanelHandlerDeps {
   send: <T>(message: PanelMessage) => Promise<T>;
   examMode: ExamModeWiring;
   localModel?: LocalModelHandlers;
-  cloudKey?: CloudKeyHandlers;
+  cloudKey?: CloudSetupsPanelHandlers;
   settingsPages?: SettingsPageHandlers;
   /** Re-runs the server link probe at once (the connection detail's Retry now). */
   onRetry?: () => Promise<void>;
@@ -370,6 +370,8 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       // The Open Settings button sits on the Scan tab: the Settings tab must show, or the page stays hidden.
       state.tab = "settings";
       if (page === "cloudKey") {
+        state.settingsPage = page;
+        draw();
         await cloudKey?.onOpen();
         return;
       }

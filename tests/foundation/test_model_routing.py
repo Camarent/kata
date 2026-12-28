@@ -9,12 +9,15 @@ import pytest
 from kata_core.config import EXAMPLE_PATH, Config, ConfigError, load_config
 from kata_core.model_routing import (
     CLOUD_ENGINE,
+    TASK_LEVELS,
     Routing,
     RoutingError,
+    level_of,
     load_routing,
     require_classes,
     resolve_chain,
 )
+from support.job_task_classes import TASK_CLASSES
 
 
 def _tier(engine: str, deadline: int) -> dict[str, Any]:
@@ -109,6 +112,30 @@ def test_resolve_unknown_class_is_refused() -> None:
 
     with pytest.raises(RoutingError, match="no model chain for task class vision"):
         resolve_chain(routing, "vision")
+
+
+@pytest.mark.parametrize(
+    "task_class, level",
+    [
+        pytest.param("scan_extract", "strong", id="scan-extract-strong"),
+        pytest.param("tutor", "strong", id="tutor-strong"),
+        pytest.param("exam_analyse", "strong", id="exam-analyse-strong"),
+        pytest.param("vision", "strong", id="vision-strong"),
+        pytest.param("tag", "quick", id="tag-quick"),
+        pytest.param("study_quick", "quick", id="study-quick-quick"),
+    ],
+)
+def test_level_of_names_the_level_of_a_class(task_class: str, level: str) -> None:
+    assert level_of(task_class) == level
+
+
+def test_level_of_unknown_class_is_refused() -> None:
+    with pytest.raises(RoutingError, match="task class no_such_class has no level"):
+        level_of("no_such_class")
+
+
+def test_level_map_has_the_worker_task_classes() -> None:
+    assert set(TASK_LEVELS) == TASK_CLASSES
 
 
 FAST_TIER = (

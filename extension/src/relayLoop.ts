@@ -8,6 +8,7 @@
 import { LOCAL_CALL_CONCURRENCY_DEFAULT, REQUEST_TIMEOUT_MS } from "./config";
 import { type EngineDeps, type EngineOutcome, runEngine } from "./engine";
 import { type EngineOrder, loadEngineOrder } from "./engineOrder";
+import { dropOldCloudKey } from "./cloudSetups";
 import { saveEngineMissing } from "./engineStatus";
 import { addScanUsage } from "./scanUsage";
 import { CoreClient, CoreHttpError } from "./coreClient";
@@ -45,7 +46,7 @@ type RelayPass = "served" | "idle" | "signed-out";
  * An answered call adds one to the running scan usage, with the tokens its result reports.
  */
 async function answerCall(deps: RelayDeps, relay: RelayApi, call: RelayCall): Promise<void> {
-  const outcome: EngineOutcome = await runEngine(call.target, call.request, deps.engine, call);
+  const outcome: EngineOutcome = await runEngine(call.request, deps.engine, call);
   await saveEngineMissing(deps.engine.storage, outcome.kind === "failure" ? (outcome.missing ?? null) : null);
   if (outcome.kind === "ok") {
     // A failed usage write is logged, not thrown: the answer must still reach the core.
@@ -161,6 +162,8 @@ export function startLocalRelay(
   permissions: HostPermissionsApi,
 ): RelayLoop {
   const { tokens, auth } = core;
+  // The old single cloud key is dropped at start. A failed clear is logged without the value and never stops the loop.
+  void dropOldCloudKey(area).catch(() => console.error("could not clear the old cloud key"));
   return startRelayLoop(
     {
       signedInSession: async () => {

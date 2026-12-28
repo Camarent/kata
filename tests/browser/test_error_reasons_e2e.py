@@ -100,11 +100,11 @@ NO_CREDIT_TEXT = (
 )
 KEY_REJECTED_TEXT = (
     "The cloud provider rejected the key. The key is wrong, expired or revoked."
-    " Check the key in Settings and save it again."
+    " Check the setup under Cloud models in Settings and save it again."
 )
 MODEL_NOT_FOUND_TEXT = (
     "The cloud provider does not know the model. The model name is wrong or this key cannot use it."
-    " Check the provider and the model in Settings."
+    " Check the provider and the model under Cloud models in Settings."
 )
 TOO_LARGE_TEXT = (
     "The text is too large for one request. The model or the server accepts less text at once."
@@ -116,7 +116,7 @@ OFFLINE_TEXT = (
 )
 PERMISSION_MISSING_TEXT = (
     "The browser does not allow access to the address of the cloud provider."
-    " Access to that address was not granted. Open the cloud key page in Settings and press Test key to allow it."
+    " Access to that address was not granted. Open Cloud models in Settings and press Test models to allow it."
 )
 
 

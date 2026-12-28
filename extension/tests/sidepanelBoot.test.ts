@@ -1196,6 +1196,17 @@ describe("bootPanel Tracks tab and settings home", () => {
     root.querySelector<HTMLButtonElement>("section.track-detail button.open-exam-entry")!.click();
   };
 
+  it("the settings home opens the cloud models page through the handlers of the boot", async () => {
+    root = document.createElement("main");
+    document.body.append(root);
+    const { api } = chromeWith({});
+    await bootPanel(root, api);
+    openSettings();
+    await vi.waitFor(() => expect(root.querySelector("section.settings-home wa-button.open-cloudKey")).not.toBeNull());
+    root.querySelector<HTMLElement>("section.settings-home wa-button.open-cloudKey")!.click();
+    await vi.waitFor(() => expect(root.querySelector("section.cloud-setups")).not.toBeNull());
+  });
+
   it("the Tracks tab draws the rows of the panel:tracks reply, sorted by name", async () => {
     root = document.createElement("main");
     document.body.append(root);

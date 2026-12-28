@@ -25,7 +25,7 @@ import type { ExamImportConfirmHandlers } from "./ui/panel/examImportConfirm";
 import type { ReportSend } from "./ui/reportWrong";
 import type { SettingsPage } from "./ui/panel/settingsHome";
 import type { LocalModelHandlers } from "./sidepanelLocalModel";
-import type { CloudKeyHandlers } from "./ui/panel/CloudKeyForm";
+import type { CloudSetupsPanelHandlers } from "./sidepanelCloudSetups";
 import type { ThemeChoice } from "./ui/panel/settingsPages";
 import type { TrackSortKey } from "./ui/panel/tracksTab";
 import type { SortKey, SortOrder } from "./ui/sortControl";
@@ -145,7 +145,7 @@ export interface PanelHandlers {
   /** Local model settings section actions; unset in tests that draw the Settings tab without it. */
   localModel?: LocalModelHandlers;
   /** Cloud key page actions; unset in tests that draw the Settings tab without it. */
-  cloudKey?: CloudKeyHandlers;
+  cloudKey?: CloudSetupsPanelHandlers;
   /** Connection, sites, jokes and appearance page actions; unset in tests that draw the Settings tab without it. */
   settingsPages?: SettingsPageHandlers;
   /** Bearer of the signed-in session for the settings transcript screen's core client; unset sends no bearer. */

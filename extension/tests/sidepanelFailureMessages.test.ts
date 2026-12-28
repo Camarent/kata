@@ -191,9 +191,9 @@ describe("scan refused in exam mode", () => {
 
 describe("each failure code has its own copy", () => {
   it.each([
-    ["no_cloud_key", "No Anthropic key is set. This step needs a cloud key and none is saved. Add your key under Settings, Cloud key."],
+    ["no_cloud_key", "No cloud model is set up. This step needs a cloud model and none is set up. Add a setup under Cloud models in Settings."],
     ["local_unreachable", "The PC worker could not be reached. It is off or cannot reach the server. Start the PC worker, then try again."],
-    ["no_engine", "No model available. Set up a local model or a cloud key in Settings."],
+    ["no_engine", "No model available. Set up a local model or a cloud model under Cloud models in Settings."],
   ])("%s shows its own copy", (code, copy) => {
     expect(failureMessage(code).message).toBe(copy);
     expect(failureMessage(code).message).not.toBe(failureMessage("unknown").message);
@@ -203,7 +203,7 @@ describe("each failure code has its own copy", () => {
 describe("image request without a cloud key", () => {
   it("shows the cloud key copy for images, not the no_engine copy", () => {
     const message = failureMessage("no_engine", [], "images").message;
-    expect(message).toBe("Reading images needs a cloud key.");
+    expect(message).toBe("Reading images needs a cloud model set up under Cloud models in Settings.");
     expect(message).not.toBe(failureMessage("no_engine").message);
   });
 });

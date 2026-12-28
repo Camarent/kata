@@ -1,30 +1,28 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { RelayCall } from "../src/coreClientRelay";
+import type { RelayCall, RelayRouteEntry } from "../src/coreClientRelay";
 import { RELAY_ANSWER_BUDGET_MS } from "../src/config";
 import { DEFAULT_LOCAL_MODEL_SETTINGS } from "../src/localModel";
 import type { NeutralRequest } from "../src/neutral";
 import { runRoute, type RouteDeps } from "../src/engineRoute";
-import type { Schemas } from "../src/generated/coreApi";
+import { storedSetups, twoSetups } from "./routeSetups";
 
 const CLOUD_BASE = "https://cloud.test/v1";
 const LOCAL_HOST = "http://127.0.0.1:";
 const LOCAL_DEADLINE_MS = 20;
 const STORED_KEY_MODEL = "stored-model";
-const LOCAL_ENTRY: Schemas["RouteEntry"] = {
+const LOCAL_ENTRY: RelayRouteEntry = {
   tier: "kata-m",
   engine: "local",
-  model: "kata-m",
   deadline_ms: LOCAL_DEADLINE_MS,
 };
-const CLOUD_ENTRY: Schemas["RouteEntry"] = {
+const CLOUD_ENTRY: RelayRouteEntry = {
   tier: "kata-c",
   engine: "cloud",
-  model: "cloud-model",
   deadline_ms: 5000,
 };
 
 /** How the fake local server answers its chat call. */
-type LocalMode = "refuse" | "never" | "busy" | "empty";
+type LocalMode = "refuse" | "never" | "busy" | "empty" | "answer";
 /** How the fake cloud host answers: a reply, or HTTP 500 every time. */
 type CloudMode = "ok" | "fail";
 
@@ -69,7 +67,7 @@ function request(temperature: number | null = null): NeutralRequest {
 }
 
 function call(
-  entries: readonly Schemas["RouteEntry"][],
+  entries: readonly RelayRouteEntry[],
   target: "local" | "cloud",
 ): RelayCall {
   return {
@@ -77,7 +75,7 @@ function call(
     leaseExpiresAt: "2030-01-01T00:00:00Z",
     request: request(),
     target,
-    route: { entries: [...entries], cloud_retry_backoff_ms: 0 },
+    route: { entries: [...entries], cloud_retry_backoff_ms: 0, level: "quick" },
   };
 }
 
@@ -101,10 +99,12 @@ function localChat(
       return Promise.resolve(new Response("busy", { status: 503 }));
     case "empty":
       return Promise.resolve(json({ choices: [{ message: { content: "" } }] }));
+    case "answer":
+      return Promise.resolve(chatOk());
   }
 }
 
-function harness(local: LocalMode, cloud: CloudMode, startedAt = 0): Harness {
+function harness(local: LocalMode, cloud: CloudMode, startedAt = 0, gateWaitMs = 0): Harness {
   const state = { nowMs: 0 };
   const urls: string[] = [];
   const cloudBodies: string[] = [];
@@ -132,13 +132,17 @@ function harness(local: LocalMode, cloud: CloudMode, startedAt = 0): Harness {
     clock: { now: () => state.nowMs },
     cache: { model: {} },
     settings: DEFAULT_LOCAL_MODEL_SETTINGS,
-    key: {
-      kind: "openai",
-      model: STORED_KEY_MODEL,
-      apiKey: "sk-test-key",
-      baseUrl: CLOUD_BASE,
-    },
+    setups: storedSetups(STORED_KEY_MODEL, CLOUD_BASE),
     startedAt,
+    // A gate whose turn comes after gateWaitMs on the clock, as a wait for the cloud lane does.
+    ...(gateWaitMs > 0
+      ? {
+          cloudGate: <T>(run: () => Promise<T>): Promise<T> => {
+            state.nowMs += gateWaitMs;
+            return run();
+          },
+        }
+      : {}),
   };
   return { deps, urls, cloudBodies, cloudStartsMs };
 }
@@ -173,7 +177,7 @@ describe("runRoute: local entry fails, cloud entry answers", () => {
         result: { engine: "cloud", text: "answer" },
       });
       expect(run.attempts).toEqual([{ reason, tier: "kata-m" }]);
-      expect(cloudModels(h)).toEqual(["cloud-model"]);
+      expect(cloudModels(h)).toEqual([STORED_KEY_MODEL]);
       expect(h.cloudStartsMs).toHaveLength(1);
       expect(h.cloudStartsMs[0]).toBeLessThanOrEqual(LOCAL_DEADLINE_MS);
     },
@@ -220,7 +224,46 @@ describe("runRoute: cloud entry timeout and temperature", () => {
     const h = harness("refuse", "ok");
     await runRoute(call([CLOUD_ENTRY], "cloud"), request(0.7), h.deps);
     expect(h.cloudBodies).toHaveLength(1);
-    expect(JSON.parse(h.cloudBodies[0] ?? "{}")).not.toHaveProperty("temperature");
+    expect(JSON.parse(h.cloudBodies[0] ?? "{}")).not.toHaveProperty(
+      "temperature",
+    );
+  });
+});
+
+describe("runRoute: a cloud turn out of budget does not end the chain", () => {
+  const GATE_ENTRY: RelayRouteEntry = {
+    tier: "kata-c",
+    engine: "cloud",
+    deadline_ms: 60000,
+  };
+
+  it("runs a later local entry when the cloud gate turn leaves too little budget for a cloud call", async () => {
+    const h = harness("answer", "ok", 0, 150000);
+    h.deps.order = "cloud";
+    const run = await runRoute(
+      call([GATE_ENTRY, LOCAL_ENTRY], "local"),
+      request(),
+      h.deps,
+    );
+    expect(run.outcome).toMatchObject({
+      kind: "ok",
+      result: { engine: "local", text: "answer" },
+    });
+    expect(h.cloudBodies).toHaveLength(0);
+    expect(run.attempts).toEqual([]);
+  });
+
+  it("reports the engine timeout when no entry after the cloud timeout answers", async () => {
+    const h = harness("refuse", "ok", 0, 150000);
+    h.deps.order = "cloud";
+    const run = await runRoute(
+      call([GATE_ENTRY, LOCAL_ENTRY], "local"),
+      request(),
+      h.deps,
+    );
+    expect(run.outcome).toEqual({ kind: "failure", reason: "timeout" });
+    expect(run.attempts).toEqual([]);
+    expect(h.cloudBodies).toHaveLength(0);
   });
 });
 
@@ -258,5 +301,70 @@ describe("runRoute: cloud failures", () => {
     expect(run.outcome).toEqual({ kind: "failure", reason: "cloud_error" });
     expect(run.attempts).toEqual([{ reason: "cloud_error", tier: "kata-c" }]);
     expect(h.cloudBodies.length).toBe(2);
+  });
+});
+
+describe("runRoute: attempts stay within the four the core accepts", () => {
+  it("holds two local entries and two setups when the chain names two tiers of each engine", async () => {
+    const h = harness("refuse", "fail");
+    h.deps.setups = twoSetups(STORED_KEY_MODEL, CLOUD_BASE, `${CLOUD_BASE}/second`);
+    const run = await runRoute(
+      call([LOCAL_ENTRY, LOCAL_ENTRY, CLOUD_ENTRY, CLOUD_ENTRY], "local"),
+      request(),
+      h.deps,
+    );
+    expect(run.attempts.map((attempt) => attempt.tier)).toEqual(["kata-m", "kata-m", "kata-c", "kata-c"]);
+  });
+});
+
+describe("runRoute: cloud entry calls the model of the person's level entry", () => {
+  it("a route entry that names another model still sends the stored model", async () => {
+    const h = harness("refuse", "ok");
+    const entry: RelayRouteEntry = {
+      tier: "kata-c",
+      engine: "cloud",
+      model: "cloud-model",
+      deadline_ms: 5000,
+    };
+    await runRoute(call([entry], "cloud"), request(), h.deps);
+    expect(cloudModels(h)).toEqual([STORED_KEY_MODEL]);
+  });
+
+  it("an entry with no model field sends the stored model", async () => {
+    const h = harness("refuse", "ok");
+    const entry: RelayRouteEntry = {
+      tier: "kata-c",
+      engine: "cloud",
+      deadline_ms: 5000,
+    };
+    await runRoute(call([entry], "cloud"), request(), h.deps);
+    expect(cloudModels(h)).toEqual([STORED_KEY_MODEL]);
+  });
+
+  it("the posted result names the stored model in usage.model", async () => {
+    const h = harness("refuse", "ok");
+    const entry: RelayRouteEntry = {
+      tier: "kata-c",
+      engine: "cloud",
+      model: "cloud-model",
+      deadline_ms: 5000,
+    };
+    const run = await runRoute(call([entry], "cloud"), request(), h.deps);
+    expect(run.outcome).toMatchObject({
+      kind: "ok",
+      result: { usage: { model: STORED_KEY_MODEL } },
+    });
+  });
+
+  it("an entry with an empty model sends the stored key model", async () => {
+    const h = harness("refuse", "ok");
+    const entry: RelayRouteEntry = {
+      tier: "kata-c",
+      engine: "cloud",
+      model: "",
+      deadline_ms: 5000,
+    };
+    await runRoute(call([entry], "cloud"), request(), h.deps);
+    expect(cloudModels(h)).toEqual([STORED_KEY_MODEL]);
   });
 });

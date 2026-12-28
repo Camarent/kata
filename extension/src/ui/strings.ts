@@ -415,7 +415,7 @@ export const SCAN_STATUS_COPY = {
   errorCodeLabel: "Error code",
   errorLabel: "Error",
   noReason: "Scan failed for a reason we cannot show. Try again. If it repeats, copy the details below.",
-  noEngine: "No model available. Set up a local model or a cloud key in Settings.",
+  noEngine: "No model available. Set up a local model or a cloud model under Cloud models in Settings.",
   serverUnreachable: "Cannot reach the kata server. Check the server URL in Settings, then try again.",
   scanPageDisabledHint: "Scanning is off for this page. Turn it on in Settings to scan.",
   /** Context line labels of a failure's details block: job id, time and chunk. */
@@ -465,13 +465,13 @@ export const PROVIDER_REASON_COPY = {
   key_rejected: {
     happened: "The cloud provider rejected the key.",
     cause: "The key is wrong, expired or revoked.",
-    next: "Check the key in Settings and save it again.",
+    next: "Check the setup under Cloud models in Settings and save it again.",
     action: "cloudKey",
   },
   model_not_found: {
     happened: "The cloud provider does not know the model.",
     cause: "The model name is wrong or this key cannot use it.",
-    next: "Check the provider and the model in Settings.",
+    next: "Check the provider and the model under Cloud models in Settings.",
     action: "cloudKey",
   },
   too_large: {
@@ -489,7 +489,7 @@ export const PROVIDER_REASON_COPY = {
     happened:
       "The browser does not allow access to the address of the cloud provider.",
     cause: "Access to that address was not granted.",
-    next: "Open the cloud key page in Settings and press Test key to allow it.",
+    next: "Open Cloud models in Settings and press Test models to allow it.",
     action: "cloudKey",
   },
 } as const satisfies Record<
@@ -548,8 +548,8 @@ export const FAILURE_PENDING_COPY = {
   },
   relay_timeout_no_cloud_key: {
     happened: "The PC worker did not answer in time.",
-    cause: "No cloud key was set, so there was no fallback to a cloud model.",
-    next: "Add a cloud key in Settings, then try again.",
+    cause: "No cloud model was set up, so there was no fallback to a cloud model.",
+    next: "Set up a cloud model under Cloud models in Settings, then try again.",
     action: "cloudKey",
   },
   model_error: {
@@ -569,9 +569,9 @@ export const FAILURE_PENDING_COPY = {
     next: "Start the provider on the PC worker, then try again.",
   },
   no_cloud_key: {
-    happened: "No Anthropic key is set.",
-    cause: "This step needs a cloud key and none is saved.",
-    next: "Add your key under Settings, Cloud key.",
+    happened: "No cloud model is set up.",
+    cause: "This step needs a cloud model and none is set up.",
+    next: "Add a setup under Cloud models in Settings.",
     action: "cloudKey",
   },
   // Placeholder wording: the error-messages stage owns the wording of this line.
@@ -594,7 +594,7 @@ export const FAILURE_PENDING_COPY = {
   bad_key: {
     happened: "The Anthropic key was refused.",
     cause: "The key is wrong, revoked or out of credit.",
-    next: "Check the key in Settings and save it again.",
+    next: "Check the setup under Cloud models in Settings and save it again.",
     action: "cloudKey",
   },
   network: {
@@ -1033,48 +1033,30 @@ export const TEXT_SETTINGS_HOME = [
   "Appearance",
   "Allowed sources",
   "Ignored words and topics",
-  "Cloud key",
+  "Cloud models",
 ] as const;
 
 /** Cloud key settings page: the key field, its buttons, the stored-key line, usage and notices. */
 export const TEXT_CLOUD_KEY = {
-  title: "Cloud key",
-  label: "API key",
-  providerLabel: "Provider",
   kindAnthropic: "Anthropic",
   kindOpenai: "OpenAI-compatible",
-  modelLabel: "Model",
-  baseUrlLabel: "Base URL",
   engineOrderLabel: "Engine order",
   engineAuto: "Automatic",
   engineLocalFirst: "Local first",
   engineCloudFirst: "Cloud first",
-  save: "Save key",
-  test: "Test key",
-  clear: "Clear key",
   back: "Back to settings",
-  none: "No key saved.",
-  storedAs: "Stored key:",
   storage:
     "The key is stored in this browser profile and anyone with access to this browser profile can read it.",
   usageTitle: "Add-on tokens today",
-  emptyKey: "Enter the API key to save it.",
-  emptyModel: "Enter the model name to save it.",
-  needsAccess:
-    "Access to the provider's site was not granted. The key is not saved.",
   saved: "Key saved.",
-  cleared: "Key cleared.",
-  noKeyToTest: "No key saved to test.",
-  testOk: "The key works.",
-  testModel: "The key works, but the provider refused the model name.",
   engineStatusLast: "Last answered by:",
   engineStatusLocal: "local model",
   engineStatusCloud: "cloud",
   engineStatusNone: "No call yet",
   engineMissingLocal: "No local model reachable",
-  engineMissingCloud: "No cloud key saved",
-  engineMissingBoth: "No local model reachable and no cloud key saved",
-  engineMissingImages: "Reading images needs a cloud key.",
+  engineMissingCloud: "No cloud model set up",
+  engineMissingBoth: "No local model reachable and no cloud model set up",
+  engineMissingImages: "Reading images needs a cloud model set up under Cloud models in Settings.",
   engineMissingPermission: "Press Save in Settings to allow this host",
   engineMissingLocalPermission:
     "The local model host is not allowed in this browser. Press Save in Settings to allow it.",

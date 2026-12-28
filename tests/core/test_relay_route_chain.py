@@ -92,16 +92,68 @@ def test_cloud_lease_with_local_disabled_routes_through_mid_only(
         body = _lease(client, ana)
 
     assert body["route"] == {
+        "level": "strong",
         "entries": [
             {
                 "tier": "mid",
                 "engine": "cloud",
-                "model": "claude-sonnet-5-6",
                 "deadline_ms": 90000,
             }
         ],
         "cloud_retry_backoff_ms": 2000,
     }
+
+
+def test_leased_route_holds_level_and_no_configured_model_name(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    _, ana = _queue_scan_extract(client, db, cfg)
+
+    with _config_override(client, _with_local_enabled(True)):
+        resp = client.get("/relay/next", params={"target": "cloud", "format": 2}, headers=ana)
+
+    assert resp.status_code == 200
+    assert "claude-sonnet-5-6" not in resp.text
+    assert "claude-haiku-5-5" not in resp.text
+    assert resp.json()["route"]["level"] == "strong"
+
+
+def test_tag_call_leases_with_quick_level(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    ana_id, ana = bearer_and_user(db, "ana")
+    resp = client.post(
+        "/relay/calls",
+        json={"user_id": ana_id, "request": _neutral("cloud", "tag"), "target": "cloud"},
+        headers=worker_headers(cfg),
+    )
+    assert resp.status_code == 200
+
+    with _config_override(client, _with_local_enabled(True)):
+        body = _lease(client, ana)
+
+    assert body["route"]["level"] == "quick"
+
+
+def test_class_with_chain_but_no_level_gets_no_route_and_still_leases(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    base = _with_local_enabled(True)
+    chains = {**base.sections["model_chains"], "mystery": ["kata-l", "low"]}
+    no_level_cfg = Config(sections={**base.sections, "model_chains": chains})
+    ana_id, ana = bearer_and_user(db, "ana")
+    resp = client.post(
+        "/relay/calls",
+        json={"user_id": ana_id, "request": _neutral("cloud", "mystery"), "target": "cloud"},
+        headers=worker_headers(cfg),
+    )
+    assert resp.status_code == 200
+
+    with _config_override(client, no_level_cfg):
+        body = _lease(client, ana)
+
+    assert body["id"] == resp.json()["id"]
+    assert body["route"] is None
 
 
 def test_cloud_lease_with_local_enabled_routes_kata_m_then_mid(

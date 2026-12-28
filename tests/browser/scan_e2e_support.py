@@ -34,8 +34,8 @@ from kata_worker.loop import run_forever
 PAGE_PATH = "/scan_once.html"
 SCAN_BUTTON_SELECTOR = "section.scan-results button.scan-page"
 CONCEPT_NAMES = ("Photosynthesis", "Chlorophyll")
-# The cloud key the add-on reads (extension/src/cloudKey.ts), pointed at the fake.
-CLOUD_KEY_STORAGE_KEY = "cloudKey"
+# The cloud setups the add-on reads (extension/src/cloudSetups.ts), pointed at the fake: one setup in both level lists.
+CLOUD_SETUPS_STORAGE_KEY = "cloudSetups"
 CLOUD_KEY = {
     "apiKey": "sk-ant-api03-browser-test",
     "kind": "anthropic",
@@ -70,6 +70,12 @@ PLAN = LinePlan(
 CONCEPT_TEXTS_SCRIPT = "return [...document.querySelectorAll('section.scan-results li.graph-concept')].map((n) => n.textContent);"
 PAGE_CHANGE_SCRIPT = "document.querySelector('#lesson').appendChild(document.createElement('div'));"
 STRIP_STATE_SCRIPT = "return document.querySelector('.scan-strip-state')?.textContent ?? '';"
+
+
+def cloud_setups(base_url):
+    setup = {"id": "setup-main", "name": "Main", "kind": CLOUD_KEY["kind"], "baseUrl": base_url, "apiKey": CLOUD_KEY["apiKey"]}
+    entry = {"setupId": "setup-main", "model": CLOUD_KEY["model"], "limitField": "max_tokens", "readsImages": None}
+    return {"setups": [setup], "levels": {"quick": [entry], "strong": [entry]}}
 
 
 @pytest.fixture
@@ -185,7 +191,7 @@ def open_page_and_signed_in_panel(
     sign_in_panel(driver, oidc_core, fake_idp.issuer)
     wait_until(driver, PANEL_WAIT_SECONDS, lambda d: d.find_elements("css selector", "nav.tabs"))
     reply = driver.execute_async_script(
-        SEED_SCRIPT, CLOUD_KEY_STORAGE_KEY, {**CLOUD_KEY, "baseUrl": anthropic}
+        SEED_SCRIPT, CLOUD_SETUPS_STORAGE_KEY, cloud_setups(anthropic)
     )
     assert reply == {"ok": True}, reply
     driver.switch_to.window(page)

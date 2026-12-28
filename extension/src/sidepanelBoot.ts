@@ -12,10 +12,12 @@ import { panelSend } from "./panelSend";
 import { loadPanelCourses, loadPanelLists } from "./sidepanelCourse";
 import { coursePoll } from "./coursePoll";
 import { ENGINE_MISSING_STORAGE_KEY, loadEngineMissing, loadModelFallback } from "./engineStatus";
+import { answeredByStorageKey, loadAnsweredByLevels } from "./answeredBy";
+import { CLOUD_LEVELS } from "./cloudSetups";
 import { loadLocalModelSettings } from "./localModel";
 import { localModelHandlers } from "./sidepanelLocalModel";
 import { linkProbe } from "./sidepanelLink";
-import { cloudKeyHandlers } from "./sidepanelCloudKey";
+import { cloudSetupsHandlers } from "./sidepanelCloudSetups";
 import { requestActiveSite, settingsPageHandlers } from "./sidepanelSettings";
 import { SETTINGS_KEYS, SettingsStore, type Theme } from "./settingsStore";
 import type { AddonModelUsage } from "./coreClientUsage";
@@ -84,6 +86,7 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
     tab: "scan",
     courses: [],
     storedEngineMissing: await loadEngineMissing(api.storage.local),
+    answeredBy: await loadAnsweredByLevels(api.storage.local),
     localModel: {
       settings: await loadLocalModelSettings(api.storage.local),
       probe: null,
@@ -109,13 +112,14 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
   }
 
   const localModel = localModelHandlers({ area: api.storage.local, fetchFn: fetch, permissions: api.permissions, state, draw });
-  const cloudKey = cloudKeyHandlers({
+  const cloudKey = cloudSetupsHandlers({
     area: api.storage.local,
     fetchFn: fetch,
     permissions: api.permissions,
     state,
     draw,
     loadUsage: () => send<AddonModelUsage[]>({ type: "panel:cloudUsage" }),
+    newId: () => globalThis.crypto.randomUUID(),
   });
   // The sign-out confirm calls the panel's onDisconnect, built next; it runs only on a click, after the build.
   const settingsPages = settingsPageHandlers({
@@ -155,6 +159,15 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
     if (changes[ENGINE_MISSING_STORAGE_KEY] === undefined) return;
     void loadEngineMissing(api.storage.local).then((missing) => {
       state.storedEngineMissing = missing;
+      draw();
+    });
+  });
+
+  // A cloud level's answered-by record changed: re-read both levels so the Scan tab lines follow.
+  api.storage.onChanged?.addListener((changes) => {
+    if (!CLOUD_LEVELS.some((level) => changes[answeredByStorageKey(level)] !== undefined)) return;
+    void loadAnsweredByLevels(api.storage.local).then((levels) => {
+      state.answeredBy = levels;
       draw();
     });
   });

@@ -10,6 +10,8 @@ import type { PanelState, PanelStatus, ScanFailure } from "./sidepanelState";
 import { SCAN_EXTRACT_WINDOW } from "./conceptScan";
 import type { GraphPageOut, GraphTopicOut } from "./coreClient";
 import { renderGraphView, type GraphViewData } from "./ui/panel/graphView";
+import { CLOUD_LEVELS } from "./cloudSetups";
+import { answeredByText } from "./ui/answeredByStrings";
 import { MatchSection } from "./ui/panel/matchQuestion";
 import { mountPreact } from "./ui/jsx/mount";
 import { keptElement, syncChildren } from "./ui/jsx/keptHosts";
@@ -208,6 +210,11 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
   // A stored engine note means no engine ran for the last call: matching is paused, and the note names why.
   const missing = state.storedEngineMissing ?? null;
   if (missing !== null) tabNodes.push(el("p", `${SCAN_STATE_STRINGS.matchPaused} ${ENGINE_MISSING_TEXT[missing]}`, "match-paused"));
+  // One line per cloud level with a stored answer: the setup that answered it, or why every try failed.
+  for (const level of CLOUD_LEVELS) {
+    const answer = state.answeredBy?.[level];
+    if (answer !== undefined) tabNodes.push(el("p", answeredByText(level, answer), "answered-by"));
+  }
   // The status line is the strip's job while a strip exists; without one, the line keeps the state word.
   if (failure === null && state.scan === undefined) tabNodes.push(el("p", statusText(state.status), "status"));
   // The status slot is the first child, above the Scan page button, and only when it has a node.

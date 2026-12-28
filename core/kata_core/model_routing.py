@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from kata_core.config import Config, ConfigError
 
@@ -19,6 +19,26 @@ ENGINES = frozenset({LOCAL_ENGINE, CLOUD_ENGINE})
 # Longest the relay answer may take: the deadlines of one chain must add up to no more than this.
 ANSWER_BUDGET_SECONDS = 195
 TIER_FIELDS = ("engine", "model", "deadline_seconds", "soft_limit_tokens", "soft_limit_calls")
+Level = Literal["quick", "strong"]
+QUICK_LEVEL: Level = "quick"
+STRONG_LEVEL: Level = "strong"
+# The one map from task class to the level the add-on runs it at. The add-on maps a level to the
+# person's own model; the core never names a model in a route.
+TASK_LEVELS: Mapping[str, Level] = {
+    "scan_extract": STRONG_LEVEL,
+    "tutor": STRONG_LEVEL,
+    "exam_analyse": STRONG_LEVEL,
+    "vision": STRONG_LEVEL,
+    "tag": QUICK_LEVEL,
+    "explain": QUICK_LEVEL,
+    "summary": QUICK_LEVEL,
+    "batch": QUICK_LEVEL,
+    "generate_course": QUICK_LEVEL,
+    "scan_classify": QUICK_LEVEL,
+    "scan_match": QUICK_LEVEL,
+    "quiz_generate": QUICK_LEVEL,
+    "study_quick": QUICK_LEVEL,
+}
 
 
 class RoutingError(ConfigError):
@@ -147,3 +167,10 @@ def resolve_chain(routing: Routing, task_class: str) -> tuple[Tier, ...]:
     if not routing.local_enabled:
         tiers = [tier for tier in tiers if tier.engine == CLOUD_ENGINE]
     return tuple(tiers)
+
+
+def level_of(task_class: str) -> Level:
+    """The level (quick or strong) of one task class. Raises RoutingError for a class with no level."""
+    if task_class not in TASK_LEVELS:
+        raise RoutingError(f"task class {task_class} has no level in TASK_LEVELS")
+    return TASK_LEVELS[task_class]

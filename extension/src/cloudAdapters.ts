@@ -1,6 +1,8 @@
 import { ANTHROPIC_API_VERSION, RELAY_MAX_ANSWER_BYTES } from "./config";
-import type { CloudFetch } from "./cloudCall";
 import { isRecord, type CloudKind, type NeutralRequest, type NeutralUsage } from "./neutral";
+
+/** The fetch the adapters call: a narrow type so tests pass a typed fake. */
+export type CloudFetch = (url: string, init: RequestInit) => Promise<Response>;
 
 export type AdapterFailureReason =
   | "model_error"
@@ -15,14 +17,20 @@ export type AdapterFailureReason =
 /**
  * A failure. connectionDropped is set only when the fetch or the body read threw while the signal was
  * not aborted: the server refused or dropped the connection, so the same call may succeed on a retry.
- * status is the HTTP status when the provider sent a reply.
+ * status is the HTTP status when the provider sent a reply. limitFieldRejected is set only by the
+ * OpenAI-compatible adapter, when its 400 reply names max_completion_tokens as the rejected field.
  */
 export type AdapterOutcome =
   | { kind: "ok"; text: string; usage: NeutralUsage | null }
-  | { kind: "failure"; reason: AdapterFailureReason; connectionDropped?: true; status?: number };
+  | { kind: "failure"; reason: AdapterFailureReason; connectionDropped?: true; status?: number; limitFieldRejected?: true };
+
+type FailureOutcome = Extract<AdapterOutcome, { kind: "failure" }>;
+
+/** The OpenAI-compatible key that carries the output token limit. */
+export type LimitField = "max_tokens" | "max_completion_tokens";
 
 /** What an adapter needs to reach its provider. The key goes into request headers only. */
-export type AdapterConfig = { baseUrl: string; model: string; key: string };
+export type AdapterConfig = { baseUrl: string; model: string; key: string; limitField?: LimitField };
 
 /** Optional behaviour of one call. A call that passes none behaves as before. */
 type AdapterCallOptions = {
@@ -52,11 +60,14 @@ type Posted =
       reason: AdapterFailureReason;
       status?: number;
       temperatureRejected?: boolean;
+      limitFieldRejected?: boolean;
       connectionDropped?: true;
     };
 
 /** A 400 reply whose body contains this text says the model refuses the temperature field. */
 const TEMPERATURE_REJECTED_MARKER = "temperature";
+/** A 400 reply whose body contains this text says the model refuses max_tokens: use max_completion_tokens. */
+const LIMIT_FIELD_REJECTED_MARKER = "max_completion_tokens";
 const BAD_REQUEST_STATUS = 400;
 const RATE_LIMITED_STATUS = 429;
 const SERVER_ERROR_MIN_STATUS = 500;
@@ -152,8 +163,10 @@ async function post(
     if (bodyDefault !== undefined) {
       const errorText = await readCapped(response).catch(() => null);
       const reason = (errorText === null ? null : reasonFromBody(errorText)) ?? bodyDefault;
-      const rejected = status === BAD_REQUEST_STATUS && errorText !== null && errorText.includes(TEMPERATURE_REJECTED_MARKER);
-      return { kind: "failure", reason, status, temperatureRejected: rejected };
+      const badRequest = status === BAD_REQUEST_STATUS && errorText !== null;
+      const rejected = badRequest && errorText.includes(TEMPERATURE_REJECTED_MARKER);
+      const limitRejected = badRequest && errorText.includes(LIMIT_FIELD_REJECTED_MARKER);
+      return { kind: "failure", reason, status, temperatureRejected: rejected, limitFieldRejected: limitRejected };
     }
     if (!response.ok) return { kind: "failure", reason: "model_error", status };
     const text = await readCapped(response);
@@ -189,7 +202,7 @@ async function postWithRetry(
 }
 
 /** The adapter outcome of a failed post; the connection-level flag and the HTTP status are kept only when set. */
-function failedOutcome(posted: Extract<Posted, { kind: "failure" }>): AdapterOutcome {
+function failedOutcome(posted: Extract<Posted, { kind: "failure" }>): FailureOutcome {
   const status = posted.status === undefined ? {} : { status: posted.status };
   if (posted.connectionDropped === true) {
     return { kind: "failure", reason: posted.reason, connectionDropped: true, ...status };
@@ -209,7 +222,7 @@ function parseJsonObject(text: string): Record<string, unknown> | null {
 }
 
 /** Longest model name a usage record keeps; a longer name is cut to this many characters. */
-const USAGE_MODEL_MAX_CHARS = 100;
+export const USAGE_MODEL_MAX_CHARS = 100;
 
 /**
  * Token counts under the provider's key names, with the model that answered: the reply's model field,
@@ -315,8 +328,11 @@ const anthropicAdapter: CloudAdapter = {
   },
 };
 
-/** OpenAI Chat Completions body: an image is an image_url data: URL, placed before the text. */
-function openaiBody(request: NeutralRequest, model: string): Record<string, unknown> {
+/** The limit field when the config names none: the classic max_tokens key. */
+const DEFAULT_LIMIT_FIELD: LimitField = "max_tokens";
+
+/** OpenAI Chat Completions body: an image is an image_url data: URL, placed before the text. The limit key is limitField. */
+function openaiBody(request: NeutralRequest, model: string, limitField: LimitField): Record<string, unknown> {
   const userContent =
     request.images.length === 0
       ? request.user
@@ -335,7 +351,7 @@ function openaiBody(request: NeutralRequest, model: string): Record<string, unkn
       { role: "system", content: request.system },
       { role: "user", content: userContent },
     ],
-    max_tokens: request.max_tokens,
+    [limitField]: request.max_tokens,
     ...temperatureField(request),
   };
 }
@@ -366,13 +382,15 @@ const openaiAdapter: CloudAdapter = {
       fetchFn,
       `${config.baseUrl}/chat/completions`,
       headers,
-      openaiBody(body, config.model),
+      openaiBody(body, config.model, config.limitField ?? DEFAULT_LIMIT_FIELD),
       signal,
       options,
     );
-    return posted.kind === "failure"
-      ? failedOutcome(posted)
-      : parseOpenAiReply(posted.text, config.model, posted.status);
+    if (posted.kind === "failure") {
+      const outcome = failedOutcome(posted);
+      return posted.limitFieldRejected === true ? { ...outcome, limitFieldRejected: true } : outcome;
+    }
+    return parseOpenAiReply(posted.text, config.model, posted.status);
   },
 };
 

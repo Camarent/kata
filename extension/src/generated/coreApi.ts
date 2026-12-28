@@ -147,8 +147,8 @@ export interface Schemas {
   ResultIn: { passed: boolean; picked_topic_ids: number[]; result_date: string; score: string; };
   ResultRequest: { category: string; topic: string; };
   ReviewConceptOut: { added_at: string; concept_id: number; label: string; last_viewed_at: string | null; relevance: number; state: string; };
-  RouteEntry: { deadline_ms: number; engine: string; model: string; tier: string; };
-  RouteResponse: { cloud_retry_backoff_ms: number; entries: Schemas["RouteEntry"][]; };
+  RouteEntry: { deadline_ms: number; engine: string; tier: string; };
+  RouteResponse: { cloud_retry_backoff_ms: number; entries: Schemas["RouteEntry"][]; level: "quick" | "strong"; };
   RuleOut: { container: string; groupBy: string | null; id: string; option: string; picked: string; question: string; };
   RulesOut: { rules: Schemas["RuleOut"][]; version: number; };
   ScanConceptOut: { conceptId: number; label: string; state: "new" | "learning" | "known"; };

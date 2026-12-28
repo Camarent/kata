@@ -15,7 +15,7 @@ import pytest
 
 from browser.panel_page import panel_url
 from browser.signed_in import SEED_SCRIPT
-from browser.stub_core import NO_CONTENT, HeldReply
+from browser.stub_core import NO_CONTENT, HeldReply, StatusReply
 from tests.browser.proto_seed import (
     CONCEPT_BY_ID,
     COURSE_TITLE,
@@ -24,7 +24,12 @@ from tests.browser.proto_seed import (
     TRACK_DEADLINE,
     TRACK_NAME,
 )
-from tests.browser.proto_shots import assert_selector_inside_window, shoot_widths, signed_in_panel
+from tests.browser.proto_shots import (
+    RECT_IN_WINDOW_SCRIPT,
+    assert_selector_inside_window,
+    shoot_widths,
+    signed_in_panel,
+)
 from tests.browser.shots import load_shot_plan
 
 PLAN = load_shot_plan()
@@ -141,6 +146,122 @@ entry.querySelector('input[name="score"]').value = '85';
 entry.querySelector('wa-button.save-result').click();
 """
 
+CLOUD_SCREENS = frozenset(
+    {"settings-cloud-setups", "settings-cloud-setup-edit", "settings-cloud-test", "scan-answered-by"}
+)
+CLOUD_KEY = "sk-ant-api03-browser-test"
+# A setup name of 40 characters (extension/src/cloudSetups.ts MAX_SETUP_NAME_CHARS) and a long address: the wrap check.
+LONG_SETUP_NAME = "Anthropic team account, billing copy 001"
+assert len(LONG_SETUP_NAME) == 40, LONG_SETUP_NAME
+# The provider paths the stub answers; each setup's base URL is the stub address plus one of them.
+TEAM_PATH = "/providers/team-billing-gateway-region-eu-west"
+BACKUP_PATH = "/providers/backup"
+FORMAT_PATH = "/providers/format-check"
+MESSAGES_SUFFIX = "/v1/messages"
+CLOUD_MODEL = "claude-haiku-5-5"
+CLOUD_SETUPS_KEY = "cloudSetups"
+# Stored answers of the quick and strong levels: the first try failed on a rejected key, the next one answered.
+ANSWERED_QUICK = {
+    "kind": "answered",
+    "setupName": LONG_SETUP_NAME,
+    "model": CLOUD_MODEL,
+    "at": 1767225600000,
+    "because": {"setupName": "Backup", "reason": "key_rejected"},
+}
+ANSWERED_STRONG = {
+    "kind": "failed",
+    "tries": [{"setupName": "Backup", "model": CLOUD_MODEL, "reason": "key_rejected"}],
+    "at": 1767225600000,
+}
+CLOUD_TEXT = {"id": "msg_stub", "type": "message", "role": "assistant", "model": CLOUD_MODEL}
+CLOUD_PROVIDER_ROUTES: dict[str, Any] = {
+    f"{TEAM_PATH}/ok{MESSAGES_SUFFIX}": {
+        **CLOUD_TEXT,
+        "content": [{"type": "text", "text": "OK"}],
+        "stop_reason": "end_turn",
+        "usage": {"input_tokens": 1, "output_tokens": 1},
+    },
+    f"{BACKUP_PATH}/bad{MESSAGES_SUFFIX}": StatusReply(
+        401, {"type": "error", "error": {"type": "authentication_error", "message": "invalid x-api-key"}}
+    ),
+    f"{FORMAT_PATH}/warn{MESSAGES_SUFFIX}": {
+        **CLOUD_TEXT,
+        "content": [],
+        "stop_reason": "end_turn",
+        "usage": {"input_tokens": 1, "output_tokens": 0},
+    },
+}
+# Per screen: the selectors whose every match must lie inside the window at each size.
+CLOUD_INSIDE_WINDOW: dict[str, tuple[str, ...]] = {
+    "settings-cloud-setups": ("section.cloud-setups", "section.cloud-level", "p.answered-by"),
+    "settings-cloud-setup-edit": ("section.cloud-setups", "form.cloud-setup-form"),
+    "settings-cloud-test": ("section.cloud-setups", "section.cloud-level", "li.cloud-test-result", "p.answered-by"),
+    "scan-answered-by": ("p.answered-by",),
+}
+
+
+def _cloud_setup(setup_id: str, name: str, base_url: str) -> dict[str, Any]:
+    return {"id": setup_id, "name": name, "kind": "anthropic", "baseUrl": base_url, "apiKey": CLOUD_KEY}
+
+
+def _cloud_entry(setup_id: str) -> dict[str, Any]:
+    return {"setupId": setup_id, "model": CLOUD_MODEL, "limitField": "max_tokens", "readsImages": None}
+
+
+def _cloud_storage(screen: str, base_url: str) -> list[tuple[str, Any]]:
+    """The storage a cloud screen starts from: two setups (one in the quick list, two in the strong list).
+
+    The test screen adds a third setup that answers with no content, and fills both lists for its test run.
+    """
+    if screen not in CLOUD_SCREENS:
+        return []
+    team = _cloud_setup("setup-team", LONG_SETUP_NAME, f"{base_url}{TEAM_PATH}/ok")
+    backup = _cloud_setup("setup-backup", "Backup", f"{base_url}{BACKUP_PATH}/bad")
+    setups = [team, backup]
+    quick = [team["id"]]
+    strong = [team["id"], backup["id"]]
+    if screen == "settings-cloud-test":
+        format_setup = _cloud_setup("setup-format", "Format check", f"{base_url}{FORMAT_PATH}/warn")
+        setups.append(format_setup)
+        quick = [team["id"], backup["id"]]
+        strong = [format_setup["id"]]
+    value = {
+        "setups": setups,
+        "levels": {
+            "quick": [_cloud_entry(setup_id) for setup_id in quick],
+            "strong": [_cloud_entry(setup_id) for setup_id in strong],
+        },
+    }
+    return [
+        (CLOUD_SETUPS_KEY, value),
+        ("answeredBy.quick", ANSWERED_QUICK),
+        ("answeredBy.strong", ANSWERED_STRONG),
+    ]
+
+
+# Sub-pixel slack at the window edges: scrollIntoView can leave an element 0.1 px above the top edge.
+EDGE_SLACK_PX = 1
+
+
+def _assert_each_inside(driver: Any, selector: str) -> None:
+    """Assert every element matching selector lies inside the window (light DOM), each one scrolled into view first.
+
+    The width is always checked. The height only when the element fits the window: a section taller than the
+    window scrolls the panel, so its bottom edge is below the window by design.
+    """
+    elements = driver.execute_script("return [...document.querySelectorAll(arguments[0])]", selector)
+    assert elements, f"no element matches {selector}"
+    for element in elements:
+        driver.execute_script("arguments[0].scrollIntoView({block: 'start'});", element)
+        left, top, right, bottom, inner_width, inner_height = driver.execute_script(RECT_IN_WINDOW_SCRIPT, element)
+        assert left >= -EDGE_SLACK_PX and right <= inner_width + EDGE_SLACK_PX, (
+            f"a {selector} is outside the window width {inner_width}: left {left}, right {right}"
+        )
+        if bottom - top <= inner_height:
+            assert top >= -EDGE_SLACK_PX and bottom <= inner_height + EDGE_SLACK_PX, (
+                f"a {selector} is outside the window height {inner_height}: top {top}, bottom {bottom}"
+            )
+
 
 def _click(driver: Any, selector: str) -> None:
     driver.execute_script(f"document.querySelector('{selector}').click()")
@@ -209,7 +330,8 @@ def _open_ignored(driver: Any, wait: Any) -> None:
 
 def _open_cloud_key(driver: Any, wait: Any) -> None:
     # The home row class is open-<page> with the page name as typed (camelCase), so it is open-cloudKey.
-    _open_settings_page(driver, wait, "cloudKey", "section.cloud-key-settings")
+    # The cloud models page replaces the cloud key page: its section marks the page open.
+    _open_settings_page(driver, wait, "cloudKey", "section.cloud-setups")
 
 
 def _open_transcripts(driver: Any, wait: Any) -> None:
@@ -296,7 +418,38 @@ def _course_list(screen: str, course_url: str) -> dict[str, Any]:
     return {**STUB_LIST, "items": [rows[0], rows[1], ready, rows[2]], "total": 4}
 
 
+def _wait_count(wait: Any, selector: str, count: int) -> None:
+    wait.until(lambda d: d.execute_script(f"return document.querySelectorAll('{selector}').length >= {count}"))
+
+
+def _open_cloud_setups(driver: Any, wait: Any) -> None:
+    _open_cloud_key(driver, wait)
+    _wait_present(wait, "section.cloud-setups button.cloud-setup-edit")
+
+
+def _open_cloud_setup_edit(driver: Any, wait: Any) -> None:
+    _open_cloud_setups(driver, wait)
+    _click(driver, "section.cloud-setups button.cloud-setup-edit")
+    _wait_present(wait, "form.cloud-setup-form")
+
+
+def _open_cloud_test(driver: Any, wait: Any) -> None:
+    # The test run answers from the providers of the stub: one result per setup in the level lists.
+    _open_cloud_setups(driver, wait)
+    _click(driver, "section.cloud-levels button.cloud-levels-test")
+    _wait_count(wait, "li.cloud-test-result", 3)
+
+
+def _open_scan_answered_by(driver: Any, wait: Any) -> None:
+    # The stored answers show on the Scan tab, which the panel opens on; the storage is seeded before the panel loads.
+    _wait_present(wait, "p.answered-by")
+
+
 _NAVIGATE: dict[str, Callable[[Any, Any], None]] = {
+    "settings-cloud-setups": _open_cloud_setups,
+    "settings-cloud-setup-edit": _open_cloud_setup_edit,
+    "settings-cloud-test": _open_cloud_test,
+    "scan-answered-by": _open_scan_answered_by,
     "courses": _open_courses,
     "courses-states": _open_courses_states,
     "courses-wait-ended": _open_courses_wait_ended,
@@ -339,7 +492,10 @@ def test_panel_learn_shots(browser_name: str, color_scheme: str, screen: str, dr
         f"/v1/courses/{COURSE_ID}/regenerate-preview": COURSE_PREVIEW,
         # The ignored list page opens only once its rows load (sidepanelIgnored openIgnoredPage).
         "/concepts/ignored": IGNORED_ROWS,
+        # The cloud models page reads today's add-on usage; without an answer it shows an error notice.
+        "/v1/usage": {"addon": []},
         **SCREEN_ROUTES.get(screen, {}),
+        **CLOUD_PROVIDER_ROUTES,
     }
     release_mark = threading.Event()
     routes[MARK_SEND_PATH] = HeldReply(release_mark, MARK_HOLD_SECONDS, NO_CONTENT)
@@ -349,6 +505,9 @@ def test_panel_learn_shots(browser_name: str, color_scheme: str, screen: str, dr
         routes["/v1/courses"] = _course_list(screen, course_url)
         reply = driver.execute_async_script(SEED_SCRIPT, QUEUE_KEY, PENDING_MARKS)
         assert reply == {"ok": True}, reply
+        for key, value in _cloud_storage(screen, base_url):
+            reply = driver.execute_async_script(SEED_SCRIPT, key, value)
+            assert reply == {"ok": True}, reply
 
         def prepare() -> None:
             driver.get(panel_url(browser_name))
@@ -358,6 +517,13 @@ def test_panel_learn_shots(browser_name: str, color_scheme: str, screen: str, dr
             _NAVIGATE[screen](driver, wait)
             for inside in INSIDE_WINDOW.get(screen, ()):
                 assert_selector_inside_window(driver, inside)
+            for each in CLOUD_INSIDE_WINDOW.get(screen, ()):
+                _assert_each_inside(driver, each)
+            if screen in CLOUD_SCREENS:
+                # The stored key never reaches the page text; only the masked form shows part of it.
+                assert not driver.execute_script(
+                    "return document.body.innerText.includes(arguments[0])", CLOUD_KEY
+                ), f"raw cloud key visible on {screen}"
             # Close the tabs the screen opened (Open course) and return to the panel, so the shot and the
             # next size's viewport both act on the panel window.
             _close_new_windows(driver, panel_window, opened_before)

@@ -342,16 +342,17 @@ describe("sub-screens have a way back", () => {
       const cloudKeyHandlers = {
         onOpen: vi.fn(),
         onSave: vi.fn(),
-        onTest: vi.fn(),
-        onClear: vi.fn(),
+        onDelete: vi.fn(),
+        onEngineOrder: vi.fn(),
         onBack: onCloudKeyBack,
+        levelLists: { onSave: vi.fn(), onTest: vi.fn() },
       };
       renderPanel(
         root,
         cloudKey,
         panelHandlers({ cloudKey: cloudKeyHandlers }),
       );
-      root.querySelector<HTMLElement>(".cloud-key-back")?.click();
+      root.querySelector<HTMLElement>(".cloud-setup-back")?.click();
       expect(onCloudKeyBack).toHaveBeenCalledTimes(1);
     } finally {
       root.remove();

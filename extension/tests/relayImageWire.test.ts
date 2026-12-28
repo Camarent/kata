@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adaptersByKind, type AdapterConfig } from "../src/cloudAdapters";
-import type { CloudFetch } from "../src/cloudCall";
+import { adaptersByKind, type AdapterConfig, type CloudFetch } from "../src/cloudAdapters";
 import { CoreClient } from "../src/coreClient";
 import { relayApi } from "../src/coreClientRelay";
 import { parseNeutralRequest } from "../src/neutral";

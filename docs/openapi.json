@@ -4720,7 +4720,7 @@
         "type": "object"
       },
       "RouteEntry": {
-        "description": "One tier of a call's chain, in call order: the tier name, its engine, its model and its deadline.",
+        "description": "One tier of a call's chain, in call order: the tier name, its engine and its deadline. No model name:\nthe add-on picks the model from its own settings.",
         "properties": {
           "deadline_ms": {
             "title": "Deadline Ms",
@@ -4728,10 +4728,6 @@
           },
           "engine": {
             "title": "Engine",
-            "type": "string"
-          },
-          "model": {
-            "title": "Model",
             "type": "string"
           },
           "tier": {
@@ -4742,14 +4738,13 @@
         "required": [
           "tier",
           "engine",
-          "model",
           "deadline_ms"
         ],
         "title": "RouteEntry",
         "type": "object"
       },
       "RouteResponse": {
-        "description": "The chain a call runs through, with the one cloud retry backoff of the routing table.",
+        "description": "The level the call runs at and the chain it runs through, with the one cloud retry backoff of the\nrouting table.",
         "properties": {
           "cloud_retry_backoff_ms": {
             "title": "Cloud Retry Backoff Ms",
@@ -4761,9 +4756,18 @@
             },
             "title": "Entries",
             "type": "array"
+          },
+          "level": {
+            "enum": [
+              "quick",
+              "strong"
+            ],
+            "title": "Level",
+            "type": "string"
           }
         },
         "required": [
+          "level",
           "entries",
           "cloud_retry_backoff_ms"
         ],

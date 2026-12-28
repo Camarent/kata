@@ -9,6 +9,7 @@ import { type RelayAlarmsApi, wireRelayAlarm } from "../src/relayKeepalive";
 import type { EngineName, NeutralRequest } from "../src/neutral";
 import type { StorageArea } from "../src/tokenStore";
 import type { Session } from "../src/types";
+import { LEVEL_ROUTE } from "./routeSetups";
 
 const CORE = "http://core.test";
 const SESSION: Session = { baseUrl: CORE };
@@ -54,7 +55,7 @@ function neutral(target: EngineName): NeutralRequest {
 
 /** A call the core queues for a target, leased to LEASE. */
 function queuedCall(target: EngineName): Queued {
-  return { target, body: { id: 7, lease_expires_at: LEASE, request: JSON.stringify(neutral(target)) } };
+  return { target, body: { id: 7, lease_expires_at: LEASE, request: JSON.stringify(neutral(target)), route: LEVEL_ROUTE } };
 }
 
 /**
@@ -187,7 +188,7 @@ describe("a not-granted non-loopback local host names the missing local permissi
     // Assert
     expect(pass).toBe("served");
     expect(posts(core.sent)).toEqual([
-      { url: `${CORE}/relay/7/fail?lease_expires_at=2026-12-09T10%3A00%3A00%2B00%3A00`, body: { reason: "no_engine" } },
+      { url: `${CORE}/relay/7/fail?lease_expires_at=2026-12-09T10%3A00%3A00%2B00%3A00`, body: { reason: "no_engine", attempts: [{ tier: "low", reason: "no_key" }] } },
     ]);
     expect(await loadEngineMissing(storage)).toBe("local_permission");
     expect(engineFetch).not.toHaveBeenCalled();

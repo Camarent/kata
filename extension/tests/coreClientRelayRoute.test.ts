@@ -47,6 +47,7 @@ const GOOD_ROUTE = {
     },
   ],
   cloud_retry_backoff_ms: 10000,
+  level: "quick",
 };
 
 /** A GET /relay/next answer carrying the given route, as the core sends it. */
@@ -108,6 +109,14 @@ describe("relayApi route check", () => {
         entries: [{ ...GOOD_ROUTE.entries[0], deadline_ms: 0 }],
       },
     ],
+    [
+      "no level",
+      {
+        entries: GOOD_ROUTE.entries,
+        cloud_retry_backoff_ms: GOOD_ROUTE.cloud_retry_backoff_ms,
+      },
+    ],
+    ["an unknown level", { ...GOOD_ROUTE, level: "medium" }],
   ])(
     "takeNext drops a route with %s and keeps the call",
     async (_name, route) => {
@@ -122,6 +131,46 @@ describe("relayApi route check", () => {
       expect(call?.request).toEqual(NEUTRAL);
     },
   );
+
+  it.each(["quick", "strong"])(
+    "takeNext keeps a route of level %s",
+    async (level) => {
+      // Arrange
+      const fake = fakeCoreFetch({
+        "GET /relay/next": leasedWithRoute({ ...GOOD_ROUTE, level }),
+      });
+      const relay = relayApi(clientOver(fake));
+      // Act
+      const call = await relay.takeNext(["cloud"]);
+      // Assert
+      expect(call?.route?.level).toBe(level);
+    },
+  );
+
+  it.each([
+    [
+      "no model",
+      {
+        ...GOOD_ROUTE,
+        entries: [{ tier: "cloud_main", engine: "cloud", deadline_ms: 195000 }],
+      },
+    ],
+    [
+      "an empty model",
+      {
+        ...GOOD_ROUTE,
+        entries: [{ ...GOOD_ROUTE.entries[0], model: "" }],
+      },
+    ],
+  ])("takeNext keeps a route with %s", async (_name, route) => {
+    // Arrange
+    const fake = fakeCoreFetch({ "GET /relay/next": leasedWithRoute(route) });
+    const relay = relayApi(clientOver(fake));
+    // Act
+    const call = await relay.takeNext(["cloud"]);
+    // Assert
+    expect(call?.route?.entries).toEqual(route.entries);
+  });
 
   it("postFailure with reason all_failed and attempts sends both fields", async () => {
     // Arrange

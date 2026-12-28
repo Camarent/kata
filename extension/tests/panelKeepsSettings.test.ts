@@ -3,7 +3,7 @@ import { renderPanel, type PanelHandlers } from "../src/sidepanel";
 import type { PanelState } from "../src/sidepanelState";
 import type { ModelhostResult } from "../src/messages";
 import type { LocalModelView } from "../src/ui/panel/LocalModelForm";
-import type { CloudKeyView } from "../src/ui/panel/CloudKeyForm";
+import { EMPTY_CLOUD_SETUPS_VIEW } from "../src/sidepanelCloudSetups";
 import type { ExamImportConfirmProps } from "../src/ui/panel/examImportConfirm";
 
 const session = { baseUrl: "http://localhost:8000", token: "t" };
@@ -42,7 +42,14 @@ function handlers(overrides: Partial<PanelHandlers> = {}): PanelHandlers {
       onBack: vi.fn(),
     },
     quizSourceAdd: { setAddress: vi.fn(), refuse: vi.fn(), add: vi.fn(async () => {}) },
-    cloudKey: { onOpen: vi.fn(async () => {}), onSave: vi.fn(async () => true), onTest: vi.fn(async () => {}), onClear: vi.fn(async () => {}), onBack: vi.fn() },
+    cloudKey: {
+      onOpen: vi.fn(async () => {}),
+      onSave: vi.fn(async () => true),
+      onDelete: vi.fn(async () => {}),
+      onEngineOrder: vi.fn(),
+      onBack: vi.fn(),
+      levelLists: { onSave: vi.fn(), onTest: vi.fn() },
+    },
     localModel: { onSave: vi.fn(async () => {}), onCheck: vi.fn(async () => {}) },
     examEntry: { onSave: vi.fn(async () => {}), onCancel: vi.fn() },
     examModeResult: { onSave: vi.fn(async () => {}), onDone: vi.fn() },
@@ -172,28 +179,24 @@ describe("settings and models screens survive a redraw", () => {
     expect(polls()).toBe(before);
   });
 
-  it("keeps the cloud key model input's node and typed value across a redraw", () => {
-    const cloudKey: CloudKeyView = {
-      masked: null,
-      usage: [],
-      notice: null,
-      settings: { kind: "openai", model: "gpt", baseUrl: "https://example.test", engineOrder: "auto" },
-      engineStatus: "",
-    };
-    const state: PanelState = { ...modelsState(), settingsPage: "cloudKey", cloudKey };
-    renderPanel(root, state, handlers());
-    const model = root.querySelector<HTMLInputElement>("input.cloud-key-model");
-    if (model === null) throw new Error("cloud key model input missing");
-    model.focus();
-    model.value = "typed-model";
-    model.dispatchEvent(new Event("input", { bubbles: true }));
+  it("keeps the cloud setup form's address input node, typed value and focus across a redraw", async () => {
+    const state: PanelState = { ...modelsState(), settingsPage: "cloudKey", cloudSetups: EMPTY_CLOUD_SETUPS_VIEW };
+    const panel = handlers();
+    renderPanel(root, state, panel);
+    root.querySelector<HTMLButtonElement>("button.cloud-setup-add")?.click();
+    await vi.waitFor(() => expect(root.querySelector("input.cloud-setup-base-url")).not.toBeNull());
+    const address = root.querySelector<HTMLInputElement>("input.cloud-setup-base-url");
+    if (address === null) throw new Error("cloud setup address input missing");
+    address.focus();
+    address.value = "https://typed.example.test";
+    address.dispatchEvent(new Event("input", { bubbles: true }));
 
-    renderPanel(root, { ...state, status: { kind: "scanning" } }, handlers());
+    renderPanel(root, { ...state, status: { kind: "scanning" } }, panel);
 
-    const again = root.querySelector<HTMLInputElement>("input.cloud-key-model");
-    expect(again).toBe(model);
-    expect(again?.value).toBe("typed-model");
-    expect(document.activeElement).toBe(model);
+    const again = root.querySelector<HTMLInputElement>("input.cloud-setup-base-url");
+    expect(again).toBe(address);
+    expect(again?.value).toBe("https://typed.example.test");
+    expect(document.activeElement).toBe(address);
   });
 
   it("keeps the local model host input's node, typed value and focus across a redraw", () => {

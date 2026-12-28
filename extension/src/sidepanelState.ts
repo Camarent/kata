@@ -1,4 +1,5 @@
 import type { EngineMissing } from "./engineStatus";
+import type { AnsweredByLevels } from "./answeredBy";
 import type { ListEditError } from "./ui/panel/listEdit";
 import type { ProposalEmptyReason } from "./ui/panel/examModeProposals";
 import type { ScanUsage } from "./scanUsage";
@@ -10,7 +11,7 @@ import type { ScanGraphInput } from "./coreClientGraph";
 import type { AllowedSource, ExamResult, ListItem, MatchQuestion, MergeReason, NamedList, ReviewSortChoice } from "./coreClientTypes";
 import type { PanelTab, Session } from "./types";
 import type { ConnectionDetailProps } from "./ui/panel/connection";
-import type { CloudKeyView } from "./ui/panel/CloudKeyForm";
+import type { CloudSetupsView } from "./ui/panel/CloudSetupsPage";
 import type { ExamModeProposalRow } from "./ui/panel/examModeProposals";
 import type { ExamImportConfirmProps } from "./ui/panel/examImportConfirm";
 import type { FailureError, ProviderOutcome } from "./ui/failureMessages";
@@ -208,6 +209,8 @@ export interface PanelState {
   engineMissing?: EngineMissing | null;
   /** The stored engine note, kept whether or not a chunk failed: the Scan tab shows matching as paused while it is set. */
   storedEngineMissing?: EngineMissing | null;
+  /** The stored answered-by record of each cloud level; the Scan tab shows one line per level that has one. Unset until boot loads them. */
+  answeredBy?: AnsweredByLevels;
   /** The last background job that ended, done or failed; the jobs line shows it on every tab until the next job starts. */
   lastJob?: JobEnd | null;
   /** Model calls and tokens of the last scan, the difference of the totals before the scan and after its graph load; unset until that load ends. */
@@ -296,8 +299,8 @@ export interface PanelState {
   examReadFailed?: boolean;
   /** Local model settings, last probe and notice; the settings tab draws its section from this. */
   localModel?: LocalModelView;
-  /** Cloud key page: masked key, today's add-on usage and notice; drawn when the cloud key settings page is open. */
-  cloudKey?: CloudKeyView;
+  /** Cloud models page: setups, answered-by lines, usage, Quick and Strong lists and notice; drawn when that page is open. */
+  cloudSetups?: CloudSetupsView;
   /** Values the store-backed settings pages show; read when one of those pages opens. */
   settings?: SettingsView;
   /** Sign-out confirm on the connection page: null or unset shows the page; failed after a refused sign-out. */

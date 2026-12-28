@@ -39,7 +39,6 @@ function handlers(overrides: Partial<PanelHandlers> = {}): PanelHandlers {
       onBack: vi.fn(),
     },
     quizSourceAdd: { setAddress: vi.fn(), refuse: vi.fn(), add: vi.fn(async () => {}) },
-    cloudKey: { onOpen: vi.fn(async () => {}), onSave: vi.fn(async () => true), onTest: vi.fn(async () => {}), onClear: vi.fn(async () => {}), onBack: vi.fn() },
     localModel: { onSave: vi.fn(async () => {}), onCheck: vi.fn(async () => {}) },
     examEntry: { onSave: vi.fn(async () => {}), onCancel: vi.fn() },
     examModeResult: { onSave: vi.fn(async () => {}), onDone: vi.fn() },

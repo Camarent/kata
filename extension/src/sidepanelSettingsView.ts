@@ -8,7 +8,8 @@ import type { SettingsPage } from "./ui/panel/settingsHome";
 import { routeScreen } from "./ui/panel/router";
 import { statusText } from "./ui/panel/statusText";
 import { drawScreen } from "./ui/panel/screens";
-import { renderCloudKeySettings } from "./ui/panel/CloudKeyForm";
+import { renderCloudSetupsPage } from "./ui/panel/CloudSetupsPage";
+import { EMPTY_CLOUD_SETUPS_VIEW } from "./sidepanelCloudSetups";
 import {
   renderSettingsAppearance,
   renderSettingsJokes,
@@ -211,7 +212,9 @@ export function renderSettingsView(
     return tab;
   }
   if (state.settingsPage === "cloudKey" && handlers.cloudKey !== undefined) {
-    syncChildren(tab, [renderCloudKeySettings(state.cloudKey, handlers.cloudKey)]);
+    // Kept across draws, so a redraw while the setup form is open keeps its typed values and focus.
+    const page = keptElement("cloud-setups-page", () => el("div", undefined, "cloud-setups-page"));
+    syncChildren(tab, [renderCloudSetupsPage(state.cloudSetups ?? EMPTY_CLOUD_SETUPS_VIEW, handlers.cloudKey, page)]);
     return tab;
   }
   if (state.settingsPage === "transcripts") {

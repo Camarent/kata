@@ -93,7 +93,6 @@ Each row: file, mode (rule above), measured seconds or `not timed`.
 | tests/browser/test_list_picker.py | browser | not timed |
 | tests/browser/test_loopback_spike.py | browser | not timed |
 | tests/browser/test_panel_a11y.py | browser | not timed |
-| tests/browser/test_panel_cloud_key.py | browser | not timed |
 | tests/browser/test_panel_contrast.py | browser | not timed |
 | tests/browser/test_panel_course.py | browser | not timed |
 | tests/browser/test_panel_courses_fixes.py | browser | not timed |
