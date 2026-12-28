@@ -34,7 +34,6 @@ from browser.scan_e2e_support import (
     SCAN_WAIT_SECONDS,
     CONCEPT_NAMES,
     STRIP_STATE_SCRIPT,
-    in_window,
     jobs_rows,
     open_page_and_signed_in_panel,
     quiet_condition,
@@ -84,23 +83,24 @@ def test_one_scan_shows_concepts_and_queues_no_further_scan_job(
             ACTIVATE_PAGE_AND_CLICK, PAGE_PATH, SCAN_BUTTON_SELECTOR
         )
         assert reply == {"ok": True}, reply
-        # The background scans the active tab, and the panel queues the graph job for the active tab too.
-        # Every switch_to.window makes the panel tab active again: stay off it until the graph job exists.
+        # The background scans the active tab, and the graph read fetches the active tab too. The driver is
+        # still on the panel handle and the page tab is the active one. switch_to.window would make the panel
+        # tab active, so poll the panel without switching until the scan is done.
         wait_until(
             driver,
             SCAN_WAIT_SECONDS,
-            lambda _d: any(kind == "scan.graph" for _, kind, _ in jobs_rows(db)),
+            lambda _d: set(CONCEPT_NAMES) <= scan_e2e_support.stored_concept_names(db),
         )
 
         def results_shown(d: Any) -> bool:
-            texts = " ".join(in_window(d, panel, CONCEPT_TEXTS_SCRIPT))
+            texts = " ".join(d.execute_script(CONCEPT_TEXTS_SCRIPT))
             return all(name in texts for name in CONCEPT_NAMES)
 
         wait_until(driver, SCAN_WAIT_SECONDS, results_shown)
         wait_until(
             driver,
             SCAN_WAIT_SECONDS,
-            lambda d: "done" in in_window(d, panel, STRIP_STATE_SCRIPT).lower(),
+            lambda d: "done" in d.execute_script(STRIP_STATE_SCRIPT).lower(),
         )
 
         # C3: after Done, wait past the debounce, hover a marked block, wait past it again.

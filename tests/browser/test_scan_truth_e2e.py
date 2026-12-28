@@ -176,19 +176,25 @@ def strip_done(panel: str) -> Any:
 
 
 def wait_scan_done(driver: Any, panel: str, db: ScratchDatabase) -> None:
-    """Wait for the panel to show every planned concept and the strip to read done, then for quiet jobs."""
+    """Wait for the panel to show every planned concept and the strip to read done, then for quiet jobs.
+
+    The caller has just clicked Scan page: the driver is on the panel handle and the page tab is the active one.
+    """
 
     def results_shown(d: Any) -> bool:
-        names = in_window(d, panel, PANEL_NAMES_SCRIPT)
+        names = d.execute_script(PANEL_NAMES_SCRIPT)
         return all(name in names for name in CONCEPT_NAMES)
 
+    assert driver.current_window_handle == panel
     wait_until(
         driver,
         SCAN_WAIT_SECONDS,
-        lambda _d: any(kind == "scan.graph" for _, kind, _ in jobs_rows(db)),
+        lambda _d: set(CONCEPT_NAMES) <= scan_e2e_support.stored_concept_names(db),
     )
+    # The graph read fetches the active tab, and switch_to.window makes its tab active: poll the panel
+    # without switching, so the page tab stays active until the read is over.
     wait_until(driver, SCAN_WAIT_SECONDS, results_shown)
-    wait_until(driver, SCAN_WAIT_SECONDS, strip_done(panel))
+    wait_until(driver, SCAN_WAIT_SECONDS, lambda d: "done" in d.execute_script(STRIP_STATE_SCRIPT).lower())
     wait_until(driver, QUIET_WAIT_SECONDS, quiet_condition(db))
 
 

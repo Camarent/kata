@@ -135,6 +135,13 @@ def jobs_rows(db: ScratchDatabase) -> list[tuple[int, str, str]]:
     return [(int(row[0]), str(row[1]), str(row[2])) for row in rows]
 
 
+def stored_concept_names(db: ScratchDatabase) -> set[str]:
+    """The concept names the graph store has written to kg_concepts."""
+    with db.connect() as conn:
+        rows = conn.execute("SELECT name FROM kg_concepts").fetchall()
+    return {str(row[0]) for row in rows}
+
+
 def quiet_condition(db: ScratchDatabase, ignore: tuple[str, ...] = ()) -> Any:
     """Wait condition: the job rows are all finished and unchanged for QUIET_SECONDS.
 

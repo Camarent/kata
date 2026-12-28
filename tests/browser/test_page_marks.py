@@ -84,7 +84,7 @@ def test_scan_marks_paragraph_words_and_hover_opens_the_menu(
         wait_until(
             driver,
             SCAN_WAIT_SECONDS,
-            lambda _d: any(kind == "scan.graph" for _, kind, _ in jobs_rows(db)),
+            lambda _d: any(kind == "scan.extract" and status == "done" for _, kind, status in jobs_rows(db)),
         )
 
         # Both concept words sit in the body paragraphs, not only in the heading.
