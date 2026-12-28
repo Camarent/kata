@@ -16,6 +16,7 @@
     "tests/helpers/coreMocks.ts",
     "tests/helpers/nodeFs.ts",
     "tests/helpers/scanPageOf.ts",
-    "src/generated/coreApi.ts"
+    "src/generated/coreApi.ts",
+    "src/cloudLevelTest.ts"
   ]
 }
