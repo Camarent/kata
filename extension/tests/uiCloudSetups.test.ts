@@ -267,6 +267,22 @@ describe("renderCloudSetupsPage: the setup form", () => {
     expect(onSave).toHaveBeenCalledTimes(1);
   });
 
+  it("sends one Save while a Save is pending, even after the form is reopened", async () => {
+    const onSave = vi.fn(
+      (_draft: CloudSetupDraft) => new Promise<boolean>(() => {}),
+    );
+    const root = render(
+      { ...EMPTY_VIEW, setups: [OPENAI_SETUP] },
+      { ...noopHandlers(), onSave },
+    );
+    await clickButton(root, "cloud-setup-add");
+    await submitForm(root);
+    await clickButton(root, "cloud-setup-cancel");
+    await clickButton(root, "cloud-setup-edit");
+    await submitForm(root);
+    expect(onSave).toHaveBeenCalledTimes(1);
+  });
+
   it("points the key field at the keep text only when the text is drawn", async () => {
     const root = render({ ...EMPTY_VIEW, setups: [OPENAI_SETUP] });
     await clickButton(root, "cloud-setup-add");
