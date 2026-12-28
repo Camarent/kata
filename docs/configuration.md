@@ -264,11 +264,14 @@ The worker's target for a task class is the engine of the first tier of its chai
 
 `anthropic_addon` was the old config name of the cloud provider. Its `[provider_anthropic_addon]` section is in the removed sections above and is no longer read. The cloud path is now the cloud key of the browser add-on, the extension that answers relay calls from the core.
 
-- What it is: the owner's own model key, with a kind (`anthropic` or `openai`), a model, a base URL and the key. It is set in the add-on under Settings, Cloud key.
+- What it is: cloud models, each a setup with a name, a type (`anthropic` or `openai`), an address (base URL) and an API key. The setups and the two level lists are kept together as one value.
+- Where they are kept: in the add-on's local storage on the owner's machine, under the `cloudSetups` item. It is never synced. The keys are plain text there, so anyone who can read that browser profile can read them.
+- Where they are set: on the Cloud models page of the add-on side panel, which is part of the add-on's settings tab. The page lists the setups, adds, edits and deletes them, and shows only a masked form of each key.
+- The Quick and Strong lists: each holds up to two setups (`MAX_LEVEL_ENTRIES`), tried in list order. The second setup is the fallback. A listed setup may receive the page text, and the lists say so on the page.
+- Test models: the button on that page runs one short call per list entry, quick first, and shows each entry as works or did not answer. The calls use the saved lists.
 - When it is chosen: a task class whose chain's first tier is `cloud` (see `[model_chains]`) goes to the add-on's cloud engine. The worker router picks the target; the request names no model, provider or URL.
-- Where the key lives: in the add-on's local storage on the owner's machine, under the `cloudKey` item. It is never synced. It is plain text there, so anyone who can read that browser profile can read it.
-- The key never goes to the core. The core receives only the answer or a failure reason.
-- Without a key, a cloud job fails with the code `no_cloud_key`. Testing a key in Settings, Cloud key: a refusal (401 or 403) shows "The Anthropic key was refused", with a pointer to Settings. A cloud job the provider refuses is recorded by the core as `model_error`.
+- The key never goes to the core. The core receives only the answer or a failure reason. A cloud call the provider refuses or fails is reported to the core as `model_error`.
+- The item from the old single-key design is removed when the relay loop starts. Nothing is read from it.
 
 ## Concurrency and attempts
 
