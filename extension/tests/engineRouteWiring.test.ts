@@ -8,6 +8,7 @@ import {
   DEFAULT_LOCAL_MODEL_SETTINGS,
   saveLocalModelSettings,
 } from "../src/localModel";
+import { loadEngineMissing } from "../src/engineStatus";
 import type { NeutralRequest } from "../src/neutral";
 import { type RelayDeps, relayPass } from "../src/relayLoop";
 import type { StorageArea } from "../src/tokenStore";
@@ -272,23 +273,33 @@ describe("relayPass writes the answered-by record only for a level that tried a 
   });
 });
 
-describe("relayPass keeps the legacy order for a leased call without a route", () => {
-  it("posts the local answer with no attempts key", async () => {
+describe("relayPass fails a leased call without a route", () => {
+  it("posts no_engine, saves the note both, sends no model request and writes no answeredBy item", async () => {
     // Arrange
-    const { deps, core } = await harness(
+    const modelUrls: string[] = [];
+    const { deps, core, storage } = await harness(
       {
         id: 7,
         lease_expires_at: LEASE,
         request: JSON.stringify(neutral("local")),
       },
-      answeringLocal,
+      (input) => {
+        modelUrls.push(String(input));
+        return answeringKataLocal(input);
+      },
+      () => {
+        modelUrls.push(CLOUD_BASE);
+        return chatAnswer();
+      },
     );
+    const written = vi.spyOn(storage, "set");
     // Act
     await relayPass(deps);
     // Assert
-    const posted = postedBodies(core.sent);
-    expect(posted).toHaveLength(1);
-    expect(posted[0]).toMatchObject({ result: { engine: "local" } });
-    expect(posted[0]).not.toHaveProperty("attempts");
+    expect(postedBodies(core.sent)).toEqual([{ reason: "no_engine", attempts: [] }]);
+    expect(await loadEngineMissing(storage)).toBe("both");
+    expect(modelUrls).toEqual([]);
+    const keys = written.mock.calls.flatMap(([items]) => Object.keys(items));
+    expect(keys.filter((key) => key.startsWith("answeredBy."))).toEqual([]);
   });
 });

@@ -5,7 +5,7 @@
  */
 
 import { adaptersByKind, type AdapterOutcome } from "./cloudAdapters";
-import { RELAY_ANSWER_BUDGET_MS } from "./config";
+import { CLOUD_CALL_TIMEOUT_MS, RELAY_ANSWER_BUDGET_MS } from "./config";
 import type { CloudLevel, CloudSetup, CloudSetups, LevelEntry } from "./cloudSetups";
 import type { RelayFailureReason, SecretGuard } from "./coreClientRelay";
 import type { RouteDeps } from "./engineRoute";
@@ -22,6 +22,8 @@ export interface CloudTry {
   setupName: string;
   model: string;
   reason: LevelReason;
+  /** True when the request was sent to the setup's address; false for a skip, a permission stop or a budget stop. */
+  sent: boolean;
 }
 
 /** The try that answered. because is the first passed-over try, or null when the first entry answered. */
@@ -49,7 +51,9 @@ export type CloudLevelDeps = Pick<RouteDeps, "fetch" | "permissions" | "clock" |
 /** Reasons that hand the request to the next entry. Any other reason stops the list. */
 const PASS_ON_REASONS: readonly LevelReason[] = ["no_credit", "key_rejected", "offline", "cloud_error", "no_vision"];
 
-type EntryStep = { kind: "ok"; result: NeutralResult } | { kind: "failed"; reason: LevelReason };
+type EntryStep =
+  | { kind: "ok"; result: NeutralResult }
+  | { kind: "failed"; reason: LevelReason; sent: boolean };
 
 /** Origin pattern of a cloud base URL for the host permission; null when the URL does not parse. */
 export function cloudOriginPattern(baseUrl: string): string | null {
@@ -101,13 +105,18 @@ async function tryEntry(
   request: NeutralRequest,
   tier: CloudLevelTier,
   deps: CloudLevelDeps,
+  needsFullCall: boolean,
 ): Promise<EntryStep> {
-  if (request.images.length > 0 && entry.readsImages === false) return { kind: "failed", reason: "no_vision" };
+  if (request.images.length > 0 && entry.readsImages === false)
+    return { kind: "failed", reason: "no_vision", sent: false };
   const pattern = cloudOriginPattern(setup.baseUrl);
   const granted = pattern !== null && (await deps.permissions.contains({ origins: [pattern] }));
-  if (!granted) return { kind: "failed", reason: "permission_missing" };
+  if (!granted) return { kind: "failed", reason: "permission_missing", sent: false };
   const left = deps.startedAt + RELAY_ANSWER_BUDGET_MS - deps.clock.now();
-  if (left <= 0) return { kind: "failed", reason: relayReasonOf({ kind: "failure", reason: "timeout" }) };
+  // A spent budget, and a lane wait that left less than a full cloud call, are the engine's own timeout, not a
+  // cloud answer.
+  if (left <= 0 || (needsFullCall && left < Math.min(tier.deadlineMs, CLOUD_CALL_TIMEOUT_MS)))
+    return { kind: "failed", reason: "timeout", sent: false };
   const posted = await adaptersByKind[setup.kind].call(
     request,
     { baseUrl: setup.baseUrl, model: entry.model, key: setup.apiKey, limitField: entry.limitField },
@@ -116,7 +125,7 @@ async function tryEntry(
     { retry: { backoffMs: tier.backoffMs }, omitTemperature: true },
   );
   if (posted.kind === "ok") return { kind: "ok", result: { v: 2, engine: "cloud", text: posted.text, usage: posted.usage } };
-  return { kind: "failed", reason: relayReasonOf(posted) };
+  return { kind: "failed", reason: relayReasonOf(posted), sent: true };
 }
 
 /** Walks the entries in order until one answers or a reason stops the list. */
@@ -126,12 +135,15 @@ async function walkEntries(
   request: NeutralRequest,
   tier: CloudLevelTier,
   deps: CloudLevelDeps,
+  waitedForGate: boolean,
 ): Promise<CloudLevelRun> {
   const attempts: CloudTry[] = [];
   for (const entry of entries) {
     const setup = setups.setups.find((candidate) => candidate.id === entry.setupId);
     if (setup === undefined) return { kind: "failure", reason: "no_key", attempts };
-    const step = await tryEntry(entry, setup, request, tier, deps);
+    // Only the first send of a turn that waited must fit a full call; later entries get the budget left.
+    const needsFullCall = waitedForGate && !attempts.some((attempt) => attempt.sent);
+    const step = await tryEntry(entry, setup, request, tier, deps, needsFullCall);
     if (step.kind === "ok") {
       const first = attempts[0];
       const answeredBy: AnsweredBy = {
@@ -142,7 +154,7 @@ async function walkEntries(
       };
       return { kind: "ok", result: step.result, answeredBy, attempts };
     }
-    attempts.push({ setupName: setup.name, model: entry.model, reason: step.reason });
+    attempts.push({ setupName: setup.name, model: entry.model, reason: step.reason, sent: step.sent });
     if (!PASS_ON_REASONS.includes(step.reason)) return { kind: "failure", reason: step.reason, attempts };
   }
   return { kind: "failure", reason: exhaustedReason(attempts), attempts };
@@ -163,6 +175,9 @@ export async function runCloudLevel(
   if (guard !== null) return { kind: "secret_blocked", guard };
   const entries = setups.levels[level];
   if (entries.length === 0) return { kind: "failure", reason: "no_key", attempts: [] };
-  const run = (): Promise<CloudLevelRun> => walkEntries(entries, setups, request, tier, deps);
+  // A turn that starts later on the clock than it was asked for waited for the gate.
+  const queuedAt = deps.clock.now();
+  const run = (): Promise<CloudLevelRun> =>
+    walkEntries(entries, setups, request, tier, deps, deps.clock.now() > queuedAt);
   return deps.cloudGate ? deps.cloudGate(run) : run();
 }

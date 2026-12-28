@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { CoreClient } from "../src/coreClient";
 import { relayApi } from "../src/coreClientRelay";
 import { type RelayDeps, relayPass, startRelayLoop } from "../src/relayLoop";
-import { saveCloudKey } from "../src/cloudKey";
+import { LEVEL_ROUTE, seedSetups } from "./routeSetups";
 import { DEFAULT_LOCAL_MODEL_SETTINGS, saveLocalModelSettings } from "../src/localModel";
 import { loadEngineMissing } from "../src/engineStatus";
 import { loadScanUsage } from "../src/scanUsage";
@@ -66,7 +66,7 @@ function neutral(target: EngineName, user = "hello"): NeutralRequest {
 
 /** A call the core queues for a target. */
 function queuedCall(target: EngineName, user?: string): Queued {
-  return { target, body: { id: 7, lease_expires_at: LEASE, request: JSON.stringify(neutral(target, user)) } };
+  return { target, body: { id: 7, lease_expires_at: LEASE, request: JSON.stringify(neutral(target, user)), route: LEVEL_ROUTE } };
 }
 
 /**
@@ -130,7 +130,7 @@ interface Options {
 async function harness(options: Options = {}) {
   const storage = memoryArea();
   await saveLocalModelSettings(storage, DEFAULT_LOCAL_MODEL_SETTINGS);
-  if (options.cloudKey ?? false) await saveCloudKey(storage, "sk-test-key", CLOUD_BASE, { kind: "openai", model: "cloud-model" });
+  if (options.cloudKey ?? false) await seedSetups(storage, "cloud-model", CLOUD_BASE);
   const core = fakeCore(options.queue ?? [], options.resultStatus);
   const engineUrls: string[] = [];
   const auth = { accessToken: async () => "tok-user", refresh: async () => null };
@@ -167,7 +167,7 @@ describe("relayPass answers a leased call through the engine chooser", () => {
     // Assert
     expect(pass).toBe("served");
     expect(posts(core.sent)).toEqual([
-      { url: `${CORE}/relay/7/result?lease_expires_at=2026-12-09T10%3A00%3A00%2B00%3A00`, body: { result: { v: 2, engine: "local", text: "answer", usage: { input_tokens: 3, output_tokens: 4, model: "local-model" } } } },
+      { url: `${CORE}/relay/7/result?lease_expires_at=2026-12-09T10%3A00%3A00%2B00%3A00`, body: { result: { v: 2, engine: "local", text: "answer", usage: { input_tokens: 3, output_tokens: 4, model: "local-model" } }, attempts: [] } },
     ]);
   });
 
@@ -188,7 +188,7 @@ describe("relayPass answers a leased call through the engine chooser", () => {
     await relayPass(deps);
     // Assert
     expect(posts(core.sent)).toEqual([
-      { url: `${CORE}/relay/7/fail?lease_expires_at=2026-12-09T10%3A00%3A00%2B00%3A00`, body: { reason: "no_engine" } },
+      { url: `${CORE}/relay/7/fail?lease_expires_at=2026-12-09T10%3A00%3A00%2B00%3A00`, body: { reason: "no_engine", attempts: [{ tier: "kata-l", reason: "local_unreachable" }, { tier: "low", reason: "no_key" }] } },
     ]);
   });
 
@@ -202,7 +202,7 @@ describe("relayPass answers a leased call through the engine chooser", () => {
     // Act
     await relayPass(deps);
     // Assert
-    expect(posts(core.sent)[0]?.body).toEqual({ reason: "secret_blocked", rule: "aws_access_key", found_in: "user" });
+    expect(posts(core.sent)[0]?.body).toEqual({ reason: "secret_blocked", rule: "aws_access_key", found_in: "user", attempts: [] });
     expect(engineUrls.some((url) => url.startsWith(CLOUD_BASE))).toBe(false);
   });
 
@@ -212,7 +212,7 @@ describe("relayPass answers a leased call through the engine chooser", () => {
     // Act
     await relayPass(deps);
     // Assert
-    expect(posts(core.sent)[0]?.body).toEqual({ reason: "model_error" });
+    expect(posts(core.sent)[0]?.body).toEqual({ reason: "model_error", attempts: [{ tier: "kata-l", reason: "model_error" }, { tier: "low", reason: "no_key" }] });
   });
 
   it("saves the missing note both when neither engine is usable", async () => {
@@ -249,7 +249,7 @@ describe("relayPass answers a leased call through the engine chooser", () => {
     await relayPass(deps);
     // Assert
     // The result POST comes first (the core refuses it with 413), then the refused failure.
-    expect(posts(core.sent)[1]?.body).toEqual({ reason: "refused" });
+    expect(posts(core.sent)[1]?.body).toEqual({ reason: "refused", attempts: [] });
   });
 
   it("posts model_error when the core rejects the result with a 422", async () => {

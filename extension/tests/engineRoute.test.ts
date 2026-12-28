@@ -22,7 +22,7 @@ const CLOUD_ENTRY: RelayRouteEntry = {
 };
 
 /** How the fake local server answers its chat call. */
-type LocalMode = "refuse" | "never" | "busy" | "empty";
+type LocalMode = "refuse" | "never" | "busy" | "empty" | "answer";
 /** How the fake cloud host answers: a reply, or HTTP 500 every time. */
 type CloudMode = "ok" | "fail";
 
@@ -99,10 +99,12 @@ function localChat(
       return Promise.resolve(new Response("busy", { status: 503 }));
     case "empty":
       return Promise.resolve(json({ choices: [{ message: { content: "" } }] }));
+    case "answer":
+      return Promise.resolve(chatOk());
   }
 }
 
-function harness(local: LocalMode, cloud: CloudMode, startedAt = 0): Harness {
+function harness(local: LocalMode, cloud: CloudMode, startedAt = 0, gateWaitMs = 0): Harness {
   const state = { nowMs: 0 };
   const urls: string[] = [];
   const cloudBodies: string[] = [];
@@ -132,6 +134,15 @@ function harness(local: LocalMode, cloud: CloudMode, startedAt = 0): Harness {
     settings: DEFAULT_LOCAL_MODEL_SETTINGS,
     setups: storedSetups(STORED_KEY_MODEL, CLOUD_BASE),
     startedAt,
+    // A gate whose turn comes after gateWaitMs on the clock, as a wait for the cloud lane does.
+    ...(gateWaitMs > 0
+      ? {
+          cloudGate: <T>(run: () => Promise<T>): Promise<T> => {
+            state.nowMs += gateWaitMs;
+            return run();
+          },
+        }
+      : {}),
   };
   return { deps, urls, cloudBodies, cloudStartsMs };
 }
@@ -216,6 +227,43 @@ describe("runRoute: cloud entry timeout and temperature", () => {
     expect(JSON.parse(h.cloudBodies[0] ?? "{}")).not.toHaveProperty(
       "temperature",
     );
+  });
+});
+
+describe("runRoute: a cloud turn out of budget does not end the chain", () => {
+  const GATE_ENTRY: RelayRouteEntry = {
+    tier: "kata-c",
+    engine: "cloud",
+    deadline_ms: 60000,
+  };
+
+  it("runs a later local entry when the cloud gate turn leaves too little budget for a cloud call", async () => {
+    const h = harness("answer", "ok", 0, 150000);
+    h.deps.order = "cloud";
+    const run = await runRoute(
+      call([GATE_ENTRY, LOCAL_ENTRY], "local"),
+      request(),
+      h.deps,
+    );
+    expect(run.outcome).toMatchObject({
+      kind: "ok",
+      result: { engine: "local", text: "answer" },
+    });
+    expect(h.cloudBodies).toHaveLength(0);
+    expect(run.attempts).toEqual([]);
+  });
+
+  it("reports the engine timeout when no entry after the cloud timeout answers", async () => {
+    const h = harness("refuse", "ok", 0, 150000);
+    h.deps.order = "cloud";
+    const run = await runRoute(
+      call([GATE_ENTRY, LOCAL_ENTRY], "local"),
+      request(),
+      h.deps,
+    );
+    expect(run.outcome).toEqual({ kind: "failure", reason: "timeout" });
+    expect(run.attempts).toEqual([]);
+    expect(h.cloudBodies).toHaveLength(0);
   });
 });
 

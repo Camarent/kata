@@ -214,7 +214,7 @@ describe("runCloudLevel: the time budget of each entry", () => {
   it("sends nothing when no budget is left", async () => {
     const fake = fakeCloud(OK, OK);
     const result = await run("quick", request(), setupsWith([entry("s1", "model-a")]), makeDeps(fake, { now: RELAY_ANSWER_BUDGET_MS }));
-    expect(result).toMatchObject({ kind: "failure", reason: "cloud_error" });
+    expect(result).toMatchObject({ kind: "failure", reason: "timeout" });
     expect(fake.sent).toHaveLength(0);
   });
 });

@@ -3,7 +3,9 @@
  * The entries carry the model the person chose; a route entry that names another model does not change it.
  */
 
+import type { RelayCall, RelayRoute } from "../src/coreClientRelay";
 import { saveLevel, saveSetup, type CloudSetup, type CloudSetups } from "../src/cloudSetups";
+import type { NeutralRequest } from "../src/neutral";
 import type { StorageArea } from "../src/tokenStore";
 
 export const SETUP_ID = "setup-main";
@@ -41,3 +43,18 @@ export async function seedSetups(area: StorageArea, model: string, baseUrl: stri
 
 /** No stored setup: an empty list stands for no stored key. */
 export const NO_SETUPS: CloudSetups = { setups: [], levels: { quick: [], strong: [] } };
+
+/** The route the core sends for a quick level: the local tier kata-l first, then the cloud tier low. */
+export const LEVEL_ROUTE: RelayRoute = {
+  entries: [
+    { tier: "kata-l", engine: "local", deadline_ms: 120000 },
+    { tier: "low", engine: "cloud", deadline_ms: 60000 },
+  ],
+  cloud_retry_backoff_ms: 0,
+  level: "quick",
+};
+
+/** A leased call that carries LEVEL_ROUTE; the target is the request's target. */
+export function leasedCall(request: NeutralRequest, route: RelayRoute | undefined = LEVEL_ROUTE): RelayCall {
+  return { id: 1, leaseExpiresAt: "2026-12-09T10:00:00+00:00", request, target: request.target, route };
+}

@@ -46,7 +46,7 @@ type RelayPass = "served" | "idle" | "signed-out";
  * An answered call adds one to the running scan usage, with the tokens its result reports.
  */
 async function answerCall(deps: RelayDeps, relay: RelayApi, call: RelayCall): Promise<void> {
-  const outcome: EngineOutcome = await runEngine(call.target, call.request, deps.engine, call);
+  const outcome: EngineOutcome = await runEngine(call.request, deps.engine, call);
   await saveEngineMissing(deps.engine.storage, outcome.kind === "failure" ? (outcome.missing ?? null) : null);
   if (outcome.kind === "ok") {
     // A failed usage write is logged, not thrown: the answer must still reach the core.

@@ -138,15 +138,15 @@ async function localUsable(deps: RouteDeps): Promise<boolean> {
   return true;
 }
 
+/** Null when no answer budget is left: the engine's own timeout, no request is sent. */
 function sendLocal(
   entry: RelayRouteEntry,
   request: NeutralRequest,
   deps: RouteDeps,
   model: string,
-): Promise<AdapterOutcome> {
+): Promise<AdapterOutcome | null> {
   const timeoutMs = entryTimeoutMs(entry, deps);
-  if (timeoutMs === null)
-    return Promise.resolve({ kind: "failure", reason: "timeout" });
+  if (timeoutMs === null) return Promise.resolve(null);
   return adaptersByKind.openai.call(
     request,
     { baseUrl: localModelUrl(deps.settings, "/v1"), model, key: "" },
@@ -206,12 +206,15 @@ async function runLocal(
   if (resolved === null)
     return { kind: "failed", reason: "model_error", local: "no_model" };
   let posted = await sendLocal(entry, request, deps, resolved.name);
+  // No answer budget left: the engine's own timeout, not a local answer.
+  if (posted === null) return { kind: "failed", reason: "timeout" };
   if (isDropped(posted)) {
     // Refused or dropped: probe again, then send the same call once more. A second drop is unreachable.
     delete deps.cache.probe;
     if (!(await localUsable(deps)))
       return { kind: "failed", reason: "local_unreachable", local: "down" };
     posted = await sendLocal(entry, request, deps, resolved.name);
+    if (posted === null) return { kind: "failed", reason: "timeout" };
     if (isDropped(posted))
       return { kind: "failed", reason: "local_unreachable", local: "down" };
   }
@@ -318,12 +321,12 @@ function verdictOf(
   return { reason };
 }
 
-/** A list try as a posted attempt under the tier name; a try the entry skipped (no_vision) is no attempt. */
+/** A list try as a posted attempt under the tier name; a try the entry skipped (no_vision) or never sent (budget timeout) is no attempt. */
 function postedAttempt(
   attempt: CloudTry,
   tier: string,
 ): RelayAttempt | null {
-  if (attempt.reason === "no_vision") return null;
+  if (attempt.reason === "no_vision" || attempt.reason === "timeout") return null;
   return { reason: attempt.reason, tier };
 }
 
@@ -362,7 +365,8 @@ function namedModel(result: NeutralResult, model: string): NeutralResult {
 /**
  * Runs the leased call's chain (chainToRun) and returns the outcome with the attempts that failed. The answer
  * is the first usable entry's answer; fallback is the local model fallback of that answer. The cloud entries
- * run the person's level list once; a local entry after them still runs.
+ * run the person's level list once; a local entry after them still runs, also after a cloud turn that ran out
+ * of answer budget: the engine's own timeout is reported only when no later entry answers.
  */
 export async function runRoute(
   call: RelayCall,
@@ -385,6 +389,10 @@ export async function runRoute(
   };
   let answer: LevelAnswer | null = null;
   let listRan = false;
+  /** True when the answer budget ran out before a cloud turn could fit a full cloud call. */
+  let budgetOut = false;
+  /** True when a model was already sent the call. */
+  let sent = false;
   // Entries run one after another: each one waits for the one before it to fail.
   for (const entry of chain) {
     if (entry.engine === "cloud") {
@@ -430,6 +438,14 @@ export async function runRoute(
       });
       if (tried.length > 0)
         answer = { kind: "failed", tries: tried, at: deps.clock.now() };
+      if (listAttempts.some((attempt) => attempt.sent)) sent = true;
+      // A cloud turn that can no longer fit a full cloud call in the answer budget is the engine's own
+      // timeout: the tries that were sent stay posted, and the entries after it may still fit.
+      if (list.reason === "timeout") {
+        attempts.push(...posted);
+        budgetOut = true;
+        continue;
+      }
       if (listAttempts.length === 0)
         attempts.push({ reason: list.reason, tier: entry.tier });
       else attempts.push(...posted);
@@ -447,11 +463,27 @@ export async function runRoute(
         fallback: step.fallback,
         answer,
       };
+    // No answer budget left for this entry: the engine's own timeout. No request was sent for it, so it
+    // posts no attempt; a later entry may still fit.
+    if (step.reason === "timeout") {
+      budgetOut = true;
+      continue;
+    }
     attempts.push({ reason: step.reason, tier: entry.tier });
+    if (step.local === "reached") sent = true;
     if (step.local === "down") facts.localDown = true;
     if (step.local === "no_model") facts.localNoModel = true;
     if (step.local === "reached") facts.localReached = step.reason;
   }
+  // The engine's own budget timeout is reported when no entry after it answered; its attempts are the
+  // entries that were sent the call, and none when no model was.
+  if (budgetOut)
+    return {
+      outcome: { kind: "failure", reason: "timeout" },
+      attempts: sent ? attempts : [],
+      fallback: null,
+      answer,
+    };
   const verdict = verdictOf(facts, chain, attempts, deps.setups.setups.length > 0);
   return {
     outcome: {

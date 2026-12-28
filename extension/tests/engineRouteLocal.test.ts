@@ -201,7 +201,6 @@ describe("runEngine routed: the local model of the saved table (C1)", () => {
       },
     });
     const outcome = await runEngine(
-      "local",
       textRequest(),
       h.deps,
       call([LOCAL_ENTRY], "local"),
@@ -221,7 +220,6 @@ describe("runEngine routed: a class set to the cloud only skips the local entry 
       },
     });
     const outcome = await runEngine(
-      "local",
       textRequest(),
       h.deps,
       call([LOCAL_ENTRY, CLOUD_ENTRY], "local"),
@@ -241,7 +239,6 @@ describe("runEngine routed: the model fallback note (C3)", () => {
       },
     });
     const outcome = await runEngine(
-      "local",
       textRequest(),
       h.deps,
       call([LOCAL_ENTRY], "local"),
@@ -263,7 +260,6 @@ describe("runEngine routed: the model fallback note (C3)", () => {
     });
     await saveModelFallback(h.storage, { chosen: "kata-x", used: "kata-y" });
     const outcome = await runEngine(
-      "local",
       textRequest(),
       h.deps,
       call([LOCAL_ENTRY], "local"),
@@ -277,7 +273,6 @@ describe("runEngine routed: the engine order (C4, C5, C6)", () => {
   it("cloud order runs the cloud entries before the local ones (C4)", async () => {
     const h = await harness({ order: "cloud" });
     const outcome = await runEngine(
-      "local",
       textRequest(),
       h.deps,
       call([LOCAL_ENTRY, CLOUD_ENTRY], "local"),
@@ -289,7 +284,6 @@ describe("runEngine routed: the engine order (C4, C5, C6)", () => {
   it("local order starts at the first entry even when the call target is cloud (C5)", async () => {
     const h = await harness({ order: "local" });
     const outcome = await runEngine(
-      "cloud",
       textRequest(),
       h.deps,
       call([LOCAL_ENTRY, CLOUD_ENTRY], "cloud"),
@@ -300,7 +294,6 @@ describe("runEngine routed: the engine order (C4, C5, C6)", () => {
   it("auto order starts at the first entry whose engine is the call target (C6)", async () => {
     const h = await harness({ order: "auto" });
     const outcome = await runEngine(
-      "cloud",
       textRequest(),
       h.deps,
       call([LOCAL_ENTRY, CLOUD_ENTRY], "cloud"),
@@ -374,7 +367,6 @@ describe("runEngine routed: the posted reason and missing note of a failed call 
   ] as const)("%s", async (_name, options, entries, target, expected) => {
     const h = await harness(options);
     const outcome = await runEngine(
-      target,
       textRequest(),
       h.deps,
       call(entries, target),
@@ -388,7 +380,6 @@ describe("runEngine routed: the posted reason and missing note of a failed call 
   it("(b) images with no cloud key gives no_engine and the images note", async () => {
     const h = await harness({ key: false });
     const outcome = await runEngine(
-      "local",
       imageRequest(),
       h.deps,
       call([LOCAL_ENTRY], "local"),
@@ -410,7 +401,6 @@ describe("runEngine routed: the posted reason and missing note of a failed call 
       readsImages: false,
     });
     const outcome = await runEngine(
-      "cloud",
       { ...imageRequest(), target: "cloud" },
       h.deps,
       call([CLOUD_ENTRY], "cloud"),
@@ -438,7 +428,6 @@ describe("runEngine routed: a failed call writes no lastEngine and no modelFallb
     });
     const before = h.storage.writes.length;
     const outcome = await runEngine(
-      "local",
       textRequest(),
       h.deps,
       call([LOCAL_ENTRY, CLOUD_ENTRY], "local"),

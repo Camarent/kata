@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { CoreClient } from "../src/coreClient";
 import { relayApi } from "../src/coreClientRelay";
-import { saveCloudKey } from "../src/cloudKey";
+import { LEVEL_ROUTE, seedSetups } from "./routeSetups";
 import { DEFAULT_LOCAL_MODEL_SETTINGS, saveLocalModelSettings } from "../src/localModel";
 import { type RelayDeps, startRelayLoop } from "../src/relayLoop";
 import { SETTINGS_KEYS, SettingsStore } from "../src/settingsStore";
@@ -96,7 +96,7 @@ function fakeCore(queue: QueuedCall[]) {
     const index = pending.findIndex((call) => wanted.includes(call.target));
     const call = index === -1 ? undefined : pending.splice(index, 1)[0];
     if (call === undefined) return new Response(null, { status: 204 });
-    return Response.json({ id: call.id, lease_expires_at: LEASE, request: call.request });
+    return Response.json({ id: call.id, lease_expires_at: LEASE, request: call.request, route: LEVEL_ROUTE });
   });
   return { fetchImpl, posted, pendingCount: () => pending.length };
 }
@@ -148,7 +148,7 @@ async function run(options: RunOptions) {
   if (options.setting !== undefined) await storage.set({ [SETTINGS_KEYS.localConcurrency]: options.setting });
   if (options.order !== undefined) await storage.set({ [ENGINE_ORDER_KEY]: options.order });
   if (options.cloudKey ?? false) {
-    await saveCloudKey(storage, "sk-test-key", CLOUD_BASE, { kind: "openai", model: "cloud-model" });
+    await seedSetups(storage, "cloud-model", CLOUD_BASE);
   }
   const core = fakeCore(queuedCalls(options.target));
   const counter = meter();
@@ -194,14 +194,14 @@ describe("startRelayLoop answers local calls in parallel", () => {
 
   it("keeps a cloud-only run at one call in flight", async () => {
     // Act
-    const result = await run({ target: "cloud", cloudKey: true });
+    const result = await run({ target: "cloud", cloudKey: true, peakOf: "cloud" });
     // Assert
     expect(result.peak).toBe(1);
   });
 
   it("keeps the cloud at one call in flight when the order is cloud first, even for local-target calls", async () => {
     // Act
-    const result = await run({ target: "local", cloudKey: true, order: "cloud" });
+    const result = await run({ target: "local", cloudKey: true, order: "cloud", peakOf: "cloud" });
     // Assert
     expect(result.peak).toBe(1);
   });

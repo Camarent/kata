@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runEngine, type EngineDeps } from "../src/engine";
-import { saveCloudKey } from "../src/cloudKey";
+import { leasedCall, seedSetups } from "./routeSetups";
 import { DEFAULT_LOCAL_MODEL_SETTINGS, saveLocalModelSettings } from "../src/localModel";
 import { saveEngineOrder, type EngineOrder } from "../src/engineOrder";
 import { LOCAL_MODEL_TIMEOUT_MS, RELAY_ANSWER_BUDGET_MS, REQUEST_TIMEOUT_MS } from "../src/config";
@@ -69,7 +69,7 @@ interface Harness {
 async function harness(script: Script): Promise<Harness> {
   const storage = memoryArea();
   await saveLocalModelSettings(storage, DEFAULT_LOCAL_MODEL_SETTINGS);
-  if (script.cloudKey) await saveCloudKey(storage, "sk-test-key", CLOUD_BASE, { kind: "openai", model: "cloud-model" });
+  if (script.cloudKey) await seedSetups(storage, "cloud-model", CLOUD_BASE);
   if (script.order !== undefined) await saveEngineOrder(storage, script.order);
   const urls: string[] = [];
   let localUp = script.localUp;
@@ -118,7 +118,7 @@ afterEach(() => {
 describe("runEngine local connection", () => {
   it("connection_dropped_once_then_answers_retries_local_once", async () => {
     const { deps, urls } = await harness({ localUp: true, local: [{ kind: "drop" }, { kind: "ok" }], cloudKey: false });
-    const outcome = await runEngine("local", request(), deps);
+    const outcome = await runEngine(request(), deps, leasedCall(request()));
     expect(outcome.kind === "ok" && outcome.result.engine).toBe("local");
     expect(urls.filter(isLocalChat)).toHaveLength(2);
     expect(urls.some(isCloud)).toBe(false);
@@ -130,8 +130,8 @@ describe("runEngine local connection", () => {
       local: [{ kind: "drop", thenDown: true }],
       cloudKey: false,
     });
-    const outcome = await runEngine("local", request(), deps);
-    expect(outcome).toEqual({ kind: "failure", reason: "no_engine", missing: "both" });
+    const outcome = await runEngine(request(), deps, leasedCall(request()));
+    expect(outcome).toEqual({ kind: "failure", reason: "no_engine", missing: "both", attempts: [{ tier: "kata-l", reason: "local_unreachable" }, { tier: "low", reason: "no_key" }] });
     expect(urls.filter(isLocalChat)).toHaveLength(1);
   });
 
@@ -141,7 +141,7 @@ describe("runEngine local connection", () => {
       local: [{ kind: "drop", thenDown: true }],
       cloudKey: true,
     });
-    const outcome = await runEngine("local", request(), deps);
+    const outcome = await runEngine(request(), deps, leasedCall(request()));
     expect(outcome.kind === "ok" && outcome.result.engine).toBe("cloud");
     expect(urls.filter(isLocalChat)).toHaveLength(1);
     expect(urls.some(isCloud)).toBe(true);
@@ -149,8 +149,8 @@ describe("runEngine local connection", () => {
 
   it("http_500_from_local_is_model_error_with_one_call", async () => {
     const { deps, urls } = await harness({ localUp: true, local: [{ kind: "status", status: 500 }], cloudKey: false });
-    const outcome = await runEngine("local", request(), deps);
-    expect(outcome).toEqual({ kind: "failure", reason: "model_error" });
+    const outcome = await runEngine(request(), deps, leasedCall(request()));
+    expect(outcome).toEqual({ kind: "failure", reason: "model_error", attempts: [{ tier: "kata-l", reason: "model_error" }, { tier: "low", reason: "no_key" }] });
     expect(urls.filter(isLocalChat)).toHaveLength(1);
   });
 
@@ -158,8 +158,9 @@ describe("runEngine local connection", () => {
     // The timeout signal is already aborted: the call fails as a timeout, not as a dropped connection.
     vi.spyOn(AbortSignal, "timeout").mockReturnValue(AbortSignal.abort());
     const { deps, urls } = await harness({ localUp: true, local: [{ kind: "drop" }], cloudKey: false });
-    const outcome = await runEngine("local", request(), deps);
-    expect(outcome).toEqual({ kind: "failure", reason: "timeout" });
+    const outcome = await runEngine(request(), deps, leasedCall(request()));
+    // A local deadline abort has its own route reason.
+    expect(outcome).toEqual({ kind: "failure", reason: "local_timeout", attempts: [{ tier: "kata-l", reason: "local_timeout" }, { tier: "low", reason: "no_key" }] });
     expect(urls.filter(isLocalChat)).toHaveLength(1);
   });
 
@@ -170,7 +171,7 @@ describe("runEngine local connection", () => {
       local: [{ kind: "drop", afterMs: 110000 }, { kind: "ok" }],
       cloudKey: false,
     });
-    const outcome = await runEngine("local", request(), deps);
+    const outcome = await runEngine(request(), deps, leasedCall(request()));
     expect(outcome.kind === "ok" && outcome.result.engine).toBe("local");
     expect(urls.filter(isLocalChat)).toHaveLength(2);
     // The probe timeouts (REQUEST_TIMEOUT_MS) are not chat sends; only the two chat timeouts count.
@@ -184,7 +185,7 @@ describe("runEngine local connection", () => {
       local: [{ kind: "drop", afterMs: RELAY_ANSWER_BUDGET_MS }, { kind: "ok" }],
       cloudKey: false,
     });
-    const outcome = await runEngine("local", request(), deps);
+    const outcome = await runEngine(request(), deps, leasedCall(request()));
     expect(outcome).toEqual({ kind: "failure", reason: "timeout" });
     expect(urls.filter(isLocalChat)).toHaveLength(1);
   });
@@ -198,7 +199,7 @@ describe("runEngine local connection", () => {
       cloudCostMs: RELAY_ANSWER_BUDGET_MS,
       cloudFails: true,
     });
-    const outcome = await runEngine("local", request(), deps);
+    const outcome = await runEngine(request(), deps, leasedCall(request()));
     expect(outcome.kind).toBe("failure");
     expect(urls.some(isCloud)).toBe(true);
     expect(urls.filter(isLocalChat)).toHaveLength(0);

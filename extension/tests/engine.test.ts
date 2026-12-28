@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { runEngine, type EngineCache, type EngineDeps } from "../src/engine";
 import { loadEngineOrder, saveEngineOrder, type EngineOrder } from "../src/engineOrder";
-import { saveCloudKey } from "../src/cloudKey";
+import { answeredByStorageKey } from "../src/answeredBy";
+import { leasedCall, seedSetups } from "./routeSetups";
 import { loadModelFallback } from "../src/engineStatus";
 import { DEFAULT_LOCAL_MODEL_SETTINGS, saveLocalModelSettings, type LocalModelSettings } from "../src/localModel";
 import type { EngineName, NeutralRequest } from "../src/neutral";
@@ -75,7 +76,7 @@ async function harness(
   const storage = memoryArea();
   await saveLocalModelSettings(storage, options.localSettings ?? DEFAULT_LOCAL_MODEL_SETTINGS);
   if (options.cloudKey ?? true) {
-    await saveCloudKey(storage, "sk-test-key", CLOUD_BASE, { kind: "openai", model: "cloud-model" });
+    await seedSetups(storage, "cloud-model", CLOUD_BASE);
   }
   if (options.order !== undefined) await saveEngineOrder(storage, options.order);
   const urls: string[] = [];
@@ -118,10 +119,11 @@ describe("runEngine", () => {
   it("local_first_ok_runs_local_and_stores_last_engine", async () => {
     const { deps, urls, storage } = await harness({ answer: serve({}) });
     const before = storage.writes.length;
-    const outcome = await runEngine("local", request("local"), deps);
+    const outcome = await runEngine(request("local"), deps, leasedCall(request("local")));
     expect(outcome).toEqual({
       kind: "ok",
       result: { v: 2, engine: "local", text: "answer", usage: { input_tokens: 3, output_tokens: 4, model: "kata-l" } },
+      attempts: [],
     });
     expect(urls.some(isCloudUrl)).toBe(false);
     expect(storage.writes.slice(before)).toEqual(["lastEngine"]);
@@ -129,7 +131,7 @@ describe("runEngine", () => {
 
   it("local_refused_falls_through_to_cloud_ok", async () => {
     const { deps, urls } = await harness({ answer: serve({ local: 503 }) });
-    const outcome = await runEngine("local", request("local"), deps);
+    const outcome = await runEngine(request("local"), deps, leasedCall(request("local")));
     expect(outcome.kind).toBe("ok");
     expect(outcome.kind === "ok" && outcome.result.engine).toBe("cloud");
     expect(urls.some(isLocalChatUrl)).toBe(true);
@@ -138,77 +140,80 @@ describe("runEngine", () => {
 
   it("cloud_first_override_calls_cloud_before_local", async () => {
     const { deps, urls } = await harness({ order: "cloud", answer: serve({}) });
-    const outcome = await runEngine("local", request("local"), deps);
+    const outcome = await runEngine(request("local"), deps, leasedCall(request("local")));
     expect(outcome.kind === "ok" && outcome.result.engine).toBe("cloud");
     expect(urls.some(isLocalChatUrl)).toBe(false);
   });
 
   it("neither_engine_usable_gives_no_engine", async () => {
     const { deps } = await harness({ cloudKey: false, answer: serve({ models: [] }) });
-    const outcome = await runEngine("local", request("local"), deps);
-    expect(outcome).toEqual({ kind: "failure", reason: "no_engine", missing: "both" });
+    const outcome = await runEngine(request("local"), deps, leasedCall(request("local")));
+    expect(outcome).toEqual({ kind: "failure", reason: "no_engine", missing: "both", attempts: [{ reason: "local_unreachable", tier: "kata-l" }, { reason: "no_key", tier: "low" }] });
   });
 
   it("ungranted_cloud_host_gives_permission_missing_and_no_cloud_request", async () => {
     const { deps, urls } = await harness({ granted: false, answer: serve({ models: [] }) });
-    const outcome = await runEngine("local", request("local"), deps);
-    expect(outcome).toEqual({ kind: "failure", reason: "permission_missing", missing: "permission" });
+    const outcome = await runEngine(request("local"), deps, leasedCall(request("local")));
+    expect(outcome).toEqual({ kind: "failure", reason: "permission_missing", missing: "permission", attempts: [{ reason: "local_unreachable", tier: "kata-l" }, { reason: "permission_missing", tier: "low" }] });
     expect(urls.some(isCloudUrl)).toBe(false);
   });
 
   it("ungranted_cloud_host_falls_through_to_local", async () => {
     const { deps, urls } = await harness({ granted: false, order: "cloud", answer: serve({}) });
-    const outcome = await runEngine("cloud", request("cloud"), deps);
+    const outcome = await runEngine(request("cloud"), deps, leasedCall(request("cloud")));
     expect(outcome.kind === "ok" && outcome.result.engine).toBe("local");
     expect(urls.some(isCloudUrl)).toBe(false);
   });
 
   it("secret_in_cloud_text_blocks_before_any_cloud_fetch", async () => {
     const { deps, urls } = await harness({ answer: serve({ models: [] }) });
-    const outcome = await runEngine("cloud", request("cloud", `key ${AWS_KEY}`), deps);
+    const outcome = await runEngine(request("cloud", `key ${AWS_KEY}`), deps, leasedCall(request("cloud", `key ${AWS_KEY}`)));
     expect(outcome).toEqual({
       kind: "failure",
       reason: "secret_blocked",
       guard: { rule: "aws_access_key", foundIn: "user" },
+      attempts: [],
     });
     expect(urls).toEqual([]);
   });
 
   it("secret_in_cloud_system_text_reports_found_in_system", async () => {
     const { deps, urls } = await harness({ answer: serve({ models: [] }) });
-    const outcome = await runEngine("cloud", { ...request("cloud"), system: `key ${AWS_KEY}` }, deps);
+    const outcome = await runEngine({ ...request("cloud"), system: `key ${AWS_KEY}` }, deps, leasedCall(request("cloud")));
     expect(outcome).toEqual({
       kind: "failure",
       reason: "secret_blocked",
       guard: { rule: "aws_access_key", foundIn: "system" },
+      attempts: [],
     });
     expect(urls).toEqual([]);
   });
 
   it("local_text_with_secret_is_not_scanned", async () => {
     const { deps } = await harness({ answer: serve({}) });
-    const outcome = await runEngine("local", request("local", `key ${AWS_KEY}`), deps);
+    const outcome = await runEngine(request("local", `key ${AWS_KEY}`), deps, leasedCall(request("local", `key ${AWS_KEY}`)));
     expect(outcome.kind === "ok" && outcome.result.engine).toBe("local");
   });
 
-  it("failure_writes_no_storage", async () => {
+  it("failure_writes_only_the_answered_by_record", async () => {
     const { deps, storage } = await harness({ answer: serve({ cloud: 503, models: [] }) });
     const before = storage.writes.length;
-    const outcome = await runEngine("cloud", request("cloud"), deps);
+    const outcome = await runEngine(request("cloud"), deps, leasedCall(request("cloud")));
     expect(outcome.kind).toBe("failure");
-    expect(storage.writes.length).toBe(before);
+    // The tried cloud setup is recorded as the level's answer; nothing else is written.
+    expect(storage.writes.slice(before)).toEqual([answeredByStorageKey("quick")]);
   });
 
   it("chosen_level_listed_is_the_model_sent_with_no_fallback", async () => {
     const { deps, bodies, storage } = await harness({ answer: serve({ models: ["other", "kata-l"] }) });
-    await runEngine("local", request("local"), deps);
+    await runEngine(request("local"), deps, leasedCall(request("local")));
     expect(sentModels(bodies)).toEqual(["kata-l"]);
     expect(await loadModelFallback(storage)).toBeNull();
   });
 
   it("chosen_level_missing_uses_first_listed_and_saves_fallback", async () => {
     const { deps, bodies, storage } = await harness({ answer: serve({ models: ["llama3", "phi"] }) });
-    const outcome = await runEngine("local", request("local"), deps);
+    const outcome = await runEngine(request("local"), deps, leasedCall(request("local")));
     expect(outcome.kind === "ok" && outcome.result.engine).toBe("local");
     expect(sentModels(bodies)).toEqual(["llama3"]);
     expect(await loadModelFallback(storage)).toEqual({ chosen: "kata-l", used: "llama3" });
@@ -216,21 +221,21 @@ describe("runEngine", () => {
 
   it("calls_after_fallback_send_the_same_model", async () => {
     const { deps, bodies } = await harness({ answer: serve({ models: ["llama3", "phi"] }) });
-    await runEngine("local", request("local"), deps);
-    await runEngine("local", request("local"), deps);
+    await runEngine(request("local"), deps, leasedCall(request("local")));
+    await runEngine(request("local"), deps, leasedCall(request("local")));
     expect(sentModels(bodies)).toEqual(["llama3", "llama3"]);
   });
 
   it("vision_skips_local_and_goes_to_cloud", async () => {
     const { deps, urls } = await harness({ answer: serve({}) });
-    const outcome = await runEngine("local", request("local", "hello", "vision"), deps);
+    const outcome = await runEngine(request("local", "hello", "vision"), deps, leasedCall(request("local", "hello", "vision")));
     expect(outcome.kind === "ok" && outcome.result.engine).toBe("cloud");
     expect(urls.some(isLocalChatUrl)).toBe(false);
   });
 
   it("image_request_with_key_calls_cloud_once_and_never_fetches_local", async () => {
     const { deps, urls } = await harness({ answer: serve({}) });
-    const outcome = await runEngine("local", withImage(request("local")), deps);
+    const outcome = await runEngine(withImage(request("local")), deps, leasedCall(withImage(request("local"))));
     expect(outcome.kind === "ok" && outcome.result.engine).toBe("cloud");
     expect(urls.filter(isCloudUrl)).toHaveLength(1);
     expect(urls.filter((url) => !isCloudUrl(url))).toEqual([]);
@@ -238,8 +243,8 @@ describe("runEngine", () => {
 
   it("image_request_without_key_fails_with_images_and_never_fetches_local", async () => {
     const { deps, urls } = await harness({ cloudKey: false, answer: serve({}) });
-    const outcome = await runEngine("local", withImage(request("local")), deps);
-    expect(outcome).toEqual({ kind: "failure", reason: "no_engine", missing: "images" });
+    const outcome = await runEngine(withImage(request("local")), deps, leasedCall(withImage(request("local"))));
+    expect(outcome).toEqual({ kind: "failure", reason: "no_engine", missing: "images", attempts: [{ reason: "no_key", tier: "low" }] });
     expect(urls).toEqual([]);
   });
 
@@ -249,8 +254,8 @@ describe("runEngine", () => {
       localSettings: REMOTE_LOCAL_SETTINGS,
       answer: serve({}),
     });
-    const outcome = await runEngine("local", request("local"), deps);
-    expect(outcome).toEqual({ kind: "failure", reason: "no_engine", missing: "local_permission" });
+    const outcome = await runEngine(request("local"), deps, leasedCall(request("local")));
+    expect(outcome).toEqual({ kind: "failure", reason: "no_engine", missing: "local_permission", attempts: [{ reason: "permission_missing", tier: "low" }] });
     expect(urls).toEqual([]);
   });
 
@@ -259,14 +264,14 @@ describe("runEngine", () => {
       localSettings: REMOTE_LOCAL_SETTINGS,
       answer: serve({}),
     });
-    const outcome = await runEngine("local", request("local"), deps);
+    const outcome = await runEngine(request("local"), deps, leasedCall(request("local")));
     expect(outcome.kind === "ok" && outcome.result.engine).toBe("local");
     expect(urls.some((url) => new URL(url).hostname === REMOTE_LOCAL_SETTINGS.host)).toBe(true);
   });
 
   it("loopback_http_local_needs_no_grant", async () => {
     const { deps } = await harness({ granted: false, answer: serve({}) });
-    const outcome = await runEngine("local", request("local"), deps);
+    const outcome = await runEngine(request("local"), deps, leasedCall(request("local")));
     expect(outcome.kind === "ok" && outcome.result.engine).toBe("local");
   });
 
@@ -282,9 +287,9 @@ describe("runEngine", () => {
         return ok(url);
       },
     });
-    const first = await runEngine("local", request("local"), deps);
+    const first = await runEngine(request("local"), deps, leasedCall(request("local")));
     expect(first.kind === "ok" && first.result.engine).toBe("cloud");
-    const second = await runEngine("local", request("local"), deps);
+    const second = await runEngine(request("local"), deps, leasedCall(request("local")));
     expect(second.kind === "ok" && second.result.engine).toBe("local");
   });
 
@@ -294,13 +299,13 @@ describe("runEngine", () => {
       cloudKey: false,
       answer: (url) => (url.endsWith("/v1/models") ? new Response("down", { status: 503 }) : ok(url)),
     });
-    const outcome = await runEngine("local", request("local"), deps);
-    expect(outcome).toEqual({ kind: "failure", reason: "no_engine", missing: "both" });
+    const outcome = await runEngine(request("local"), deps, leasedCall(request("local")));
+    expect(outcome).toEqual({ kind: "failure", reason: "no_engine", missing: "both", attempts: [{ reason: "local_unreachable", tier: "kata-l" }, { reason: "no_key", tier: "low" }] });
   });
 
   it("fresh_deps_with_reachable_local_model_probe_and_answer_local", async () => {
     const { deps, urls } = await harness({ answer: serve({}) });
-    const outcome = await runEngine("local", request("local"), deps);
+    const outcome = await runEngine(request("local"), deps, leasedCall(request("local")));
     expect(outcome.kind === "ok" && outcome.result.engine).toBe("local");
     expect(urls.some((url) => url.endsWith("/v1/models"))).toBe(true);
   });
