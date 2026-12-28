@@ -65,7 +65,6 @@
   "extension/tests/relayModel.test.ts",
   "extension/tests/requestActiveSite.test.ts",
   "extension/tests/rescanSameResults.test.ts",
-  "extension/tests/scanGraphParts.test.ts",
   "extension/tests/scanSession.test.ts",
   "extension/tests/scanStopVariants.test.ts",
   "extension/tests/scannedPages.test.ts",

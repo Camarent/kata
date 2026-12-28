@@ -650,9 +650,6 @@ export const STRIP_PENDING_COPY = {
   /** Capitalised label that starts a failed part's row: "Part 2 of 3". */
   partLabel: "Part",
   retryFailed: "Retry failed parts",
-  /** Label of a failed page-graph part row: "Page graph part {part} of {total}" plus the failure. */
-  graphPart: "Page graph part",
-  graphPartFailed: "could not be read",
 } as const;
 
 /** Compact panel header: the app name shown beside the connection status. */

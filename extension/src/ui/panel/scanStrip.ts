@@ -1,6 +1,5 @@
 import type { ScanChunkState } from "../../conceptScan";
 import type { ModelhostFailureDetail } from "../../coreClient";
-import type { ScanGraphInput } from "../../coreClientGraph";
 import type { EngineMissing } from "../../engineStatus";
 import type { ScanLeftOut } from "../../sidepanelState";
 import { button, el } from "../dom";
@@ -62,10 +61,6 @@ interface ScanStripProps {
   engineMissing?: EngineMissing | null;
   /** Parts the finished scan left out; one line per non-zero count, under the failed rows. */
   leftOut?: ScanLeftOut;
-  /** Page-graph parts whose read failed: each gets a row in the failed-chunk list with its own Retry. */
-  graphPartFailures?: readonly ScanGraphInput[];
-  /** Queues one failed graph part again by its index; the Retry of a graph part row. */
-  onGraphPartRetry?: (partIndex: number) => void;
   /** The fatal reason that stopped the scan; a failed part with this code has no row of its own, the banner names it. */
   fatalCode?: string;
 }
@@ -73,15 +68,6 @@ interface ScanStripProps {
 /** Message, details and action of one failed part, as its row and the banner read them. */
 function chunkFailureMessage(chunk: ScanStripChunk, engineMissing: EngineMissing | null | undefined): FailureMessage {
   return failureMessage(chunk.failedCode ?? UNKNOWN_FAILURE_CODE, providerOutcomes(chunk.failedDetail ?? []), engineMissing ?? null);
-}
-
-/** One failed graph part's row: its number of the page's parts, the failure text and Retry for that part only. */
-function graphPartRow(part: ScanGraphInput, onRetry: (partIndex: number) => void): HTMLElement {
-  const item = el("li", undefined, "scan-failed-chunk");
-  item.append(el("span", `${STRIP_PENDING_COPY.graphPart} ${part.partIndex + 1} ${PIN_TEXT.of} ${part.partTotal}`, "scan-failed-number"));
-  item.append(el("span", STRIP_PENDING_COPY.graphPartFailed, "scan-failed-reason"));
-  item.append(button(PIN_TEXT.retry, () => onRetry(part.partIndex), "scan-retry"));
-  return item;
 }
 
 /** An error banner: the Error label, a separator and the message. The strip and the server-unreachable banner share it. */
@@ -164,7 +150,8 @@ export function renderScanStrip(props: ScanStripProps): HTMLElement {
     row.append(part);
   });
   if (props.running) row.append(button(SCAN_STATUS_COPY.stopScan, props.onStop, "scan-stop"));
-  if (failed && !partial && props.onRetryScan !== undefined) {
+  // A fatal reason keeps the whole-scan Retry even on a partial failure: the banner names the fatal reason.
+  if (failed && (!partial || props.fatalCode !== undefined) && props.onRetryScan !== undefined) {
     row.append(button(SCAN_STATUS_COPY.retry, props.onRetryScan, "scan-retry-scan"));
   }
   // One failed chunk has its own row Retry, so the retry-all button needs two or more.
@@ -192,16 +179,13 @@ export function renderScanStrip(props: ScanStripProps): HTMLElement {
     }
     wrap.append(error);
   }
-  // A graph part row needs its Retry handler; without one the parts get no row.
-  const onRetryPart = props.onGraphPartRetry;
-  const graphParts = onRetryPart === undefined ? [] : (props.graphPartFailures ?? []);
   if (partial) wrap.append(el("p", failedCountText(failedChunks.length), "scan-failed-count"));
   // Parts that failed with the fatal reason are named by the banner, so they get no row of their own.
   // A lone failed part keeps its row even when fatal: that row is the only control that retries it.
   const rowChunks = failedChunks.length === 1 ? failedChunks : failedChunks.filter((chunk) => props.fatalCode === undefined || chunk.failedCode !== props.fatalCode);
-  if (partial || graphParts.length > 0) {
+  if (partial) {
     const list = el("ul", undefined, "scan-failed");
-    for (const chunk of partial ? rowChunks : []) {
+    for (const chunk of rowChunks) {
       const item = el("li", undefined, "scan-failed-chunk");
       const message = chunkFailureMessage(chunk, props.engineMissing);
       const chunkContext: FailureDetailsContext = chunk.position === undefined ? {} : { chunk: `${chunk.position} ${PIN_TEXT.of} ${chunk.total}` };
@@ -213,7 +197,6 @@ export function renderScanStrip(props: ScanStripProps): HTMLElement {
       item.append(renderFailureDetails(message.details, chunkContext));
       list.append(item);
     }
-    for (const part of graphParts) list.append(graphPartRow(part, (partIndex) => onRetryPart?.(partIndex)));
     wrap.append(list);
   }
   if (props.leftOut !== undefined) {

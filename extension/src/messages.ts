@@ -75,7 +75,7 @@ export interface ScanResponse {
   refusal?: PageRefusal;
 }
 
-/** The active page's fields for a `scan.graph` job: its key (URL without fragment), full URL, title and capped text. */
+/** The active page's fields for a scan: its key (URL without fragment), full URL, title and capped text. */
 export interface ScanPageInfo {
   pageKey: string;
   url: string;

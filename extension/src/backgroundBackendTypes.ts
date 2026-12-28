@@ -82,7 +82,7 @@ export interface Backend {
   addCurrentSite(origin: string): Promise<void>;
   /** Text of the active page for the add-source screen: its blocks joined, the url without query or fragment. */
   pagePick(): Promise<PagePick>;
-  /** The active page's key, URL, title and capped text, for the panel's `scan.graph` job. */
+  /** The active page's key, URL, title and capped text, for the panel's scan and row loads. */
   scanPage(): Promise<ScanPageInfo>;
   markKnown(topicId: number): Promise<MarkOutcome>;
   flush(): Promise<FlushResult | null>;

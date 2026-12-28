@@ -274,7 +274,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     onUndoMerge: matchHandlers.onUndoMerge,
     // The panel opens with the scan tab's merge rows: the same load the Scan tab runs, signed out does nothing.
     loadMatchQuestions: matchHandlers.loadMatchQuestions,
-    // The panel queues the scanned page's scan.graph job itself, over the open session's core.
+    // The panel reloads the stored page rows after each done chunk of a scan, over the open session's core.
     ...scanHandlers({
       api,
       area: (api.storage as PanelChromeLike["storage"] | undefined)?.local,

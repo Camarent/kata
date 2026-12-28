@@ -127,24 +127,23 @@ function stateWith(): PanelState {
 const handlers = { onScan: vi.fn() } as unknown as PanelHandlers;
 
 describe("panel stored graph", () => {
-  it("shows the loading line, not the empty copy, while the scan's graph job is polled", async () => {
+  it("shows no empty copy while the scan reads the stored rows", async () => {
     const state = stateWith();
     const client = graphClient();
-    const tabsWhilePolling: string[] = [];
-    client.jobStatus = vi.fn(async () => {
-      tabsWhilePolling.push(renderScanTab(state, handlers).textContent ?? "");
-      return { status: "done", known: null, topic: null };
+    const tabsWhileReading: string[] = [];
+    client.graphPage = vi.fn(async () => {
+      tabsWhileReading.push(renderScanTab(state, handlers).textContent ?? "");
+      return GRAPH_PAGE;
     });
     const scan = scanHandlers({
       api: apiWith(),
       state,
       draw: () => {},
-      graph: { client: () => client, pollMs: 0 },
+      graph: { client: () => client },
     });
     await scan.onScan();
-    expect(tabsWhilePolling).toHaveLength(1);
-    expect(tabsWhilePolling[0]).toContain(LOADING_LINE);
-    expect(tabsWhilePolling[0]).not.toContain(EMPTY_LINE);
+    expect(tabsWhileReading).toHaveLength(1);
+    expect(tabsWhileReading[0]).not.toContain(EMPTY_LINE);
   });
 
   it("loads the stored graph of the active page on open and queues no scan job", async () => {
@@ -154,7 +153,7 @@ describe("panel stored graph", () => {
       api: apiWith(),
       state,
       draw: () => {},
-      graph: { client: () => client, pollMs: 0 },
+      graph: { client: () => client },
     });
     await scan.loadStoredGraph();
     expect(client.graphPage).toHaveBeenCalledWith(PAGE.pageKey);
@@ -175,7 +174,7 @@ describe("panel stored graph", () => {
       draw: () => {
         drawn.push(renderScanTab(state, handlers).textContent ?? "");
       },
-      graph: { client: () => client, pollMs: 0 },
+      graph: { client: () => client },
     });
     await scan.loadStoredGraph();
     expect(drawn).toHaveLength(2);
@@ -194,7 +193,7 @@ describe("panel stored graph", () => {
       api: apiWith(),
       state,
       draw: () => {},
-      graph: { client: () => client, pollMs: 0 },
+      graph: { client: () => client },
     });
     await scan.loadStoredGraph();
     expect(client.scanGraph).not.toHaveBeenCalled();
@@ -202,33 +201,31 @@ describe("panel stored graph", () => {
     expect(renderScanTab(state, handlers).textContent).toContain(EMPTY_LINE);
   });
 
-  it("a read that finds no stored graph while a graph job is polled clears the loading line", async () => {
+  it("a read on open that finds no stored graph while a scan runs clears the loading line", async () => {
     const state = stateWith();
     const client = graphClient();
-    let polled!: () => void;
-    const jobPolled = new Promise<void>((resolve) => {
-      polled = resolve;
+    client.graphPage = vi.fn(async () => {
+      throw new Error("404");
     });
+    const api = apiWith();
     let release!: () => void;
     const released = new Promise<void>((resolve) => {
       release = resolve;
     });
-    client.jobStatus = vi.fn(async () => {
-      polled();
-      await released;
-      return { status: "done", known: null, topic: null };
-    });
-    client.graphPage = vi.fn(async () => {
-      throw new Error("404");
-    });
     const scan = scanHandlers({
-      api: apiWith(),
+      api: {
+        runtime: {
+          sendMessage: async (message: { type: string }) => {
+            if (message.type === "panel:scanConcepts") await released;
+            return api.runtime.sendMessage(message);
+          },
+        },
+      },
       state,
       draw: () => {},
-      graph: { client: () => client, pollMs: 0 },
+      graph: { client: () => client },
     });
     const job = scan.onScan();
-    await jobPolled;
     await scan.loadStoredGraph();
     expect(state.graphLoading).toBe(false);
     expect(renderScanTab(state, handlers).textContent).not.toContain(
@@ -256,7 +253,7 @@ describe("panel stored graph", () => {
       api: apiWith(),
       state,
       draw: () => {},
-      graph: { client: () => client, pollMs: 0 },
+      graph: { client: () => client },
     });
     const stored = scan.loadStoredGraph();
     await scan.onScan();
@@ -275,7 +272,7 @@ describe("panel stored graph", () => {
       api: { runtime: { sendMessage } },
       state,
       draw: () => {},
-      graph: { client: () => client, pollMs: 0 },
+      graph: { client: () => client },
     });
     await scan.loadStoredGraph();
     expect(sendMessage).not.toHaveBeenCalledWith({ type: "panel:scanPage" });
@@ -306,7 +303,7 @@ describe("panel stored graph", () => {
       api: { runtime: { sendMessage } },
       state,
       draw,
-      graph: { client: () => client, pollMs: 0 },
+      graph: { client: () => client },
     });
     const stored = scan.loadStoredGraph();
     state.examMode = true;
@@ -353,7 +350,7 @@ describe("panel stored graph", () => {
       api: apiWith(),
       state,
       draw: () => {},
-      graph: { client: () => client, pollMs: 0 },
+      graph: { client: () => client },
     });
     await wiring.loadExamMode();
     await scan.loadStoredGraph();
@@ -382,7 +379,7 @@ describe("panel stored graph", () => {
       api: apiWith(),
       state,
       draw: () => {},
-      graph: { client: () => client, pollMs: 0 },
+      graph: { client: () => client },
     });
     await wiring.loadExamMode();
     await scan.loadStoredGraph();
@@ -413,7 +410,7 @@ describe("panel stored graph", () => {
       api: apiWith(),
       state,
       draw: () => {},
-      graph: { client: () => client, pollMs: 0 },
+      graph: { client: () => client },
     });
     expect(state.examMode).toBeUndefined();
     await wiring.loadExamMode();
@@ -443,7 +440,7 @@ describe("panel stored graph", () => {
       api: apiWith(),
       state,
       draw: () => {},
-      graph: { client: () => client, pollMs: 0 },
+      graph: { client: () => client },
     });
     await wiring.loadExamMode();
     await scan.loadStoredGraph();
