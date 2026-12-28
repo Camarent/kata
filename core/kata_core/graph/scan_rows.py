@@ -127,6 +127,15 @@ def part_match_limit(page: dict[str, Any], max_match_jobs: int) -> int:
     return max_match_jobs // total + (1 if index < max_match_jobs % total else 0)
 
 
+def lock_user_scan(conn: psycopg.Connection[Any], user_id: int) -> None:
+    """Take the user's scan advisory lock until the open transaction ends. Call it before any concept
+    is resolved: parts of one page take it in the same order, so they never wait on each other."""
+    conn.execute(
+        "SELECT pg_advisory_xact_lock(hashtextextended(%s, %s))",
+        (f"{SCAN_LOCK_KEY_PREFIX}{user_id}", LOCK_KEY_SEED),
+    )
+
+
 def store_scan_rows(
     conn: psycopg.Connection[Any],
     user_id: int,
@@ -142,10 +151,7 @@ def store_scan_rows(
     The caller opens the transaction: the lock is taken first and held until it ends. Each row is
     stored in its own savepoint.
     """
-    conn.execute(
-        "SELECT pg_advisory_xact_lock(hashtextextended(%s, %s))",
-        (f"{SCAN_LOCK_KEY_PREFIX}{user_id}", LOCK_KEY_SEED),
-    )
+    lock_user_scan(conn, user_id)
     source_id = upsert_source(conn, user_id, page["page_key"], page["url"], page["title"])
     scan = _Scan(
         user_id=user_id,
