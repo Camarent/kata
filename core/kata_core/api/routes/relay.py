@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
@@ -19,7 +19,7 @@ from kata_core.api.deps import Conn, current_user, get_cfg, machine_only
 from kata_core.auth.service import AuthContext, UserContext
 from kata_core.config import Config
 from kata_core.jobs.failure import FoundIn, SecretRule
-from kata_core.model_routing import RoutingError, load_routing, resolve_chain
+from kata_core.model_routing import RoutingError, level_of, load_routing, resolve_chain
 from kata_core.relay.contract import NeutralRequest, NeutralResult, Target
 from kata_core.relay.service import (
     RELAY_KIND,
@@ -84,17 +84,19 @@ class CallStatusResponse(BaseModel):
 
 
 class RouteEntry(BaseModel):
-    """One tier of a call's chain, in call order: the tier name, its engine, its model and its deadline."""
+    """One tier of a call's chain, in call order: the tier name, its engine and its deadline. No model name:
+    the add-on picks the model from its own settings."""
 
     tier: str
     engine: str
-    model: str
     deadline_ms: int
 
 
 class RouteResponse(BaseModel):
-    """The chain a call runs through, with the one cloud retry backoff of the routing table."""
+    """The level the call runs at and the chain it runs through, with the one cloud retry backoff of the
+    routing table."""
 
+    level: Literal["quick", "strong"]
     entries: list[RouteEntry]
     cloud_retry_backoff_ms: int
 
@@ -145,9 +147,9 @@ class FailRequest(BaseModel):
 
 
 def _route_for(cfg: Config, payload: str) -> RouteResponse | None:
-    """The chain of the task class of a leased NeutralRequest `payload`, with local tiers dropped when
-    `local_enabled` is off. None when that class has no chain in `[model_chains]`, or the payload is the
-    old plain text, which names no task class."""
+    """The level and chain of the task class of a leased NeutralRequest `payload`, with local tiers dropped
+    when `local_enabled` is off. None when that class has no level or no chain in `[model_chains]`, or the
+    payload is the old plain text, which names no task class."""
     try:
         task_class = NeutralRequest.model_validate_json(payload).task_class
     except ValidationError:
@@ -159,15 +161,16 @@ def _route_for(cfg: Config, payload: str) -> RouteResponse | None:
         logger.warning("model routing unusable, lease sent without a route: %s", exc)
         return None
     try:
+        level = level_of(task_class)
         tiers = resolve_chain(routing, task_class)
     except RoutingError:
         return None
     return RouteResponse(
+        level=level,
         entries=[
             RouteEntry(
                 tier=tier.name,
                 engine=tier.engine,
-                model=tier.model,
                 deadline_ms=tier.deadline_seconds * MS_PER_SECOND,
             )
             for tier in tiers

@@ -171,7 +171,8 @@ def test_local_disabled_leases_cloud_route(
     leased = addon.leased[0]
     assert leased["target"] == CLOUD_TARGET, leased
     assert [entry["tier"] for entry in leased["route"]["entries"]] == [LOW_TIER], leased["route"]
-    assert leased["route"]["entries"][0]["model"] == LOW_MODEL, leased["route"]
+    assert leased["route"]["level"] == "quick", leased["route"]
+    assert "model" not in leased["route"]["entries"][0], leased["route"]
 
 
 def test_fallback_reason_reaches_job(
