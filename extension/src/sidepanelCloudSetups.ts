@@ -5,86 +5,18 @@
  * ui/panel/CloudSetupsPage.tsx.
  */
 
-import { loadAnsweredByLevels } from "./answeredBy";
-import {
-  CLOUD_LEVELS,
-  deleteSetup,
-  loadCloudSetups,
-  maskKey,
-  saveLevel,
-  saveSetup,
-  storeAsShown,
-  type CloudLevel,
-  type CloudSetup,
-  type CloudSetups,
-} from "./cloudSetups";
-import { testLevels, type LevelTestResult } from "./cloudLevelTest";
+import { deleteSetup, saveLevel, saveSetup, type CloudLevel } from "./cloudSetups";
 import type { AddonModelUsage } from "./coreClientUsage";
-import { loadEngineOrder, saveEngineOrder } from "./engineOrder";
-import {
-  loadEngineMissing,
-  loadLastEngine,
-  type EngineMissing,
-  type LastEngine,
-} from "./engineStatus";
-import { defaultModelTable } from "./modelLevels";
-import type { LocalModelSettings } from "./localModel";
-import {
-  LOOPBACK_ORIGIN_PATTERNS,
-  originPattern,
-  requestHostPermission,
-  type HostPermissionsApi,
-} from "./localModelPermission";
+import { saveEngineOrder } from "./engineOrder";
+import { requestHostPermission, type HostPermissionsApi } from "./localModelPermission";
 import type { PanelState } from "./sidepanelState";
 import type { StorageArea } from "./tokenStore";
-import { answeredByText } from "./ui/answeredByStrings";
-import {
-  LEVEL_NAMES,
-  type CloudLevelListsView,
-  type LevelListDraft,
-} from "./ui/panel/CloudLevelLists";
-import {
-  type CloudSetupDraft,
-  type CloudSetupRow,
-  type CloudSetupsHandlers,
-  type CloudSetupsView,
-} from "./ui/panel/CloudSetupsPage";
-import { failureMessage } from "./ui/failureMessages";
-import { ENGINE_MISSING_TEXT } from "./ui/scanStateStrings";
+import { LEVEL_NAMES, type CloudLevelListsView } from "./ui/panel/CloudLevelLists";
+import type { CloudSetupDraft, CloudSetupsHandlers, CloudSetupsView } from "./ui/panel/CloudSetupsPage";
 import { TEXT_CLOUD_KEY } from "./ui/strings";
 import { userMessage } from "./ui/userMessage";
-
-/**
- * The engine status line. A missing note from the last call wins: that call failed for the reason it names.
- * Otherwise the last engine that answered, or no call yet when nothing is recorded.
- */
-export function engineStatusLine(last: LastEngine | null, missing: EngineMissing | null): string {
-  if (missing !== null) return ENGINE_MISSING_TEXT[missing];
-  if (last === null) return TEXT_CLOUD_KEY.engineStatusNone;
-  const engine = last.engine === "local" ? TEXT_CLOUD_KEY.engineStatusLocal : TEXT_CLOUD_KEY.engineStatusCloud;
-  return `${TEXT_CLOUD_KEY.engineStatusLast} ${engine}`;
-}
-
-/**
- * The origin of a base URL as the settings the host permission check takes. Null when the URL is not an
- * http or https URL; the save step then reports it. port is 0 without an explicit port: the check reads
- * only the scheme and the host.
- */
-export function originSettings(baseUrl: string): LocalModelSettings | null {
-  let url: URL;
-  try {
-    url = new URL(baseUrl);
-  } catch {
-    return null;
-  }
-  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
-  return {
-    scheme: url.protocol === "https:" ? "https" : "http",
-    host: url.hostname,
-    port: Number(url.port),
-    models: defaultModelTable(),
-  };
-}
+import { originSettings, runTest, type CloudSetupsTestDeps } from "./sidepanelCloudSetupsTest";
+import { viewFromStorage } from "./sidepanelCloudSetupsView";
 
 /** Notice when the browser refuses the host permission of a setup; names the setup, which is not saved. */
 const setupAccessRefusedNotice = (name: string): string =>
@@ -132,20 +64,6 @@ export interface CloudSetupsPanelHandlers extends CloudSetupsHandlers {
   onOpen: () => Promise<void>;
 }
 
-/** One stored setup as the page shows it: the masked key only, and the levels whose list uses it. */
-function rowOf(setup: CloudSetup, store: CloudSetups): CloudSetupRow {
-  return {
-    id: setup.id,
-    name: setup.name,
-    kind: setup.kind,
-    baseUrl: setup.baseUrl,
-    maskedKey: setup.apiKey === "" ? null : maskKey(setup.apiKey),
-    levels: CLOUD_LEVELS.filter((level) =>
-      store.levels[level].some((entry) => entry.setupId === setup.id),
-    ),
-  };
-}
-
 /** Builds the cloud models page's handlers over the storage, the test fetch, the permission API and the panel state. */
 export function cloudSetupsHandlers(deps: CloudSetupsDeps): CloudSetupsPanelHandlers {
   const { area, fetchFn, permissions, state, draw, loadUsage, newId } = deps;
@@ -157,106 +75,24 @@ export function cloudSetupsHandlers(deps: CloudSetupsDeps): CloudSetupsPanelHand
     draw();
   };
   const showNotice = (notice: string): void => setView({ ...current(), notice });
-
-  /** The page view as storage holds it, with the given usage and notice. Test results carry over. */
-  async function viewFromStorage(
-    usage: readonly AddonModelUsage[],
-    notice: string | null,
-  ): Promise<CloudSetupsView> {
-    const store = await loadCloudSetups(area);
-    const answers = await loadAnsweredByLevels(area);
-    const engineOrder = await loadEngineOrder(area);
-    const engineStatus = engineStatusLine(
-      await loadLastEngine(area),
-      await loadEngineMissing(area),
-    );
-    const previous = current().levelLists;
-    return {
-      setups: store.setups.map((setup) => rowOf(setup, store)),
-      answeredBy: CLOUD_LEVELS.flatMap((level) => {
-        const answer = answers[level];
-        return answer === undefined ? [] : [answeredByText(level, answer)];
-      }),
-      usage,
-      notice,
-      engineOrder,
-      engineStatus,
-      levelLists: {
-        setups: store.setups.map(({ id, name, kind }) => ({ id, name, kind })),
-        lists: CLOUD_LEVELS.map((level) => ({
-          level,
-          rows: store.levels[level].map(({ setupId, model }) => ({ setupId, model })),
-        })),
-        testResults: previous.testResults,
-        testing: previous.testing,
-      },
-    };
-  }
-
+  const loadView = (usage: readonly AddonModelUsage[], notice: string | null): Promise<CloudSetupsView> =>
+    viewFromStorage(area, usage, notice, current().levelLists);
   /** Reloads the page from storage and draws it, keeping the usage read at open. */
-  const reload = async (notice: string | null): Promise<void> =>
-    setView(await viewFromStorage(current().usage, notice));
+  const reload = async (notice: string | null): Promise<void> => setView(await loadView(current().usage, notice));
 
   /** Starts a storage action from a sync handler; a failure becomes the notice, so nothing rejects. */
   const inBackground = (action: () => Promise<void>): void => {
     void action().catch((err: unknown) => showNotice(userMessage(err)));
   };
-
-  /** The origins to request before a test: the setups the lists use, each once. */
-  const testOrigins = (lists: readonly LevelListDraft[]): string[] => {
-    const usedIds = new Set(lists.flatMap((list) => list.rows.map((row) => row.setupId)));
-    const origins = current()
-      .setups.filter((setup) => usedIds.has(setup.id))
-      .flatMap((setup) => {
-        const settings = originSettings(setup.baseUrl);
-        return settings === null ? [] : [originPattern(settings)];
-      });
-    return [...new Set(origins)];
-  };
-
-  /** Ends a test run: drops the testing flag, stores the results when there are some, and shows the notice. */
-  const finishTest = (notice: string | null, results: LevelTestResult[] | null): void => {
-    const view = current();
-    setView({
-      ...view,
-      notice,
-      levelLists: {
-        ...view.levelLists,
-        testing: false,
-        testResults: results ?? view.levelLists.testResults,
-      },
-    });
-  };
-
-  /** One test run. The permission request comes before any await: the browser needs the click gesture. */
-  async function runTest(lists: readonly LevelListDraft[]): Promise<void> {
-    try {
-      // Loopback origins are manifest permissions, always granted; asking again would need a gesture.
-      const origins = testOrigins(lists).filter(
-        (origin) => !(LOOPBACK_ORIGIN_PATTERNS as readonly string[]).includes(origin),
-      );
-      const granted =
-        origins.length === 0 ||
-        (await permissions.request({ origins }).catch(() => false));
-      if (!granted) {
-        finishTest(failureMessage("permission_missing").message, null);
-        return;
-      }
-      // The run tests the rows as shown, including rows not saved yet. Setups come from storage.
-      const store = storeAsShown(await loadCloudSetups(area), lists);
-      finishTest(null, await testLevels(store, area, { fetch: fetchFn, permissions }));
-    } catch (err) {
-      finishTest(userMessage(err), null);
-    }
-  }
+  const testDeps: CloudSetupsTestDeps = { area, fetchFn, permissions, current, setView };
 
   return {
     async onOpen() {
       try {
         const usage = await loadUsage();
-        setView(await viewFromStorage(usage, null));
+        setView(await loadView(usage, null));
       } catch (err) {
-        setView(await viewFromStorage([], userMessage(err)));
+        setView(await loadView([], userMessage(err)));
       }
     },
 
@@ -319,7 +155,7 @@ export function cloudSetupsHandlers(deps: CloudSetupsDeps): CloudSetupsPanelHand
         // A run in progress starts nothing new. The flag is set before the run, so a second click sees it.
         if (current().levelLists.testing) return;
         setView({ ...current(), levelLists: { ...current().levelLists, testing: true } });
-        inBackground(() => runTest(lists));
+        inBackground(() => runTest(testDeps, lists));
       },
     },
   };
