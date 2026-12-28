@@ -5,6 +5,12 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.6.19] - 2026-12-28
+
+### Fixed
+
+- reset the shared browser before a harness test reads it
+
 ## [0.6.18] - 2026-12-27
 
 ### Fixed

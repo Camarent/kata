@@ -18,6 +18,8 @@ PANEL_PATH = "/sidepanel.html"
 # The sign-in form is the panel's first view with no session (the "signin" route in extension/src/sidepanel.ts).
 PANEL_INPUT_SELECTOR = 'form.signin wa-input[name="baseUrl"]'
 PANEL_WAIT_SECONDS = 10
+# Characters of the body HTML that the open_panel timeout message keeps.
+PANEL_STATE_HTML_CHARS = 500
 # The signed-in panel draws twice: first the tab bar, then again with the connection detail once the link
 # state arrives. Each draw replaces every node, so a tab found before the second draw goes stale.
 SIGNED_IN_SETTLED_JS = (
@@ -47,14 +49,40 @@ def panel_url(browser_name: str) -> str:
     return f"chrome-extension://{_chrome_extension_id(loaded)}{PANEL_PATH}"
 
 
+def _panel_page_state(driver: Any) -> str:
+    """What the page shows, for the open_panel timeout message: URL, readyState and the start of the body."""
+    from selenium.common.exceptions import WebDriverException
+
+    try:
+        url = driver.current_url
+        ready_state = driver.execute_script("return document.readyState")
+        body_html = driver.execute_script("return document.body ? document.body.outerHTML : ''")
+    except WebDriverException as err:
+        return f"page state could not be read: {err}"
+    return f"url={url} readyState={ready_state} body={str(body_html)[:PANEL_STATE_HTML_CHARS]}"
+
+
 def open_panel(driver: Any, browser_name: str) -> None:
-    """Open the panel page; return once the sign-in code input exists."""
+    """Open the panel page; return once the sign-in code input exists.
+
+    On timeout, raise selenium TimeoutException chained from the wait's error. Its message names the waited
+    selector and the page state from _panel_page_state.
+    """
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
+    from selenium.common.exceptions import TimeoutException
+
     driver.get(panel_url(browser_name))
     wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
-    wait.until(
-        lambda d: d.execute_script(f"return !!document.querySelector('{PANEL_INPUT_SELECTOR}')")
-    )
+    try:
+        wait.until(
+            lambda d: d.execute_script(f"return !!document.querySelector('{PANEL_INPUT_SELECTOR}')")
+        )
+    except TimeoutException as err:
+        message = (
+            f"panel did not show {PANEL_INPUT_SELECTOR} within {PANEL_WAIT_SECONDS}s; "
+            f"{_panel_page_state(driver)}"
+        )
+        raise TimeoutException(message) from err
 
 
 def wait_for_signed_in_panel(driver: Any, seconds: float = PANEL_WAIT_SECONDS) -> None:

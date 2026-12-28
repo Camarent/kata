@@ -14,7 +14,8 @@ from typing import Any
 import pytest
 
 from browser import shared_browser
-from browser.panel_page import open_panel
+from browser.panel_page import PANEL_INPUT_SELECTOR, open_panel
+from browser.signed_in import seed_session
 
 _HARNESS_PATH = Path(__file__).with_name("conftest.py")
 
@@ -35,10 +36,16 @@ def _shared(
     browser_name: str,
     color_scheme: str = shared_browser.DEFAULT_COLOR_SCHEME,
 ) -> shared_browser._SharedBrowser:
-    """The worker's shared browser for one engine and scheme, opened through the conftest driver opener."""
+    """The worker's shared browser for one engine and scheme, reset so the caller starts clean.
+
+    An earlier case may have left its session or panel state in the shared browser; the driver fixture
+    resets only at case start, so every hand-out resets here.
+    """
     run_root: Path = request.getfixturevalue("browser_run_root")
     open_driver = functools.partial(_harness()._open_driver, run_root=run_root)
-    return shared_browser._shared_browser(request, open_driver, browser_name, color_scheme)
+    shared = shared_browser._shared_browser(request, open_driver, browser_name, color_scheme)
+    shared_browser._reset_shared(shared, browser_name)
+    return shared
 
 
 @pytest.mark.parametrize("browser_name", ["chrome"])
@@ -153,8 +160,6 @@ def test_reset_clears_extension_storage(request: pytest.FixtureRequest, browser_
     # the Firefox cookie scope is documented in _reset_shared rather than pinned by a page-origin cookie.
     shared = _shared(request, browser_name)
     driver = shared.driver
-    # The worker's browser may hold a signed-in panel from an earlier case: start from a reset one.
-    shared_browser._reset_shared(shared, browser_name)
     open_panel(driver, browser_name)
     for area in STORAGE_AREAS:
         assert _storage_probe(driver, area, "set") == "set"
@@ -162,6 +167,24 @@ def test_reset_clears_extension_storage(request: pytest.FixtureRequest, browser_
     open_panel(driver, browser_name)
     for area in STORAGE_AREAS:
         assert _storage_probe(driver, area) is None
+
+
+@pytest.mark.parametrize("browser_name", ["chrome"])
+def test_signed_in_case_leaves_no_session_for_the_next_hand_out(
+    request: pytest.FixtureRequest, browser_name: str
+) -> None:
+    # A signed-in case seeds the session into the shared browser; the next hand-out must show the sign-in form.
+    signed_in = _shared(request, browser_name)
+    open_panel(signed_in.driver, browser_name)
+    seed_session(signed_in.driver, "http://127.0.0.1:9")
+    next_case = _shared(request, browser_name)
+    open_panel(next_case.driver, browser_name)
+    assert (
+        next_case.driver.execute_script(
+            f"return !!document.querySelector('{PANEL_INPUT_SELECTOR}')"
+        )
+        is True
+    )
 
 
 class _StubDriver:
