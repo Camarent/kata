@@ -121,6 +121,11 @@ def _study_ask_payload(conn: Any, uid: int) -> str:
 OUTPUT_CASES: list[OutputCase] = [
     ("scan.classify", _classify_payload, {"area": "Biology", "topic": "Cells", "candidates": []}),
     ("scan.extract", _extract_payload, {"blocks": [{"id": 1, "concepts": []}]}),
+    (
+        "scan.graph",
+        lambda _conn, _uid: json.dumps({"text": ITEM_TEXT}),
+        {"rows": [], "bad_lines": 0, "prompt_version": "scan-graph-2", "engine": "e2e-model"},
+    ),
     ("page.summary", _summary_payload, {"raw": "A fraction is a part of a whole."}),
     ("reader.extract", _reader_payload, {"pages": [{"n": 1, "text": ITEM_TEXT}]}),
     (
