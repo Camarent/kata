@@ -128,7 +128,7 @@ describe("runRoute: a cloud entry with no host permission", () => {
   it("posts permission_missing and sends no request to the provider", async () => {
     const h = harness({ grants: notCloud });
     const run = await runRoute(call([CLOUD_ENTRY], "cloud"), request(), h.deps);
-    expect(run.outcome).toEqual({ kind: "failure", reason: "permission_missing" });
+    expect(run.outcome).toEqual({ kind: "failure", reason: "permission_missing", missing: "permission" });
     expect(h.cloudRequests()).toBe(0);
   });
 
@@ -146,7 +146,7 @@ describe("runRoute: the posted reason of several failed entries", () => {
     const h = harness({ local: "refuse", grants: notCloud });
     const run = await runRoute(call([LOCAL_ENTRY, CLOUD_ENTRY]), request(), h.deps);
     expect(run.attempts.map((a) => a.reason)).toEqual(["local_unreachable", "permission_missing"]);
-    expect(run.outcome).toEqual({ kind: "failure", reason: "permission_missing" });
+    expect(run.outcome).toEqual({ kind: "failure", reason: "permission_missing", missing: "permission" });
   });
 
   it("posts all_failed when the failures have no priority reason", async () => {

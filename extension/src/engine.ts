@@ -269,10 +269,14 @@ async function runRouted(
     settings: await loadLocalModelSettings(deps.storage),
     key: await loadCloudKey(deps.storage),
     startedAt,
+    order: await loadEngineOrder(deps.storage),
     ...(deps.cloudGate === undefined ? {} : { cloudGate: deps.cloudGate }),
   };
   const run = await runRoute(call, request, routeDeps);
   if (run.outcome.kind === "ok") {
+    // The model fallback is written for a local answer only; a failed call writes neither it nor lastEngine.
+    if (run.outcome.result.engine === "local")
+      await recordModelFallback(deps.storage, run.fallback);
     await saveLastEngine(deps.storage, {
       engine: run.outcome.result.engine,
       at: deps.clock.now(),
