@@ -41,6 +41,8 @@ TRANSCRIPT_MARKER = "Read the transcript below as a tutor"
 ASSISTANT_MARKER = "You are the tutor for the page below"
 EARLIER_REPLY_PREFIX = "Earlier kata turn: "
 POINT_LINE = re.compile(r"^(\d+): ", re.MULTILINE)
+CONCEPT_TAG = "CONCEPT"
+ROW_TAGS = ("POINT", "CONTEXT", "MENTIONED", "EDGE")
 # A parsed Messages body to the (HTTP status, error body) that fails it; None answers the body normally.
 FailureFor = Callable[[dict[str, Any]], tuple[int, dict[str, Any]] | None]
 
@@ -127,6 +129,23 @@ def study_prompts(requests: list[RecordedRequest], marker: str) -> list[str]:
     return [text for text in texts if marker in text]
 
 
+def _rows_by_concept(graph_reply: str) -> dict[str, list[str]]:
+    """The POINT, CONTEXT, MENTIONED and EDGE lines of a graph reply, keyed by the CONCEPT line they follow.
+
+    An extract reply gives a concept the same row lines, so the scan.extract answer carries the rows the graph reply had.
+    """
+    rows: dict[str, list[str]] = {}
+    concept: str | None = None
+    for line in graph_reply.splitlines():
+        tag, _, body = line.partition(": ")
+        if tag == CONCEPT_TAG:
+            concept = body
+            rows.setdefault(body, [])
+        elif tag in ROW_TAGS and concept is not None:
+            rows[concept].append(line)
+    return rows
+
+
 def line_reply(body: dict[str, Any], plan: LinePlan, study: StudyPlan = StudyPlan()) -> str:
     """The reply text for one Messages body, dispatched on the system prompt of the scan task classes.
 
@@ -144,14 +163,15 @@ def line_reply(body: dict[str, Any], plan: LinePlan, study: StudyPlan = StudyPla
         picks = ", ".join(str(chunk["id"]) for chunk in chunks)
         return f"CLASS: {plan.classify_area} | {plan.classify_topic}\nPICKS: {picks}"
     if EXTRACT_MARKER in system:
+        rows = _rows_by_concept(plan.graph_reply)
         lines = []
         for block in json.loads(user).get("blocks") or []:
             lines.append(f"BLOCK: {block['id']}")
-            lines.extend(
-                f"CONCEPT: {word} | {name} | what {name.lower()} means in this block"
-                for word, name in plan.extract_concepts.items()
-                if word in block["text"]
-            )
+            for word, name in plan.extract_concepts.items():
+                if word not in block["text"]:
+                    continue
+                lines.append(f"CONCEPT: {word} | {name} | what {name.lower()} means in this block")
+                lines.extend(rows.get(name, []))
         return "\n".join(lines)
     if GRAPH_MARKER in system:
         return plan.graph_reply
