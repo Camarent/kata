@@ -21,7 +21,6 @@ tests/worker/test_handler_quiz.py | keep | itself: quiz handler
 tests/worker/test_handler_reader_extract.py | keep | itself: reader extract handler
 tests/worker/test_handler_scan_classify.py | keep | itself: scan classify handler
 tests/worker/test_handler_scan_extract.py | keep | itself: scan extract handler and alias reply split
-tests/worker/test_handler_scan_graph.py | keep | itself: scan graph handler
 tests/worker/test_handler_source_read.py | keep | itself: source read handler
 tests/worker/test_handler_summary.py | keep | itself: summary handler
 tests/worker/test_handler_tag.py | keep | itself: tag handler
@@ -50,10 +49,8 @@ tests/worker/test_reader_spool.py | keep | itself: reader spool
 tests/worker/test_router.py | keep | itself: router choice of provider
 tests/worker/test_router_chain.py | keep | itself: router fallback chain
 tests/worker/test_router_reasons.py | keep | itself: router reasons for skipped providers
-tests/worker/test_router_scan_graph.py | keep | itself: router for scan graph jobs
 tests/worker/test_router_vision.py | keep | itself: router for vision jobs
 tests/worker/test_scan_extract_prompt.py | keep | itself: scan extract prompt wording, including "no alias" rule
-tests/worker/test_scan_graph_prompt.py | keep | itself: scan graph prompt wording
 tests/worker/test_scan_lines.py | keep | itself: scan line parser, including rejection of alias fields
 tests/worker/test_source_read_blank_name.py | keep | itself: source read with blank name
 tests/worker/test_study_ask.py | keep | itself: study ask handler

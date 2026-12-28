@@ -12,19 +12,10 @@ from fakes.fake_provider import FakeProvider, fake_router
 from kata_worker.chunk import request_bytes
 from kata_worker.core_client import CoreClient, CoreError, Job
 from kata_worker.handlers import scan_extract as extract_handler
-from kata_worker.handlers import scan_graph as graph_handler
 from kata_worker.providers.base import ProviderError
 from kata_worker.providers.router import Routed, Router
 from kata_worker.scan_call_log import CallLog, part_of
 
-PAGE_TEXT = "Pasta is cooked in salted water.\n\nSalt raises the boiling point."
-GRAPH_REPLY = "\n".join(
-    [
-        "TOPIC: Food > Pasta",
-        "CONCEPT: Boiling",
-        "POINT: How is pasta cooked? | In salted water. | Cooked in salted water. | core | type: recall",
-    ]
-)
 EXTRACT_REPLY = "BLOCK: 7\nCONCEPT: Ring | Ring | A closed loop of nodes."
 EXTRACT_PAYLOAD = json.dumps(
     {
@@ -64,40 +55,30 @@ class RaisingRouter:
 
 
 def _scan_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
-    return [record.getMessage() for record in caplog.records if record.getMessage().startswith(SCAN_PREFIX)]
+    return [
+        record.getMessage()
+        for record in caplog.records
+        if record.getMessage().startswith(SCAN_PREFIX)
+    ]
 
 
 def _extract_job(payload: str = EXTRACT_PAYLOAD) -> Job:
     return Job(id=31, payload=payload, kind=extract_handler.KIND)
 
 
-def _graph_job() -> Job:
-    payload = json.dumps({"page_key": "p1", "url": "https://example.test/p", "title": "P", "text": PAGE_TEXT})
-    return Job(id=32, payload=payload, kind=graph_handler.KIND)
-
-
 def test_extract_job_logs_one_scan_line(caplog: pytest.LogCaptureFixture) -> None:
     local = FakeProvider(name="local", script=[EXTRACT_REPLY])
     caplog.set_level(logging.INFO)
 
-    extract_handler.handle(_extract_job(), fake_router({"local": local}), cast(CoreClient, FakeClient()))
+    extract_handler.handle(
+        _extract_job(), fake_router({"local": local}), cast(CoreClient, FakeClient())
+    )
 
     assert _scan_lines(caplog) == [
         f"scan part kind=scan.extract job=31 part=7 calls=1 "
         f"request_bytes={request_bytes(extract_handler.SCAN_SYSTEM_PROMPT, EXTRACT_PAYLOAD)} "
         f"reply_bytes={len(EXTRACT_REPLY.encode())}"
     ]
-
-
-def test_graph_job_logs_one_scan_line(caplog: pytest.LogCaptureFixture) -> None:
-    local = FakeProvider(name="local", script=[GRAPH_REPLY])
-    caplog.set_level(logging.INFO)
-
-    graph_handler.handle(_graph_job(), fake_router({"local": local}), cast(CoreClient, FakeClient()))
-
-    lines = _scan_lines(caplog)
-    assert len(lines) == 1
-    assert lines[0].startswith("scan part kind=scan.graph job=32 part=0 calls=1 ")
 
 
 def test_failed_job_still_logs_one_scan_line(caplog: pytest.LogCaptureFixture) -> None:
@@ -158,7 +139,10 @@ def test_retry_counts_as_a_second_call(caplog: pytest.LogCaptureFixture) -> None
     lines = _scan_lines(caplog)
     assert len(lines) == 1
     assert " calls=2 " in lines[0]
-    assert f" reply_bytes={len('no tagged lines here'.encode()) + len(EXTRACT_REPLY.encode())}" in lines[0]
+    assert (
+        f" reply_bytes={len('no tagged lines here'.encode()) + len(EXTRACT_REPLY.encode())}"
+        in lines[0]
+    )
 
 
 def test_call_that_raises_is_still_counted() -> None:
@@ -176,7 +160,9 @@ def test_log_line_holds_no_page_or_reply_text(caplog: pytest.LogCaptureFixture) 
     local = FakeProvider(name="local", script=[EXTRACT_REPLY])
     caplog.set_level(logging.INFO)
 
-    extract_handler.handle(_extract_job(), fake_router({"local": local}), cast(CoreClient, FakeClient()))
+    extract_handler.handle(
+        _extract_job(), fake_router({"local": local}), cast(CoreClient, FakeClient())
+    )
 
     lines = _scan_lines(caplog)
     assert len(lines) == 1

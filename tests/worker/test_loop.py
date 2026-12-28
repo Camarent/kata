@@ -39,7 +39,6 @@ from kata_worker.handlers import reader_extract as reader_extract_handler
 from kata_worker.handlers import study_ask as study_ask_handler
 from kata_worker.handlers import scan_classify as scan_classify_handler
 from kata_worker.handlers import scan_extract as scan_extract_handler
-from kata_worker.handlers import scan_graph as scan_graph_handler
 from kata_worker.handlers import scan_match as scan_match_handler
 from kata_worker.handlers import source_read as source_read_handler
 from kata_worker.handlers import summary as summary_handler
@@ -272,7 +271,6 @@ def test_handler_registry_discovers_every_kind() -> None:
         reader_extract_handler.KIND: reader_extract_handler.handle,
         scan_classify_handler.KIND: scan_classify_handler.handle,
         scan_extract_handler.KIND: scan_extract_handler.handle,
-        scan_graph_handler.KIND: scan_graph_handler.handle,
         scan_match_handler.KIND: scan_match_handler.handle,
         source_read_handler.KIND: source_read_handler.handle,
         modelhost_up.KIND: modelhost_up.handle,
@@ -282,6 +280,10 @@ def test_handler_registry_discovers_every_kind() -> None:
         study_ask_handler.KIND: study_ask_handler.handle,
     }
     assert tag_handler.KIND == "tag"
+
+
+def test_loop_has_no_handler_for_the_removed_second_read_kind() -> None:
+    assert "scan.graph" not in load_handlers()
 
 
 @pytest.mark.usefixtures("core_token")

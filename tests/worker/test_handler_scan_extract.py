@@ -9,13 +9,14 @@ from typing import Any, cast
 import pytest
 from fakes.fake_provider import FakeProvider, fake_router
 from kata_core.config import EXAMPLE_PATH, Config, load_config
+from kata_core.model_routing import load_routing, resolve_chain
 from kata_worker import model_retry
 from kata_worker.chunk import request_bytes
 from kata_worker.core_client import CoreClient, CoreError, Job
 from kata_worker.handlers import load_handlers
 from kata_worker.handlers import scan_extract as scan_handler
 from kata_worker.providers.base import ProviderError
-from kata_worker.providers.router import Router
+from kata_worker.providers.router import Router, build_router
 
 PAYLOAD = json.dumps(
     {
@@ -106,6 +107,29 @@ def _concept(**overrides: Any) -> dict[str, Any]:
 
 def test_registry_discovers_scan_extract_handler() -> None:
     assert load_handlers()[scan_handler.KIND] is scan_handler.handle
+
+
+class _RelayAbsent:
+    """Stands in for the relay: build_router only passes it to the client providers, never calls it."""
+
+
+def _config_with_local_enabled(local_enabled: bool) -> Config:
+    cfg = load_config(EXAMPLE_PATH, env={})
+    models = {**cfg.sections["models"], "local_enabled": local_enabled}
+    return Config(sections={**cfg.sections, "models": models})
+
+
+def _build(cfg: Config) -> Router:
+    return build_router(cfg, cast(CoreClient, _RelayAbsent()))
+
+
+def test_scan_class_routes_local_first_and_mid_cloud_second() -> None:
+    cfg = _config_with_local_enabled(True)
+    chain = resolve_chain(load_routing(cfg), scan_handler.SCAN_CLASS)
+
+    assert [tier.name for tier in chain] == ["kata-m", "mid"]
+    assert [tier.engine for tier in chain] == ["local", "cloud"]
+    assert _build(cfg).target_of(scan_handler.SCAN_CLASS) == "local"
 
 
 def test_success_posts_blocks_with_engine_and_sends_scan_prompt() -> None:
