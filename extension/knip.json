@@ -20,6 +20,8 @@
     "src/generated/coreApi.ts",
     "src/cloudLevelTest.ts",
     "src/ui/cloudSetupStrings.ts",
+    "src/ui/cloudLevelStrings.ts",
+    "src/ui/panel/CloudLevelLists.tsx",
     "src/ui/panel/CloudSetupsPage.tsx"
   ]
 }
