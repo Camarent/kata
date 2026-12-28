@@ -95,4 +95,4 @@ Most model tasks reply in tagged lines, not JSON. The model writes one `TAG: bod
 - `worker/kata_worker/model_retry.py`: `ask_lines`, `AskResult`, the retry messages.
 - `worker/kata_worker/model.py`: `tag_fields`.
 - `worker/kata_worker/handlers/`: `scan_classify.py`, `scan_extract.py`, `source_read.py`, `quiz.py`, `course.py`, `exam_mode_analyse.py`, `exam_mode_extract.py`, `exam_mode_import.py`.
-- `worker/kata_worker/scan_lines.py`: the scan graph line format, described in [scan line format](scan-line-format.md).
+- `worker/kata_worker/scan_lines.py`: the row parsers of the scan extract line format, described in [scan line format](scan-line-format.md).

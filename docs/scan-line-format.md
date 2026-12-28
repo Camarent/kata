@@ -1,6 +1,6 @@
 # Scan line format
 
-The model answers a `scan.graph` job with plain text: one tagged line per item. The worker parses it with `parse_scan` in `worker/kata_worker/scan_lines.py` and posts the rows as the job output. The parser is pure: it does no I/O and never fails a job.
+The model answers a `scan.extract` job with plain text: one tagged line per item. The worker parses it with `parse_extraction_counted` in `worker/kata_worker/handlers/scan_extract.py`, whose row parsers (`parse_point`, `parse_context`, `parse_mentioned`, `parse_edge`) live in `worker/kata_worker/scan_lines.py`, and posts the blocks with their concepts and rows as the job output; the core's extract hook stores the rows. The parsers are pure: they do no I/O and never fail a job.
 
 ## Lines
 
@@ -8,14 +8,14 @@ Each line is `TAG: body`. The tag is the text before the first colon. Fields in 
 
 | Tag | Body | Meaning |
 |---|---|---|
-| `TOPIC` | `a > b > c` | Sets the current topic path. Clears the current concept. Every segment is non-empty. |
-| `CONCEPT` | `name` or `name \| alias: x, y` | Sets the current concept. The alias list is optional; each alias is non-empty. |
+| `BLOCK` | `<block id>` | Starts the block with this integer id; the row lines after it belong to it. Clears the current concept. |
+| `CONCEPT` | `word \| name \| definition` then optional `\| candidate: name` (repeat), `\| same_as: known name \| confidence: 0 to 1` | A concept the block teaches. Needs a current block. |
 | `POINT` | `question \| answer \| quote \| level` then optional `\| key: value` fields | A teaching point of the current concept. Needs a current concept. |
-| `CONTEXT` | `text` or `text \| scope: public` | A context note on the current concept and topic. |
+| `CONTEXT` | `text` or `text \| scope: public` | A context note on the current concept. |
 | `MENTIONED` | `name` | A concept named in the page, with no point of its own. Exactly one field. |
 | `EDGE` | `from \| relation \| to` | A link between two concepts. |
 
-A `POINT` whose quote is on the page, or a `CONTEXT` naming a concept, whose concept has no `CONCEPT` row in the same scan fails the page job. The output hook raises, and nothing from the page is stored.
+A row line before any valid `BLOCK` line, or a row naming a concept with no `CONCEPT` row in its block, is dropped and counted in `bad_lines`; the core's row store rolls back a bad row alone and counts it in `bad_lines` too, so one bad row stores nothing but does not fail the part.
 
 Rules for the fields:
 
@@ -35,8 +35,8 @@ Rules for the fields:
 ## Example
 
 ```
-TOPIC: Networking > Transport
-CONCEPT: Three-way handshake | alias: SYN handshake
+BLOCK: 3
+CONCEPT: handshake | Three-way handshake | The exchange that opens a TCP connection
 POINT: How many packets open a TCP connection? | Three | "SYN, SYN-ACK, ACK" | core | type: recall | scope: public
 CONTEXT: Used before any data is sent | scope: public
 MENTIONED: TCP
