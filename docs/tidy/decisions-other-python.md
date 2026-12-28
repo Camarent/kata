@@ -95,7 +95,6 @@ tests/scripts/test_shots_report.py | keep | itself: screenshot report
 tests/foundation/test_js_audit_baselines.py | keep | itself: JS audit baselines
 tests/e2e/test_study_loop_e2e.py | keep | itself: study loop end to end
 tests/e2e/test_study_daily_e2e.py | keep | itself: daily study end to end
-tests/e2e/test_scan_graph_cloud_only_e2e.py | keep | itself: scan graph, cloud only
 tests/scripts/test_compose_pins.py | keep | itself: compose image pins
 tests/scripts/test_check_all_setup.py | keep | itself: check-all setup step
 tests/foundation/test_package.py | keep | itself: package layout

@@ -376,3 +376,17 @@ def test_rerun_adds_no_row_and_other_user_sees_no_private_point(
     _run(conn, bob, _payload(area, topic), worker)
     assert _count(conn, "SELECT count(*) FROM kg_points WHERE owner_user_id = %s", (alice,)) == 1
     assert _count(conn, "SELECT count(*) FROM kg_points WHERE owner_user_id = %s", (bob,)) == 1
+
+
+def test_second_user_sees_no_private_point_of_another(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "rows-private-a")
+    bob = _user(conn, "rows-private-b")
+    area, topic = _shared_topic(conn)
+    _run(conn, alice, _payload(area, topic), _worker([_concept("Mitosis", "Mitosis")], [_point()]))
+    assert _count(conn, "SELECT count(*) FROM kg_points WHERE owner_user_id = %s", (alice,)) == 1
+    visible_to_bob = _count(
+        conn,
+        "SELECT count(*) FROM kg_points WHERE owner_user_id IS NULL OR owner_user_id = %s",
+        (bob,),
+    )
+    assert visible_to_bob == 0
