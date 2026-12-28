@@ -12,6 +12,7 @@ import type { AllowedSource, ExamResult, ListItem, MatchQuestion, MergeReason, N
 import type { PanelTab, Session } from "./types";
 import type { ConnectionDetailProps } from "./ui/panel/connection";
 import type { CloudKeyView } from "./ui/panel/CloudKeyForm";
+import type { CloudSetupsView } from "./ui/panel/CloudSetupsPage";
 import type { ExamModeProposalRow } from "./ui/panel/examModeProposals";
 import type { ExamImportConfirmProps } from "./ui/panel/examImportConfirm";
 import type { FailureError, ProviderOutcome } from "./ui/failureMessages";
@@ -301,6 +302,8 @@ export interface PanelState {
   localModel?: LocalModelView;
   /** Cloud key page: masked key, today's add-on usage and notice; drawn when the cloud key settings page is open. */
   cloudKey?: CloudKeyView;
+  /** Cloud models page: setups, answered-by lines, usage, Quick and Strong lists and notice; drawn when that page is open. */
+  cloudSetups?: CloudSetupsView;
   /** Values the store-backed settings pages show; read when one of those pages opens. */
   settings?: SettingsView;
   /** Sign-out confirm on the connection page: null or unset shows the page; failed after a refused sign-out. */

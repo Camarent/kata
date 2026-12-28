@@ -49,7 +49,7 @@ const TEST_NOTICE: Record<CloudKeyTest, string> = {
  * The engine status line. A missing note from the last call wins: that call failed for the reason it names.
  * Otherwise the last engine that answered, or no call yet when nothing is recorded.
  */
-function engineStatusLine(last: LastEngine | null, missing: EngineMissing | null): string {
+export function engineStatusLine(last: LastEngine | null, missing: EngineMissing | null): string {
   if (missing !== null) return ENGINE_MISSING_TEXT[missing];
   if (last === null) return TEXT_CLOUD_KEY.engineStatusNone;
   const engine = last.engine === "local" ? TEXT_CLOUD_KEY.engineStatusLocal : TEXT_CLOUD_KEY.engineStatusCloud;
@@ -106,7 +106,7 @@ async function viewFromStorage(
  * http or https URL; the save step then reports it. port is 0 without an explicit port: the check reads
  * only the scheme and the host.
  */
-function originSettings(baseUrl: string): LocalModelSettings | null {
+export function originSettings(baseUrl: string): LocalModelSettings | null {
   let url: URL;
   try {
     url = new URL(baseUrl);

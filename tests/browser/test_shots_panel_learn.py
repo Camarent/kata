@@ -209,7 +209,8 @@ def _open_ignored(driver: Any, wait: Any) -> None:
 
 def _open_cloud_key(driver: Any, wait: Any) -> None:
     # The home row class is open-<page> with the page name as typed (camelCase), so it is open-cloudKey.
-    _open_settings_page(driver, wait, "cloudKey", "section.cloud-key-settings")
+    # The cloud models page replaces the cloud key page in task 15; either section counts as open.
+    _open_settings_page(driver, wait, "cloudKey", "section.cloud-key-settings, section.cloud-setups")
 
 
 def _open_transcripts(driver: Any, wait: Any) -> None:
