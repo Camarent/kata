@@ -1033,7 +1033,7 @@ export const TEXT_SETTINGS_HOME = [
   "Appearance",
   "Allowed sources",
   "Ignored words and topics",
-  "Cloud key",
+  "Cloud models",
 ] as const;
 
 /** Cloud key settings page: the key field, its buttons, the stored-key line, usage and notices. */

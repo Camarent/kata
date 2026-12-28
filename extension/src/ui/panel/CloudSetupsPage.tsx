@@ -8,6 +8,12 @@ import type { CloudKind } from "../../neutral";
 import { mountPreact } from "../jsx/mount";
 import { TEXT_CLOUD_KEY } from "../strings";
 import { TEXT_CLOUD_SETUPS } from "../cloudSetupStrings";
+import {
+  CloudLevelLists,
+  LEVEL_NAMES,
+  type CloudLevelListsHandlers,
+  type CloudLevelListsView,
+} from "./CloudLevelLists";
 
 /** One stored setup as the page shows it. The masked key only: the raw key is never in the view. */
 export interface CloudSetupRow {
@@ -31,6 +37,8 @@ export interface CloudSetupsView {
   engineOrder: EngineOrder;
   /** The engine status line: the last engine that answered, or the reason none ran. Text only. */
   engineStatus: string;
+  /** The Quick and Strong lists under the setups. */
+  levelLists: CloudLevelListsView;
 }
 
 /** What Save sends: the setup id (null for a new setup), its name, type and address, and the typed key. */
@@ -52,6 +60,8 @@ export interface CloudSetupsHandlers {
   onDelete: (id: string) => Promise<void>;
   onEngineOrder: (order: EngineOrder) => void;
   onBack: () => void;
+  /** The actions of the Quick and Strong lists. */
+  levelLists: CloudLevelListsHandlers;
 }
 
 /** The setup form while it is open: a new setup (id null) or the edit of a stored one. */
@@ -73,17 +83,18 @@ const ENGINE_ORDER_LABELS: Readonly<Record<EngineOrder, string>> = {
   local: TEXT_CLOUD_KEY.engineLocalFirst,
   cloud: TEXT_CLOUD_KEY.engineCloudFirst,
 };
-const LEVEL_NAMES: Readonly<Record<CloudLevel, string>> = {
-  quick: TEXT_CLOUD_SETUPS.levelQuick,
-  strong: TEXT_CLOUD_SETUPS.levelStrong,
-};
 
 /** Id of the keep-the-stored-key line; the key field points at it in edit mode. */
 const KEY_KEEP_ID = "cloud-setup-key-keep";
 
 /** The add form before anything is typed. */
 function blankForm(): SetupForm {
-  return { id: null, name: "", kind: "anthropic", baseUrl: KIND_DEFAULTS.anthropic.baseUrl };
+  return {
+    id: null,
+    name: "",
+    kind: "anthropic",
+    baseUrl: KIND_DEFAULTS.anthropic.baseUrl,
+  };
 }
 
 /** One usage line: the model and its add-on input and output tokens today. */
@@ -93,12 +104,19 @@ function usageLineText(row: AddonModelUsage): string {
 
 /** The delete question: names the levels that use the setup, or says none does. */
 function deleteQuestionText(levels: readonly CloudLevel[]): string {
-  if (levels.length === 0) return `${TEXT_CLOUD_SETUPS.deleteAsk} ${TEXT_CLOUD_SETUPS.deleteUnused}`;
+  if (levels.length === 0)
+    return `${TEXT_CLOUD_SETUPS.deleteAsk} ${TEXT_CLOUD_SETUPS.deleteUnused}`;
   const names = levels.map((level) => LEVEL_NAMES[level]).join(", ");
   return `${TEXT_CLOUD_SETUPS.deleteAsk} ${TEXT_CLOUD_SETUPS.deleteUsedBy} ${names}.`;
 }
 
-function CloudSetupsPage({ view, handlers }: { view: CloudSetupsView; handlers: CloudSetupsHandlers }): JSX.Element {
+function CloudSetupsPage({
+  view,
+  handlers,
+}: {
+  view: CloudSetupsView;
+  handlers: CloudSetupsHandlers;
+}): JSX.Element {
   const keyInput = useRef<HTMLInputElement>(null);
   const saving = useRef(false);
   const [form, setForm] = useState<SetupForm | null>(null);
@@ -120,17 +138,29 @@ function CloudSetupsPage({ view, handlers }: { view: CloudSetupsView; handlers: 
 
   const openEdit = (row: CloudSetupRow): void => {
     clearKeyInput();
-    setForm({ id: row.id, name: row.name, kind: row.kind, baseUrl: row.baseUrl });
+    setForm({
+      id: row.id,
+      name: row.name,
+      kind: row.kind,
+      baseUrl: row.baseUrl,
+    });
   };
 
   /** Choosing a type fills its default address; the user may then edit it. */
   const onKindChange = (event: TargetedEvent<HTMLSelectElement>): void => {
-    const next = KINDS.find((candidate) => candidate === event.currentTarget.value);
-    if (next !== undefined) patchForm({ kind: next, baseUrl: KIND_DEFAULTS[next].baseUrl });
+    const next = KINDS.find(
+      (candidate) => candidate === event.currentTarget.value,
+    );
+    if (next !== undefined)
+      patchForm({ kind: next, baseUrl: KIND_DEFAULTS[next].baseUrl });
   };
 
-  const onEngineOrderChange = (event: TargetedEvent<HTMLSelectElement>): void => {
-    const next = ENGINE_ORDERS.find((candidate) => candidate === event.currentTarget.value);
+  const onEngineOrderChange = (
+    event: TargetedEvent<HTMLSelectElement>,
+  ): void => {
+    const next = ENGINE_ORDERS.find(
+      (candidate) => candidate === event.currentTarget.value,
+    );
     if (next !== undefined) handlers.onEngineOrder(next);
   };
 
@@ -152,7 +182,8 @@ function CloudSetupsPage({ view, handlers }: { view: CloudSetupsView; handlers: 
         if (!saved) return;
         clearKeyInput();
         // A saved new setup leaves a blank add form: the old values would save the same setup twice.
-        if (draft.id === null) setForm((current) => (current?.id === null ? blankForm() : current));
+        if (draft.id === null)
+          setForm((current) => (current?.id === null ? blankForm() : current));
       })
       .finally(() => {
         saving.current = false;
@@ -178,21 +209,39 @@ function CloudSetupsPage({ view, handlers }: { view: CloudSetupsView; handlers: 
               <span class="cloud-setup-row-kind">{KIND_LABELS[row.kind]}</span>{" "}
               <span class="cloud-setup-row-address">{row.baseUrl}</span>{" "}
               <span class="cloud-setup-row-key">
-                {row.maskedKey === null ? TEXT_CLOUD_SETUPS.rowNoKey : `${TEXT_CLOUD_SETUPS.rowKeyPrefix} ${row.maskedKey}`}
+                {row.maskedKey === null
+                  ? TEXT_CLOUD_SETUPS.rowNoKey
+                  : `${TEXT_CLOUD_SETUPS.rowKeyPrefix} ${row.maskedKey}`}
               </span>{" "}
-              <button type="button" class="btn cloud-setup-edit" onClick={() => openEdit(row)}>
+              <button
+                type="button"
+                class="btn cloud-setup-edit"
+                onClick={() => openEdit(row)}
+              >
                 {TEXT_CLOUD_SETUPS.edit}
               </button>{" "}
-              <button type="button" class="btn cloud-setup-delete" onClick={() => setConfirmId(row.id)}>
+              <button
+                type="button"
+                class="btn cloud-setup-delete"
+                onClick={() => setConfirmId(row.id)}
+              >
                 {TEXT_CLOUD_SETUPS.delete}
               </button>
               {confirmId === row.id && (
                 <div class="cloud-setup-delete-confirm" role="group">
                   <p>{deleteQuestionText(row.levels)}</p>
-                  <button type="button" class="btn cloud-setup-delete-ok" onClick={() => onDeleteConfirm(row.id)}>
+                  <button
+                    type="button"
+                    class="btn cloud-setup-delete-ok"
+                    onClick={() => onDeleteConfirm(row.id)}
+                  >
                     {TEXT_CLOUD_SETUPS.deleteConfirm}
                   </button>{" "}
-                  <button type="button" class="btn cloud-setup-delete-cancel" onClick={() => setConfirmId(null)}>
+                  <button
+                    type="button"
+                    class="btn cloud-setup-delete-cancel"
+                    onClick={() => setConfirmId(null)}
+                  >
                     {TEXT_CLOUD_SETUPS.deleteCancel}
                   </button>
                 </div>
@@ -207,14 +256,29 @@ function CloudSetupsPage({ view, handlers }: { view: CloudSetupsView; handlers: 
         </button>
       ) : (
         <form class="cloud-setup-form" onSubmit={onSubmit}>
-          <h4>{form.id === null ? TEXT_CLOUD_SETUPS.formAdd : TEXT_CLOUD_SETUPS.formEdit}</h4>
+          <h4>
+            {form.id === null
+              ? TEXT_CLOUD_SETUPS.formAdd
+              : TEXT_CLOUD_SETUPS.formEdit}
+          </h4>
           <label class="cloud-setup-field">
             {TEXT_CLOUD_SETUPS.nameLabel}
-            <input type="text" value={form.name} onInput={(event) => patchForm({ name: event.currentTarget.value })} class="cloud-setup-name" />
+            <input
+              type="text"
+              value={form.name}
+              onInput={(event) =>
+                patchForm({ name: event.currentTarget.value })
+              }
+              class="cloud-setup-name"
+            />
           </label>
           <label class="cloud-setup-field">
             {TEXT_CLOUD_SETUPS.typeLabel}
-            <select value={form.kind} onChange={onKindChange} class="cloud-setup-kind">
+            <select
+              value={form.kind}
+              onChange={onKindChange}
+              class="cloud-setup-kind"
+            >
               {KINDS.map((candidate) => (
                 <option key={candidate} value={candidate}>
                   {KIND_LABELS[candidate]}
@@ -227,13 +291,21 @@ function CloudSetupsPage({ view, handlers }: { view: CloudSetupsView; handlers: 
             <input
               type="url"
               value={form.baseUrl}
-              onInput={(event) => patchForm({ baseUrl: event.currentTarget.value })}
+              onInput={(event) =>
+                patchForm({ baseUrl: event.currentTarget.value })
+              }
               class="cloud-setup-base-url"
             />
           </label>
           <label class="cloud-setup-field">
             {TEXT_CLOUD_SETUPS.keyLabel}
-            <input ref={keyInput} type="password" autoComplete="off" class="cloud-setup-key" aria-describedby={form.id === null ? undefined : KEY_KEEP_ID} />
+            <input
+              ref={keyInput}
+              type="password"
+              autoComplete="off"
+              class="cloud-setup-key"
+              aria-describedby={form.id === null ? undefined : KEY_KEEP_ID}
+            />
           </label>
           {form.id !== null && (
             <p id={KEY_KEEP_ID} class="cloud-setup-key-keep">
@@ -243,7 +315,11 @@ function CloudSetupsPage({ view, handlers }: { view: CloudSetupsView; handlers: 
           <button type="submit" class="btn primary cloud-setup-save">
             {TEXT_CLOUD_SETUPS.save}
           </button>{" "}
-          <button type="button" class="btn cloud-setup-cancel" onClick={() => setForm(null)}>
+          <button
+            type="button"
+            class="btn cloud-setup-cancel"
+            onClick={() => setForm(null)}
+          >
             {TEXT_CLOUD_SETUPS.cancel}
           </button>
         </form>
@@ -251,9 +327,14 @@ function CloudSetupsPage({ view, handlers }: { view: CloudSetupsView; handlers: 
       <p class="cloud-setups-notice" role="status">
         {view.notice ?? ""}
       </p>
+      <CloudLevelLists view={view.levelLists} handlers={handlers.levelLists} />
       <label class="cloud-setup-field">
         {TEXT_CLOUD_KEY.engineOrderLabel}
-        <select value={view.engineOrder} onChange={onEngineOrderChange} class="cloud-engine-order">
+        <select
+          value={view.engineOrder}
+          onChange={onEngineOrderChange}
+          class="cloud-engine-order"
+        >
           {ENGINE_ORDERS.map((candidate) => (
             <option key={candidate} value={candidate}>
               {ENGINE_ORDER_LABELS[candidate]}
@@ -279,7 +360,11 @@ function CloudSetupsPage({ view, handlers }: { view: CloudSetupsView; handlers: 
           </ul>
         </section>
       )}
-      <button type="button" class="btn cloud-setup-back" onClick={() => handlers.onBack()}>
+      <button
+        type="button"
+        class="btn cloud-setup-back"
+        onClick={() => handlers.onBack()}
+      >
         {TEXT_CLOUD_KEY.back}
       </button>
     </section>
@@ -287,6 +372,10 @@ function CloudSetupsPage({ view, handlers }: { view: CloudSetupsView; handlers: 
 }
 
 /** Cloud models page of the Settings tab, mounted as a Preact component. Pass host to redraw into the same element. */
-export function renderCloudSetupsPage(view: CloudSetupsView, handlers: CloudSetupsHandlers, host?: HTMLElement): HTMLElement {
+export function renderCloudSetupsPage(
+  view: CloudSetupsView,
+  handlers: CloudSetupsHandlers,
+  host?: HTMLElement,
+): HTMLElement {
   return mountPreact(CloudSetupsPage, { view, handlers }, host);
 }

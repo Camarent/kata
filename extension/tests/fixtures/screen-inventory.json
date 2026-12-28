@@ -2865,7 +2865,7 @@
         "target": "ignored-list"
       },
       {
-        "label": "Cloud key",
+        "label": "Cloud models",
         "action": "open section",
         "target": "settings-cloud-key"
       }
@@ -2900,7 +2900,7 @@
       "Appearance",
       "Allowed sources",
       "Ignored words and topics",
-      "Cloud key"
+      "Cloud models"
     ]
   },
   {

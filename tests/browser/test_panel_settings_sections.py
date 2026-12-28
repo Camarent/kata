@@ -32,7 +32,7 @@ EXPECTED_HOME_BUTTONS = [
     "Allowed sources",
     "Ignored words and topics",
     "Models",
-    "Cloud key",
+    "Cloud models",
     "Transcripts",
 ]
 

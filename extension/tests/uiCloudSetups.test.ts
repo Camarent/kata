@@ -36,6 +36,7 @@ const EMPTY_VIEW: CloudSetupsView = {
   notice: null,
   engineOrder: "auto",
   engineStatus: TEXT_CLOUD_KEY.engineStatusNone,
+  levelLists: { setups: [], lists: [], testResults: [], testing: false },
 };
 
 /** Handlers that record nothing unless a test replaces one. */
@@ -45,6 +46,7 @@ function noopHandlers(): CloudSetupsHandlers {
     onDelete: () => Promise.resolve(),
     onEngineOrder: () => {},
     onBack: () => {},
+    levelLists: { onSave: () => {}, onTest: () => {} },
   };
 }
 
@@ -54,12 +56,18 @@ function flushRedraw(): Promise<void> {
 }
 
 /** Renders the page for a view and returns its root element. */
-function render(view: CloudSetupsView, handlers: CloudSetupsHandlers = noopHandlers()): HTMLElement {
+function render(
+  view: CloudSetupsView,
+  handlers: CloudSetupsHandlers = noopHandlers(),
+): HTMLElement {
   return renderCloudSetupsPage(view, handlers);
 }
 
 /** Clicks a button and waits for the redraw the click causes. */
-async function clickButton(root: HTMLElement, className: string): Promise<void> {
+async function clickButton(
+  root: HTMLElement,
+  className: string,
+): Promise<void> {
   const button = root.querySelector<HTMLButtonElement>(`button.${className}`);
   if (button === null) throw new Error(`button.${className} missing`);
   button.click();
@@ -67,7 +75,11 @@ async function clickButton(root: HTMLElement, className: string): Promise<void> 
 }
 
 /** Types into an input and fires the input event the browser fires. */
-async function typeInto(root: HTMLElement, className: string, value: string): Promise<void> {
+async function typeInto(
+  root: HTMLElement,
+  className: string,
+  value: string,
+): Promise<void> {
   const input = root.querySelector<HTMLInputElement>(`input.${className}`);
   if (input === null) throw new Error(`input.${className} missing`);
   input.value = value;
@@ -76,7 +88,11 @@ async function typeInto(root: HTMLElement, className: string, value: string): Pr
 }
 
 /** Selects a value in a select and fires the change event the browser fires. */
-async function choose(root: HTMLElement, className: string, value: string): Promise<void> {
+async function choose(
+  root: HTMLElement,
+  className: string,
+  value: string,
+): Promise<void> {
   const select = root.querySelector<HTMLSelectElement>(`select.${className}`);
   if (select === null) throw new Error(`select.${className} missing`);
   select.value = value;
@@ -99,7 +115,9 @@ function inputValue(root: HTMLElement, className: string): string | undefined {
 describe("renderCloudSetupsPage: the setup list", () => {
   it("shows the section with the title Cloud models", () => {
     const root = render(EMPTY_VIEW);
-    expect(root.querySelector("section.cloud-setups h3")?.textContent).toBe("Cloud models");
+    expect(root.querySelector("section.cloud-setups h3")?.textContent).toBe(
+      "Cloud models",
+    );
   });
 
   it("shows one row per setup with its name, type, address and masked key", () => {
@@ -115,12 +133,16 @@ describe("renderCloudSetupsPage: the setup list", () => {
 
   it("shows the no-key line for a setup without a stored key", () => {
     const root = render({ ...EMPTY_VIEW, setups: [ANTHROPIC_SETUP] });
-    expect(root.querySelector("li.cloud-setup-row")?.textContent).toContain(TEXT_CLOUD_SETUPS.rowNoKey);
+    expect(root.querySelector("li.cloud-setup-row")?.textContent).toContain(
+      TEXT_CLOUD_SETUPS.rowNoKey,
+    );
   });
 
   it("shows the empty line and no row when no setup is stored", () => {
     const root = render(EMPTY_VIEW);
-    expect(root.querySelector(".cloud-setups-empty")?.textContent).toBe(TEXT_CLOUD_SETUPS.empty);
+    expect(root.querySelector(".cloud-setups-empty")?.textContent).toBe(
+      TEXT_CLOUD_SETUPS.empty,
+    );
     expect(root.querySelectorAll("li.cloud-setup-row")).toHaveLength(0);
   });
 });
@@ -131,7 +153,11 @@ describe("renderCloudSetupsPage: the setup form", () => {
     expect(root.querySelector("form.cloud-setup-form")).toBeNull();
     await clickButton(root, "cloud-setup-add");
     expect(root.querySelector("form.cloud-setup-form")).not.toBeNull();
-    for (const field of ["cloud-setup-name", "cloud-setup-base-url", "cloud-setup-key"]) {
+    for (const field of [
+      "cloud-setup-name",
+      "cloud-setup-base-url",
+      "cloud-setup-key",
+    ]) {
       expect(root.querySelector(`input.${field}`)).not.toBeNull();
     }
     expect(root.querySelector("select.cloud-setup-kind")).not.toBeNull();
@@ -141,29 +167,40 @@ describe("renderCloudSetupsPage: the setup form", () => {
     const root = render(EMPTY_VIEW);
     await clickButton(root, "cloud-setup-add");
     await choose(root, "cloud-setup-kind", "openai");
-    expect(inputValue(root, "cloud-setup-base-url")).toBe(KIND_DEFAULTS.openai.baseUrl);
+    expect(inputValue(root, "cloud-setup-base-url")).toBe(
+      KIND_DEFAULTS.openai.baseUrl,
+    );
     await choose(root, "cloud-setup-kind", "anthropic");
-    expect(inputValue(root, "cloud-setup-base-url")).toBe(KIND_DEFAULTS.anthropic.baseUrl);
+    expect(inputValue(root, "cloud-setup-base-url")).toBe(
+      KIND_DEFAULTS.anthropic.baseUrl,
+    );
   });
 
   it("opens the edit form filled from the setup with an empty key field and the keep text", async () => {
     const root = render({ ...EMPTY_VIEW, setups: [OPENAI_SETUP] });
     await clickButton(root, "cloud-setup-edit");
     expect(inputValue(root, "cloud-setup-name")).toBe("Team OpenAI");
-    expect(inputValue(root, "cloud-setup-base-url")).toBe("https://gw.example.test/v1");
+    expect(inputValue(root, "cloud-setup-base-url")).toBe(
+      "https://gw.example.test/v1",
+    );
     expect(inputValue(root, "cloud-setup-key")).toBe("");
-    expect(root.querySelector(".cloud-setup-key-keep")?.textContent).toBe(TEXT_CLOUD_SETUPS.keyKeep);
+    expect(root.querySelector(".cloud-setup-key-keep")?.textContent).toBe(
+      TEXT_CLOUD_SETUPS.keyKeep,
+    );
   });
 
   it("offers both provider kinds and selects the saved one in the edit form", async () => {
     const root = render({ ...EMPTY_VIEW, setups: [OPENAI_SETUP] });
     await clickButton(root, "cloud-setup-edit");
-    const select = root.querySelector<HTMLSelectElement>("select.cloud-setup-kind");
+    const select = root.querySelector<HTMLSelectElement>(
+      "select.cloud-setup-kind",
+    );
     expect(select?.value).toBe("openai");
-    expect([...(select?.querySelectorAll<HTMLOptionElement>("option") ?? [])].map((option) => option.textContent)).toEqual([
-      TEXT_CLOUD_KEY.kindAnthropic,
-      TEXT_CLOUD_KEY.kindOpenai,
-    ]);
+    expect(
+      [...(select?.querySelectorAll<HTMLOptionElement>("option") ?? [])].map(
+        (option) => option.textContent,
+      ),
+    ).toEqual([TEXT_CLOUD_KEY.kindAnthropic, TEXT_CLOUD_KEY.kindOpenai]);
   });
 
   it("sends name, type, address and the typed key once on Save", async () => {
@@ -185,7 +222,10 @@ describe("renderCloudSetupsPage: the setup form", () => {
   });
 
   it("empties the key field after a saved setup", async () => {
-    const root = render(EMPTY_VIEW, { ...noopHandlers(), onSave: () => Promise.resolve(true) });
+    const root = render(EMPTY_VIEW, {
+      ...noopHandlers(),
+      onSave: () => Promise.resolve(true),
+    });
     await clickButton(root, "cloud-setup-add");
     await typeInto(root, "cloud-setup-key", "SECRETKEY-2");
     await submitForm(root);
@@ -193,7 +233,10 @@ describe("renderCloudSetupsPage: the setup form", () => {
   });
 
   it("keeps the key field after a refused setup", async () => {
-    const root = render(EMPTY_VIEW, { ...noopHandlers(), onSave: () => Promise.resolve(false) });
+    const root = render(EMPTY_VIEW, {
+      ...noopHandlers(),
+      onSave: () => Promise.resolve(false),
+    });
     await clickButton(root, "cloud-setup-add");
     await typeInto(root, "cloud-setup-key", "SECRETKEY-3");
     await submitForm(root);
@@ -208,11 +251,15 @@ describe("renderCloudSetupsPage: the setup form", () => {
     await typeInto(root, "cloud-setup-key", "SECRETKEY-5");
     await submitForm(root);
     await submitForm(root);
-    expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ id: null, name: "", apiKey: "" }));
+    expect(onSave).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: null, name: "", apiKey: "" }),
+    );
   });
 
   it("sends one Save while the first one is still running", async () => {
-    const onSave = vi.fn((_draft: CloudSetupDraft) => new Promise<boolean>(() => {}));
+    const onSave = vi.fn(
+      (_draft: CloudSetupDraft) => new Promise<boolean>(() => {}),
+    );
     const root = render(EMPTY_VIEW, { ...noopHandlers(), onSave });
     await clickButton(root, "cloud-setup-add");
     await submitForm(root);
@@ -223,10 +270,18 @@ describe("renderCloudSetupsPage: the setup form", () => {
   it("points the key field at the keep text only when the text is drawn", async () => {
     const root = render({ ...EMPTY_VIEW, setups: [OPENAI_SETUP] });
     await clickButton(root, "cloud-setup-add");
-    expect(root.querySelector("input.cloud-setup-key")?.hasAttribute("aria-describedby")).toBe(false);
+    expect(
+      root
+        .querySelector("input.cloud-setup-key")
+        ?.hasAttribute("aria-describedby"),
+    ).toBe(false);
     await clickButton(root, "cloud-setup-cancel");
     await clickButton(root, "cloud-setup-edit");
-    expect(root.querySelector("input.cloud-setup-key")?.getAttribute("aria-describedby")).toBe("cloud-setup-key-keep");
+    expect(
+      root
+        .querySelector("input.cloud-setup-key")
+        ?.getAttribute("aria-describedby"),
+    ).toBe("cloud-setup-key-keep");
   });
 
   it("never shows the raw key in the drawn text while it is typed and after a save", async () => {
@@ -234,10 +289,18 @@ describe("renderCloudSetupsPage: the setup form", () => {
     const host = document.createElement("div");
     document.body.append(host);
     try {
-      renderCloudSetupsPage(view, { ...noopHandlers(), onSave: () => Promise.resolve(true) }, host);
+      renderCloudSetupsPage(
+        view,
+        { ...noopHandlers(), onSave: () => Promise.resolve(true) },
+        host,
+      );
       await clickButton(host, "cloud-setup-edit");
       await typeInto(host, "cloud-setup-key", "SECRETKEY-4");
-      renderCloudSetupsPage(view, { ...noopHandlers(), onSave: () => Promise.resolve(true) }, host);
+      renderCloudSetupsPage(
+        view,
+        { ...noopHandlers(), onSave: () => Promise.resolve(true) },
+        host,
+      );
       await flushRedraw();
       expect(host.textContent).not.toContain("SECRETKEY-4");
       await submitForm(host);
@@ -250,7 +313,12 @@ describe("renderCloudSetupsPage: the setup form", () => {
   it("labels every field of the form", async () => {
     const root = render(EMPTY_VIEW);
     await clickButton(root, "cloud-setup-add");
-    for (const field of ["cloud-setup-name", "cloud-setup-kind", "cloud-setup-base-url", "cloud-setup-key"]) {
+    for (const field of [
+      "cloud-setup-name",
+      "cloud-setup-kind",
+      "cloud-setup-base-url",
+      "cloud-setup-key",
+    ]) {
       expect(root.querySelector(`.${field}`)?.closest("label")).not.toBeNull();
     }
   });
@@ -259,10 +327,14 @@ describe("renderCloudSetupsPage: the setup form", () => {
 describe("renderCloudSetupsPage: delete", () => {
   it("asks in place and names the levels that use the setup before it removes it", async () => {
     const onDelete = vi.fn((_id: string) => Promise.resolve());
-    const root = render({ ...EMPTY_VIEW, setups: [OPENAI_SETUP] }, { ...noopHandlers(), onDelete });
+    const root = render(
+      { ...EMPTY_VIEW, setups: [OPENAI_SETUP] },
+      { ...noopHandlers(), onDelete },
+    );
     await clickButton(root, "cloud-setup-delete");
     expect(onDelete).not.toHaveBeenCalled();
-    const question = root.querySelector(".cloud-setup-delete-confirm")?.textContent ?? "";
+    const question =
+      root.querySelector(".cloud-setup-delete-confirm")?.textContent ?? "";
     expect(question).toContain("Quick");
     expect(question).toContain("Strong");
     await clickButton(root, "cloud-setup-delete-ok");
@@ -272,12 +344,17 @@ describe("renderCloudSetupsPage: delete", () => {
   it("says no level uses a setup that no level lists", async () => {
     const root = render({ ...EMPTY_VIEW, setups: [ANTHROPIC_SETUP] });
     await clickButton(root, "cloud-setup-delete");
-    expect(root.querySelector(".cloud-setup-delete-confirm")?.textContent).toContain(TEXT_CLOUD_SETUPS.deleteUnused);
+    expect(
+      root.querySelector(".cloud-setup-delete-confirm")?.textContent,
+    ).toContain(TEXT_CLOUD_SETUPS.deleteUnused);
   });
 
   it("keeps the setup when the delete is cancelled", async () => {
     const onDelete = vi.fn((_id: string) => Promise.resolve());
-    const root = render({ ...EMPTY_VIEW, setups: [OPENAI_SETUP] }, { ...noopHandlers(), onDelete });
+    const root = render(
+      { ...EMPTY_VIEW, setups: [OPENAI_SETUP] },
+      { ...noopHandlers(), onDelete },
+    );
     await clickButton(root, "cloud-setup-delete");
     await clickButton(root, "cloud-setup-delete-cancel");
     expect(root.querySelector(".cloud-setup-delete-confirm")).toBeNull();
@@ -289,15 +366,25 @@ describe("renderCloudSetupsPage: engine order, notices and usage", () => {
   it("offers automatic, local first and cloud first and sends a change", async () => {
     const onEngineOrder = vi.fn((_order: string) => {});
     const root = render(EMPTY_VIEW, { ...noopHandlers(), onEngineOrder });
-    const options = [...root.querySelectorAll<HTMLOptionElement>("select.cloud-engine-order option")];
-    expect(options.map((option) => option.textContent)).toEqual(["Automatic", "Local first", "Cloud first"]);
+    const options = [
+      ...root.querySelectorAll<HTMLOptionElement>(
+        "select.cloud-engine-order option",
+      ),
+    ];
+    expect(options.map((option) => option.textContent)).toEqual([
+      "Automatic",
+      "Local first",
+      "Cloud first",
+    ]);
     await choose(root, "cloud-engine-order", "cloud");
     expect(onEngineOrder).toHaveBeenCalledWith("cloud");
   });
 
   it("selects the saved engine order", () => {
     const root = render({ ...EMPTY_VIEW, engineOrder: "local" });
-    expect(root.querySelector<HTMLSelectElement>("select.cloud-engine-order")?.value).toBe("local");
+    expect(
+      root.querySelector<HTMLSelectElement>("select.cloud-engine-order")?.value,
+    ).toBe("local");
   });
 
   it("shows the storage note, the notice with role status, the engine status and one line per answered level", () => {
@@ -305,13 +392,28 @@ describe("renderCloudSetupsPage: engine order, notices and usage", () => {
       ...EMPTY_VIEW,
       notice: "Model saved.",
       engineStatus: "Last answered by: cloud",
-      answeredBy: ["Quick: answered by Claude home (claude-haiku-5-5).", "Strong: no answer."],
+      answeredBy: [
+        "Quick: answered by Claude home (claude-haiku-5-5).",
+        "Strong: no answer.",
+      ],
     });
-    expect(root.querySelector(".cloud-setups-storage")?.textContent).toBe(TEXT_CLOUD_KEY.storage);
-    expect(root.querySelector(".cloud-setups-notice")?.getAttribute("role")).toBe("status");
-    expect(root.querySelector(".cloud-setups-notice")?.textContent).toBe("Model saved.");
-    expect(root.querySelector(".cloud-engine-status")?.textContent).toBe("Last answered by: cloud");
-    expect([...root.querySelectorAll("p.answered-by")].map((line) => line.textContent)).toEqual([
+    expect(root.querySelector(".cloud-setups-storage")?.textContent).toBe(
+      TEXT_CLOUD_KEY.storage,
+    );
+    expect(
+      root.querySelector(".cloud-setups-notice")?.getAttribute("role"),
+    ).toBe("status");
+    expect(root.querySelector(".cloud-setups-notice")?.textContent).toBe(
+      "Model saved.",
+    );
+    expect(root.querySelector(".cloud-engine-status")?.textContent).toBe(
+      "Last answered by: cloud",
+    );
+    expect(
+      [...root.querySelectorAll("p.answered-by")].map(
+        (line) => line.textContent,
+      ),
+    ).toEqual([
       "Quick: answered by Claude home (claude-haiku-5-5).",
       "Strong: no answer.",
     ]);
@@ -319,7 +421,14 @@ describe("renderCloudSetupsPage: engine order, notices and usage", () => {
 
   it("shows one usage row per model with its tokens", () => {
     const usage: AddonModelUsage[] = [
-      { model: "claude-x", input_tokens: 12, output_tokens: 7, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, calls: 2 },
+      {
+        model: "claude-x",
+        input_tokens: 12,
+        output_tokens: 7,
+        cache_creation_input_tokens: 0,
+        cache_read_input_tokens: 0,
+        calls: 2,
+      },
     ];
     const root = render({ ...EMPTY_VIEW, usage });
     const rows = root.querySelectorAll(".cloud-usage-row");
@@ -352,7 +461,9 @@ describe("renderCloudSetupsPage: back and redraw", () => {
       renderCloudSetupsPage(EMPTY_VIEW, noopHandlers(), host);
       await flushRedraw();
       expect(inputValue(host, "cloud-setup-name")).toBe("Draft name");
-      expect(document.activeElement).toBe(host.querySelector("input.cloud-setup-name"));
+      expect(document.activeElement).toBe(
+        host.querySelector("input.cloud-setup-name"),
+      );
     } finally {
       host.remove();
     }
