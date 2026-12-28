@@ -1,22 +1,21 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { RelayCall } from "../src/coreClientRelay";
+import type { RelayCall, RelayRouteEntry } from "../src/coreClientRelay";
 import { RELAY_ANSWER_BUDGET_MS } from "../src/config";
 import { DEFAULT_LOCAL_MODEL_SETTINGS } from "../src/localModel";
 import type { NeutralRequest } from "../src/neutral";
 import { runRoute, type RouteDeps } from "../src/engineRoute";
-import type { Schemas } from "../src/generated/coreApi";
 
 const CLOUD_BASE = "https://cloud.test/v1";
 const LOCAL_HOST = "http://127.0.0.1:";
 const LOCAL_DEADLINE_MS = 20;
 const STORED_KEY_MODEL = "stored-model";
-const LOCAL_ENTRY: Schemas["RouteEntry"] = {
+const LOCAL_ENTRY: RelayRouteEntry = {
   tier: "kata-m",
   engine: "local",
   model: "kata-m",
   deadline_ms: LOCAL_DEADLINE_MS,
 };
-const CLOUD_ENTRY: Schemas["RouteEntry"] = {
+const CLOUD_ENTRY: RelayRouteEntry = {
   tier: "kata-c",
   engine: "cloud",
   model: "cloud-model",
@@ -69,7 +68,7 @@ function request(temperature: number | null = null): NeutralRequest {
 }
 
 function call(
-  entries: readonly Schemas["RouteEntry"][],
+  entries: readonly RelayRouteEntry[],
   target: "local" | "cloud",
 ): RelayCall {
   return {
@@ -77,7 +76,7 @@ function call(
     leaseExpiresAt: "2030-01-01T00:00:00Z",
     request: request(),
     target,
-    route: { entries: [...entries], cloud_retry_backoff_ms: 0 },
+    route: { entries: [...entries], cloud_retry_backoff_ms: 0, level: "quick" },
   };
 }
 
@@ -220,7 +219,9 @@ describe("runRoute: cloud entry timeout and temperature", () => {
     const h = harness("refuse", "ok");
     await runRoute(call([CLOUD_ENTRY], "cloud"), request(0.7), h.deps);
     expect(h.cloudBodies).toHaveLength(1);
-    expect(JSON.parse(h.cloudBodies[0] ?? "{}")).not.toHaveProperty("temperature");
+    expect(JSON.parse(h.cloudBodies[0] ?? "{}")).not.toHaveProperty(
+      "temperature",
+    );
   });
 });
 
@@ -258,5 +259,30 @@ describe("runRoute: cloud failures", () => {
     expect(run.outcome).toEqual({ kind: "failure", reason: "cloud_error" });
     expect(run.attempts).toEqual([{ reason: "cloud_error", tier: "kata-c" }]);
     expect(h.cloudBodies.length).toBe(2);
+  });
+});
+
+describe("runRoute: cloud entry with no model calls the stored key's model", () => {
+  it("an entry with no model field sends the stored key model", async () => {
+    const h = harness("refuse", "ok");
+    const entry: RelayRouteEntry = {
+      tier: "kata-c",
+      engine: "cloud",
+      deadline_ms: 5000,
+    };
+    await runRoute(call([entry], "cloud"), request(), h.deps);
+    expect(cloudModels(h)).toEqual([STORED_KEY_MODEL]);
+  });
+
+  it("an entry with an empty model sends the stored key model", async () => {
+    const h = harness("refuse", "ok");
+    const entry: RelayRouteEntry = {
+      tier: "kata-c",
+      engine: "cloud",
+      model: "",
+      deadline_ms: 5000,
+    };
+    await runRoute(call([entry], "cloud"), request(), h.deps);
+    expect(cloudModels(h)).toEqual([STORED_KEY_MODEL]);
   });
 });

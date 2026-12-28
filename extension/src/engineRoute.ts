@@ -14,9 +14,9 @@ import type {
   RelayAttempt,
   RelayCall,
   RelayFailureReason,
+  RelayRouteEntry,
   SecretGuard,
 } from "./coreClientRelay";
-import type { Schemas } from "./generated/coreApi";
 import {
   localModelUrl,
   probeModel,
@@ -37,12 +37,16 @@ const PROBE_CACHE_MS = 30000;
 /** HTTP status a local server answers when it is busy. */
 const LOCAL_BUSY_STATUS = 503;
 
-type RouteEntry = Schemas["RouteEntry"];
 type AdapterFailure = Extract<AdapterOutcome, { kind: "failure" }>;
 
 type RouteOutcome =
   | { kind: "ok"; result: NeutralResult }
-  | { kind: "failure"; reason: RelayFailureReason; guard?: SecretGuard; missing?: EngineMissing };
+  | {
+      kind: "failure";
+      reason: RelayFailureReason;
+      guard?: SecretGuard;
+      missing?: EngineMissing;
+    };
 
 interface RouteRun {
   outcome: RouteOutcome;
@@ -103,7 +107,10 @@ function okStep(
 }
 
 /** The abort timeout of one entry: its deadline or the answer budget left, whichever is smaller; null when the budget is spent. */
-function entryTimeoutMs(entry: RouteEntry, deps: RouteDeps): number | null {
+function entryTimeoutMs(
+  entry: RelayRouteEntry,
+  deps: RouteDeps,
+): number | null {
   const left = deps.startedAt + RELAY_ANSWER_BUDGET_MS - deps.clock.now();
   if (left <= 0) return null;
   return Math.min(entry.deadline_ms, left);
@@ -127,7 +134,7 @@ async function localUsable(deps: RouteDeps): Promise<boolean> {
 }
 
 function sendLocal(
-  entry: RouteEntry,
+  entry: RelayRouteEntry,
   request: NeutralRequest,
   deps: RouteDeps,
   model: string,
@@ -172,7 +179,7 @@ function localReason(failure: AdapterFailure): RelayFailureReason {
 }
 
 async function runLocal(
-  entry: RouteEntry,
+  entry: RelayRouteEntry,
   request: NeutralRequest,
   deps: RouteDeps,
 ): Promise<Step> {
@@ -180,8 +187,10 @@ async function runLocal(
   if (request.images.length > 0) return skip("images");
   const level = modelForClass(deps.settings.models, request.task_class);
   if (level === CLOUD_ONLY_LEVEL) return skip("cloud_only");
-  if (!(await hasHostPermission(deps.permissions, deps.settings))) return skip("permission");
-  if (!(await localUsable(deps))) return { kind: "failed", reason: "local_unreachable", local: "down" };
+  if (!(await hasHostPermission(deps.permissions, deps.settings)))
+    return skip("permission");
+  if (!(await localUsable(deps)))
+    return { kind: "failed", reason: "local_unreachable", local: "down" };
   const resolved = await resolveLocalModel(
     level,
     deps.settings,
@@ -189,21 +198,31 @@ async function runLocal(
     deps.cache.model,
     REQUEST_TIMEOUT_MS,
   );
-  if (resolved === null) return { kind: "failed", reason: "model_error", local: "no_model" };
+  if (resolved === null)
+    return { kind: "failed", reason: "model_error", local: "no_model" };
   let posted = await sendLocal(entry, request, deps, resolved.name);
   if (isDropped(posted)) {
     // Refused or dropped: probe again, then send the same call once more. A second drop is unreachable.
     delete deps.cache.probe;
-    if (!(await localUsable(deps))) return { kind: "failed", reason: "local_unreachable", local: "down" };
+    if (!(await localUsable(deps)))
+      return { kind: "failed", reason: "local_unreachable", local: "down" };
     posted = await sendLocal(entry, request, deps, resolved.name);
-    if (isDropped(posted)) return { kind: "failed", reason: "local_unreachable", local: "down" };
+    if (isDropped(posted))
+      return { kind: "failed", reason: "local_unreachable", local: "down" };
   }
   if (posted.kind === "ok") return okStep("local", posted, resolved.fallback);
   return { kind: "failed", reason: localReason(posted), local: "reached" };
 }
 
+/** The model a cloud entry calls: the entry's own, or the stored key's when the entry names none. */
+function cloudModelOf(entry: RelayRouteEntry, key: StoredCloudKey): string {
+  return entry.model === undefined || entry.model === ""
+    ? key.model
+    : entry.model;
+}
+
 async function runCloud(
-  entry: RouteEntry,
+  entry: RelayRouteEntry,
   request: NeutralRequest,
   deps: RouteDeps,
   backoffMs: number,
@@ -224,7 +243,11 @@ async function runCloud(
       return Promise.resolve({ kind: "failure", reason: "timeout" });
     return adaptersByKind[key.kind].call(
       request,
-      { baseUrl: key.baseUrl, model: entry.model, key: key.apiKey },
+      {
+        baseUrl: key.baseUrl,
+        model: cloudModelOf(entry, key),
+        key: key.apiKey,
+      },
       deps.fetch,
       AbortSignal.timeout(timeoutMs),
       { retry: { backoffMs }, omitTemperature: true },
@@ -236,7 +259,7 @@ async function runCloud(
 }
 
 function runEntry(
-  entry: RouteEntry,
+  entry: RelayRouteEntry,
   request: NeutralRequest,
   deps: RouteDeps,
   backoffMs: number,
@@ -296,10 +319,10 @@ interface RouteVerdict {
  * ones; "local" and "auto" keep the chain). Auto then starts at the first entry whose engine is the call target.
  */
 function chainToRun(
-  entries: readonly RouteEntry[],
+  entries: readonly RelayRouteEntry[],
   order: EngineOrder,
   target: EngineName,
-): readonly RouteEntry[] {
+): readonly RelayRouteEntry[] {
   const ordered =
     order === "cloud"
       ? [
@@ -318,7 +341,7 @@ function chainToRun(
  */
 function verdictOf(
   facts: RouteFacts,
-  chain: readonly RouteEntry[],
+  chain: readonly RelayRouteEntry[],
   attempts: readonly RelayAttempt[],
   keyStored: boolean,
 ): RouteVerdict {
@@ -407,12 +430,7 @@ export async function runRoute(
     if (step.local === "reached") facts.localReached = step.reason;
     if (CLOUD_STOP_REASONS.includes(step.reason)) cloudStopped = true;
   }
-  const verdict = verdictOf(
-    facts,
-    chain,
-    attempts,
-    deps.key !== null,
-  );
+  const verdict = verdictOf(facts, chain, attempts, deps.key !== null);
   return {
     outcome: {
       kind: "failure",

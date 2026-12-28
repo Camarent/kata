@@ -6,6 +6,7 @@
 
 import { RELAY_ANSWER_BUDGET_MS } from "./config";
 import type { CoreClient } from "./coreClient";
+import { CLOUD_LEVELS, type CloudLevel } from "./cloudSetups";
 import type { EngineName, NeutralRequest, NeutralResult } from "./neutral";
 import { parseNeutralRequest } from "./neutral";
 import type { Schemas } from "./generated/coreApi";
@@ -16,6 +17,24 @@ export type RelayFailureReason = Schemas["FailureReason"];
 
 /** One tier attempt of a routed call: the tier name and the reason it failed. */
 export type RelayAttempt = Schemas["Attempt"];
+
+/**
+ * One tier of a leased call's chain, as the add-on checks it. An absent or empty model means the
+ * model of the user's stored key.
+ */
+export interface RelayRouteEntry {
+  tier: string;
+  engine: string;
+  deadline_ms: number;
+  model?: string;
+}
+
+/** The checked chain of a leased call: its entries, the cloud retry backoff and the level it serves. */
+export interface RelayRoute {
+  entries: readonly RelayRouteEntry[];
+  cloud_retry_backoff_ms: number;
+  level: CloudLevel;
+}
 
 /** The secret rule that blocked a call and where it was found. Carries no matched text and no offset. */
 export interface SecretGuard {
@@ -31,7 +50,7 @@ export interface RelayCall {
   /** The engine the request asks for; the add-on's engine chooser may still try the other one. */
   target: EngineName;
   /** The checked tier chain the core sent with the lease. Absent when the core sent none or it failed the check. */
-  route?: Schemas["RouteResponse"];
+  route?: RelayRoute;
 }
 
 /** The relay calls of one CoreClient. */
@@ -113,8 +132,17 @@ function isEngineName(value: unknown): value is EngineName {
   return value === "local" || value === "cloud";
 }
 
-/** True when value is one chain entry: a tier name, a known engine, a model id and a deadline in range. */
-function isRouteEntry(value: unknown): value is Schemas["RouteEntry"] {
+/** True when value names no model (absent or empty) or a model id that matches the pattern. */
+function isEntryModel(value: unknown): boolean {
+  return (
+    value === undefined ||
+    value === "" ||
+    (typeof value === "string" && MODEL_ID_PATTERN.test(value))
+  );
+}
+
+/** True when value is one chain entry: a tier name, a known engine, an optional model and a deadline in range. */
+function isRouteEntry(value: unknown): value is RelayRouteEntry {
   return (
     typeof value === "object" &&
     value !== null &&
@@ -122,22 +150,30 @@ function isRouteEntry(value: unknown): value is Schemas["RouteEntry"] {
     typeof value.tier === "string" &&
     "engine" in value &&
     isEngineName(value.engine) &&
-    "model" in value &&
-    typeof value.model === "string" &&
-    MODEL_ID_PATTERN.test(value.model) &&
+    (!("model" in value) || isEntryModel(value.model)) &&
     "deadline_ms" in value &&
     isIntegerInRange(value.deadline_ms, 1, RELAY_ANSWER_BUDGET_MS)
   );
+}
+
+/** True when value is one of the level names the setups carry. */
+function isCloudLevel(value: unknown): value is CloudLevel {
+  return CLOUD_LEVELS.some((level) => level === value);
 }
 
 /**
  * Checks the tier chain sent with a leased call. Returns undefined when the chain is absent or fails a
  * check: the call then runs on the legacy path without a route, it is not failed.
  */
-function checkRoute(value: unknown): Schemas["RouteResponse"] | undefined {
+function checkRoute(value: unknown): RelayRoute | undefined {
   if (typeof value !== "object" || value === null) return undefined;
-  if (!("entries" in value) || !("cloud_retry_backoff_ms" in value))
+  if (
+    !("entries" in value) ||
+    !("cloud_retry_backoff_ms" in value) ||
+    !("level" in value)
+  )
     return undefined;
+  if (!isCloudLevel(value.level)) return undefined;
   const entries = value.entries;
   if (
     !Array.isArray(entries) ||
@@ -154,7 +190,11 @@ function checkRoute(value: unknown): Schemas["RouteResponse"] | undefined {
     )
   )
     return undefined;
-  return { entries, cloud_retry_backoff_ms: value.cloud_retry_backoff_ms };
+  return {
+    entries,
+    cloud_retry_backoff_ms: value.cloud_retry_backoff_ms,
+    level: value.level,
+  };
 }
 
 /** Builds the relay calls on top of a client's request path. */

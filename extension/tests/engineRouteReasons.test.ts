@@ -1,18 +1,34 @@
 import { describe, expect, it } from "vitest";
 import type { AdapterOutcome } from "../src/cloudAdapters";
-import type { RelayCall } from "../src/coreClientRelay";
-import { DEFAULT_LOCAL_MODEL_SETTINGS, type LocalModelSettings } from "../src/localModel";
+import type { RelayCall, RelayRouteEntry } from "../src/coreClientRelay";
+import {
+  DEFAULT_LOCAL_MODEL_SETTINGS,
+  type LocalModelSettings,
+} from "../src/localModel";
 import type { NeutralRequest } from "../src/neutral";
 import { relayReasonOf } from "../src/cloudLevel";
 import { runRoute, type RouteDeps } from "../src/engineRoute";
-import type { Schemas } from "../src/generated/coreApi";
 
 const CLOUD_BASE = "https://cloud.test/v1";
-const LOCAL_ENTRY: Schemas["RouteEntry"] = { tier: "kata-m", engine: "local", model: "kata-m", deadline_ms: 20 };
-const CLOUD_ENTRY: Schemas["RouteEntry"] = { tier: "kata-c", engine: "cloud", model: "cloud-model", deadline_ms: 5000 };
+const LOCAL_ENTRY: RelayRouteEntry = {
+  tier: "kata-m",
+  engine: "local",
+  model: "kata-m",
+  deadline_ms: 20,
+};
+const CLOUD_ENTRY: RelayRouteEntry = {
+  tier: "kata-c",
+  engine: "cloud",
+  model: "cloud-model",
+  deadline_ms: 5000,
+};
 const AWS_KEY = "AKIA" + "ABCDEFGH" + "IJKLMNOP";
 /** A non-loopback local host: the host permission is checked for it. Fake host, not a real address. */
-const REMOTE_LOCAL_SETTINGS: LocalModelSettings = { ...DEFAULT_LOCAL_MODEL_SETTINGS, scheme: "https", host: "llm.test" };
+const REMOTE_LOCAL_SETTINGS: LocalModelSettings = {
+  ...DEFAULT_LOCAL_MODEL_SETTINGS,
+  scheme: "https",
+  host: "llm.test",
+};
 
 type Failure = Extract<AdapterOutcome, { kind: "failure" }>;
 
@@ -36,24 +52,42 @@ interface Harness {
 }
 
 function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
 }
 
 function chatOk(): Response {
-  return json({ choices: [{ message: { content: "answer" } }], usage: { prompt_tokens: 3, completion_tokens: 4 } });
+  return json({
+    choices: [{ message: { content: "answer" } }],
+    usage: { prompt_tokens: 3, completion_tokens: 4 },
+  });
 }
 
 function request(user = "hello"): NeutralRequest {
-  return { v: 2, target: "local", task_class: "test", system: "system", user, images: [], temperature: null, max_tokens: 10 };
+  return {
+    v: 2,
+    target: "local",
+    task_class: "test",
+    system: "system",
+    user,
+    images: [],
+    temperature: null,
+    max_tokens: 10,
+  };
 }
 
-function call(entries: readonly Schemas["RouteEntry"][], target: "local" | "cloud" = "local"): RelayCall {
+function call(
+  entries: readonly RelayRouteEntry[],
+  target: "local" | "cloud" = "local",
+): RelayCall {
   return {
     id: 1,
     leaseExpiresAt: "2030-01-01T00:00:00Z",
     request: request(),
     target,
-    route: { entries: [...entries], cloud_retry_backoff_ms: 0 },
+    route: { entries: [...entries], cloud_retry_backoff_ms: 0, level: "quick" },
   };
 }
 
@@ -62,27 +96,39 @@ function harness(options: Options = {}): Harness {
   let cloudCount = 0;
   const fetchFn = (input: RequestInfo | URL): Promise<Response> => {
     const url = String(input);
-    if (url.endsWith("/v1/models")) return Promise.resolve(json({ data: [{ id: "kata-l" }] }));
+    if (url.endsWith("/v1/models"))
+      return Promise.resolve(json({ data: [{ id: "kata-l" }] }));
     if (url.startsWith(CLOUD_BASE)) {
       cloudCount += 1;
       const status = options.cloudStatus ?? 200;
-      return Promise.resolve(status === 200 ? chatOk() : json({ error: "no" }, status));
+      return Promise.resolve(
+        status === 200 ? chatOk() : json({ error: "no" }, status),
+      );
     }
-    if (options.local === "refuse") return Promise.reject(new TypeError("fetch failed"));
-    if (options.localStatus !== undefined) return Promise.resolve(json({ error: "no" }, options.localStatus));
+    if (options.local === "refuse")
+      return Promise.reject(new TypeError("fetch failed"));
+    if (options.localStatus !== undefined)
+      return Promise.resolve(json({ error: "no" }, options.localStatus));
     return Promise.resolve(chatOk());
   };
   const grants = options.grants ?? (() => true);
   const deps: RouteDeps = {
     fetch: fetchFn,
-    permissions: { contains: ({ origins }) => Promise.resolve(origins.every(grants)) },
+    permissions: {
+      contains: ({ origins }) => Promise.resolve(origins.every(grants)),
+    },
     clock: { now: () => 0 },
     cache: { model: {} },
     settings: DEFAULT_LOCAL_MODEL_SETTINGS,
     key:
       options.key === false
         ? null
-        : { kind: "openai", model: "stored-model", apiKey: "sk-test-key", baseUrl: CLOUD_BASE },
+        : {
+            kind: "openai",
+            model: "stored-model",
+            apiKey: "sk-test-key",
+            baseUrl: CLOUD_BASE,
+          },
     startedAt: 0,
   };
   return { deps, cloudRequests: () => cloudCount };
@@ -107,7 +153,11 @@ describe("relayReasonOf: a cloud failure's posted reason", () => {
   });
 
   it("maps a dropped connection to offline", () => {
-    const failure: Failure = { kind: "failure", reason: "refused", connectionDropped: true };
+    const failure: Failure = {
+      kind: "failure",
+      reason: "refused",
+      connectionDropped: true,
+    };
     expect(relayReasonOf(failure)).toBe("offline");
   });
 });
@@ -128,15 +178,26 @@ describe("runRoute: a cloud entry with no host permission", () => {
   it("posts permission_missing and sends no request to the provider", async () => {
     const h = harness({ grants: notCloud });
     const run = await runRoute(call([CLOUD_ENTRY], "cloud"), request(), h.deps);
-    expect(run.outcome).toEqual({ kind: "failure", reason: "permission_missing", missing: "permission" });
+    expect(run.outcome).toEqual({
+      kind: "failure",
+      reason: "permission_missing",
+      missing: "permission",
+    });
     expect(h.cloudRequests()).toBe(0);
   });
 
   it("adds no attempt for a non-loopback local entry without permission, and the cloud entry answers", async () => {
     const h = harness({ grants: onlyCloud });
     h.deps.settings = REMOTE_LOCAL_SETTINGS;
-    const run = await runRoute(call([LOCAL_ENTRY, CLOUD_ENTRY]), request(), h.deps);
-    expect(run.outcome).toMatchObject({ kind: "ok", result: { engine: "cloud" } });
+    const run = await runRoute(
+      call([LOCAL_ENTRY, CLOUD_ENTRY]),
+      request(),
+      h.deps,
+    );
+    expect(run.outcome).toMatchObject({
+      kind: "ok",
+      result: { engine: "cloud" },
+    });
     expect(run.attempts).toEqual([]);
   });
 });
@@ -144,15 +205,33 @@ describe("runRoute: a cloud entry with no host permission", () => {
 describe("runRoute: the posted reason of several failed entries", () => {
   it("posts permission_missing over local_unreachable when both failed", async () => {
     const h = harness({ local: "refuse", grants: notCloud });
-    const run = await runRoute(call([LOCAL_ENTRY, CLOUD_ENTRY]), request(), h.deps);
-    expect(run.attempts.map((a) => a.reason)).toEqual(["local_unreachable", "permission_missing"]);
-    expect(run.outcome).toEqual({ kind: "failure", reason: "permission_missing", missing: "permission" });
+    const run = await runRoute(
+      call([LOCAL_ENTRY, CLOUD_ENTRY]),
+      request(),
+      h.deps,
+    );
+    expect(run.attempts.map((a) => a.reason)).toEqual([
+      "local_unreachable",
+      "permission_missing",
+    ]);
+    expect(run.outcome).toEqual({
+      kind: "failure",
+      reason: "permission_missing",
+      missing: "permission",
+    });
   });
 
   it("posts all_failed when the failures have no priority reason", async () => {
     const h = harness({ local: "refuse", cloudStatus: 500 });
-    const run = await runRoute(call([LOCAL_ENTRY, CLOUD_ENTRY]), request(), h.deps);
-    expect(run.attempts.map((a) => a.reason)).toEqual(["local_unreachable", "cloud_error"]);
+    const run = await runRoute(
+      call([LOCAL_ENTRY, CLOUD_ENTRY]),
+      request(),
+      h.deps,
+    );
+    expect(run.attempts.map((a) => a.reason)).toEqual([
+      "local_unreachable",
+      "cloud_error",
+    ]);
     expect(run.outcome).toEqual({ kind: "failure", reason: "all_failed" });
   });
 
@@ -166,40 +245,75 @@ describe("runRoute: the posted reason of several failed entries", () => {
 describe("runRoute: a stopped cloud chain", () => {
   it("after key_rejected the later cloud entry is not called and the later local entry is", async () => {
     const h = harness({ cloudStatus: 401 });
-    const run = await runRoute(call([CLOUD_ENTRY, CLOUD_ENTRY, LOCAL_ENTRY], "cloud"), request(), h.deps);
+    const run = await runRoute(
+      call([CLOUD_ENTRY, CLOUD_ENTRY, LOCAL_ENTRY], "cloud"),
+      request(),
+      h.deps,
+    );
     expect(h.cloudRequests()).toBe(1);
-    expect(run.outcome).toMatchObject({ kind: "ok", result: { engine: "local" } });
+    expect(run.outcome).toMatchObject({
+      kind: "ok",
+      result: { engine: "local" },
+    });
   });
 
   it("after no_key the later cloud entry is not called and the later local entry is", async () => {
     const h = harness({ key: false });
-    const run = await runRoute(call([CLOUD_ENTRY, CLOUD_ENTRY, LOCAL_ENTRY], "cloud"), request(), h.deps);
+    const run = await runRoute(
+      call([CLOUD_ENTRY, CLOUD_ENTRY, LOCAL_ENTRY], "cloud"),
+      request(),
+      h.deps,
+    );
     expect(h.cloudRequests()).toBe(0);
-    expect(run.outcome).toMatchObject({ kind: "ok", result: { engine: "local" } });
+    expect(run.outcome).toMatchObject({
+      kind: "ok",
+      result: { engine: "local" },
+    });
   });
 
   it("after no_credit the later cloud entry is not called and the later local entry is", async () => {
     const h = harness({ cloudStatus: 402 });
-    const run = await runRoute(call([CLOUD_ENTRY, CLOUD_ENTRY, LOCAL_ENTRY], "cloud"), request(), h.deps);
+    const run = await runRoute(
+      call([CLOUD_ENTRY, CLOUD_ENTRY, LOCAL_ENTRY], "cloud"),
+      request(),
+      h.deps,
+    );
     expect(h.cloudRequests()).toBe(1);
     expect(run.attempts.map((a) => a.reason)).toEqual(["no_credit"]);
-    expect(run.outcome).toMatchObject({ kind: "ok", result: { engine: "local" } });
+    expect(run.outcome).toMatchObject({
+      kind: "ok",
+      result: { engine: "local" },
+    });
   });
 
   it("after permission_missing the later cloud entry is not called and the later local entry is", async () => {
     const h = harness({ grants: notCloud });
-    const run = await runRoute(call([CLOUD_ENTRY, CLOUD_ENTRY, LOCAL_ENTRY], "cloud"), request(), h.deps);
+    const run = await runRoute(
+      call([CLOUD_ENTRY, CLOUD_ENTRY, LOCAL_ENTRY], "cloud"),
+      request(),
+      h.deps,
+    );
     expect(h.cloudRequests()).toBe(0);
     expect(run.attempts.map((a) => a.reason)).toEqual(["permission_missing"]);
-    expect(run.outcome).toMatchObject({ kind: "ok", result: { engine: "local" } });
+    expect(run.outcome).toMatchObject({
+      kind: "ok",
+      result: { engine: "local" },
+    });
   });
 });
 
 describe("runRoute: secret scan", () => {
   it("posts secret_blocked and sends no cloud request for a request holding a secret", async () => {
     const h = harness();
-    const run = await runRoute(call([CLOUD_ENTRY], "cloud"), request(AWS_KEY), h.deps);
-    expect(run.outcome).toMatchObject({ kind: "failure", reason: "secret_blocked" });
+    const run = await runRoute(
+      call([CLOUD_ENTRY], "cloud"),
+      request(AWS_KEY),
+      h.deps,
+    );
+    expect(run.outcome).toMatchObject({
+      kind: "failure",
+      reason: "secret_blocked",
+    });
     expect(h.cloudRequests()).toBe(0);
   });
 });
