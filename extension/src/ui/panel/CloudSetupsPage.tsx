@@ -1,9 +1,7 @@
 import { useRef, useState } from "preact/hooks";
 import type { JSX, TargetedEvent } from "preact";
 import type { AddonModelUsage } from "../../coreClientUsage";
-import type { CloudLevel } from "../../cloudSetups";
 import type { EngineOrder } from "../../engineOrder";
-import type { CloudKind } from "../../neutral";
 import { mountPreact } from "../jsx/mount";
 import { TEXT_CLOUD_KEY } from "../strings";
 import { TEXT_CLOUD_SETUPS } from "../cloudSetupStrings";
@@ -14,18 +12,9 @@ import {
 } from "./CloudLevelLists";
 import { CloudSetupList } from "./CloudSetupList";
 import { CloudSetupEditor, blankForm, type SetupForm } from "./CloudSetupForm";
+import type { CloudSetupDraft, CloudSetupRow } from "./CloudSetupTypes";
 
-/** One stored setup as the page shows it. The masked key only: the raw key is never in the view. */
-export interface CloudSetupRow {
-  id: string;
-  name: string;
-  kind: CloudKind;
-  baseUrl: string;
-  /** The masked stored key, or null when none is stored. */
-  maskedKey: string | null;
-  /** The cloud levels whose list uses this setup; Delete names them before it removes the setup. */
-  levels: readonly CloudLevel[];
-}
+export type { CloudSetupDraft, CloudSetupRow } from "./CloudSetupTypes";
 
 /** What the cloud models page shows: the setups, one answered-by line per stored level, usage, the last notice and the engine state. */
 export interface CloudSetupsView {
@@ -39,15 +28,6 @@ export interface CloudSetupsView {
   engineStatus: string;
   /** The Quick and Strong lists under the setups. */
   levelLists: CloudLevelListsView;
-}
-
-/** What Save sends: the setup id (null for a new setup), its name, type and address, and the typed key. */
-export interface CloudSetupDraft {
-  id: string | null;
-  name: string;
-  kind: CloudKind;
-  baseUrl: string;
-  apiKey: string;
 }
 
 /**

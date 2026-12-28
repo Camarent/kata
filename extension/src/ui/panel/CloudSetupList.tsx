@@ -4,7 +4,7 @@ import type { CloudLevel } from "../../cloudSetups";
 import { TEXT_CLOUD_SETUPS } from "../cloudSetupStrings";
 import { LEVEL_NAMES } from "./CloudLevelLists";
 import { KIND_LABELS } from "./CloudSetupForm";
-import type { CloudSetupRow } from "./CloudSetupsPage";
+import type { CloudSetupRow } from "./CloudSetupTypes";
 
 /** The delete question: names the levels that use the setup, or says none does. */
 function deleteQuestionText(levels: readonly CloudLevel[]): string {

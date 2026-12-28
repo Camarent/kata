@@ -4,7 +4,7 @@ import { KIND_DEFAULTS } from "../../cloudSetups";
 import type { CloudKind } from "../../neutral";
 import { TEXT_CLOUD_KEY } from "../strings";
 import { TEXT_CLOUD_SETUPS } from "../cloudSetupStrings";
-import type { CloudSetupDraft } from "./CloudSetupsPage";
+import type { CloudSetupDraft } from "./CloudSetupTypes";
 
 /** The setup form while it is open: a new setup (id null) or the edit of a stored one. */
 export interface SetupForm {
