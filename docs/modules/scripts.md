@@ -44,6 +44,7 @@ Run [scripts/db/kata_db.py](../../scripts/db/kata_db.py) from repo root: `PYTHON
 - [scripts/deploy/check_image_rules.py](../../scripts/deploy/check_image_rules.py) - Dockerfile and `.dockerignore` rules; tested by [tests/scripts/test_check_image_rules.py](../../tests/scripts/test_check_image_rules.py).
 - [scripts/deploy/validate_stack.py](../../scripts/deploy/validate_stack.py) - compose and config template rules; tested by [tests/scripts/test_validate_stack.py](../../tests/scripts/test_validate_stack.py).
 - [scripts/deploy/replay_tombstone.py](../../scripts/deploy/replay_tombstone.py), [scripts/deploy/verify_counts.py](../../scripts/deploy/verify_counts.py) - restore drill helpers.
+- [scripts/scan_eval.py](../../scripts/scan_eval.py) - scores the scan prompt on the scan page fixtures; tested with a fake provider by [tests/scripts/test_scan_eval.py](../../tests/scripts/test_scan_eval.py). Added in commit `4062d42bec4723093fc8b77a6897817bb99254d4`: the "before" side of the before and after prompt comparison.
 
 ## scripts/smoke
 The real-model smoke (Anthropic API, cost cap) is removed in client-cloud phase 2. The server calls no model. The local smoke scripts below answer through the model object of [scripts/dev/dev_client.py](../../scripts/dev/dev_client.py), not a provider. `scripts/smoke/data/cases.json` and [scripts/smoke/smoke_core.py](../../scripts/smoke/smoke_core.py) (case loader, `shape_ok`, masking) stay.
