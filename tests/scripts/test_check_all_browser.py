@@ -213,6 +213,8 @@ def _run_merge_sandbox(
         os.environ, KATA_QRUN=str(root / "qrun.py"), TMPDIR=str(root), XDG_STATE_HOME=str(root)
     )
     env.pop("STUB_FAIL", None)
+    env.pop("KATA_BROWSER_TIMING_DIR", None)
+    env.pop("PYTEST_ADDOPTS", None)
     env["STUB_MARK_ARG"] = "editor"
     env["STUB_MARK_EXIT"] = str(editor_exit)
     if fail_arg is not None:
