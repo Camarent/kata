@@ -5,6 +5,12 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.6.23] - 2026-12-29
+
+### Fixed
+
+- keep lettered lists, improve recall wording, make scan eval comparable
+
 ## [0.6.22] - 2026-12-29
 
 - Maintenance release.
