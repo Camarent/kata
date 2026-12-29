@@ -11,6 +11,7 @@ import psycopg
 from fastapi.testclient import TestClient
 from kata_core.graph.identity import ensure_concept, ensure_topic_path
 from kata_core.graph.identity import merge, undo_merge
+from kata_core.storage.concepts import create_concept
 from support.concepts import concept_merged_into
 from support.oidc import bearer_and_user
 from support.scratch_db import ScratchDatabase
@@ -179,6 +180,79 @@ def test_unknown_concept_and_merge_give_404(db: ScratchDatabase, client: TestCli
     assert client.get("/v1/graph/concepts/999999/merges", headers=ana).status_code == 404
     assert client.get("/v1/graph/merges/999999", headers=ana).status_code == 404
     assert client.post("/v1/graph/merges/999999/undo", headers=ana).status_code == 404
+
+
+def test_open_question_list_hides_a_question_with_another_users_concept(
+    db: ScratchDatabase, client: TestClient
+) -> None:
+    _, ana = bearer_and_user(db, "ana")
+    bob_id, bob = bearer_and_user(db, "bob")
+    with db.connect() as conn:
+        canonical, other = _two_concepts(conn)
+        secret = create_concept(conn, ensure_topic_path(conn, ["Biology"]), "Secret", bob_id)
+        shared_question = _open_question(conn, other, canonical)
+        private_question = _open_question(conn, other, secret)
+
+    ana_list = client.get("/v1/graph/match/questions", headers=ana).json()
+    bob_list = client.get("/v1/graph/match/questions", headers=bob).json()
+    assert [q["id"] for q in ana_list] == [shared_question]
+    assert [q["id"] for q in bob_list] == [shared_question, private_question]
+
+
+def test_accept_and_reject_of_a_question_with_a_hidden_concept_give_404_and_change_nothing(
+    db: ScratchDatabase, client: TestClient
+) -> None:
+    ana_id, ana = bearer_and_user(db, "ana")
+    bob_id, bob = bearer_and_user(db, "bob")
+    with db.connect() as conn:
+        _, other = _two_concepts(conn)
+        secret = create_concept(conn, ensure_topic_path(conn, ["Biology"]), "Secret", bob_id)
+        question = _open_question(conn, other, secret)
+
+    assert (
+        client.post(f"/v1/graph/match/questions/{question}/accept", headers=ana).status_code == 404
+    )
+    assert (
+        client.post(f"/v1/graph/match/questions/{question}/reject", headers=ana).status_code == 404
+    )
+    still_open = client.get("/v1/graph/match/questions", headers=bob).json()
+    assert [q["id"] for q in still_open] == [question]
+    with db.connect() as conn:
+        assert concept_merged_into(conn, ana_id, other) is None
+        assert concept_merged_into(conn, bob_id, secret) is None
+
+
+def test_another_users_merge_is_hidden_even_on_a_shared_concept(
+    db: ScratchDatabase, client: TestClient
+) -> None:
+    _, ana = bearer_and_user(db, "ana")
+    bob_id, bob = bearer_and_user(db, "bob")
+    with db.connect() as conn:
+        canonical, other = _two_concepts(conn)
+        secret = create_concept(conn, ensure_topic_path(conn, ["Biology"]), "Secret", bob_id)
+        merge_id = merge(conn, "concept", canonical, other, bob_id)
+
+    assert client.get(f"/v1/graph/concepts/{canonical}/merges", headers=ana).json() == []
+    assert client.get(f"/v1/graph/merges/{merge_id}", headers=ana).status_code == 404
+    assert client.get(f"/v1/graph/concepts/{secret}/merges", headers=ana).status_code == 404
+    assert client.get(f"/v1/graph/concepts/{canonical}/merges", headers=bob).json()[0]["id"] == (
+        merge_id
+    )
+
+
+def test_undo_of_another_users_merge_gives_404_and_keeps_the_merge(
+    db: ScratchDatabase, client: TestClient
+) -> None:
+    _, ana = bearer_and_user(db, "ana")
+    bob_id, _ = bearer_and_user(db, "bob")
+    with db.connect() as conn:
+        canonical, other = _two_concepts(conn)
+        merge_id = merge(conn, "concept", canonical, other, bob_id)
+
+    undo = client.post(f"/v1/graph/merges/{merge_id}/undo", headers=ana)
+    assert undo.status_code == 404
+    with db.connect() as conn:
+        assert concept_merged_into(conn, bob_id, other) == canonical
 
 
 def test_no_token_gives_401(db: ScratchDatabase, client: TestClient) -> None:
