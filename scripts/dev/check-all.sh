@@ -107,9 +107,15 @@ fi
 MODE="${MODE_FLAG#--}"
 MODE="${MODE:-full}"
 
-# No coverage in the task gate (--unit) and the merge gate (--merge): nobody reads the number there.
-# Final and full enforce a line-coverage minimum of 90 percent (--cov-fail-under) for core and worker;
-# py, ext, editor and browser report it without a minimum, so a partial run is never held to it.
+# Python coverage (PY_COV_ARGS) is reported only by py, final and full. Only final and full enforce its
+# 90 percent minimum (--cov-fail-under) for core and worker; py reports it without a minimum, so a
+# partial run is never held to it. unit and merge run no coverage: nobody reads the number there.
+# The extension and editor test:cov scripts (JS_TEST_SCRIPT) run only where coverage is wanted: the
+# extension in final, full and ext; the editor in final, full, ext and editor. Merge runs the plain
+# test scripts. The extension's vitest minimum applies wherever its test:cov runs. The editor's vitest
+# minimum (85 percent lines) applies wherever the editor test:cov runs (final, full, ext, editor).
+# CI (ci.yml) does not use this script. It enforces the same pytest 90 percent minimum, and its
+# `npm test -- --coverage` runs apply both the extension and the editor vitest minimums.
 case "$MODE" in
   unit|merge) PY_COV_ARGS=(); JS_TEST_SCRIPT=test ;;
   final|full) PY_COV_ARGS=(--cov=core --cov=worker --cov-report=term --cov-fail-under=90); JS_TEST_SCRIPT=test:cov ;;
