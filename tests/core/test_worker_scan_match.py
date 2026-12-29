@@ -191,6 +191,27 @@ def test_run_match_judges_the_nearest_candidate_and_applies_the_answer(db: Scrat
         assert alias_norms(conn) == ["cell division"]
 
 
+def test_a_private_point_never_reaches_the_judge_or_the_shared_vector(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        source_id, topic_id, user_id = _setup(conn)
+        mitosis = _concept(conn, "Mitosis", topic_id)
+        division = _concept(conn, "Cell division", topic_id)
+        _point(conn, user_id, mitosis, source_id)
+        _point(conn, user_id, division, source_id)
+        _refresh_all(conn, user_id, mitosis, division)
+        judge = RecordingJudge()
+
+        run_match(conn, user_id, FakeEmbedder(DIMENSIONS), judge, mitosis, 5, PROMPT_VERSION)
+
+    assert len(judge.sides) == 1
+    first, second = judge.sides[0]
+    for side in (first, second):
+        assert "Quote about" not in side.quote
+        assert "The answer about" not in side.description
+    assert first.description == "Mitosis"
+    assert second.description == "Cell division"
+
+
 def test_name_table_hit_skips_the_model(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         _, topic_id, user_id = _setup(conn)
