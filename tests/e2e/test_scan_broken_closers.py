@@ -15,6 +15,7 @@ from typing import Any
 import httpx
 import pytest
 from fakes.fake_model import FakeModel
+from kata_core.graph.scan_rows import SCAN_MATCH_KIND
 from kata_core.jobs.queue import enqueue
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
 from kata_worker.core_client import CoreClient
@@ -91,6 +92,23 @@ def _owner_id(db: ScratchDatabase) -> int:
     return int(row[0])
 
 
+def _wait_matches_settled(db: ScratchDatabase, owner: int) -> None:
+    """Poll (bounded) until no scan.match job of the owner is queued or leased: each stored concept queues
+    one, so the zero-failed check must see them ended, not still in flight."""
+    deadline = time.monotonic() + WAIT_SECONDS
+    while True:
+        with db.connect() as conn:
+            row = conn.execute(
+                "SELECT count(*) FROM jobs WHERE user_id = %s AND kind = %s AND status IN ('queued', 'leased')",
+                (owner, SCAN_MATCH_KIND),
+            ).fetchone()
+        assert row is not None
+        if int(row[0]) == 0:
+            return
+        assert time.monotonic() < deadline, f"scan.match jobs of user {owner} never settled"
+        time.sleep(POLL_SECONDS)
+
+
 @pytest.fixture
 def posted_outputs(monkeypatch: pytest.MonkeyPatch) -> dict[int, dict[str, Any]]:
     """The outputs the worker posts, by job id. The core hook rewrites the stored output, so the posted output is seen here."""
@@ -140,6 +158,7 @@ def test_scan_with_broken_closers_ends_with_every_extract_job_done(
         assert "repaired" not in posted_outputs[job_id], posted_outputs[job_id]
         stored = status["output"]["blocks"]
         assert [len(block["concepts"]) for block in stored] == [1], stored
+    _wait_matches_settled(db, owner)
     with db.connect() as conn:
         failed = conn.execute("SELECT count(*) FROM jobs WHERE status = 'failed'").fetchone()
     assert failed is not None and failed[0] == 0
