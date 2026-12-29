@@ -366,7 +366,8 @@ def _config_env(path: Path | None) -> Generator[None]:
 class _CloudRoute:
     """The router's route call, answered by the cloud target: the one method the handler uses.
 
-    Counts each reply: `cut` when its output reached max_tokens, `no_usage` when it reported no usage.
+    Counts each reply: `cut` when its output reached max_tokens, `no_usage` when it reported
+    no usage or zero output tokens.
     """
 
     def __init__(self, provider: ClientProvider, max_tokens: int) -> None:
@@ -377,7 +378,8 @@ class _CloudRoute:
 
     def route(self, task_class: str, system: str, user: str, *, skip_local: bool = False) -> Routed:
         completion = self._provider.complete_vision(system, user, ())
-        if completion.usage is None:
+        if completion.usage is None or completion.usage.output_tokens == 0:
+            # shortcut: zero counts mean the engine sent no counts (extension namedModel), not a real reply length
             self.no_usage += 1
         elif completion.usage.output_tokens >= self._max_tokens:
             self.cut += 1

@@ -330,6 +330,13 @@ def test_reply_with_no_usage_is_counted_apart(tmp_path: Path) -> None:
     assert report[-1] == "replies cut at max_tokens: 0 (1 replies reported no usage)"
 
 
+def test_zero_token_reply_is_counted_as_no_usage(tmp_path: Path) -> None:
+    _, report = _run_cloud(tmp_path, 0)
+
+    assert " cut " not in report[0]
+    assert report[-1] == "replies cut at max_tokens: 0 (1 replies reported no usage)"
+
+
 def test_plain_router_reports_cut_as_unknown(tmp_path: Path) -> None:
     _, report = _run(tmp_path, FakeRouter(reply=TRUTH_REPLY))
 
