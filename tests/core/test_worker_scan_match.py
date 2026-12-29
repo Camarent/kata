@@ -524,7 +524,15 @@ def test_judge_never_sees_another_users_private_point(db: ScratchDatabase) -> No
         source_id, topic_id, user_id = _setup(conn)
         mitosis = _concept(conn, "Mitosis", topic_id)
         division = _concept(conn, "Cell division", topic_id)
-        _point(conn, user_id, mitosis, source_id)
+        other = conn.execute(
+            "INSERT INTO users (name) VALUES ('other-match-user') RETURNING id"
+        ).fetchone()
+        assert other is not None
+        other_id = int(other[0])
+        other_source = upsert_source(
+            conn, other_id, "page-other", "https://example.org/other", "Other"
+        )
+        _point(conn, other_id, mitosis, other_source)
         _point(conn, user_id, division, source_id, scope="public")
         _refresh_all(conn, user_id, mitosis, division)
         judge = RecordingJudge()

@@ -29,9 +29,25 @@ SOLID_SOURCE_COUNT = 2
 SOLID_USER_COUNT = 2
 
 
-def owner_user_id_for(row: Mapping[str, Any], user_id: int) -> int | None:
-    """Return None for a public row, else the scanning user. A missing or unknown scope is private."""
-    return None if row.get("scope") == "public" else user_id
+def owner_user_id_for(
+    row: Mapping[str, Any], user_id: int, concept_owner_user_id: int | None = None
+) -> int | None:
+    """Return the owner of a point row: None only for a public row on an unowned concept.
+
+    Every other row (private, unknown or missing scope, or any row on a concept that `concept_owner_user_id`
+    owns) belongs to the scanning user `user_id`.
+    """
+    if row.get("scope") != "public":
+        return user_id
+    return None if concept_owner_user_id is None else user_id
+
+
+def _concept_owner(conn: psycopg.Connection[Any], concept_id: int) -> int | None:
+    """Return the owner of concept `concept_id`, None when it is shared. Raises LookupError when it is missing."""
+    row = conn.execute("SELECT owner_user_id FROM concepts WHERE id = %s", (concept_id,)).fetchone()
+    if row is None:
+        raise LookupError(f"concept {concept_id} does not exist")
+    return None if row[0] is None else int(row[0])
 
 
 def _point_trust(source_count: int) -> str:
@@ -174,7 +190,7 @@ def upsert_point(
     if not norm_question:
         raise ValueError(f"point question {question!r} has nothing to compare")
     concept = canonical_id(conn, user_id, concept_id)
-    owner_user_id = owner_user_id_for(row, user_id)
+    owner_user_id = owner_user_id_for(row, user_id, _concept_owner(conn, concept))
     fields: dict[str, Any] = {
         "question": question,
         "answer": row["answer"],

@@ -20,14 +20,15 @@ VECTOR_DIMENSIONS = 384
 def concept_text(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> str:
     """Return the concept name, then each core point as its question and answer, in id order.
 
-    Raises LookupError when no concept has `concept_id`.
+    Only shared points and the points `user_id` owns are used. Raises LookupError when no concept
+    has `concept_id`.
     """
     name = concept_name(conn, user_id, concept_id)
     points = conn.execute(
         "SELECT question, answer FROM kg_points "
         "WHERE concept_id = %s AND priority = 'core' AND merged_into IS NULL "
-        "AND owner_user_id IS NULL ORDER BY id",
-        (concept_id,),
+        "AND (owner_user_id IS NULL OR owner_user_id = %s) ORDER BY id",
+        (concept_id, user_id),
     ).fetchall()
     blocks = [name] + [f"{question}\n{answer}" for question, answer in points]
     return "\n\n".join(blocks)
