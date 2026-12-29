@@ -330,6 +330,29 @@ describe("background panel handler", () => {
     expect(retried).toEqual([]);
   });
 
+  it("panel:monthUsage answers the month rows", async () => {
+    const rows = [
+      {
+        model: "claude-sonnet-5-6",
+        input_tokens: 1000,
+        output_tokens: 200,
+        cache_creation_input_tokens: 0,
+        cache_read_input_tokens: 0,
+        calls: 2,
+      },
+    ];
+    let asked = 0;
+    const backend = {
+      monthUsage() {
+        asked += 1;
+        return Promise.resolve(rows);
+      },
+    } as unknown as Backend;
+    const reply = await handlePanelMessage(backend, { type: "panel:monthUsage" });
+    expect(reply).toEqual({ ok: true, data: rows });
+    expect(asked).toBe(1);
+  });
+
   it("replies with the not-available error for an image action, without calling the backend", async () => {
     const reply = await handlePanelMessage({} as Backend, {
       type: "panel:imageAction",

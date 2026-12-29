@@ -15,7 +15,7 @@ import {
   startStudyAssistant,
 } from "./coreClientStudyFront";
 import { answerStudyCalibration, answerStudyQuizItem, getStudyExplainBack, getStudyGrade, getStudyQuiz, postStudyExplainBack, startStudyCalibration } from "./coreClientStudy";
-import { getAddonUsage } from "./coreClientUsage";
+import { getAddonUsage, getMonthUsage } from "./coreClientUsage";
 import type { Session } from "./types";
 
 /** What the track and library calls need from the backend: the signed-in session and its client. */
@@ -61,6 +61,7 @@ type LibraryBackend = Pick<
   | "dismissExamResult"
   | "ignored"
   | "addonUsage"
+  | "monthUsage"
   | "ignoreConcept"
   | "deleteConcept"
   | "unignoreConcept"
@@ -256,6 +257,10 @@ export function createLibraryBackend({ requireSession, clientFor }: LibraryDeps)
 
     async addonUsage() {
       return getAddonUsage(clientFor(await requireSession()));
+    },
+
+    async monthUsage() {
+      return getMonthUsage(clientFor(await requireSession()));
     },
 
     async ignoreConcept(conceptId) {

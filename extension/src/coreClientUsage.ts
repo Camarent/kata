@@ -20,3 +20,9 @@ export async function getAddonUsage(client: CoreClient): Promise<AddonModelUsage
   const reply = await client.request("GET /usage", {});
   return reply.addon ?? [];
 }
+
+/** `GET /usage/month`: the add-on rows of the current month (UTC), one per model. Empty when nothing is recorded this month. */
+export async function getMonthUsage(client: CoreClient): Promise<AddonModelUsage[]> {
+  const reply = await client.request("GET /usage/month", {});
+  return reply.addon ?? [];
+}

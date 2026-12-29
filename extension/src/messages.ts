@@ -326,6 +326,7 @@ export type PanelMessage =
   | { type: "panel:examMode:importConfirm"; ticket: number; positions: number[] }
   | { type: "panel:ignored" }
   | { type: "panel:cloudUsage" }
+  | { type: "panel:monthUsage" }
   | { type: "panel:ignoreConcept"; conceptId: number }
   | { type: "panel:imageAction"; label: string }
   | { type: "panel:deleteConcept"; conceptId: number }

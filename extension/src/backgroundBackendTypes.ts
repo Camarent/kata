@@ -182,6 +182,8 @@ export interface Backend {
   ignored(): Promise<IgnoredConcept[]>;
   /** Today's add-on token rows per model, for the cloud key page. */
   addonUsage(): Promise<AddonModelUsage[]>;
+  /** This month's add-on token rows per model (UTC month), for the month use of the panel. */
+  monthUsage(): Promise<AddonModelUsage[]>;
   ignoreConcept(conceptId: number): Promise<void>;
   /** Hard-delete a concept of the caller, from the block menu. */
   deleteConcept(conceptId: number): Promise<void>;
