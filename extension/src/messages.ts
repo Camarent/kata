@@ -303,7 +303,6 @@ export type PanelMessage =
   | { type: "panel:studyExplainResult"; jobId: number }
   | { type: "panel:graphConcept"; conceptId: number }
   | { type: "panel:studyCalibrationStart"; input: StudyCalibrationStartIn }
-  | { type: "panel:studyConcept"; url: string; names: string[] }
   | { type: "panel:studyCalibrationAnswer"; runId: number; input: StudyCalibrationAnswerIn }
   | { type: "panel:importExamResult"; payload: string }
   | { type: "panel:confirmExamResult"; resultId: number; conceptIds: number[] }

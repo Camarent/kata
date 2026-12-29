@@ -1,7 +1,6 @@
 import type { ConceptMarkState, ModelhostFailure, TopicOverview } from "./coreClient";
 import type { ReviewSortChoice } from "./coreClientTypes";
 import type { GraphConceptOut } from "./coreClientGraph";
-import type { StudyConceptMatch } from "./studyConcept";
 import type { MiniQuizAnswerOut, MiniQuizScope } from "./coreClientTracks";
 import type { StudyGradeOut, StudyQuizOut } from "./coreClientStudy";
 import type {
@@ -82,7 +81,7 @@ export interface Backend {
   addCurrentSite(origin: string): Promise<void>;
   /** Text of the active page for the add-source screen: its blocks joined, the url without query or fragment. */
   pagePick(): Promise<PagePick>;
-  /** The active page's key, URL, title and capped text, for the panel's scan and row loads. */
+  /** The active page's key, URL, title, capped text and secret-block count, for the panel's scan and stored-graph loads. */
   scanPage(): Promise<ScanPageInfo>;
   markKnown(topicId: number): Promise<MarkOutcome>;
   flush(): Promise<FlushResult | null>;
@@ -146,8 +145,6 @@ export interface Backend {
   /** Reads one explain-back job: pending until the core has checked the explanation. */
   studyExplainResult(jobId: number): Promise<StudyExplainResultOut>;
   graphConcept(conceptId: number): Promise<GraphConceptOut>;
-  /** The study concept of a page concept, matched by its names on the page's stored graph. */
-  studyConcept(url: string, names: readonly string[]): Promise<StudyConceptMatch>;
   /** Starts a calibration run on one concept. */
   studyCalibrationStart(input: StudyCalibrationStartIn): Promise<StudyCalibrationOut>;
   /** Records the answer to the probe of a calibration run. */

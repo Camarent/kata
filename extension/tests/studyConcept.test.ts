@@ -1,12 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
-import type { Backend } from "../src/backgroundBackendTypes";
-import { createBackend } from "../src/backgroundBackend";
+import { describe, expect, it } from "vitest";
 import { CoreHttpError } from "../src/coreClientErrors";
 import type { GraphPageOut } from "../src/coreClientGraph";
-import { gateBackend } from "../src/examModeGate";
-import { handlePanelMessage } from "../src/backgroundPanel";
-import type { ChromeLike } from "../src/messages";
-import type { StorageArea } from "../src/tokenStore";
 import { findStudyConcept, matchStudyConcept, normalizeName, type StudyConceptId } from "../src/studyConcept";
 
 type GraphConceptRefOut = GraphPageOut["concepts"][number];
@@ -91,49 +85,3 @@ describe("StudyConceptId", () => {
   });
 });
 
-/** A backend over an empty storage and a core that is never reached: the study call is spied. */
-function backendWithSpy() {
-  const area: StorageArea = {
-    async get() {
-      return {};
-    },
-    async set() {},
-    async remove() {},
-  };
-  const backend = createBackend({} as unknown as ChromeLike, area, fetch);
-  const studyConcept = vi.spyOn(backend, "studyConcept");
-  return { backend, studyConcept };
-}
-
-describe("gateBackend studyConcept", () => {
-  it("answers none and does not call the backend while exam mode is on", async () => {
-    const { backend, studyConcept } = backendWithSpy();
-    const gated = gateBackend(backend, { isOn: () => true });
-    expect(await gated.studyConcept(PAGE_KEY, ["Mortgage rate"])).toEqual({ status: "none" });
-    expect(studyConcept).not.toHaveBeenCalled();
-  });
-
-  it("passes the study call to the backend while exam mode is off", async () => {
-    const { backend, studyConcept } = backendWithSpy();
-    const answer = matchStudyConcept(makePage([concept(7, "Mortgage rate")]), ["Mortgage rate"]);
-    studyConcept.mockResolvedValue(answer);
-    const gated = gateBackend(backend, { isOn: () => false });
-    expect(await gated.studyConcept(PAGE_KEY, ["Mortgage rate"])).toEqual(answer);
-    expect(studyConcept).toHaveBeenCalledWith(PAGE_KEY, ["Mortgage rate"]);
-  });
-});
-
-describe("panel:studyConcept", () => {
-  it("sends the url and names to backend.studyConcept and replies with its match", async () => {
-    const { backend, studyConcept } = backendWithSpy();
-    const answer = matchStudyConcept(makePage([concept(7, "Mortgage rate")]), ["Mortgage rate"]);
-    studyConcept.mockResolvedValue(answer);
-    const reply = await handlePanelMessage(backend, {
-      type: "panel:studyConcept",
-      url: PAGE_KEY,
-      names: ["Mortgage rate", "Interest rate"],
-    });
-    expect(studyConcept).toHaveBeenCalledWith(PAGE_KEY, ["Mortgage rate", "Interest rate"]);
-    expect(reply).toEqual({ ok: true, data: answer });
-  });
-});
