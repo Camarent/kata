@@ -27,7 +27,13 @@ from kata_worker.core_client import (
     RelayCallState,
     RequestTooLarge,
 )
-from kata_worker.providers.base import Completion, ImageInput, ProviderError, ProviderUnreachable
+from kata_worker.providers.base import (
+    Completion,
+    ImageInput,
+    ProviderError,
+    ProviderUnreachable,
+    TokenUsage,
+)
 from kata_worker.user_context import get_job_user, get_task_class
 
 CLOUD_TARGET: Target = "cloud"
@@ -194,6 +200,15 @@ def await_relay_answer(
         raise ProviderUnreachable(UNREACHABLE_MESSAGE, code="relay_offline") from exc
 
 
+def _token_usage(result: NeutralResult) -> TokenUsage | None:
+    """The usage the engine reported for the result; None when the answer carries none."""
+    if result.usage is None:
+        return None
+    return TokenUsage(
+        input_tokens=result.usage.input_tokens, output_tokens=result.usage.output_tokens
+    )
+
+
 def _unrecognised_code(target: Target) -> FailureCode:
     """The job code of a failure with no known reason: the cloud engine's, or the local model's."""
     return "cloud_error" if target == CLOUD_TARGET else "model_error"
@@ -313,4 +328,4 @@ class ClientProvider:
             sleep=self._sleep,
         )
         result: NeutralResult = neutral_result(answer)
-        return Completion(text=result_text(result), usage=None)
+        return Completion(text=result_text(result), usage=_token_usage(result))

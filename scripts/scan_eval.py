@@ -20,7 +20,7 @@ from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Protocol, cast, runtime_checkable
 
 from kata_core.config import CONFIG_ENV, Config, load_config
 from kata_core.graph.normalise import norm
@@ -64,16 +64,34 @@ class PageTruth:
 
 
 @dataclass(frozen=True, slots=True)
+class ReplyCounts:
+    """The replies a counting router answered: `cut` reached max_tokens, `no_usage` reported no usage."""
+
+    cut: int
+    no_usage: int
+
+
+@runtime_checkable
+class _CountingRouter(Protocol):
+    """A router that counts its replies, as the cloud route does. A plain Router does not."""
+
+    cut: int
+    no_usage: int
+
+
+@dataclass(frozen=True, slots=True)
 class PageResult:
     """The score of one page: the fraction 0 to 1 of each part, and the total out of 100.
 
     A failed page has `failure` set to its error code and is not scored; its parts are zero.
+    `counts` holds the replies the page added to the router; None when the router does not count.
     """
 
     page_id: str
     parts: Mapping[str, float]
     total: float
     failure: str | None
+    counts: ReplyCounts | None
 
 
 class _Capture:
@@ -252,11 +270,14 @@ def _run_page(
     """
     text = (folder / "page.md").read_text(encoding="utf-8")
     truth = _load_truth(folder / "truth.json")
+    counts_before = _counts_of(router)
     rows: list[Row] = []
     failure: str | None = None
     for block_text in _page_blocks(folder.name, text, min_chars, max_bytes):
         job = Job(
-            id=next(job_ids), payload=_request_payload(folder.name, block_text), kind=scan_extract.KIND
+            id=next(job_ids),
+            payload=_request_payload(folder.name, block_text),
+            kind=scan_extract.KIND,
         )
         capture = _Capture()
         scan_extract.handle(job, router, cast(CoreClient, capture))
@@ -269,17 +290,47 @@ def _run_page(
         parts = {part: 0.0 for part in WEIGHTS}
     else:
         parts = score_page(truth, text, rows)
+    counts = _page_counts(counts_before, _counts_of(router))
     return PageResult(
-        page_id=folder.name, parts=parts, total=_total(parts), failure=failure
+        page_id=folder.name, parts=parts, total=_total(parts), failure=failure, counts=counts
     )
+
+
+def _counts_of(router: Router) -> ReplyCounts | None:
+    """The router's running reply counts; None when the router does not count."""
+    if not isinstance(router, _CountingRouter):
+        return None
+    return ReplyCounts(cut=router.cut, no_usage=router.no_usage)
+
+
+def _page_counts(before: ReplyCounts | None, after: ReplyCounts | None) -> ReplyCounts | None:
+    """The replies one page added to a counting router; None when the router does not count."""
+    if before is None or after is None:
+        return None
+    return ReplyCounts(cut=after.cut - before.cut, no_usage=after.no_usage - before.no_usage)
 
 
 def _page_line(result: PageResult) -> str:
     if result.failure is not None:
-        return f"{result.page_id}: FAILED ({result.failure}), not scored"
-    return f"{result.page_id}: score {result.total:.1f} " + " ".join(
-        f"{part} {result.parts[part]:.2f}" for part in WEIGHTS
-    )
+        line = f"{result.page_id}: FAILED ({result.failure}), not scored"
+    else:
+        line = f"{result.page_id}: score {result.total:.1f} " + " ".join(
+            f"{part} {result.parts[part]:.2f}" for part in WEIGHTS
+        )
+    if result.counts is not None and result.counts.cut > 0:
+        line += f" cut {result.counts.cut}"
+    return line
+
+
+def _cut_line(results: Sequence[PageResult]) -> str:
+    counted = [result.counts for result in results if result.counts is not None]
+    if not counted:
+        return "replies cut at max_tokens: unknown"
+    line = f"replies cut at max_tokens: {sum(counts.cut for counts in counted)}"
+    no_usage = sum(counts.no_usage for counts in counted)
+    if no_usage > 0:
+        line += f" ({no_usage} replies reported no usage)"
+    return line
 
 
 def _report_lines(results: Sequence[PageResult]) -> list[str]:
@@ -289,6 +340,7 @@ def _report_lines(results: Sequence[PageResult]) -> list[str]:
     lines.append(
         f"mean {mean} over {len(scored)} of {len(results)} pages prompt {scan_extract.PROMPT_VERSION}"
     )
+    lines.append(_cut_line(results))
     return lines
 
 
@@ -312,19 +364,30 @@ def _config_env(path: Path | None) -> Generator[None]:
 
 
 class _CloudRoute:
-    """The router's route call, answered by the cloud target: the one method the handler uses."""
+    """The router's route call, answered by the cloud target: the one method the handler uses.
 
-    def __init__(self, provider: ClientProvider) -> None:
+    Counts each reply: `cut` when its output reached max_tokens, `no_usage` when it reported no usage.
+    """
+
+    def __init__(self, provider: ClientProvider, max_tokens: int) -> None:
         self._provider = provider
+        self._max_tokens = max_tokens
+        self.cut = 0
+        self.no_usage = 0
 
     def route(self, task_class: str, system: str, user: str, *, skip_local: bool = False) -> Routed:
-        return Routed(reply=self._provider.complete(system, user), engine="cloud")
+        completion = self._provider.complete_vision(system, user, ())
+        if completion.usage is None:
+            self.no_usage += 1
+        elif completion.usage.output_tokens >= self._max_tokens:
+            self.cut += 1
+        return Routed(reply=completion.text, engine="cloud")
 
 
 def cloud_router(cfg: Config) -> Router:
     """The real router: every call goes to the cloud target. Built only by the __main__ block."""
     provider = ClientProvider(cfg, CoreClient(cfg), CLOUD_TARGET)
-    return cast(Router, _CloudRoute(provider))
+    return cast(Router, _CloudRoute(provider, int(cfg.get("relay", "max_tokens"))))
 
 
 def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
@@ -351,9 +414,7 @@ def main(argv: Sequence[str] | None = None, make_router: RouterFactory | None = 
     with _config_env(args.config):
         router = make_router(cfg)
         job_ids = itertools.count(1)
-        results = [
-            _run_page(job_ids, folder, router, min_chars, max_bytes) for folder in folders
-        ]
+        results = [_run_page(job_ids, folder, router, min_chars, max_bytes) for folder in folders]
     lines = _report_lines(results)
     for line in lines:
         print(line)

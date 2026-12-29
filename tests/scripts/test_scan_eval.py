@@ -67,6 +67,8 @@ try:
     from kata_core.config import CONFIG_ENV, EXAMPLE_PATH, load_config
     from kata_worker.chunk import request_bytes
     from kata_worker.handlers.scan_extract import PROMPT_VERSION, SCAN_CLASS, SCAN_SYSTEM_PROMPT
+    from kata_worker.providers.base import Completion, TokenUsage
+    from kata_worker.providers.client import ClientProvider
     from kata_worker.providers.router import Routed, Router
 
     SCAN_EVAL = _scan_eval()
@@ -131,7 +133,7 @@ def _assert_fits(piece: str, max_bytes: int) -> None:
 
 
 def _run(
-    tmp_path: Path, router: FakeRouter, extra: list[str] | None = None, page_text: str = PAGE_TEXT
+    tmp_path: Path, router: object, extra: list[str] | None = None, page_text: str = PAGE_TEXT
 ) -> tuple[int, list[str]]:
     out = tmp_path / "report.txt"
     argv = [
@@ -191,7 +193,7 @@ def test_failed_page_is_reported_not_scored(tmp_path: Path) -> None:
     assert report[0].endswith("), not scored")
     assert "score " not in report[0]
     assert "concepts" not in report[0]
-    assert report[-1] == f"mean n/a over 0 of 1 pages prompt {PROMPT_VERSION}"
+    assert report[-2] == f"mean n/a over 0 of 1 pages prompt {PROMPT_VERSION}"
 
 
 def test_mean_counts_only_scored_pages(tmp_path: Path) -> None:
@@ -208,7 +210,7 @@ def test_mean_counts_only_scored_pages(tmp_path: Path) -> None:
     assert code == 0
     assert report[0].startswith(f"{PAGE_ID}: score 100.0 ")
     assert report[1].startswith(f"{BAD_PAGE_ID}: FAILED (")
-    assert report[-1] == f"mean 100.0 over 1 of 2 pages prompt {PROMPT_VERSION}"
+    assert report[-2] == f"mean 100.0 over 1 of 2 pages prompt {PROMPT_VERSION}"
 
 
 def test_long_paragraph_is_cut_at_line_ends_and_packed(tmp_path: Path) -> None:
@@ -285,3 +287,51 @@ def test_config_env_is_restored(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     _run(tmp_path, FakeRouter(reply=TRUTH_REPLY))
 
     assert os.environ[CONFIG_ENV] == "/unused/before-run.toml"
+
+
+class FakeCloudProvider:
+    """A ClientProvider stand-in: every vision call answers the reply with the given output tokens."""
+
+    def __init__(self, output_tokens: int | None) -> None:
+        self.output_tokens = output_tokens
+
+    def complete_vision(self, system: str, user: str, images: object) -> Completion:
+        usage = None if self.output_tokens is None else TokenUsage(output_tokens=self.output_tokens)
+        return Completion(text=TRUTH_REPLY, usage=usage)
+
+
+def _example_max_tokens() -> int:
+    return int(load_config(EXAMPLE_PATH).get("relay", "max_tokens"))
+
+
+def _run_cloud(tmp_path: Path, output_tokens: int | None) -> tuple[int, list[str]]:
+    provider = cast(ClientProvider, FakeCloudProvider(output_tokens))
+    return _run(tmp_path, SCAN_EVAL._CloudRoute(provider, _example_max_tokens()))
+
+
+def test_reply_at_max_tokens_is_counted_as_cut(tmp_path: Path) -> None:
+    _, report = _run_cloud(tmp_path, _example_max_tokens())
+
+    assert report[0].endswith(" cut 1")
+    assert report[-1] == "replies cut at max_tokens: 1"
+
+
+def test_reply_below_max_tokens_is_not_counted_as_cut(tmp_path: Path) -> None:
+    _, report = _run_cloud(tmp_path, _example_max_tokens() - 1)
+
+    assert " cut " not in report[0]
+    assert report[-1] == "replies cut at max_tokens: 0"
+
+
+def test_reply_with_no_usage_is_counted_apart(tmp_path: Path) -> None:
+    _, report = _run_cloud(tmp_path, None)
+
+    assert " cut " not in report[0]
+    assert report[-1] == "replies cut at max_tokens: 0 (1 replies reported no usage)"
+
+
+def test_plain_router_reports_cut_as_unknown(tmp_path: Path) -> None:
+    _, report = _run(tmp_path, FakeRouter(reply=TRUTH_REPLY))
+
+    assert " cut " not in report[0]
+    assert report[-1] == "replies cut at max_tokens: unknown"
