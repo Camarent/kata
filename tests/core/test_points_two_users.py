@@ -102,7 +102,7 @@ def test_public_point_on_an_owned_concept_is_owned_by_the_scanning_user(
     assert FIRST_ANSWER not in second_text
 
 
-def test_judge_sees_only_shared_points_and_the_job_owners_points(db: ScratchDatabase) -> None:
+def test_judge_sees_only_shared_points(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         first, second, first_source, second_source = _users_and_source(conn)
         topic = ensure_topic_path(conn, ["Biology"])
@@ -135,7 +135,8 @@ def test_judge_sees_only_shared_points_and_the_job_owners_points(db: ScratchData
 
     assert len(judge.sides) == 1
     scanned, candidate = judge.sides[0]
-    assert scanned.description == SECOND_ANSWER
+    # Only shared points reach the judge: the job owner's private answer does not, so the side falls back to its name.
+    assert scanned == MatchSide(name="Cell division", description="Cell division", quote="")
     assert candidate == MatchSide(name="Mitosis", description="Mitosis", quote="")
 
 
