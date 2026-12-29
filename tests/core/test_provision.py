@@ -22,7 +22,7 @@ from kata_core.storage.provision import (
     migrate,
 )
 from psycopg import sql
-from support.scratch_db import CREATED_DB_NAMES, ScratchDatabase, template_name
+from support.scratch_db import CREATED_DB_NAMES, ScratchDatabase, pooled_database_name, template_name
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_TABLES = {
@@ -111,8 +111,9 @@ def no_leftover_test_db(cfg: Config) -> Iterator[None]:
     """After this module, no test database it created may still exist."""
     start = len(CREATED_DB_NAMES)
     yield
-    # The process-wide template is dropped by the session fixture, not by this module.
-    created = [name for name in CREATED_DB_NAMES[start:] if name != template_name()]
+    # The process-wide template and pooled database are dropped by the session fixtures, not by this module.
+    kept = {template_name(), pooled_database_name()}
+    created = [name for name in CREATED_DB_NAMES[start:] if name not in kept]
     with connect(cfg, autocommit=True) as conn:
         rows = conn.execute("SELECT datname FROM pg_database").fetchall()
     existing = {row[0] for row in rows}

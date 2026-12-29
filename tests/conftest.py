@@ -58,6 +58,7 @@ def pytest_sessionfinish(session: pytest.Session) -> None:
     scratch = sys.modules.get("support.scratch_db")
     cfg = None if scratch is None else scratch.template_config()
     if cfg is not None:
+        scratch.drop_pooled_database(cfg)
         scratch.drop_template_database(cfg)
 
 

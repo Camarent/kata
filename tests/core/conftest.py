@@ -27,9 +27,12 @@ from support.oidc import FakeOidcValidator  # noqa: E402 - sys.path set above
 from support.scratch_db import (  # noqa: E402 - sys.path set above
     CREATED_DB_NAMES,
     ScratchDatabase,
+    acquire_pooled_database,
     close_scratch_database,
+    drop_pooled_database,
     drop_template_database,
     open_scratch_database,
+    release_pooled_database,
     truncate_rows,
 )
 
@@ -79,6 +82,7 @@ def no_leaked_test_databases() -> Iterator[None]:
     yield
     if not CREATED_DB_NAMES:
         return
+    drop_pooled_database(load_config())
     drop_template_database(load_config())
     existing = set(list_test_databases(load_config()))
     leaked = sorted(name for name in CREATED_DB_NAMES if name in existing)
@@ -87,10 +91,12 @@ def no_leaked_test_databases() -> Iterator[None]:
 
 @pytest.fixture
 def db(cfg: Config) -> Iterator[ScratchDatabase]:
-    """Copy the migrated template into '<configured name>_t<uuid8>' and drop it after the test."""
-    database = open_scratch_database(cfg)
-    yield database
-    close_scratch_database(database)
+    """The pooled scratch database, emptied after the test. Released even when the test fails."""
+    database = acquire_pooled_database(cfg)
+    try:
+        yield database
+    finally:
+        release_pooled_database(database)
 
 
 @pytest.fixture(scope="module")

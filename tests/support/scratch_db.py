@@ -101,6 +101,14 @@ def template_name() -> str | None:
     return _template_name
 
 
+def pooled_database_name() -> str | None:
+    """The name of the pooled database; None when none is pooled.
+
+    The pool lives until the session fixture drops it, so a module-level leak check must not count it.
+    """
+    return None if _pool_database is None else _pool_database.name
+
+
 def drop_template_database(cfg: Config) -> None:
     """Drop the template so the next open_scratch_database builds it again. No-op when none was built."""
     global _template_name, _template_config
