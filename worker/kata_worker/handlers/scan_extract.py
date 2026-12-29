@@ -36,8 +36,8 @@ SCAN_SYSTEM_PROMPT = (
     "area, topic, blocks ([{id, text}]) and known (the concept names of this topic). "
     "For each block, reply with a line BLOCK: <block id>, then a line "
     "CONCEPT: <word> | <name> | <one sentence of at most 25 words> for each concept it teaches. "
-    "Write a CONCEPT line for every concept the block defines, explains, lists or compares, "
-    "including each type, part or step it explains, not only the main one. "
+    "A concept is a named idea, method, thing or process that the block teaches and that a learner would study by name; "
+    "a property, term or detail of a concept is not its own concept, write it as a POINT. "
     "A block with no concept still gets its CONTEXT, MENTIONED and EDGE lines. "
     "The word is the text as written in the block. "
     "Optional fields after the definition: | candidate: <name> (repeat), | same_as: <known name> | "
@@ -76,7 +76,7 @@ CONTEXT_TAG = "CONTEXT"
 MENTIONED_TAG = "MENTIONED"
 EDGE_TAG = "EDGE"
 ROW_TAGS = (POINT_TAG, CONTEXT_TAG, MENTIONED_TAG, EDGE_TAG)
-PROMPT_VERSION = "scan-extract-2"
+PROMPT_VERSION = "scan-extract-3"
 CONCEPT_FIELDS = 3  # word, name, definition
 CANDIDATE_LABEL = "candidate"
 SAME_AS_LABEL = "same_as"
@@ -352,5 +352,10 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
     log.info("job %s extracted concepts of %d blocks", job.id, len(blocks))
     client.output(
         job.id,
-        {"blocks": blocks, "engine": engine, "bad_lines": bad_lines, "prompt_version": PROMPT_VERSION},
+        {
+            "blocks": blocks,
+            "engine": engine,
+            "bad_lines": bad_lines,
+            "prompt_version": PROMPT_VERSION,
+        },
     )
