@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
+import { render, type ComponentType } from "preact";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { mountPreactRoot } from "../src/ui/jsx/mount";
 import { CardDaily, type DailyApi } from "../src/ui/card/cardDaily";
 import {
@@ -28,6 +29,26 @@ const flush = (): Promise<void> =>
 
 /** The grade wait's delay for these tests: resolves at once, so no test waits on a real timer. */
 const NO_WAIT = (): Promise<void> => Promise.resolve();
+
+/**
+ * Hosts of the roots this file mounts, unmounted after each test. Preact's hook effects schedule a 100 ms
+ * timer that unmounting does not clear; if it fires after jsdom tears the environment down it reads
+ * cancelAnimationFrame, which is gone (ReferenceError). AFTER_PAINT_MS outlasts that timer.
+ */
+const mountedHosts: HTMLElement[] = [];
+const AFTER_PAINT_MS = 150;
+
+function mountRoot<TProps extends object>(component: ComponentType<TProps>, props: TProps): HTMLElement {
+  const root = mountPreactRoot(component, props);
+  if (root.parentElement !== null) mountedHosts.push(root.parentElement);
+  return root;
+}
+
+afterEach(() => {
+  for (const host of mountedHosts.splice(0)) render(null, host);
+});
+
+afterAll(() => new Promise((resolve) => setTimeout(resolve, AFTER_PAINT_MS)));
 
 function item(
   pointId: number,
@@ -108,7 +129,7 @@ async function answerWith(root: ParentNode, text: string): Promise<void> {
 
 /** Mounts the screen and waits until the session has loaded (its effect runs after the paint). */
 async function mountDaily(api: DailyApi): Promise<HTMLElement> {
-  const root = mountPreactRoot(CardDaily, { api, onBack: NOOP, delay: NO_WAIT });
+  const root = mountRoot(CardDaily, { api, onBack: NOOP, delay: NO_WAIT });
   await vi.waitFor(() => {
     if (root.querySelector(".daily-status") !== null) throw new Error("still loading");
   });
@@ -360,7 +381,7 @@ const MAIN_ACTIONS: CardMainActions = {
 describe("the daily entry points", () => {
   it("the daily line shows the item count and opens the session", () => {
     const onDaily = vi.fn();
-    const root = mountPreactRoot(CardMain, {
+    const root = mountRoot(CardMain, {
       state: MAIN_STATE,
       actions: { ...MAIN_ACTIONS, onDaily },
     });
@@ -378,7 +399,7 @@ describe("the daily entry points", () => {
       startStudyAssistant: vi.fn(),
       postStudyAssistantTurn: post,
     };
-    const root = mountPreactRoot(CardAssistant, {
+    const root = mountRoot(CardAssistant, {
       api: assistant,
       context: () => ({ pageUrl: "https://example.test/", pageTitle: "t", selection: "" }),
       daily: api,
