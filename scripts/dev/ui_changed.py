@@ -1,9 +1,10 @@
 """Select the screenshot tests: report whether a UI file changed since the merge base.
 
-Usage: ui_changed.py [--review-dir DIR] [--shots-dir]
+Usage: ui_changed.py [--review-dir DIR] [--shots-dir] [--ci]
 Run from the repo root. Settings come from the settings file next to this script.
 Exit 0 when a UI file changed, or when the diff cannot be decided (the reason is printed).
 Exit 10 only when the diff was decided and holds no UI file. Exit 2 when --shots-dir cannot read the settings, or when REVIEW.txt cannot be written.
+--ci matches the wide list ci_ui_paths instead of ui_paths (the CI run keeps every browser test selected).
 --review-dir DIR writes REVIEW.txt into DIR: "scope: all" when a shared style file changed or the diff
 cannot be decided, else "scope: changed" followed by the changed UI files.
 --shots-dir prints the shots folder with "~" expanded.
@@ -47,6 +48,7 @@ class Settings:
     base_ref: str
     shots_dir: str
     ui_paths: tuple[str, ...]
+    ci_ui_paths: tuple[str, ...]
     shared_style_paths: tuple[str, ...]
 
 
@@ -87,6 +89,7 @@ def load_settings(path: Path) -> Settings:
             base_ref=_text(data, "base_ref"),
             shots_dir=_text(data, "shots_dir"),
             ui_paths=_texts(data, "ui_paths"),
+            ci_ui_paths=_texts(data, "ci_ui_paths"),
             shared_style_paths=_texts(data, "shared_style_paths"),
         )
     except TypeError as err:
@@ -130,8 +133,11 @@ def _ref_exists(ref: str) -> bool:
     return True
 
 
-def decide(settings: Settings) -> Decision | Undecided:
-    """Return which UI files differ from the merge base of base_ref and HEAD, or why that is unknown."""
+def decide(settings: Settings, ci: bool = False) -> Decision | Undecided:
+    """Return which UI files differ from the merge base of base_ref and HEAD, or why that is unknown.
+
+    ci selects the wide ci_ui_paths list instead of ui_paths.
+    """
     base_ref = os.environ.get(BASE_REF_ENV) or settings.base_ref
     try:
         if not _ref_exists(base_ref):
@@ -146,10 +152,11 @@ def decide(settings: Settings) -> Decision | Undecided:
     if head == merge_base and not changed:
         return Undecided("HEAD is the merge base and the tree is clean: nothing to compare")
     shared = [path for path in changed if _any_entry_matches(path, settings.shared_style_paths)]
+    selected = settings.ci_ui_paths if ci else settings.ui_paths
     ui_files = tuple(
         path
         for path in changed
-        if _any_entry_matches(path, settings.ui_paths)
+        if _any_entry_matches(path, selected)
         or _any_entry_matches(path, settings.shared_style_paths)
     )
     return Decision(ui_files=ui_files, shared_changed=bool(shared))
@@ -202,6 +209,9 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     parser.add_argument(
         "--shots-dir", action="store_true", help="print the expanded shots folder and exit"
     )
+    parser.add_argument(
+        "--ci", action="store_true", help="match the wide CI list ci_ui_paths"
+    )
     return parser.parse_args(argv)
 
 
@@ -218,7 +228,7 @@ def main(argv: Sequence[str]) -> int:
     if args.shots_dir:
         print(os.path.expanduser(settings.shots_dir))
         return EXIT_OK
-    outcome = decide(settings)
+    outcome = decide(settings, args.ci)
     if isinstance(outcome, Undecided):
         return report_undecided(outcome.reason, args.review_dir)
     return report_decision(outcome, args.review_dir)

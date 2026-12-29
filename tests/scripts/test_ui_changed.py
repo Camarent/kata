@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import ast
+import importlib.util
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 from collections.abc import Iterator
 from pathlib import Path
+from types import ModuleType
+from unittest.mock import patch
 
 import pytest
 
@@ -19,7 +24,7 @@ BASE_BRANCH = "main"
 EXIT_NO_UI = 10
 BASE_FILES = {
     "core/app.py": "print('core')\n",
-    "extension/src/panel.ts": "export const panel = 1;\n",
+    "extension/src/sidepanel.ts": "export const panel = 1;\n",
     "extension/src/ui/panel/panelCss.ts": "export const css = '';\n",
     "extension/src/ui/card/cardMain.tsx": "export const card = 1;\n",
     "tests/browser/shots.py": "SHOTS = 1\n",
@@ -115,23 +120,23 @@ def test_backend_only_change_exits_10(root: Path, repo: Path) -> None:
 
 
 def test_ui_file_change_exits_0(root: Path, repo: Path) -> None:
-    _write(repo, {"extension/src/panel.ts": "export const panel = 2;\n"})
+    _write(repo, {"extension/src/sidepanel.ts": "export const panel = 2;\n"})
 
     result = _run(root, repo)
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "ui file changed: extension/src/panel.ts" in result.stdout
+    assert "ui file changed: extension/src/sidepanel.ts" in result.stdout
 
 
 def test_committed_ui_change_on_branch_counts(root: Path, repo: Path) -> None:
     _git(root, "switch", "-q", "-c", "feature")
-    _write(repo, {"extension/src/panel.ts": "export const panel = 2;\n"})
+    _write(repo, {"extension/src/sidepanel.ts": "export const panel = 2;\n"})
     _git(root, "commit", "-q", "-a", "-m", "change panel")
 
     result = _run(root, repo)
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "ui file changed: extension/src/panel.ts" in result.stdout
+    assert "ui file changed: extension/src/sidepanel.ts" in result.stdout
 
 
 def test_ui_commit_on_base_after_fork_is_not_counted(root: Path, repo: Path) -> None:
@@ -139,7 +144,7 @@ def test_ui_commit_on_base_after_fork_is_not_counted(root: Path, repo: Path) -> 
     _write(repo, {"core/app.py": "print('changed')\n"})
     _git(root, "commit", "-q", "-a", "-m", "change core")
     _git(root, "switch", "-q", BASE_BRANCH)
-    _write(repo, {"extension/src/panel.ts": "export const panel = 2;\n"})
+    _write(repo, {"extension/src/sidepanel.ts": "export const panel = 2;\n"})
     _git(root, "commit", "-q", "-a", "-m", "change panel on base")
     _git(root, "switch", "-q", "feature")
 
@@ -150,25 +155,25 @@ def test_ui_commit_on_base_after_fork_is_not_counted(root: Path, repo: Path) -> 
 
 
 def test_rename_out_of_ui_path_counts_old_name(root: Path, repo: Path) -> None:
-    _git(root, "mv", "extension/src/panel.ts", "core/panel.ts")
+    _git(root, "mv", "extension/src/sidepanel.ts", "core/panel.ts")
 
     result = _run(root, repo)
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "ui file changed: extension/src/panel.ts" in result.stdout
+    assert "ui file changed: extension/src/sidepanel.ts" in result.stdout
 
 
 def test_untracked_ui_file_counts(root: Path, repo: Path) -> None:
-    _write(repo, {"tests/browser/new_shot.py": "SHOT = 2\n"})
+    _write(repo, {"tests/browser/test_shots_new.py": "SHOT = 2\n"})
 
     result = _run(root, repo)
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "ui file changed: tests/browser/new_shot.py" in result.stdout
+    assert "ui file changed: tests/browser/test_shots_new.py" in result.stdout
 
 
 def test_untracked_non_ascii_ui_file_counts(root: Path, repo: Path) -> None:
-    name = "extension/src/caf\u00e9.ts"
+    name = "extension/src/sidepanel_caf\u00e9.ts"
     _write(repo, {name: "export const cafe = 1;\n"})
 
     result = _run(root, repo)
@@ -178,7 +183,7 @@ def test_untracked_non_ascii_ui_file_counts(root: Path, repo: Path) -> None:
 
 
 def test_tracked_non_ascii_ui_file_change_counts(root: Path, repo: Path) -> None:
-    name = "extension/src/caf\u00e9.ts"
+    name = "extension/src/ui/caf\u00e9.ts"
     _write(repo, {name: "export const cafe = 1;\n"})
     _git(root, "add", "-A")
     _git(root, "commit", "-q", "-m", "add cafe")
@@ -279,7 +284,7 @@ def test_shared_style_change_writes_scope_all(root: Path, repo: Path, shared: st
 
 
 def test_review_dir_that_is_a_file_exits_2_with_reason(root: Path, repo: Path) -> None:
-    _write(repo, {"extension/src/panel.ts": "export const panel = 2;\n"})
+    _write(repo, {"extension/src/sidepanel.ts": "export const panel = 2;\n"})
     blocker = root / "blocker"
     blocker.write_text("not a folder\n", encoding="utf-8")
 
@@ -322,3 +327,136 @@ def test_settings_base_ref_used_when_env_unset(root: Path, repo: Path) -> None:
 
     assert result.returncode == EXIT_NO_UI, result.stdout + result.stderr
     assert "no UI file changed" in result.stdout
+
+
+def test_concept_scan_change_exits_10_and_ci_exits_0(root: Path, repo: Path) -> None:
+    _write(repo, {"extension/src/conceptScan.ts": "export const scan = 2;\n"})
+
+    result = _run(root, repo)
+    ci = _run(root, repo, "--ci")
+
+    assert result.returncode == EXIT_NO_UI, result.stdout + result.stderr
+    assert ci.returncode == 0, ci.stdout + ci.stderr
+    assert "ui file changed: extension/src/conceptScan.ts" in ci.stdout
+
+
+def test_unrelated_browser_test_exits_10_and_ci_exits_0(root: Path, repo: Path) -> None:
+    _write(repo, {"tests/browser/test_unrelated_probe.py": "PROBE = 1\n"})
+
+    result = _run(root, repo)
+    ci = _run(root, repo, "--ci")
+
+    assert result.returncode == EXIT_NO_UI, result.stdout + result.stderr
+    assert ci.returncode == 0, ci.stdout + ci.stderr
+    assert "ui file changed: tests/browser/test_unrelated_probe.py" in ci.stdout
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "extension/src/sidepanelRows.ts",
+        "extension/src/ui/panel/TabBar.tsx",
+        "tests/browser/test_shots_float.py",
+        "tests/browser/stub_core.py",
+    ],
+)
+def test_screenshot_inputs_exit_0(root: Path, repo: Path, path: str) -> None:
+    _write(repo, {path: "CHANGED = 2\n"})
+
+    result = _run(root, repo)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f"ui file changed: {path}" in result.stdout
+
+
+def test_undecided_diff_with_ci_exits_0(root: Path, repo: Path) -> None:
+    result = _run(root, repo, "--ci", base_ref="no-such-ref")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "base ref 'no-such-ref' does not exist" in result.stdout
+
+
+_SELECTOR_NAME = "ui_changed_under_test"
+_DOM_WRITE = re.compile(
+    r"createElement|innerHTML\s*=|textContent\s*=|classList\.(?:add|toggle|remove)"
+    r"|\.style\.\w+\s*=|from ['\"]preact"
+)
+
+
+def _selector_module() -> ModuleType:
+    """Load the selector script as a module, for its matching rules and settings loader."""
+    spec = importlib.util.spec_from_file_location(_SELECTOR_NAME, SELECTOR)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    with patch.dict(sys.modules, {_SELECTOR_NAME: module}):
+        spec.loader.exec_module(module)
+    return module
+
+
+def _browser_imports(path: Path) -> set[str]:
+    """Return the names of the tests/browser modules that path imports, inside functions too."""
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module:
+            head, _, rest = node.module.removeprefix("tests.").partition(".")
+            if head != "browser":
+                continue
+            if rest:
+                names.add(rest.split(".")[0])
+            else:
+                names.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                head, _, rest = alias.name.removeprefix("tests.").partition(".")
+                if head == "browser" and rest:
+                    names.add(rest.split(".")[0])
+    return names
+
+
+def _reached_browser_modules() -> list[str]:
+    """Return the repo-relative paths of every tests/browser module the screenshot tests reach."""
+    browser = REPO_ROOT / "tests" / "browser"
+    pending = [*sorted(browser.glob("test_shots*.py")), browser / "conftest.py"]
+    seen: set[Path] = set()
+    while pending:
+        path = pending.pop()
+        if path in seen:
+            continue
+        seen.add(path)
+        for name in _browser_imports(path):
+            target = browser / f"{name}.py"
+            if target.is_file():
+                pending.append(target)
+    return sorted(path.relative_to(REPO_ROOT).as_posix() for path in seen)
+
+
+def test_every_reached_browser_helper_is_in_ui_paths() -> None:
+    selector = _selector_module()
+    settings = selector.load_settings(SETTINGS)
+
+    missed = [
+        rel
+        for rel in _reached_browser_modules()
+        if not selector._any_entry_matches(rel, settings.ui_paths)
+    ]
+
+    assert not missed, f"reached by the screenshot tests but not in ui_paths: {missed}"
+
+
+def test_every_dom_writing_src_module_is_in_ui_paths() -> None:
+    selector = _selector_module()
+    settings = selector.load_settings(SETTINGS)
+    src = REPO_ROOT / "extension" / "src"
+
+    missed = []
+    for path in sorted(src.rglob("*")):
+        if path.suffix not in {".ts", ".tsx"}:
+            continue
+        if not _DOM_WRITE.search(path.read_text(encoding="utf-8")):
+            continue
+        rel = path.relative_to(REPO_ROOT).as_posix()
+        if not selector._any_entry_matches(rel, settings.ui_paths):
+            missed.append(rel)
+
+    assert not missed, f"writes the DOM but not in ui_paths: {missed}"
