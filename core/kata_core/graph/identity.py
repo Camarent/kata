@@ -100,21 +100,24 @@ def live_ids(
     if not ids:
         return {}
     live = {concept_id: concept_id for concept_id in ids}
-    for concept_id in ids:
-        exists = conn.execute("SELECT 1 FROM concepts WHERE id = %s", (concept_id,)).fetchone()
-        if exists is None:
-            continue
-        seen = {concept_id}
-        current = concept_id
-        while True:
-            target = study_canonical_of(conn, user_id, current)
-            if target == current:
-                live[concept_id] = current
-                break
-            if target in seen:
-                break
-            seen.add(target)
-            current = target
+    # Walk each existing id along its active merges. A cycle flags the walk; an id whose walk
+    # flagged a cycle keeps its own id. A self-merge row is not an edge.
+    rows = conn.execute(
+        "WITH RECURSIVE walk(start, cur, path, cyclic) AS ("
+        " SELECT c.id, c.id, ARRAY[c.id]::bigint[], FALSE FROM concepts c WHERE c.id = ANY(%(ids)s)"
+        " UNION ALL"
+        " SELECT w.start, m.canonical_id, w.path || m.canonical_id, m.canonical_id = ANY(w.path)"
+        " FROM walk w JOIN concept_merges m ON m.merged_id = w.cur"
+        " WHERE m.user_id = %(u)s AND m.undone_at IS NULL AND m.canonical_id <> w.cur"
+        " AND NOT w.cyclic)"
+        " SELECT w.start, w.cur FROM walk w"
+        " WHERE NOT EXISTS (SELECT 1 FROM walk x WHERE x.start = w.start AND x.cyclic)"
+        " AND NOT EXISTS (SELECT 1 FROM concept_merges m WHERE m.merged_id = w.cur"
+        " AND m.user_id = %(u)s AND m.undone_at IS NULL AND m.canonical_id <> w.cur)",
+        {"ids": ids, "u": user_id},
+    ).fetchall()
+    for start, end in rows:
+        live[int(start)] = int(end)
     return live
 
 
@@ -138,23 +141,45 @@ def _visible_name_rows(
     return [(int(r[0]), str(r[1])) for r in labels], [(int(r[0]), str(r[1])) for r in aliases]
 
 
-def name_index(
-    conn: psycopg.Connection[Any], user_id: int, norm_names: Iterable[str]
+def _name_hits(
+    conn: psycopg.Connection[Any],
+    user_id: int | None,
+    norm_names: Iterable[str],
+    *,
+    labels_only: bool = False,
 ) -> dict[str, int]:
-    """Map each normalised name that a visible concept label or alias equals to that concept's canonical id.
+    """Map each normalised name to the concept id that wins it: a label beats an alias, then the lowest id.
 
-    When several concepts match one name, the lowest concept id is used. Names that match nothing
-    are absent from the result. Labels and aliases are normalised in Python; no norm column is stored.
+    Only names in `norm_names` are looked up; names that match nothing are absent. The result holds
+    the matched row's own id, not its canonical id. With `labels_only`, aliases do not count.
     """
     names = {n for n in norm_names if n}
     if not names:
         return {}
     labels, aliases = _visible_name_rows(conn, user_id)
+    kinds = [labels] if labels_only else [labels, aliases]
     hits: dict[str, int] = {}
-    for concept_id, text in [*labels, *aliases]:
-        matched = norm(text)
-        if matched in names and (matched not in hits or concept_id < hits[matched]):
-            hits[matched] = concept_id
+    for rows in kinds:
+        lowest: dict[str, int] = {}
+        for concept_id, text in rows:
+            matched = norm(text)
+            if matched in names and (matched not in lowest or concept_id < lowest[matched]):
+                lowest[matched] = concept_id
+        for matched, concept_id in lowest.items():
+            hits.setdefault(matched, concept_id)
+    return hits
+
+
+def name_index(
+    conn: psycopg.Connection[Any], user_id: int, norm_names: Iterable[str]
+) -> dict[str, int]:
+    """Map each normalised name that a visible concept label or alias equals to that concept's canonical id.
+
+    The concept that wins a name follows `lookup_name`: a label beats an alias, then the lowest id.
+    Names that match nothing are absent from the result. Labels and aliases are normalised in
+    Python; no norm column is stored.
+    """
+    hits = _name_hits(conn, user_id, norm_names)
     return {matched: study_canonical_of(conn, user_id, cid) for matched, cid in hits.items()}
 
 
@@ -219,16 +244,10 @@ def lookup_name(conn: psycopg.Connection[Any], user_id: int, norm_name: str) -> 
     Returns None when no visible concept has that form or `norm_name` is empty. A label match
     wins over an alias match; the lowest id of each kind is used.
     """
-    if not norm_name:
+    hits = _name_hits(conn, user_id, [norm_name])
+    if norm_name not in hits:
         return None
-    labels, aliases = _visible_name_rows(conn, user_id)
-    label_hits = sorted(cid for cid, text in labels if norm(text) == norm_name)
-    if label_hits:
-        return study_canonical_of(conn, user_id, label_hits[0])
-    alias_hits = sorted(cid for cid, text in aliases if norm(text) == norm_name)
-    if alias_hits:
-        return study_canonical_of(conn, user_id, alias_hits[0])
-    return None
+    return study_canonical_of(conn, user_id, hits[norm_name])
 
 
 def merge(
@@ -499,13 +518,7 @@ def find_concept(
     Visible rows are the shared ones (`owner_user_id` NULL) and those `user_id` owns; without
     `user_id` only shared rows match. A label match wins over an alias match. Reads only.
     """
-    if not norm_name:
-        return None
-    labels, aliases = _visible_name_rows(conn, user_id)
-    for concept_id, text in [*labels, *aliases]:
-        if norm(text) == norm_name:
-            return concept_id
-    return None
+    return _name_hits(conn, user_id, [norm_name]).get(norm_name)
 
 
 def concept_id_by_norm_name(
@@ -516,11 +529,7 @@ def concept_id_by_norm_name(
     Visibility is as in find_concept. Aliases do not count here: use find_concept for a name or
     alias match. Reads only.
     """
-    labels, _ = _visible_name_rows(conn, user_id)
-    for concept_id, label in labels:
-        if norm(label) == norm_name:
-            return concept_id
-    return None
+    return _name_hits(conn, user_id, [norm_name], labels_only=True).get(norm_name)
 
 
 def add_name(

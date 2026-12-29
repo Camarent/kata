@@ -114,6 +114,24 @@ def test_name_index_maps_a_label_and_an_alias_to_the_canonical_id(db: ScratchDat
     assert index == {"cell": cell, "cyte": cell}
 
 
+def test_every_name_resolver_gives_a_label_over_a_lower_id_alias(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        topic = ensure_topic_path(conn, ["Biology", "Cells"])
+        alias_holder = ensure_concept(conn, "Cell", topic, "m1", "p1")
+        label_holder = ensure_concept(conn, "Sac", topic, "m2", "p2")
+        add_name(conn, alias_holder, "X", None, "match")
+        conn.execute("UPDATE concepts SET label = 'X' WHERE id = %s", (label_holder,))
+        assert alias_holder < label_holder
+        index = identity.name_index(conn, USER_A, ["x"])
+        by_lookup = identity.lookup_name(conn, USER_A, "x")
+        by_find = identity.find_concept(conn, "x", user_id=USER_A)
+        by_label = identity.concept_id_by_norm_name(conn, "x", user_id=USER_A)
+    assert index == {"x": label_holder}
+    assert by_lookup == label_holder
+    assert by_find == label_holder
+    assert by_label == label_holder
+
+
 def test_visible_trust_is_none_when_the_user_sees_no_point_of_the_concept(
     db: ScratchDatabase,
 ) -> None:
