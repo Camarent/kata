@@ -60,6 +60,12 @@ def mark_merged(conn: psycopg.Connection[Any], concept_id: int, canonical_id: in
     )
 
 
+def concept_trust(conn: psycopg.Connection[Any], concept_id: int) -> str | None:
+    """Return the trust of concept `concept_id`, or None when no concept row has that id."""
+    row = conn.execute("SELECT trust FROM kg_concepts WHERE id = %s", (concept_id,)).fetchone()
+    return None if row is None else str(row[0])
+
+
 def count_concepts(conn: psycopg.Connection[Any]) -> int:
     """Return the number of concept rows."""
     row = conn.execute("SELECT count(*) FROM kg_concepts").fetchone()

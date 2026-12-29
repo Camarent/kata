@@ -20,6 +20,7 @@ from kata_core.config import Config, load_config
 from kata_core.relay import service as relay_service
 from kata_core.study.known import COLD_TEST_REASON
 from kata_core.study.transcripts import TRANSCRIPT_KEY, TRANSCRIPT_STATUS_EXTRACTED
+from support.concepts import count_concepts, seed_concept
 from support.oidc import FAKE_PREFIX
 
 WORKER_USER = "worker"
@@ -154,32 +155,32 @@ def _auth(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
+def _user_id(conn: Any, user_name: str) -> int:
+    row = conn.execute("SELECT id FROM users WHERE name = %s", (user_name,)).fetchone()
+    assert row is not None, user_name
+    return int(row[0])
+
+
 def _seed_concept(db: Any, name: str, question: str, answer: str, quote: str) -> tuple[int, int]:
-    """Insert one concept with one shared core point; return the concept and point ids."""
+    """Seed one concept of the learner with one shared core point; return the concept and point ids."""
     with db.connect(autocommit=True) as conn:
-        concept = conn.execute(
-            "INSERT INTO kg_concepts (name, norm_name) VALUES (%s, %s) RETURNING id",
-            (name, name.lower()),
-        ).fetchone()
-        assert concept is not None
+        concept_id = seed_concept(conn, name, _user_id(conn, USER))
         point = conn.execute(
             "INSERT INTO kg_points (concept_id, question, answer, quote, priority, qtype, identity_key) "
             "VALUES (%s, %s, %s, %s, 'core', 'recall', %s) RETURNING id",
-            (concept[0], question, answer, quote, f"daily-e2e-{name}"),
+            (concept_id, question, answer, quote, f"daily-e2e-{name}"),
         ).fetchone()
         assert point is not None
-    return int(concept[0]), int(point[0])
+    return concept_id, int(point[0])
 
 
 def _meet(db: Any, user_name: str, point_id: int) -> None:
     """Give the point a source page of the user: the user met it."""
     with db.connect(autocommit=True) as conn:
-        user = conn.execute("SELECT id FROM users WHERE name = %s", (user_name,)).fetchone()
-        assert user is not None
         source = conn.execute(
             "INSERT INTO kg_sources (user_id, page_key, url) VALUES (%s, %s, 'https://example.org') "
             "RETURNING id",
-            (user[0], f"daily-e2e-page-{point_id}"),
+            (_user_id(conn, user_name), f"daily-e2e-page-{point_id}"),
         ).fetchone()
         assert source is not None
         conn.execute(
@@ -213,24 +214,23 @@ def _post_project_check(core_base: str, token: str, event_id: str, concepts: lis
     assert posted.json()["results"][0]["status"] == "accepted", posted.text
 
 
-def _known_row(db: Any, concept_name: str) -> tuple[str, str, str | None] | None:
+def _known_row(db: Any, concept_id: int) -> tuple[str, str, str | None] | None:
     """The study_known state, confidence and basis of a concept, or None when no row exists."""
     with db.connect(autocommit=True) as conn:
         row = conn.execute(
-            "SELECT k.state, k.confidence, k.basis FROM study_known k "
-            "JOIN kg_concepts c ON c.id = k.concept_id WHERE c.name = %s",
-            (concept_name,),
+            "SELECT k.state, k.confidence, k.basis FROM study_known k WHERE k.concept_id = %s",
+            (concept_id,),
         ).fetchone()
     return None if row is None else (row[0], row[1], row[2])
 
 
 def _kg_row_counts(db: Any) -> tuple[int, int]:
-    """The row counts of kg_concepts and kg_points."""
+    """The row counts of the concept table and kg_points."""
     with db.connect(autocommit=True) as conn:
-        concepts = conn.execute("SELECT count(*) FROM kg_concepts").fetchone()
+        concepts = count_concepts(conn)
         points = conn.execute("SELECT count(*) FROM kg_points").fetchone()
-    assert concepts is not None and points is not None
-    return int(concepts[0]), int(points[0])
+    assert points is not None
+    return concepts, int(points[0])
 
 
 def _ask_refs(db: Any, ask_id: int) -> dict[str, Any]:
@@ -264,18 +264,16 @@ def test_daily_cold_test_project_check_and_transcript_cloud_only(
     running_worker: Any,
 ) -> None:
     token = enrolled(USER, ADD_ON_LABEL)
-    _atoms_id, atoms_point = _seed_concept(
-        db, KNOWN_CONCEPT, COLD_QUESTION, COLD_ANSWER, COLD_QUOTE
-    )
-    _ratio_id, _ratio_point = _seed_concept(
+    atoms_id, atoms_point = _seed_concept(db, KNOWN_CONCEPT, COLD_QUESTION, COLD_ANSWER, COLD_QUOTE)
+    ratio_id, ratio_point = _seed_concept(
         db, RATIO_CONCEPT, RATIO_QUESTION, RATIO_ANSWER, RATIO_QUOTE
     )
     _meet(db, USER, atoms_point)
-    _meet(db, USER, _ratio_point)
+    _meet(db, USER, ratio_point)
 
     # The first project check sets the only concept that the daily cold test can pick.
     _post_project_check(live_core, token, "daily-e2e-check-1", [KNOWN_CONCEPT])
-    assert _known_row(db, KNOWN_CONCEPT) == (KNOWN_STATE, BUILT_CONFIDENCE, BUILT_BASIS)
+    assert _known_row(db, atoms_id) == (KNOWN_STATE, BUILT_CONFIDENCE, BUILT_BASIS)
 
     # The day holds the open cold test's point, last, with kind cold.
     day = httpx.get(f"{live_core}{DAILY}", headers=_auth(token), timeout=HTTP_TIMEOUT_SECONDS)
@@ -300,17 +298,16 @@ def test_daily_cold_test_project_check_and_transcript_cloud_only(
             (atoms_point,),
         ).fetchall()
         history = conn.execute(
-            "SELECT count(*) FROM study_known_history h JOIN kg_concepts c ON c.id = h.concept_id "
-            "WHERE c.name = %s AND h.reason = %s",
-            (KNOWN_CONCEPT, COLD_TEST_REASON),
+            "SELECT count(*) FROM study_known_history h WHERE h.concept_id = %s AND h.reason = %s",
+            (atoms_id, COLD_TEST_REASON),
         ).fetchone()
     assert attempts == [(atoms_point, "cold_test", "wrong", "exact")], attempts
     assert history is not None and int(history[0]) == 1, history
-    assert _known_row(db, KNOWN_CONCEPT) == (LEARNING_STATE, BUILT_CONFIDENCE, BUILT_BASIS)
+    assert _known_row(db, atoms_id) == (LEARNING_STATE, BUILT_CONFIDENCE, BUILT_BASIS)
 
     # The second project check sets a different concept known with confidence built.
     _post_project_check(live_core, token, "daily-e2e-check-2", [RATIO_CONCEPT])
-    assert _known_row(db, RATIO_CONCEPT) == (KNOWN_STATE, BUILT_CONFIDENCE, BUILT_BASIS)
+    assert _known_row(db, ratio_id) == (KNOWN_STATE, BUILT_CONFIDENCE, BUILT_BASIS)
 
     # A transcript is stored, extracted into offers by the tutor, and its body cleared; no concept row is added.
     counts_before = _kg_row_counts(db)
