@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 from kata_core.graph.identity import ensure_concept, ensure_topic_path
-from kata_core.graph.identity import merge
+from kata_core.graph.merges import merge
 from kata_core.storage.users import get_or_create_by_sub, user_id_by_sub
 from support.concepts import concept_merged_into
 from support.fake_idp import FakeIdp

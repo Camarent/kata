@@ -8,19 +8,18 @@ listed. A merged concept id resolves to its canonical row. Each function returns
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
 
 import psycopg
 
 from kata_core.graph.identity import (
+    _MERGED_AWAY,
+    CONCEPT_VISIBLE,
     POINT_VISIBLE,
     canonical_id,
-    concept_edge_rows,
     concept_exists,
     concept_name_trust,
-    listed_concept_rows,
-    live_concept_rows,
-    live_topic_rows,
     member_concepts_sql,
     remembered_listed_concept_ids,
 )
@@ -228,3 +227,98 @@ def page_view(conn: psycopg.Connection[Any], user_id: int, page_key: str) -> dic
 
 def _optional_int(value: Any) -> int | None:
     return None if value is None else int(value)
+
+
+def live_topic_rows(conn: psycopg.Connection[Any], user_id: int) -> list[tuple[Any, ...]]:
+    """Return (id, parent_id, name) of the topic tree, by name then id.
+
+    Category nodes sit over topic nodes: a category node has id minus the category id and no
+    parent; a topic node's parent is minus its category id.
+    """
+    return list(
+        conn.execute(
+            "SELECT id, parent_id, name FROM ("
+            " SELECT -c.id AS id, NULL::bigint AS parent_id, c.name AS name FROM categories c"
+            " UNION ALL"
+            " SELECT t.id, -t.category_id, t.label FROM topics t"
+            " WHERE t.owner_user_id IS NULL OR t.owner_user_id = %s"
+            ") n ORDER BY name, id",
+            (user_id,),
+        ).fetchall()
+    )
+
+
+def listed_concept_rows(conn: psycopg.Connection[Any], user_id: int) -> list[tuple[Any, ...]]:
+    """Return (topic_id, id, label, trust) of each live concept that has a point this user sees.
+
+    A concept counts through its own points and those of the concepts merged straight into it.
+    """
+    return list(
+        conn.execute(
+            "SELECT c.topic_id, c.id, c.label, c.trust FROM concepts c "
+            f"WHERE NOT {_MERGED_AWAY.format(c='c.id')} AND {CONCEPT_VISIBLE} AND EXISTS ("
+            "  SELECT 1 FROM kg_points p WHERE p.concept_id IN "
+            + member_concepts_sql("c.id")
+            + " AND "
+            + POINT_VISIBLE
+            + ") "
+            "ORDER BY c.label, c.id",
+            {"user_id": user_id},
+        ).fetchall()
+    )
+
+
+def concept_edge_rows(
+    conn: psycopg.Connection[Any], user_id: int, canonical: int
+) -> list[tuple[Any, ...]]:
+    """Return (direction, kind, concept id, label) of each edge of `canonical` whose other side is visible.
+
+    Direction is 'out' for an edge from the concept and 'in' for one to it. The other side is visible
+    only when this user sees one of its points or contexts.
+    """
+    self_set = member_concepts_sql("%(concept_id)s")
+    return list(
+        conn.execute(
+            "SELECT 'out', e.kind, c.id, c.label FROM kg_edges e "
+            "JOIN concepts c ON c.id = e.to_concept_id "
+            f"WHERE e.from_concept_id IN {self_set} {_other_side_visible('c.id')} "
+            "UNION ALL "
+            "SELECT 'in', e.kind, c.id, c.label FROM kg_edges e "
+            "JOIN concepts c ON c.id = e.from_concept_id "
+            f"WHERE e.to_concept_id IN {self_set} {_other_side_visible('c.id')} "
+            "ORDER BY 1, 2, 4, 3",
+            {"user_id": user_id, "concept_id": canonical},
+        ).fetchall()
+    )
+
+
+def _other_side_visible(other: str) -> str:
+    """Return an SQL condition on the edge's other concept column `other`, bound to `%(user_id)s`.
+
+    The other concept passes only when this reader sees one of its points or contexts. A concept
+    with no visible row, including a bare concept with no row at all (it has no owner), is not
+    listed on an edge.
+    """
+    own_set = member_concepts_sql(other)
+    visible = (
+        f"EXISTS (SELECT 1 FROM kg_points p WHERE p.concept_id IN {own_set} AND {POINT_VISIBLE}) "
+        f"OR EXISTS (SELECT 1 FROM kg_contexts x WHERE x.concept_id IN {own_set} AND {POINT_VISIBLE})"
+    )
+    return f"AND ({visible})"
+
+
+def live_concept_rows(
+    conn: psycopg.Connection[Any], user_id: int, concept_ids: Iterable[int]
+) -> list[tuple[Any, ...]]:
+    """Return (id, label, trust) of each live concept among `concept_ids`, by label then id."""
+    ids = list(concept_ids)
+    if not ids:
+        return []
+    return list(
+        conn.execute(
+            "SELECT c.id, c.label, c.trust FROM concepts c "
+            f"WHERE NOT {_MERGED_AWAY.format(c='c.id')} AND c.id = ANY(%(ids)s) "
+            "ORDER BY c.label, c.id",
+            {"user_id": user_id, "ids": ids},
+        ).fetchall()
+    )

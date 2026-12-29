@@ -14,9 +14,9 @@ from kata_core.graph.identity import (
     canonical_id,
     ensure_concept,
     ensure_topic_path,
-    list_concept_merges,
     lookup_name,
 )
+from kata_core.graph.merges import list_concept_merges
 from kata_core.graph.match_apply import (
     accept_question,
     apply_answer,

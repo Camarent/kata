@@ -18,7 +18,8 @@ from kata_core.graph.concept_vectors import refresh_vector
 from kata_core.graph.concepts import upsert_source
 from kata_core.graph.identity import ensure_concept, ensure_topic_path
 from kata_core.graph.match_apply import HIGH_CONFIDENCE, apply_answer
-from kata_core.graph.identity import canonical_id, merge
+from kata_core.graph.identity import canonical_id
+from kata_core.graph.merges import merge
 from kata_core.graph.points import upsert_point
 from kata_core.jobs.queue import enqueue
 from kata_core.retrieval.embedder import FakeEmbedder

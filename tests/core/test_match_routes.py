@@ -10,7 +10,7 @@ from typing import Any
 import psycopg
 from fastapi.testclient import TestClient
 from kata_core.graph.identity import ensure_concept, ensure_topic_path
-from kata_core.graph.identity import merge, undo_merge
+from kata_core.graph.merges import merge, undo_merge
 from kata_core.storage.concepts import create_concept
 from support.concepts import concept_merged_into
 from support.oidc import bearer_and_user

@@ -12,7 +12,8 @@ from typing import Any
 
 import psycopg
 from kata_core.graph.concepts import upsert_edge
-from kata_core.graph.identity import add_name, canonical_id, concept_name, merge_concepts
+from kata_core.graph.identity import add_name, canonical_id, concept_name
+from kata_core.graph.merges import merge_concepts
 from kata_core.storage.concept_merges import active_merges_of, is_rejected
 from kata_core.storage.concepts import concept_topic_id
 

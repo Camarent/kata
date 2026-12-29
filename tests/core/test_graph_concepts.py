@@ -14,9 +14,9 @@ from kata_core.graph.identity import (
     add_name,
     ensure_concept,
     ensure_topic_path,
-    live_topic_rows,
     lookup_name,
 )
+from kata_core.graph.reads import live_topic_rows
 from kata_core.graph.normalise import norm
 from kata_core.storage.users import create_user
 from support.concepts import alias_norms, count_concepts, mark_merged, seed_concept

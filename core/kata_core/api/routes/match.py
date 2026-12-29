@@ -20,7 +20,7 @@ from pydantic import BaseModel
 
 from kata_core.api.deps import Conn, current_user
 from kata_core.auth.service import UserContext
-from kata_core.graph.identity import (
+from kata_core.graph.merges import (
     get_concept_merge,
     list_concept_merges,
     undo_concept_merge,
