@@ -20,6 +20,13 @@ TEACHABLE: list[str] = [
     "HTTP cookies store session state in the browser so a server can recognise a returning visitor.",
     # decoy: a port number in a teaching paragraph
     "The default PostgreSQL port 5432 accepts client connections once the server has started.",
+    # a lettered option list: (c) without a year is not a footer
+    "Which statement is true?\n(a) Plants absorb carbon dioxide during the day.\n"
+    "(b) Plants absorb oxygen during the night.\n(c) Plants store energy as glucose in their leaves.\n"
+    "(d) Plants never respire at any time.",
+    # an outline: the (C) concept mark is not a copyright footer
+    "(C) Mitochondria\nMitochondria produce most of the cell's ATP through oxidative phosphorylation.\n"
+    "(C) Ribosomes\nRibosomes translate messenger RNA into chains of amino acids.",
 ]
 
 # (category, text): two examples per category
@@ -53,6 +60,20 @@ def test_non_teachable_text_is_refused(_category: str, text: str) -> None:
     ok, reason = teachable(text, MIN_CHARS)
     assert ok is False
     assert reason != ""
+
+
+FOOTER_CASES: list[str] = [
+    "© Example Ltd publishes books for teachers and students across the whole country.",
+    "(c) 2025 Example Press publishes books for teachers and students across the country.",
+    "Copyright (c) 2024 Example Press publishes books for teachers and students across the country.",
+    "Copyright 2025 Example Press publishes books for teachers and students across the country.",
+    "All rights reserved by Example Press for every book published in the whole country.",
+]
+
+
+@pytest.mark.parametrize("text", FOOTER_CASES)
+def test_footer_sign_is_refused_as_footer_line(text: str) -> None:
+    assert teachable(text, MIN_CHARS) == (False, "footer line")
 
 
 def test_reason_names_the_category() -> None:

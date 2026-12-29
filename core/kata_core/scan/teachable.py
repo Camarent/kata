@@ -16,7 +16,9 @@ _COOKIE = re.compile(
     r"|manage (?:your )?(?:cookie|consent)s?)\b",
     re.IGNORECASE,
 )
-_FOOTER = re.compile(r"(?:©|\(c\)|\bcopyright\b\s*\d{4}|\ball rights reserved\b)", re.IGNORECASE)
+_FOOTER = re.compile(
+    r"(?:©|\(c\)\s*(?:19|20)\d{2}|\bcopyright\b\s*\d{4}|\ball rights reserved\b)", re.IGNORECASE
+)
 _LEGAL = re.compile(
     r"\b(?:terms of (?:service|use)|terms and conditions|privacy policy"
     r"|governed by the laws? of)\b",
@@ -38,7 +40,9 @@ def _is_nav_list(text: str) -> bool:
     if len(parts) >= _NAV_MIN_LINKS and all(0 < len(p.split()) <= _NAV_MAX_WORDS for p in parts):
         return True
     lines = [line.strip() for line in text.splitlines() if line.strip()]
-    return len(lines) >= _NAV_MIN_LINKS and all(len(line.split()) <= _NAV_MAX_WORDS for line in lines)
+    return len(lines) >= _NAV_MIN_LINKS and all(
+        len(line.split()) <= _NAV_MAX_WORDS for line in lines
+    )
 
 
 def teachable(text: str, min_chars: int) -> tuple[bool, str]:

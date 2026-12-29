@@ -195,6 +195,34 @@ def test_complete_vision_returns_the_reply_text_in_a_completion() -> None:
     assert completion.text == ANSWER
 
 
+def test_complete_vision_passes_the_reported_usage_through() -> None:
+    body = json.dumps(
+        {
+            "v": 2,
+            "engine": "cloud",
+            "text": ANSWER,
+            "usage": {"input_tokens": 11, "output_tokens": 5, "model": "m"},
+        }
+    )
+    core = FakeCore(states=[RelayCallState(state="done", answer=body)])
+
+    with current_job_user(JOB_USER):
+        completion = _provider(core, FakeClock(), "cloud").complete_vision(SYSTEM, USER, [IMAGE])
+
+    assert completion.usage is not None
+    assert completion.usage.input_tokens == 11
+    assert completion.usage.output_tokens == 5
+
+
+def test_complete_vision_reports_no_usage_when_the_answer_has_none() -> None:
+    core = FakeCore(states=[_done()])
+
+    with current_job_user(JOB_USER):
+        completion = _provider(core, FakeClock(), "cloud").complete_vision(SYSTEM, USER, [IMAGE])
+
+    assert completion.usage is None
+
+
 def test_local_call_is_refused_before_queueing_when_no_client_polled() -> None:
     core = FakeCore(present=False)
 

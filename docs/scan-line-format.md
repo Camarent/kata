@@ -11,7 +11,7 @@ Each line is `TAG: body`. The tag is the text before the first colon. Fields in 
 | `BLOCK` | `<block id>` | Starts the block with this integer id; the row lines after it belong to it. Clears the current concept. |
 | `CONCEPT` | `word \| name \| definition` then optional `\| candidate: name` (repeat), `\| same_as: known name \| confidence: 0 to 1` | A concept the block teaches. Needs a current block. |
 | `POINT` | `question \| answer \| quote \| level` then optional `\| key: value` fields | A teaching point of the current concept. Needs a current concept. |
-| `CONTEXT` | `text` or `text \| scope: public` | A context note on the current concept. |
+| `CONTEXT` | `text` or `text \| scope: public` | A context note on the current concept. A CONTEXT before the first CONCEPT of a block goes to the topic, not to a concept. |
 | `MENTIONED` | `name` | A concept named in the page, with no point of its own. Exactly one field. |
 | `EDGE` | `from \| relation \| to` | A link between two concepts. |
 
