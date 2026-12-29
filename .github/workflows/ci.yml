@@ -63,12 +63,12 @@ jobs:
       - run: .venv/bin/ruff check .
       - run: MYPYPATH=worker:scripts/dev .venv/bin/mypy core scripts/smoke/local_model.py scripts/smoke/smoke_core.py
       - run: npm --prefix extension ci
-      - run: .venv/bin/python -m pytest tests -m 'not flaky and not browser' -n auto
+      - run: .venv/bin/python -m pytest tests -m 'not flaky and not browser' -n auto --cov=core --cov=worker --cov-report=term --cov-fail-under=90
       - run: npm --prefix extension run build
-      - run: npm --prefix extension test
+      - run: npm --prefix extension test -- --coverage
       - run: npm --prefix editor ci
       - run: npm --prefix editor run build
-      - run: npm --prefix editor test
+      - run: npm --prefix editor test -- --coverage
 
   browser-chrome:
     # Secretless: the Chrome browser tier only. Chrome ships on the runner image.
@@ -103,7 +103,7 @@ jobs:
           KATA_UI_BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
         run: |
           status=0
-          .venv/bin/python scripts/dev/ui_changed.py --review-dir tests/browser-shots || status=$?
+          .venv/bin/python scripts/dev/ui_changed.py --ci --review-dir tests/browser-shots || status=$?
           if [ "$status" -eq 10 ]; then
             echo "skip_shots=true" >> "$GITHUB_OUTPUT"
           else

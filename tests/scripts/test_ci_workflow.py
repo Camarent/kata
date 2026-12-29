@@ -150,3 +150,38 @@ def test_browser_chrome_job_stays_secretless_with_the_selector():
 def test_every_uses_line_is_sha_pinned():
     text, _ = _workflow()
     assert pin_failures(text) == []
+
+
+def _checks_run(fragment: str) -> str:
+    _, doc = _workflow()
+    runs = [str(step.get("run", "")) for step in doc["jobs"]["checks"]["steps"]]
+    matches = [run for run in runs if fragment in run]
+    assert len(matches) == 1, fragment
+    return matches[0]
+
+
+def test_checks_pytest_enforces_the_line_minimum_for_core_and_worker():
+    run = _checks_run("pytest tests")
+    assert "-m 'not flaky and not browser'" in run
+    assert "--cov=core" in run
+    assert "--cov=worker" in run
+    assert "--cov-report=term" in run
+    assert "--cov-fail-under=90" in run
+
+
+def test_checks_job_timeout_is_unchanged():
+    _, doc = _workflow()
+    assert doc["jobs"]["checks"]["timeout-minutes"] == 20
+
+
+@pytest.mark.parametrize("package", ["extension", "editor"])
+def test_vitest_step_passes_the_coverage_switch_of_test_cov(package: str):
+    # test:cov in each package runs `vitest run --coverage`; CI must apply the same thresholds.
+    assert _checks_run(f"npm --prefix {package} test -- --coverage") == (
+        f"npm --prefix {package} test -- --coverage"
+    )
+
+
+def test_screenshot_selector_runs_with_ci_flag():
+    select = _named(_chrome_steps(), "Select the screenshot tests (exit 10 means no UI file changed)")
+    assert "scripts/dev/ui_changed.py --ci --review-dir tests/browser-shots" in select["run"]
