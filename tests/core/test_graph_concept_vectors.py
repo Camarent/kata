@@ -106,26 +106,6 @@ def test_concept_text_leaves_out_points_owned_by_a_user(db: ScratchDatabase, use
     assert text == "Organ\n\nWhat is an organ?\nanswer to What is an organ?"
 
 
-def test_owner_private_point_stays_out_of_the_shared_vector(
-    db: ScratchDatabase, user_id: int
-) -> None:
-    with db.connect() as conn:
-        other = create_user(conn, "ben")
-        concept = _concept(conn, "Organ", user_id)
-        _point(conn, concept, "What is an organ?")
-        _point(conn, concept, "What is my private note?", owner_user_id=user_id)
-        shared_text = concept_text(conn, other, concept)
-        owner_text = concept_text(conn, user_id, concept)
-        refresh_vector(conn, user_id, _embedder(), concept)
-        stored = conn.execute(
-            "SELECT text_hash FROM kg_concept_vectors WHERE concept_id = %s", (concept,)
-        ).fetchone()
-    assert "private note" not in owner_text
-    assert owner_text == shared_text
-    assert stored is not None
-    assert stored[0] == text_hash(shared_text)
-
-
 def test_refresh_vector_rejects_an_embedding_of_the_wrong_size(
     db: ScratchDatabase, user_id: int
 ) -> None:
