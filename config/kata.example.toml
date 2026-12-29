@@ -72,8 +72,10 @@ poll_interval_seconds = 5
 request_timeout_seconds = 30
 # Model calls per worker job that parses model JSON: a failed parse is retried with a hint, then the job fails.
 model_attempts = 2
-# scan.extract jobs at once when the scan_extract target is local: 1 to 4; a larger value is clamped to 4. A cloud target runs one at a time.
+# scan.extract jobs at once when the scan_extract target is local: 1 to 4; a larger value is clamped to 4.
 extract_concurrency = 3
+# scan.extract jobs at once when the scan_extract target is cloud: 1 to 4; a larger value is clamped to 4.
+cloud_extract_concurrency = 3
 core_url = "http://127.0.0.1:8080"
 # Extra core hosts the worker may use besides loopback (whole names; empty = loopback only).
 core_hosts = []
@@ -119,6 +121,16 @@ max_blocks_per_job = 40
 match_candidates = 5
 # Cap on the new scan.match jobs one scan.extract output queues; concepts already scheduled do not count.
 max_match_jobs_per_scan = 8
+# Embedder of the scan.match vector search: "fake" or the real model named below. Read by a later task.
+match_embedder = "fake"
+# Model name of the match embedder. Read by a later task.
+match_embedder_model = "intfloat/multilingual-e5-small"
+# Pinned model revision of the match embedder. Read by a later task.
+match_embedder_revision = "614241f622f53c4eeff9890bdc4f31cfecc418b3"
+# Prefix put before each text the match embedder encodes. Read by a later task.
+match_embedder_prefix = "query: "
+# Cap on the concepts one match backfill takes. Read by a later task.
+match_backfill_limit = 32
 
 [retrieval]
 embedder = "fake"

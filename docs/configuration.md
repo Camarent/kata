@@ -52,6 +52,7 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `worker.request_timeout_seconds` | 30 | `KATA_WORKER_REQUEST_TIMEOUT_SECONDS` |
 | `worker.model_attempts` | 2 | `KATA_WORKER_MODEL_ATTEMPTS` |
 | `worker.extract_concurrency` | 3 | `KATA_WORKER_EXTRACT_CONCURRENCY` |
+| `worker.cloud_extract_concurrency` | 3 | `KATA_WORKER_CLOUD_EXTRACT_CONCURRENCY` |
 | `worker.core_url` | "http://127.0.0.1:8080" | `KATA_WORKER_CORE_URL` |
 | `worker.core_hosts` | [] | `KATA_WORKER_CORE_HOSTS` |
 | `worker.client_id` | "" | `KATA_WORKER_CLIENT_ID` |
@@ -76,6 +77,11 @@ The file path is read from `KATA_CONFIG` when not passed in.
 | `scan.max_blocks_per_job` | 40 | `KATA_SCAN_MAX_BLOCKS_PER_JOB` |
 | `scan.match_candidates` | 5 | `KATA_SCAN_MATCH_CANDIDATES` |
 | `scan.max_match_jobs_per_scan` | 8 | `KATA_SCAN_MAX_MATCH_JOBS_PER_SCAN` |
+| `scan.match_embedder` | "fake" | `KATA_SCAN_MATCH_EMBEDDER` |
+| `scan.match_embedder_model` | "intfloat/multilingual-e5-small" | `KATA_SCAN_MATCH_EMBEDDER_MODEL` |
+| `scan.match_embedder_revision` | "614241f622f53c4eeff9890bdc4f31cfecc418b3" | `KATA_SCAN_MATCH_EMBEDDER_REVISION` |
+| `scan.match_embedder_prefix` | "query: " | `KATA_SCAN_MATCH_EMBEDDER_PREFIX` |
+| `scan.match_backfill_limit` | 32 | `KATA_SCAN_MATCH_BACKFILL_LIMIT` |
 | `retrieval.embedder` | "fake" | `KATA_RETRIEVAL_EMBEDDER` |
 | `retrieval.model_name` | "intfloat/multilingual-e5-small" | `KATA_RETRIEVAL_MODEL_NAME` |
 | `retrieval.revision` | "" | `KATA_RETRIEVAL_REVISION` |
@@ -276,7 +282,8 @@ The worker's target for a task class is the engine of the first tier of its chai
 ## Concurrency and attempts
 
 - `worker.model_attempts` (default 2) is the number of model calls one worker job makes when its line reply does not parse; the second call adds a retry hint. It must be at least 1 (`ask_lines` in `worker/kata_worker/model_retry.py`).
-- `worker.extract_concurrency` (default 3) is how many `scan.extract` jobs the worker runs at once when the `scan_extract` chain's first tier is `local`. `extract_concurrency` clamps the value to 1 to 4 (`EXTRACT_CONCURRENCY_CAP`). A `cloud` first tier runs one at a time.
+- `worker.extract_concurrency` (default 3) is how many `scan.extract` jobs the worker runs at once when the `scan_extract` chain's first tier is `local`. `extract_concurrency` clamps the value to 1 to 4 (`EXTRACT_CONCURRENCY_CAP`). A `cloud` first tier uses `worker.cloud_extract_concurrency` (default 3), clamped the same way.
+- `scan.match` jobs run on a pool of one thread for both targets, so a blocked match job never holds up a `scan.classify` or `page.summary` job. A match job is leased only while an extract slot is free.
 - `localConcurrency` is the add-on's setting `kata.localConcurrency` (extension, `SettingsStore`): the number of local-model calls the relay loop runs at once. Default 3, cap 4 (`LOCAL_CALL_CONCURRENCY_DEFAULT`, `LOCAL_CALL_CONCURRENCY_CAP`); a value that is not an integer gets the default.
 - The scan window is `SCAN_EXTRACT_WINDOW` = 4 (extension `conceptScan`): the number of `scan.extract` jobs the side panel keeps in flight at once. It is a constant, not a setting.
 

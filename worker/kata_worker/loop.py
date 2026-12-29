@@ -32,6 +32,7 @@ from kata_worker.handlers import (
 )
 from kata_worker.handlers.scan_extract import KIND as SCAN_EXTRACT_KIND
 from kata_worker.handlers.scan_extract import SCAN_CLASS as SCAN_EXTRACT_CLASS
+from kata_worker.handlers.scan_match import KIND as SCAN_MATCH_KIND
 from kata_worker.modelhost.section import MODELHOST_SECTION
 from kata_worker.providers.client import LOCAL_TARGET
 from kata_worker.providers.router import Router, build_router
@@ -40,9 +41,12 @@ from kata_worker.user_context import current_job_user
 HANDLERS: Mapping[str, Handler] = load_handlers()
 
 CONTROL_KEY = "control_enabled"
-# [worker] setting: scan.extract jobs at once on the local target. Read as 1..EXTRACT_CONCURRENCY_CAP.
+# [worker] settings: scan.extract jobs at once on the local and on the cloud target. Read as 1..EXTRACT_CONCURRENCY_CAP.
 EXTRACT_CONCURRENCY_KEY = "extract_concurrency"
+CLOUD_EXTRACT_CONCURRENCY_KEY = "cloud_extract_concurrency"
 EXTRACT_CONCURRENCY_CAP = 4
+# scan.match jobs at once, on a pool of their own: a blocked match never holds up another kind.
+MATCH_CONCURRENCY = 1
 
 log = logging.getLogger(__name__)
 
@@ -108,14 +112,18 @@ def run_once(
     return True
 
 
-def extract_concurrency(cfg: Config) -> int:
-    """The scan.extract pool size: [worker] extract_concurrency, clamped to 1..EXTRACT_CONCURRENCY_CAP."""
-    value = int(cfg.get("worker", EXTRACT_CONCURRENCY_KEY))
+def extract_concurrency(cfg: Config, target: str) -> int:
+    """The scan.extract pool size for a target: [worker] extract_concurrency for local, cloud_extract_concurrency
+    for cloud, clamped to 1..EXTRACT_CONCURRENCY_CAP."""
+    key = EXTRACT_CONCURRENCY_KEY if target == LOCAL_TARGET else CLOUD_EXTRACT_CONCURRENCY_KEY
+    value = int(cfg.get("worker", key))
     return min(max(value, 1), EXTRACT_CONCURRENCY_CAP)
 
 
-def _run_extract_job(job: Job, handler: Handler, router: Router, client: CoreClient) -> None:
-    """Handle one scan.extract job on a pool thread: the job user and binding are set on this thread.
+def _run_pooled_job(
+    kind: str, job: Job, handler: Handler, router: Router, client: CoreClient
+) -> None:
+    """Handle one leased job on a pool thread: the job user and binding are set on this thread.
 
     A handler error is logged here and ends only this job; the other pool threads and the loop go on.
     """
@@ -123,16 +131,17 @@ def _run_extract_job(job: Job, handler: Handler, router: Router, client: CoreCli
         with current_job_user(job.user_id), client.serving(job.id, job.lease_expires_at):
             handler(job, router, client)
     except Exception:
-        log.exception("scan.extract job %s failed on the pool", job.id)
+        log.exception("%s job %s failed on the pool", kind, job.id)
 
 
-class _ExtractPool:
-    """Runs scan.extract jobs on threads, at most `size` at once; the loop leases only when a slot is free."""
+class _JobPool:
+    """Runs the jobs of one kind on threads, at most `size` at once; the loop leases only when a slot is free."""
 
-    def __init__(self, size: int, handler: Handler) -> None:
+    def __init__(self, kind: str, size: int, handler: Handler) -> None:
+        self._kind = kind
         self._size = size
         self._handler = handler
-        self._executor = ThreadPoolExecutor(max_workers=size, thread_name_prefix="scan-extract")
+        self._executor = ThreadPoolExecutor(max_workers=size, thread_name_prefix=kind)
         self._running: set[Future[None]] = set()
 
     def has_free_slot(self) -> bool:
@@ -140,35 +149,62 @@ class _ExtractPool:
         return len(self._running) < self._size
 
     def handle(self, job: Job, router: Router, client: CoreClient) -> None:
-        """The handler a pass sees for scan.extract: hands the leased job to a pool thread and returns."""
+        """The handler a pass sees for a pooled kind: hands the leased job to a pool thread and returns."""
         self._running.add(
-            self._executor.submit(_run_extract_job, job, self._handler, router, client)
+            self._executor.submit(_run_pooled_job, self._kind, job, self._handler, router, client)
         )
 
     def shutdown(self) -> None:
         self._executor.shutdown(wait=True)
 
 
+def _job_pools(cfg: Config, router: Router, handlers: Mapping[str, Handler]) -> dict[str, _JobPool]:
+    """The pools of this worker: scan.extract sized by its target, and scan.match on its own single thread."""
+    pools: dict[str, _JobPool] = {}
+    if SCAN_EXTRACT_KIND in handlers:
+        target = router.target_of(SCAN_EXTRACT_CLASS)
+        size = extract_concurrency(cfg, target)
+        pools[SCAN_EXTRACT_KIND] = _JobPool(SCAN_EXTRACT_KIND, size, handlers[SCAN_EXTRACT_KIND])
+    if SCAN_MATCH_KIND in handlers:
+        pools[SCAN_MATCH_KIND] = _JobPool(
+            SCAN_MATCH_KIND, MATCH_CONCURRENCY, handlers[SCAN_MATCH_KIND]
+        )
+    return pools
+
+
+def _pass_handlers(
+    handlers: Mapping[str, Handler], pools: Mapping[str, _JobPool]
+) -> dict[str, Handler]:
+    """The kinds one pass offers: a pooled kind only while its pool has a free slot.
+
+    scan.match is offered only together with scan.extract, so a match job is never leased while
+    every extract slot is busy.
+    """
+    offered: dict[str, Handler] = {}
+    for kind, handle in handlers.items():
+        pool = pools.get(kind)
+        if pool is None:
+            offered[kind] = handle
+        elif pool.has_free_slot():
+            offered[kind] = pool.handle
+    if SCAN_EXTRACT_KIND not in offered:
+        offered.pop(SCAN_MATCH_KIND, None)
+    return offered
+
+
 def _one_pass(
     client: CoreClient,
     router: Router,
     handlers: Mapping[str, Handler],
-    pool: _ExtractPool | None,
+    pools: Mapping[str, _JobPool],
     poll_lane: bool,
 ) -> bool:
     """One pass, one route: the job route leases only the kinds the pass can take now.
 
-    With a pool, scan.extract stays in the kinds while a slot is free and leaves them when the pool is
-    full, so the loop never leases a job it cannot start. With no kind left the pass polls the exam lane.
+    A pooled kind leaves the kinds when its pool is full, so the loop never leases a job it cannot start.
+    With no kind left the pass polls the exam lane.
     """
-    if pool is None:
-        return run_once(client, router, handlers, poll_lane=poll_lane)
-    if pool.has_free_slot():
-        pass_handlers: Mapping[str, Handler] = {**handlers, SCAN_EXTRACT_KIND: pool.handle}
-    else:
-        pass_handlers = {
-            kind: handle for kind, handle in handlers.items() if kind != SCAN_EXTRACT_KIND
-        }
+    pass_handlers = _pass_handlers(handlers, pools)
     return run_once(client, router, pass_handlers, poll_lane=poll_lane or not pass_handlers)
 
 
@@ -177,23 +213,21 @@ def run_forever(cfg: Config, stop_event: threading.Event) -> None:
 
     Each pass polls one route, so an idle pass costs one HTTP request: the job route by default,
     and when the job route is idle the exam lane runs at once. The loop waits the poll interval
-    after both routes came back empty, or after a pass raised. scan.extract jobs run on a pool
-    of extract_concurrency threads only when the scan_extract target is local; a cloud target keeps
-    one job at a time.
+    after both routes came back empty, or after a pass raised. scan.extract jobs run on a pool sized
+    by the scan_extract target (extract_concurrency for local, cloud_extract_concurrency for cloud);
+    scan.match runs on a pool of one thread. When the loop stops, both pools finish their running jobs.
     """
     client = CoreClient(cfg)
     router = build_router(cfg, client)
     poll_interval = float(cfg.get("worker", "poll_interval_seconds"))
     handlers = claimable_handlers(cfg)
-    pool: _ExtractPool | None = None
-    if SCAN_EXTRACT_KIND in handlers and router.target_of(SCAN_EXTRACT_CLASS) == LOCAL_TARGET:
-        pool = _ExtractPool(extract_concurrency(cfg), handlers[SCAN_EXTRACT_KIND])
+    pools = _job_pools(cfg, router, handlers)
     poll_lane = False
     try:
         while not stop_event.is_set():
             raised = False
             try:
-                handled = _one_pass(client, router, handlers, pool, poll_lane)
+                handled = _one_pass(client, router, handlers, pools, poll_lane)
             except (CoreError, OSError, http.client.HTTPException) as exc:
                 log.warning("core call failed: %s", exc)
                 handled = False
@@ -208,5 +242,5 @@ def run_forever(cfg: Config, stop_event: threading.Event) -> None:
                 poll_lane = False
                 stop_event.wait(poll_interval)
     finally:
-        if pool is not None:
+        for pool in pools.values():
             pool.shutdown()

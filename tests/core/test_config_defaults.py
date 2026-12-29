@@ -110,3 +110,27 @@ def test_rule_flags_decoy_and_spares_extract_concurrency() -> None:
     # Decoy: an invented key with "url" in its name is judged by the same rule.
     assert NO_DEFAULT_NAME.search("urlish_limit")
     assert not NO_DEFAULT_NAME.search("extract_concurrency")
+
+
+CHEAP_SCAN_DEFAULTS = {
+    ("worker", "cloud_extract_concurrency"): 3,
+    ("scan", "match_embedder"): "fake",
+    ("scan", "match_embedder_model"): "intfloat/multilingual-e5-small",
+    ("scan", "match_embedder_revision"): "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+    ("scan", "match_embedder_prefix"): "query: ",
+    ("scan", "match_backfill_limit"): 32,
+}
+CONFIG_FILES = [
+    EXAMPLE_PATH,
+    EXAMPLE_PATH.parent / "kata.test.toml",
+    EXAMPLE_PATH.parents[1] / "deploy" / "kata.host.toml",
+]
+
+
+@pytest.mark.parametrize("config_file", CONFIG_FILES, ids=lambda path: path.name)
+def test_cheap_scan_keys_have_their_defaults(config_file: Path) -> None:
+    # Arrange: the config file as text, parsed without env overrides.
+    data = tomllib.loads(config_file.read_text(encoding="utf-8"))
+    # Act and assert: every new key is present with its default value in each file.
+    for (section, key), expected in CHEAP_SCAN_DEFAULTS.items():
+        assert data[section][key] == expected, f"{config_file.name} [{section}] {key}"
