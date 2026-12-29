@@ -1154,6 +1154,8 @@ Concept vectors live in `kg_concept_vectors` (`0036_concept_vectors.sql`): one r
 
 Names that match resolve through `kg_aliases` (`0037_concept_matching.sql`), which gains `source_id` and `kind` (`scan` or `match`). No new name table. Reason: one lookup for every name, with its source kept.
 
+Note (later): migration `0041_one_concept_store.sql` drops `kg_aliases`. Names now live in `concept_aliases`; `lookup_name` and `add_name` in core/kata_core/graph/identity.py read and write them. The decision above is kept as written.
+
 ## concept-matching: same is a merge with undo, other answers are edges
 
 A `same` answer at confidence `HIGH_CONFIDENCE` or more merges the two concepts; the merge keeps its quote, model and prompt version and can be undone from the merge list. Any other answer at that confidence becomes an edge in `kg_edges` (status `auto` until the owner confirms). Reason: a merge is hard to see, so it must be reversible; an edge is cheap to keep.
