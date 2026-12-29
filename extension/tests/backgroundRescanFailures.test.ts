@@ -120,7 +120,7 @@ describe("rescan keeps the blocks of failed chunks", () => {
 
   it("a rescan whose second chunk job fails keeps that chunk's old block", async () => {
     const page = await watched();
-    page.setPage([PAGE_BLOCKS[0], { id: "b2", text: "Call 555-0199." }]);
+    page.setPage([PAGE_BLOCKS[0], { id: "b2x", text: "Call 555-0199." }]);
     page.faults.texts.add("Call 555-0199.");
     await rescanAfterChange(page.scanner);
     expect(blockIdsOf(page.scanner)).toEqual(["b1", "b2"]);
@@ -234,7 +234,7 @@ describe("a rescan stops on a fatal extract failure", () => {
     if ("error" in first) throw new Error(first.error);
     page.scanner.startRescan(TAB, PAGE_URL, first);
     const before = page.extracts();
-    const changed = SIX.map((block) => ({ id: block.id, text: `${block.text} Changed.` }));
+    const changed = SIX.map((block) => ({ id: `${block.id}x`, text: `${block.text} Changed.` }));
     page.setPage(changed);
     for (const block of changed) page.faults.texts.add(block.text);
     page.faults.failure = { error: "no_credit", detail: [] };

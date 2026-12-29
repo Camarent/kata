@@ -280,8 +280,8 @@ def test_scan_highlights_mark_known_and_undo_on_the_sample_page(
         )
         posted_before = received.count(POSTED_JOB)
 
-        # C3: append a paragraph; the debounced rescan runs (the classification is cached, so it queues
-        # one extract job per chunk) and the Review tab still lists the row as Known.
+        # C3: append a paragraph; the debounced rescan runs (the classification is cached) and queues one
+        # extract job for the one changed block, not one per chunk. The Review tab still lists the row as Known.
         driver.switch_to.window(page)
         driver.execute_script(
             "const p = document.createElement('p');"
@@ -291,7 +291,7 @@ def test_scan_highlights_mark_known_and_undo_on_the_sample_page(
         wait_until(
             driver,
             RESCAN_WAIT_SECONDS,
-            lambda d: received.count(POSTED_JOB) >= posted_before + len(CHUNK_WORDS),
+            lambda d: received.count(POSTED_JOB) >= posted_before + 1,
         )
         driver.switch_to.window(panel)
         wait_until(driver, PANEL_WAIT_SECONDS, lambda d: deep_click(d, SCAN_TAB_SELECTOR))

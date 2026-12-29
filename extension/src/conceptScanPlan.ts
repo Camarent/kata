@@ -8,19 +8,25 @@ export const UNSEEN_SKIP_REASON = "not seen by the classifier";
 /** Skip reason of a chunk the classifier saw and did not pick. */
 export const NOT_PICKED_SKIP_REASON = "not picked";
 
+/** Skip reason of a chunk a rescan does not send because its block was on the page at the last scan. */
+export const UNCHANGED_SKIP_REASON = "unchanged since the last scan";
+
 /**
  * The chunks to extract, in page order, and the reason each other chunk is skipped. A chunk the
- * classifier never saw is skipped first, so it is not reported as merely unpicked.
+ * classifier never saw is skipped first, so it is not reported as merely unpicked. With `only`, a chunk whose
+ * block id is not in it is skipped as unchanged, after the unseen and rejected reasons.
  */
 export function planChunks(
   blocks: ConceptScanPage["blocks"],
   memory: PlanMemory,
+  only?: ReadonlySet<string>,
 ): { run: PlannedChunk[]; skipped: { index: number; block: ConceptScanPage["blocks"][number]; reason: string }[] } {
   const run: PlannedChunk[] = [];
   const skipped: { index: number; block: ConceptScanPage["blocks"][number]; reason: string }[] = [];
   blocks.forEach((block, index) => {
     if (memory.unseen.has(block.id)) skipped.push({ index, block, reason: UNSEEN_SKIP_REASON });
     else if (memory.rejected.has(block.id)) skipped.push({ index, block, reason: NOT_PICKED_SKIP_REASON });
+    else if (only !== undefined && !only.has(block.id)) skipped.push({ index, block, reason: UNCHANGED_SKIP_REASON });
     else if (run.length < SCAN_CHUNK_CAP) run.push({ index, block });
     else skipped.push({ index, block, reason: "over cap" });
   });

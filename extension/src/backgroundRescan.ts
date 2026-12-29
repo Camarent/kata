@@ -11,6 +11,7 @@ import {
 } from "./conceptScan";
 import { SCAN_CANCELLED } from "./config";
 import { cancelMatchJobs, jobFailureFields } from "./conceptScanJobs";
+import { UNCHANGED_SKIP_REASON } from "./conceptScanPlan";
 import { readPage, type PageRead } from "./pageRead";
 import { userTab } from "./panelFallback";
 import { createRescanner, mergeMarks, type Rescanner } from "./rescan";
@@ -68,20 +69,24 @@ function keptBlockIds(fresh: readonly string[], old: readonly string[], next: Co
 
 /**
  * Merges a rescan into the previous result: concepts known before keep their state, the rest take the new one.
- * A chunk that failed in the rescan keeps the previous blocks under its id in `keptIds` (index = chunk id).
+ * A chunk that failed in the rescan, and a chunk the rescan skipped as unchanged, keep the previous blocks under
+ * their id in `keptIds` (index = chunk id). An unchanged chunk also keeps the previous part state, under its new
+ * index; `oldIds` (index = previous chunk id) finds that state.
  */
 function mergeScanResult(
   prev: ConceptScanResult,
   next: ConceptScanResult,
   keptIds: readonly string[],
+  oldIds: readonly string[],
 ): ConceptScanResult {
-  const failedBlockIds = new Set<string>();
+  const carriedBlockIds = new Set<string>();
   for (const status of next.chunks) {
     const blockId = keptIds[status.chunkId];
-    if (status.state === "failed" && blockId !== undefined) failedBlockIds.add(blockId);
+    const carried = status.state === "failed" || status.reason === UNCHANGED_SKIP_REASON;
+    if (carried && blockId !== undefined) carriedBlockIds.add(blockId);
   }
   const nextBlockIds = new Set(next.blocks.map((block) => block.blockId));
-  const kept = prev.blocks.filter((block) => failedBlockIds.has(block.blockId) && !nextBlockIds.has(block.blockId));
+  const kept = prev.blocks.filter((block) => carriedBlockIds.has(block.blockId) && !nextBlockIds.has(block.blockId));
   const allBlocks = [...next.blocks, ...kept];
   const merged = mergeMarks(
     prev.blocks.flatMap((block) => block.concepts),
@@ -92,7 +97,13 @@ function mergeScanResult(
     ...block,
     concepts: block.concepts.map(() => merged[at++]),
   }));
-  return { ...next, blocks };
+  const chunks = next.chunks.map((status) => {
+    if (status.reason !== UNCHANGED_SKIP_REASON) return status;
+    const oldIndex = oldIds.indexOf(keptIds[status.chunkId] ?? "");
+    const prior = oldIndex < 0 ? undefined : prev.chunks[oldIndex];
+    return prior === undefined ? status : { ...prior, chunkId: status.chunkId };
+  });
+  return { ...next, blocks, chunks };
 }
 
 /**
@@ -143,11 +154,16 @@ interface ConceptScannerDeps {
   runningCancels?: Set<() => void>;
   /** Remembers the skipped blocks of each scanned page. Default: none, so every chunk of a repeat scan runs. */
   pages?: ScannedPageStore;
+  /** Starts the chunk report of a rescan of `tabId`, shown over the highlights of `shown`; `end` closes it. Default: none. */
+  reportRescan?(tabId: number, shown: ConceptScanResult): { onChunk(event: ScanChunkEvent): void; end(): void };
 }
 
 /** The concept scan of a page and the rescan that follows it. */
 interface ConceptScanner {
-  /** Runs the concept scan over the blocks of a page already read; `onChunk` gets every chunk event. */
+  /**
+   * Runs the concept scan over the blocks of a page already read; `onChunk` gets every chunk event. With `only`,
+   * just the blocks with those ids are extracted; the others are skipped as unchanged.
+   */
   scanBlocks(
     session: Session,
     tabId: number,
@@ -155,6 +171,7 @@ interface ConceptScanner {
     page: PageRead,
     signal?: AbortSignal,
     onChunk?: (event: ScanChunkEvent) => void,
+    only?: ReadonlySet<string>,
   ): Promise<ScanPageResult | ConceptScanError>;
   /** Watches the page of `tabId` and rescans it on change, keeping `first` as the last result. */
   startRescan(tabId: number, pageKey: string, first: ConceptScanResult, explicit?: boolean): void;
@@ -185,7 +202,7 @@ interface ConceptScanner {
 
 /** Builds the concept scanner over the chrome tabs API, the token store and the core client factory. */
 export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
-  const { api, tokens, clientFor, pollMs, maxWaitMs, blocked, runningCancels = new Set<() => void>(), pages } = deps;
+  const { api, tokens, clientFor, pollMs, maxWaitMs, blocked, runningCancels = new Set<() => void>(), pages, reportRescan } = deps;
   // One slot set over all scans and rescans: the page of the active tab gets the next free slot.
   const slots = createScanSlots(SCAN_EXTRACT_WINDOW, async () => (await userTab(api))?.id);
 
@@ -244,6 +261,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     page: PageRead,
     signal?: AbortSignal,
     onChunk?: (event: ScanChunkEvent) => void,
+    only?: ReadonlySet<string>,
   ): Promise<ScanPageResult | ConceptScanError> => {
     const { blocks } = page;
     blockIdsByTab.set(
@@ -252,7 +270,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     );
     textHashByTab.set(tabId, textHashOf(blocks.map((block) => block.text)));
     const slot = <T>(job: () => Promise<T>): Promise<T> => slots.run(tabId, job, signal);
-    return runConceptScan(clientFor(session), { pageKey, url: page.url, title: page.title, blocks }, { pollMs, maxWaitMs, signal, onChunk, pages, slot }).then(
+    return runConceptScan(clientFor(session), { pageKey, url: page.url, title: page.title, blocks }, { pollMs, maxWaitMs, signal, onChunk, pages, slot, only }).then(
       (result) => ("error" in result ? result : { ...result, secretBlocks: page.secretBlocks }));
   };
 
@@ -368,16 +386,21 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
       controller.abort();
     };
     runningCancels.add(cancel);
+    // Only the blocks the last scan did not have are extracted: a changed text has a new block id, a moved block keeps its id.
+    const lastIds = new Set(current.blockIds);
+    const changed = new Set(blocks.map((block) => block.id).filter((id) => !lastIds.has(id)));
+    const report = reportRescan?.(current.tabId, current.last);
     let next: ConceptScanResult | ConceptScanError;
     try {
-      next = await scanBlocks(session, current.tabId, current.pageKey, read.page, controller.signal);
+      next = await scanBlocks(session, current.tabId, current.pageKey, read.page, controller.signal, report?.onChunk, changed);
     } finally {
+      report?.end();
       runningCancels.delete(cancel);
     }
     if ("error" in next || watched !== current) return;
     const fresh = blockIdsByTab.get(current.tabId);
     const kept = fresh ? keptBlockIds(fresh, current.blockIds, next) : current.blockIds;
-    current.last = mergeScanResult(current.last, next, kept);
+    current.last = mergeScanResult(current.last, next, kept, current.blockIds);
     current.blockIds = kept;
     current.textHash = textHash;
   };

@@ -1091,6 +1091,39 @@ describe("every scan entry point over one page read", () => {
         backend.tabNavigated(TAB);
       }
     });
+
+    it("shows the scan's highlights under the changed block of a rescan", async () => {
+      const page = { blocks: [...PAGE_BLOCKS] };
+      const highlights: string[][] = [];
+      const api = {
+        tabs: {
+          query: () => Promise.resolve([{ id: TAB, url: PAGE_URL }]),
+          sendMessage(_tabId: number, message: { type: string; results?: { blockId: string }[] }) {
+            if (message.type === "scan") return Promise.resolve({ url: PAGE_URL, blocks: page.blocks });
+            if (message.type === "highlight") highlights.push((message.results ?? []).map((item) => item.blockId));
+            return Promise.resolve(undefined);
+          },
+        },
+        runtime: { sendMessage: () => Promise.resolve(undefined) },
+      } as unknown as ChromeLike;
+      const area = memoryArea({ [SESSION_KEY]: { baseUrl: BASE_URL, token: "tok" } });
+      // The job never resolves its hold: every job answers at once.
+      const core = coreFetch(new Promise<void>(() => undefined), 0);
+      const backend = createBackend(api, area, core as unknown as typeof fetch);
+      try {
+        await backend.scanConcepts();
+        page.blocks = [
+          { id: "b1", text: "The TCP handshake has three steps." },
+          { id: "b3", text: "A new sentence about routing." },
+        ];
+        backend.pageMutated(TAB);
+        await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+        // The rescan reporter starts from the scan's marks: b1 stays shown, and the changed block b3 is added.
+        expect(highlights.at(-1)).toEqual(expect.arrayContaining(["b1", "b3"]));
+      } finally {
+        backend.tabNavigated(TAB);
+      }
+    });
   });
 });
 

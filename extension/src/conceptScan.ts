@@ -111,6 +111,8 @@ export interface ConceptScanOptions {
   pages?: ScannedPageStore;
   /** Runs one part's job in a shared slot: the job starts, and the part reports running, when the slot is granted. Absent: the job starts at once. */
   slot?: <T>(job: () => Promise<T>) => Promise<T>;
+  /** Block ids to extract; a block not in it is skipped as unchanged. Absent: every block is planned. */
+  only?: ReadonlySet<string>;
 }
 
 /** Result of a concept scan: the page's topic, the extracted concepts per block and each chunk's state. */
@@ -292,7 +294,7 @@ export async function runConceptScan(
         empty: [...memory.empty],
       });
     }
-    const plan = planChunks(page.blocks, memory);
+    const plan = planChunks(page.blocks, memory, opts.only);
     total = plan.run.length;
     plan.run.forEach(({ index }, rank) => positions.set(index, rank + 1));
     for (const { index } of plan.run) emit(index, "waiting");

@@ -256,6 +256,10 @@ export function createBackend(
     blocked: () => examFlag.isOn(),
     runningCancels: runningScanCancels,
     pages: scannedPages,
+    reportRescan: (tabId, shown) => {
+      const report = reportChunks(api, tabId, shownHighlights(shown));
+      return { onChunk: report, end: () => endScanReport(report) };
+    },
   });
   const examClient = async (): Promise<CoreClient> => clientFor(await requireSession());
 
