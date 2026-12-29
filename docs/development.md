@@ -45,7 +45,7 @@ The screenshot tests run in `final`, `full`, `--browser` and the CI job `browser
 
 ### Output of the full run
 
-`--unit` (task gate) and `--merge` (merge gate) run without coverage; the other modes report it. The Python minimum is enforced only by `final`, `full` and CI. The JS minimums apply wherever the extension and editor tests run `test:cov`, which is every mode except `--unit` and `--merge`; see [Line minimums](#line-minimums).
+`--unit` (task gate) and `--merge` (merge gate) run without coverage. `--py`, `final` and `full` report Python coverage. The Python minimum is enforced only by `final`, `full` and CI. The JS minimums apply wherever the extension and editor tests run `test:cov`: `final`, `full`, `--ext`, `--editor` and CI; see [Line minimums](#line-minimums).
 
 - pytest runs with coverage (`--cov=core --cov=worker`): a term table per package is printed into
   the log, with a `TOTAL` line at the end.
@@ -139,10 +139,10 @@ Three line-coverage minimums are enforced. A run below its minimum fails.
 | Package | Minimum | Where it is set | Enforced by |
 |---|---|---|---|
 | `core` and `worker` (Python, measured together as one total) | 90% | `--cov-fail-under=90` in `run_tests` of [scripts/dev/check-all.sh](../scripts/dev/check-all.sh) and in the `checks` job of [.github/workflows/ci.yml](../.github/workflows/ci.yml) | `final`, `full`, CI |
-| extension (`extension/src/**`) | 90% lines | `coverage.thresholds` in [extension/vitest.config.mts](../extension/vitest.config.mts) | every mode running `test:cov` (all but `--unit` and `--merge`), CI (`npm --prefix extension test -- --coverage`) |
-| editor (`src/**`) | 85% lines | `coverage.thresholds` in [editor/vitest.config.ts](../editor/vitest.config.ts) | every mode running `test:cov` (all but `--unit` and `--merge`), CI (`npm --prefix editor test -- --coverage`) |
+| extension (`extension/src/**`) | 90% lines | `coverage.thresholds` in [extension/vitest.config.mts](../extension/vitest.config.mts) | `final`, `full`, `--ext`, CI (`npm --prefix extension test -- --coverage`) |
+| editor (`src/**`) | 85% lines | `coverage.thresholds` in [editor/vitest.config.ts](../editor/vitest.config.ts) | `final`, `full`, `--ext`, `--editor`, CI (`npm --prefix editor test -- --coverage`) |
 
-The Python minimum is one number for `core` and `worker` together, not one per package. `--py`, `--ext` and `--editor` report Python coverage without a Python minimum, but the JS minimums still apply in `--ext` and `--editor`. `--unit` and `--merge` run no minimum.
+The Python minimum is one number for `core` and `worker` together, not one per package. `--py` reports Python coverage without a Python minimum. `--ext` and `--editor` run no Python tests; they enforce the JS minimums only. `--unit`, `--merge`, `--browser` and `--relay` run no minimum.
 
 The pytest selections differ:
 
