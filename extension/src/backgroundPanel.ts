@@ -67,6 +67,7 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
   },
   "panel:scan": async (backend) => ({ ok: true, data: await backend.scan() }),
   "panel:scanConcepts": (backend) => runCancellableScan((signal) => backend.scanConcepts(signal)),
+  "panel:scanChangedParts": (backend) => runCancellableScan((signal) => backend.scanChangedParts(signal)),
   "panel:scanRetryChunk": async (backend, message) => {
     if (typeof message.chunkId !== "number") return { ok: false, error: "chunk id is not a number" };
     return runCancellableScan((signal) => backend.retryScanChunk(message.chunkId, signal));

@@ -24,6 +24,8 @@ export type ContentMessage =
   | { type: "clear" }
   | { type: "watch" }
   | { type: "unwatch" }
+  /** How many changed parts of the watched page wait for the person's approval. */
+  | { type: "rescan:waiting"; count: number }
   /** The concept was ignored or deleted: its marks and menu rows leave the page. */
   | { type: "mark:drop"; conceptId: number }
   /** The concept was unignored: its marks may show again. */
@@ -253,6 +255,7 @@ export type PanelMessage =
   | { type: "panel:disconnect" }
   | { type: "panel:scan" }
   | { type: "panel:scanConcepts" }
+  | { type: "panel:scanChangedParts" }
   | { type: "panel:scanCancel" }
   | { type: "panel:addCurrentSite"; origin: string }
   | { type: "panel:pagePick" }

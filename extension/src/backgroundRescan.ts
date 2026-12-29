@@ -10,6 +10,7 @@ import {
   type ScanChunkEvent,
 } from "./conceptScan";
 import { SCAN_CANCELLED } from "./config";
+import { EXAM_MODE_CODE } from "./examModeGate";
 import { cancelMatchJobs, jobFailureFields } from "./conceptScanJobs";
 import { UNCHANGED_SKIP_REASON } from "./conceptScanPlan";
 import { readPage, type PageRead } from "./pageRead";
@@ -17,7 +18,8 @@ import { userTab } from "./panelFallback";
 import { createRescanner, mergeMarks, type Rescanner } from "./rescan";
 import { createScanSlots } from "./scanSlots";
 import type { ScannedPageStore } from "./scannedPages";
-import type { TokenStore } from "./tokenStore";
+import { RESCAN_AUTO_PARTS_DEFAULT, SettingsStore } from "./settingsStore";
+import type { StorageArea, TokenStore } from "./tokenStore";
 import type { Session } from "./types";
 
 /** Quiet time after the last page change before the concept rescan runs, in milliseconds. */
@@ -156,6 +158,10 @@ interface ConceptScannerDeps {
   pages?: ScannedPageStore;
   /** Starts the chunk report of a rescan of `tabId`, shown over the highlights of `shown`; `end` closes it. Default: none. */
   reportRescan?(tabId: number, shown: ConceptScanResult): { onChunk(event: ScanChunkEvent): void; end(): void };
+  /** Where the rescan limit (`kata.rescanAutoParts`) is read from. Default: none, so the built-in limit applies. */
+  area?: StorageArea;
+  /** Reports how many changed parts wait for the person's approval, each time that count changes. Default: none. */
+  onChangedPartsWaiting?(report: { tabId: number; pageKey: string; count: number }): void;
 }
 
 /** The concept scan of a page and the rescan that follows it. */
@@ -177,6 +183,11 @@ interface ConceptScanner {
   startRescan(tabId: number, pageKey: string, first: ConceptScanResult, explicit?: boolean): void;
   /** Stops the rescan in progress, if any. */
   stopRescan(): void;
+  /**
+   * Sends every changed part of the watched page that waits for approval and answers the merged page. Checks the
+   * exam mode first (an error with code `exam_mode`); an error when nothing is watched. Stop ends it.
+   */
+  scanChangedParts(session: Session, signal?: AbortSignal): Promise<ConceptScanResult | ConceptScanError>;
   /**
    * Runs one chunk of the watched scan again. Checks that the active tab still shows the watched page with the
    * same number of blocks; else an error. Reports `running`, then `done` or `failed` through the reporter that
@@ -202,13 +213,13 @@ interface ConceptScanner {
 
 /** Builds the concept scanner over the chrome tabs API, the token store and the core client factory. */
 export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
-  const { api, tokens, clientFor, pollMs, maxWaitMs, blocked, runningCancels = new Set<() => void>(), pages, reportRescan } = deps;
+  const { api, tokens, clientFor, pollMs, maxWaitMs, blocked, runningCancels = new Set<() => void>(), pages, reportRescan, area, onChangedPartsWaiting } = deps;
   // One slot set over all scans and rescans: the page of the active tab gets the next free slot.
   const slots = createScanSlots(SCAN_EXTRACT_WINDOW, async () => (await userTab(api))?.id);
 
   /**
    * The rescan in progress: its tab, page key, last merged result, stop function, and the single-flight flags:
-   * `running` while a scan is unresolved, `pending` when a trigger arrived during that scan.
+   * `running` settles when the unresolved scan ends, `pending` when a trigger arrived during that scan.
    */
   let watched:
     | {
@@ -221,10 +232,15 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
         /** Hash of the block texts the last scan read; a rescan of the same texts queues no job. */
         textHash: string | undefined;
         rescanner: Rescanner;
-        running: boolean;
+        running: Promise<void> | undefined;
         pending: boolean;
+        /** Changed parts sent without asking since the scan the person started or approved. */
+        sentSinceApproval: number;
+        /** Changed parts waiting for approval; reported through `onChangedPartsWaiting` when it changes. */
+        waitingParts: number;
       }
     | undefined;
+  type WatchedRescan = NonNullable<typeof watched>;
   /** Mutation callbacks of the watched pages, by tab id. */
   const mutationHandlers = new Map<number, () => void>();
   /** Page block ids of the last scan of each tab; index = chunk id. A chunk's blocks carry its page block id. */
@@ -364,8 +380,74 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     return cancelled ? { error: SCAN_CANCELLED, cancelled: true } : event;
   };
 
-  /** One scan of the watched page; keeps the states known before. A page with the same block texts queues no job. */
-  const scanWatched = async (current: NonNullable<typeof watched>): Promise<void> => {
+  /** Reports the waiting count of the watched page when it differs from the last report. */
+  const setWaitingParts = (current: WatchedRescan, count: number): void => {
+    if (current.waitingParts === count) return;
+    current.waitingParts = count;
+    onChangedPartsWaiting?.({ tabId: current.tabId, pageKey: current.pageKey, count });
+  };
+
+  /** The blocks of the page the last scan did not have: a changed text has a new block id, a moved block keeps its id. */
+  const changedBlockIds = (current: WatchedRescan, blocks: readonly { id: string }[]): Set<string> => {
+    const lastIds = new Set(current.blockIds);
+    return new Set(blocks.map((block) => block.id).filter((id) => !lastIds.has(id)));
+  };
+
+  /** Extracts the changed blocks of the read page and merges them into the watched result. A failed scan keeps the last good one. */
+  const sendChanged = async (
+    current: WatchedRescan,
+    session: Session,
+    page: PageRead,
+    textHash: string,
+    signal: AbortSignal,
+  ): Promise<ScanPageResult | ConceptScanError> => {
+    const changed = changedBlockIds(current, page.blocks);
+    const report = reportRescan?.(current.tabId, current.last);
+    let next: ScanPageResult | ConceptScanError;
+    try {
+      next = await scanBlocks(session, current.tabId, current.pageKey, page, signal, report?.onChunk, changed);
+    } finally {
+      report?.end();
+    }
+    if ("error" in next || watched !== current) return next;
+    const fresh = blockIdsByTab.get(current.tabId);
+    const kept = fresh ? keptBlockIds(fresh, current.blockIds, next) : current.blockIds;
+    current.last = mergeScanResult(current.last, next, kept, current.blockIds);
+    current.blockIds = kept;
+    current.textHash = textHash;
+    return next;
+  };
+
+  /** Runs sendChanged under a cancel that Stop reaches: `onStop` runs first, then the send aborts. */
+  const sendWithCancel = async (
+    current: WatchedRescan,
+    session: Session,
+    page: PageRead,
+    textHash: string,
+    onStop: () => void,
+    signal?: AbortSignal,
+  ): Promise<ScanPageResult | ConceptScanError> => {
+    // Registered so Stop cancels the send's jobs; an aborted send returns an error and keeps the last good result.
+    const controller = new AbortController();
+    const cancel = (): void => {
+      onStop();
+      controller.abort();
+    };
+    runningCancels.add(cancel);
+    signal?.addEventListener("abort", cancel, { once: true });
+    try {
+      return await sendChanged(current, session, page, textHash, controller.signal);
+    } finally {
+      runningCancels.delete(cancel);
+      signal?.removeEventListener("abort", cancel);
+    }
+  };
+
+  /**
+   * One scan of the watched page, sent without asking only while the changed parts fit in the limit left; the
+   * others wait for approval. A page with the same block texts queues no job.
+   */
+  const scanWatched = async (current: WatchedRescan): Promise<void> => {
     const session = await tokens.loadSession();
     if (!session) return;
     // A refused page keeps the last good result: a rescan sends no core request for it.
@@ -375,40 +457,80 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     if (read.kind === "refused") return;
     // A page that reports another address (in-page navigation) is not the watched page: its blocks stay out.
     if (!isSamePage(read.page.url, current.pageKey)) return;
-    const { blocks } = read.page;
-    const textHash = textHashOf(blocks.map((block) => block.text));
-    if (textHash === current.textHash) return;
-    // Registered so Stop cancels the rescan's jobs; an aborted rescan returns an error and keeps the last good result.
-    // Stop also clears `pending`: the aborted rescan must not run again and queue jobs the Stop never cancelled.
-    const controller = new AbortController();
-    const cancel = (): void => {
-      current.pending = false;
-      controller.abort();
-    };
-    runningCancels.add(cancel);
-    // Only the blocks the last scan did not have are extracted: a changed text has a new block id, a moved block keeps its id.
-    const lastIds = new Set(current.blockIds);
-    const changed = new Set(blocks.map((block) => block.id).filter((id) => !lastIds.has(id)));
-    const report = reportRescan?.(current.tabId, current.last);
-    let next: ConceptScanResult | ConceptScanError;
-    try {
-      next = await scanBlocks(session, current.tabId, current.pageKey, read.page, controller.signal, report?.onChunk, changed);
-    } finally {
-      report?.end();
-      runningCancels.delete(cancel);
+    const textHash = textHashOf(read.page.blocks.map((block) => block.text));
+    if (textHash === current.textHash) {
+      setWaitingParts(current, 0);
+      return;
     }
-    if ("error" in next || watched !== current) return;
-    const fresh = blockIdsByTab.get(current.tabId);
-    const kept = fresh ? keptBlockIds(fresh, current.blockIds, next) : current.blockIds;
-    current.last = mergeScanResult(current.last, next, kept, current.blockIds);
-    current.blockIds = kept;
-    current.textHash = textHash;
+    const changedCount = changedBlockIds(current, read.page.blocks).size;
+    const limit = area ? await new SettingsStore(area).rescanAutoParts() : RESCAN_AUTO_PARTS_DEFAULT;
+    if (current.sentSinceApproval + changedCount > limit) {
+      setWaitingParts(current, changedCount);
+      return;
+    }
+    setWaitingParts(current, 0);
+    // Stop also clears `pending`: the aborted rescan must not run again and queue jobs the Stop never cancelled.
+    const sent = await sendWithCancel(current, session, read.page, textHash, () => {
+      current.pending = false;
+    });
+    // Counted only once the send lands: a failed send leaves the parts unsent, so they wait again.
+    if (!("error" in sent)) current.sentSinceApproval += changedCount;
   };
 
   /**
-   * One rescan, single-flight: a trigger during a running scan only sets `pending`. When the scan ends (also a
-   * failed one), one trailing rescan runs if `pending` is set, the watched page is still the same and not blocked.
+   * Runs `job` as the one send of the watched page: a trigger during it only sets `pending`, and one trailing
+   * rescan follows it (also a failed one) when the watched page is still the same.
    */
+  const singleFlight = async <T>(current: WatchedRescan, job: () => Promise<T>): Promise<T> => {
+    let release: () => void = () => undefined;
+    current.running = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    try {
+      return await job();
+    } finally {
+      current.running = undefined;
+      release();
+      if (current.pending && watched === current) {
+        current.pending = false;
+        rescanOnce(current.tabId).catch(() => undefined);
+      }
+    }
+  };
+
+  /** Reads the watched page and sends all its changed parts; the count of parts sent without asking starts again at zero. */
+  const sendWaiting = async (current: WatchedRescan, session: Session, signal?: AbortSignal): Promise<ConceptScanResult | ConceptScanError> => {
+    const read = await readPage(api, current.tabId, { explicit: current.explicit });
+    if (read.kind === "refused") return refusalError(read.refusal);
+    if (!isSamePage(read.page.url, current.pageKey)) return { error: "page changed since the scan" };
+    setWaitingParts(current, 0);
+    const textHash = textHashOf(read.page.blocks.map((block) => block.text));
+    const next = await sendWithCancel(current, session, read.page, textHash, () => undefined, signal);
+    if ("error" in next) {
+      // The send failed: the parts are still unsent, so the panel must show them as waiting again and the count stays.
+      setWaitingParts(current, changedBlockIds(current, read.page.blocks).size);
+      return next;
+    }
+    // Counted again from zero only once the approval lands, so a failed approval keeps the limit in force.
+    current.sentSinceApproval = 0;
+    if (watched !== current) return { error: SCAN_CANCELLED, cancelled: true };
+    return current.last;
+  };
+
+  /** Sends every waiting part of the watched page. A running send ends first, so no block is sent twice. */
+  const scanChangedParts = async (session: Session, signal?: AbortSignal): Promise<ConceptScanResult | ConceptScanError> => {
+    const refused: ConceptScanError = { error: "exam mode is on: changed parts are not sent", code: EXAM_MODE_CODE };
+    if (blocked?.()) return refused;
+    const current = watched;
+    if (!current) return { error: "no scan to rescan" };
+    while (current.running) await current.running;
+    // A Stop, a new scan or exam mode may have arrived during the wait.
+    if (signal?.aborted === true || watched !== current) return { error: SCAN_CANCELLED, cancelled: true };
+    if (blocked?.()) return refused;
+    return singleFlight(current, () => sendWaiting(current, session, signal));
+  };
+
+  /** One rescan, single-flight (see singleFlight): none while blocked. */
   const rescanOnce = async (tabId: number): Promise<void> => {
     if (blocked?.()) return;
     const current = watched;
@@ -417,13 +539,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
       current.pending = true;
       return;
     }
-    current.running = true;
-    await scanWatched(current).catch(() => undefined);
-    current.running = false;
-    if (current.pending && watched === current) {
-      current.pending = false;
-      await rescanOnce(tabId);
-    }
+    await singleFlight(current, () => scanWatched(current)).catch(() => undefined);
   };
 
   const startRescan = (tabId: number, pageKey: string, first: ConceptScanResult, explicit = false): void => {
@@ -443,6 +559,9 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
         rescanOnce(tabId).catch(() => undefined);
       },
     });
+    // A scan the person started (or approved) starts the count again; an automatic scan of the same page keeps it.
+    const previous = watched;
+    const keepsCount = !explicit && previous?.tabId === tabId && previous.pageKey === pageKey;
     watched = {
       tabId,
       pageKey,
@@ -451,8 +570,10 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
       blockIds: blockIdsByTab.get(tabId) ?? [],
       textHash: textHashByTab.get(tabId),
       rescanner,
-      running: false,
+      running: undefined,
       pending: false,
+      sentSinceApproval: keepsCount ? previous.sentSinceApproval : 0,
+      waitingParts: 0,
     };
   };
 
@@ -461,6 +582,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     retryChunk,
     startRescan,
     stopRescan,
+    scanChangedParts,
     current: () => (watched ? snapshotOf(watched) : undefined),
     pageMutated(tabId) {
       mutationHandlers.get(tabId)?.();

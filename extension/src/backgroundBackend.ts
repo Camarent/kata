@@ -256,9 +256,13 @@ export function createBackend(
     blocked: () => examFlag.isOn(),
     runningCancels: runningScanCancels,
     pages: scannedPages,
+    area,
     reportRescan: (tabId, shown) => {
       const report = reportChunks(api, tabId, shownHighlights(shown));
       return { onChunk: report, end: () => endScanReport(report) };
+    },
+    onChangedPartsWaiting: ({ tabId, count }) => {
+      api.tabs.sendMessage(tabId, { type: "rescan:waiting", count }).catch(() => undefined);
     },
   });
   const examClient = async (): Promise<CoreClient> => clientFor(await requireSession());
@@ -320,6 +324,11 @@ export function createBackend(
       if (tab?.id === undefined) throw new Error("no active tab");
       // The card's Scan button is an explicit user scan: a near-empty page is scanned, not refused.
       return scanTabPage(session, tab.id, signal, { explicit: true });
+    },
+
+    async scanChangedParts(signal?: AbortSignal) {
+      const session = await requireSession();
+      return scanner.scanChangedParts(session, signal);
     },
 
     async autoScanPage(tabId: number, url: string) {

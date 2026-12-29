@@ -57,6 +57,8 @@ export interface Backend {
   scan(): Promise<ScanResult[]>;
   /** Concept scan of the active page; starts the rescan of that page when it succeeds. `signal` stops it early. */
   scanConcepts(signal?: AbortSignal): Promise<ConceptScanResult | ConceptScanError>;
+  /** Sends the changed parts of the watched page that wait for approval; answers the merged page. `signal` stops it. */
+  scanChangedParts(signal?: AbortSignal): Promise<ConceptScanResult | ConceptScanError>;
   /** Runs one chunk of the last concept scan again; its events are reported as the scan's are. */
   retryScanChunk(chunkId: number, signal?: AbortSignal): Promise<ScanChunkEvent | ConceptScanError>;
   /** Remembers the concept the caller picked for a written word in a topic. */

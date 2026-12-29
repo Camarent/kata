@@ -51,10 +51,11 @@ export interface ScanStopped {
 /** Runs the concept scan through the background script and maps its reply to a card status. */
 export async function requestScan(
   runtime: RequestRuntime,
+  type: "panel:scanConcepts" | "panel:scanChangedParts" = "panel:scanConcepts",
 ): Promise<(ScanStatus & { counts?: PageCounts; topGaps?: string[]; studyMatch?: StudyConceptMatch }) | ScanStopped> {
   let reply: PanelReply;
   try {
-    reply = (await runtime.sendMessage({ type: "panel:scanConcepts" })) as PanelReply;
+    reply = (await runtime.sendMessage({ type })) as PanelReply;
   } catch {
     return { kind: "serverDown" };
   }

@@ -1,4 +1,4 @@
-import { LOCAL_CALL_CONCURRENCY_CAP, LOCAL_CALL_CONCURRENCY_DEFAULT } from "./config";
+import { LOCAL_CALL_CONCURRENCY_CAP, LOCAL_CALL_CONCURRENCY_DEFAULT, SCAN_CHUNK_CAP } from "./config";
 import type { StorageArea } from "./tokenStore";
 
 /** Storage keys, one per setting. Each key holds one value; all are prefixed kata. */
@@ -10,7 +10,11 @@ export const SETTINGS_KEYS = {
   jokeShownAt: "kata.jokeShownAt",
   focusEndsAt: "kata.focusEndsAt",
   localConcurrency: "kata.localConcurrency",
+  rescanAutoParts: "kata.rescanAutoParts",
 } as const;
+
+/** Default parts a rescan sends without asking: a quarter of the part cap of one scan. */
+export const RESCAN_AUTO_PARTS_DEFAULT = Math.floor(SCAN_CHUNK_CAP / 4);
 
 /** Theme choices. "system" follows the browser setting. */
 const THEMES = ["light", "dark", "system"] as const;
@@ -54,6 +58,11 @@ const MS_PER_HOUR = 60 * 60 * 1000;
 /** True when a joke is due: none shown yet, or at least intervalHours passed since shownAt (epoch ms). */
 function isJokeDue(shownAt: number | null, intervalHours: number, nowMs: number): boolean {
   return shownAt === null || nowMs - shownAt >= intervalHours * MS_PER_HOUR;
+}
+
+/** True when value is a whole number from 0 to the part cap. */
+function isPartCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= SCAN_CHUNK_CAP;
 }
 
 /** True when value is one of THEMES. */
@@ -152,6 +161,18 @@ export class SettingsStore {
     const value = await this.read(SETTINGS_KEYS.localConcurrency);
     if (typeof value !== "number" || !Number.isInteger(value)) return LOCAL_CALL_CONCURRENCY_DEFAULT;
     return Math.min(Math.max(value, 1), LOCAL_CALL_CONCURRENCY_CAP);
+  }
+
+  /** How many changed parts a rescan sends without asking: a whole number from 0 to the part cap, the default when unset or bad. */
+  async rescanAutoParts(): Promise<number> {
+    const value = await this.read(SETTINGS_KEYS.rescanAutoParts);
+    return isPartCount(value) ? value : RESCAN_AUTO_PARTS_DEFAULT;
+  }
+
+  /** Sets how many changed parts a rescan sends without asking. Must be a whole number from 0 to the part cap. */
+  async setRescanAutoParts(parts: number): Promise<void> {
+    if (!isPartCount(parts)) throw new Error(`rescan parts limit must be a whole number from 0 to ${SCAN_CHUNK_CAP}`);
+    await this.write(SETTINGS_KEYS.rescanAutoParts, parts);
   }
 
   private async read(key: string): Promise<unknown> {
