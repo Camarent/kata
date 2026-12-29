@@ -4,6 +4,7 @@ import {
   extractConceptChunk,
   extractedChunks,
   runConceptScan,
+  SCAN_EXTRACT_WINDOW,
   type ConceptScanError,
   type ConceptScanResult,
   type ScanChunkEvent,
@@ -13,6 +14,7 @@ import { cancelMatchJobs, jobFailureFields } from "./conceptScanJobs";
 import { readPage, type PageRead } from "./pageRead";
 import { userTab } from "./panelFallback";
 import { createRescanner, mergeMarks, type Rescanner } from "./rescan";
+import { createScanSlots } from "./scanSlots";
 import type { ScannedPageStore } from "./scannedPages";
 import type { TokenStore } from "./tokenStore";
 import type { Session } from "./types";
@@ -184,6 +186,8 @@ interface ConceptScanner {
 /** Builds the concept scanner over the chrome tabs API, the token store and the core client factory. */
 export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
   const { api, tokens, clientFor, pollMs, maxWaitMs, blocked, runningCancels = new Set<() => void>(), pages } = deps;
+  // One slot set over all scans and rescans: the page of the active tab gets the next free slot.
+  const slots = createScanSlots(SCAN_EXTRACT_WINDOW, async () => (await userTab(api))?.id);
 
   /**
    * The rescan in progress: its tab, page key, last merged result, stop function, and the single-flight flags:
@@ -247,7 +251,8 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
       blocks.map((block) => block.id),
     );
     textHashByTab.set(tabId, textHashOf(blocks.map((block) => block.text)));
-    return runConceptScan(clientFor(session), { pageKey, url: page.url, title: page.title, blocks }, { pollMs, maxWaitMs, signal, onChunk, pages }).then(
+    const slot = <T>(job: () => Promise<T>): Promise<T> => slots.run(tabId, job, signal);
+    return runConceptScan(clientFor(session), { pageKey, url: page.url, title: page.title, blocks }, { pollMs, maxWaitMs, signal, onChunk, pages, slot }).then(
       (result) => ("error" in result ? result : { ...result, secretBlocks: page.secretBlocks }));
   };
 
@@ -278,21 +283,28 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     const total = extracted.length;
     const position = extracted.findIndex((chunk) => chunk.chunkId === chunkId) + 1;
     const onChunk = reporterFor(snapshotOf(current));
-    onChunk({ chunkId, state: "running", index: chunkId, total, position });
     let event: ScanChunkEvent;
     let cancelled = false;
     try {
       const client = clientFor(session);
+      // The retry takes a slot of the scan's set: it reports running and queues its job only when the slot is granted.
       // The retry sends its own place among the scan's extracted chunks: the 0-based index and the same total.
-      const extract = await extractConceptChunk(
-        client,
-        target,
-        current.pageKey,
-        chunkId,
-        block,
-        { pollMs, maxWaitMs, signal },
-        undefined,
-        { url: page.url, title: page.title, part: { index: position - 1, total } },
+      const extract = await slots.run(
+        current.tabId,
+        () => {
+          onChunk({ chunkId, state: "running", index: chunkId, total, position });
+          return extractConceptChunk(
+            client,
+            target,
+            current.pageKey,
+            chunkId,
+            block,
+            { pollMs, maxWaitMs, signal },
+            undefined,
+            { url: page.url, title: page.title, part: { index: position - 1, total } },
+          );
+        },
+        signal,
       );
       // The retry's match jobs are kept like the scan's: a Stop cancels them once.
       retryClient = client;

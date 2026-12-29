@@ -109,6 +109,8 @@ export interface ConceptScanOptions {
   onChunk?: (event: ScanChunkEvent) => void;
   /** Remembers what a finished scan skipped, so a repeat scan plans the same chunks. Absent: every chunk runs. */
   pages?: ScannedPageStore;
+  /** Runs one part's job in a shared slot: the job starts, and the part reports running, when the slot is granted. Absent: the job starts at once. */
+  slot?: <T>(job: () => Promise<T>) => Promise<T>;
 }
 
 /** Result of a concept scan: the page's topic, the extracted concepts per block and each chunk's state. */
@@ -310,19 +312,24 @@ export async function runConceptScan(
     };
     const outcomes = new Map<number, ChunkOutcome>();
     const entries = plan.run.entries();
-    const settle = (
-      position: number,
-      index: number,
-      block: ConceptScanPage["blocks"][number],
-    ): Promise<number> =>
-      (memory.empty.has(block.id)
+    // The part reports running and queues its job when its slot is granted; without a slot that is at once.
+    const inSlot: <T>(job: () => Promise<T>) => Promise<T> = opts.slot ?? (<T>(job: () => Promise<T>) => job());
+    const runPart = (position: number, index: number, block: ConceptScanPage["blocks"][number]): Promise<ChunkExtract> => {
+      emit(index, "running");
+      return memory.empty.has(block.id)
         ? Promise.resolve(NO_CONCEPTS_EXTRACT)
         : extractConceptChunk(client, target, page.pageKey, index, block, opts, openJobs, {
           url: pageUrl,
           title: pageTitle,
           part: { index: position, total },
-        })
-      )
+        });
+    };
+    const settle = (
+      position: number,
+      index: number,
+      block: ConceptScanPage["blocks"][number],
+    ): Promise<number> =>
+      inSlot(() => runPart(position, index, block))
         .then(
           (extract): ChunkOutcome => ({ index, blockId: block.id, ok: true, extract }),
           (error: unknown): ChunkOutcome => ({ index, blockId: block.id, ok: false, error }),
@@ -358,7 +365,6 @@ export async function runConceptScan(
         if (next.done) break;
         const [position, { index, block }] = next.value;
         if (opts.signal?.aborted) await abortWindow();
-        emit(index, "running");
         inFlight.set(position, settle(position, index, block));
       }
       await Promise.race(inFlight.values());

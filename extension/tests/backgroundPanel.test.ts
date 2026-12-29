@@ -660,10 +660,8 @@ describe("concept scan over a fake tab", () => {
       controller.signal,
     );
     expect(event).toEqual({ error: "scan cancelled", cancelled: true });
-    expect(progress.map((item) => [item.chunkId, item.state])).toEqual([
-      [1, "running"],
-      [1, "failed"],
-    ]);
+    // The aborted retry never gets a slot, so it never reports running; it still ends its chunk as failed.
+    expect(progress.map((item) => [item.chunkId, item.state])).toEqual([[1, "failed"]]);
     expect(
       scanner.current()?.result.chunks.find((status) => status.chunkId === 1)
         ?.state,

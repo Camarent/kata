@@ -5,7 +5,7 @@
  * The core never receives a cloud key or a model address.
  */
 
-import { LOCAL_CALL_CONCURRENCY_DEFAULT, REQUEST_TIMEOUT_MS } from "./config";
+import { CLOUD_CALL_CONCURRENCY, LOCAL_CALL_CONCURRENCY_DEFAULT, REQUEST_TIMEOUT_MS } from "./config";
 import { type EngineDeps, type EngineOutcome, runEngine } from "./engine";
 import { type EngineOrder, loadEngineOrder } from "./engineOrder";
 import { dropOldCloudKey } from "./cloudSetups";
@@ -99,8 +99,8 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 /**
  * Starts the relay loop. It answers queued calls, waits pollMs when none waits, and ends at sign-out
  * or stop(). A failed pass goes to onError and is retried after pollMs; a failed pass never stops
- * the other lanes. The cloud target has one lane; the local target has up to localConcurrency() lanes,
- * read once at start (the setting is clamped by the settings store).
+ * the other lanes. Cloud calls run CLOUD_CALL_CONCURRENCY at a time over all lanes; the local target
+ * has up to localConcurrency() lanes, read once at start (the setting is clamped by the settings store).
  */
 export function startRelayLoop(
   deps: RelayDeps,
@@ -109,12 +109,21 @@ export function startRelayLoop(
   localConcurrency: () => Promise<number>,
 ): RelayLoop {
   let running = true;
-  // One cloud call at a time across all lanes: a local-target call that falls through to the cloud stays within the cloud limit.
-  let cloudTail: Promise<unknown> = Promise.resolve();
-  const cloudGate = <T>(run: () => Promise<T>): Promise<T> => {
-    const next = cloudTail.then(run, run);
-    cloudTail = next.catch(() => undefined);
-    return next;
+  // One gate over the cloud across all lanes: at most CLOUD_CALL_CONCURRENCY cloud calls run at once, the rest wait in order.
+  // A local-target call that falls through to the cloud takes a slot here too.
+  let cloudFree = CLOUD_CALL_CONCURRENCY;
+  const cloudWaiting: Array<() => void> = [];
+  const cloudGate = async <T>(run: () => Promise<T>): Promise<T> => {
+    if (cloudFree > 0) cloudFree -= 1;
+    else await new Promise<void>((resolve) => cloudWaiting.push(resolve));
+    try {
+      return await run();
+    } finally {
+      // The freed slot goes straight to the oldest waiter, so its count stays taken.
+      const next = cloudWaiting.shift();
+      if (next === undefined) cloudFree += 1;
+      else next();
+    }
   };
   const gated: RelayDeps = { ...deps, engine: { ...deps.engine, cloudGate } };
   const lane = async (targets: readonly EngineName[]): Promise<void> => {
@@ -129,18 +138,22 @@ export function startRelayLoop(
       else if (pass === "idle" && running) await sleep(pollMs);
     }
   };
+  // shortcut: each lane polls the core on its own while idle, so an idle lane costs one poll per pollMs; share one poll across lanes when that poll load shows.
+  const startLanes = (count: number, targets: readonly EngineName[]): void => {
+    for (let slot = 0; slot < count; slot += 1) void lane(targets);
+  };
   const start = async (): Promise<void> => {
-    // A saved "cloud" order answers every call from the cloud first: one lane over both targets keeps the cloud at one call.
-    // A failed read falls back to "auto": the cloud lane still starts.
+    // A saved "cloud" order answers every call from the cloud first: lanes over both targets, the cloud gate caps the cloud calls.
+    // A failed read falls back to "auto": the cloud lanes still start.
     const order = await loadEngineOrder(deps.engine.storage).catch((): EngineOrder => "auto");
     if (order === "cloud") {
-      void lane(RELAY_TARGETS);
+      startLanes(CLOUD_CALL_CONCURRENCY, RELAY_TARGETS);
       return;
     }
-    void lane(["cloud"]);
+    startLanes(CLOUD_CALL_CONCURRENCY, ["cloud"]);
     // A failed read falls back to the default, so one bad read never stops the lanes.
     const slots = await localConcurrency().catch(() => LOCAL_CALL_CONCURRENCY_DEFAULT);
-    for (let slot = 0; slot < slots; slot += 1) void lane(["local"]);
+    startLanes(slots, ["local"]);
   };
   start().catch(onError);
   return {
