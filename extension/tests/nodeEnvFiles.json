@@ -72,7 +72,6 @@
   "extension/tests/serverUrl.test.ts",
   "extension/tests/settingsStore.test.ts",
   "extension/tests/sidepanelFailureMessages.test.ts",
-  "extension/tests/studyConcept.test.ts",
   "extension/tests/studyQuizPlumbing.test.ts",
   "extension/tests/tokenStore.test.ts",
   "extension/tests/trackCreate.test.ts",

@@ -54,16 +54,16 @@ DAILY_FIRST_QUESTION = "Daily question 11"
 WAIT_SECONDS = 10
 PAGE_KEY = "https://example.test/lesson"
 CONCEPT_NAME = "pan"
+# The concept the scan matches and the explain-back check runs on: the scan's concept id is the graph concept id.
+EXPLAIN_CONCEPT_ID = 7
 STUB_CONCEPT = {
     "word": CONCEPT_NAME,
-    "conceptId": 3,
+    "conceptId": EXPLAIN_CONCEPT_ID,
     "label": CONCEPT_NAME,
     "definition": "a cooking pan",
     "state": "new",
     "candidates": [],
 }
-# The study concept comes from the page graph match by name, not from the scan: the explain-back check runs on this id.
-EXPLAIN_CONCEPT_ID = 7
 CONDUCTION_QUESTION = "How does conduction move heat?"
 CONVECTION_QUESTION = "How does convection move heat?"
 EXPLAIN_CONCEPT = {

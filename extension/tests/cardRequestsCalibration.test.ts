@@ -1,23 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { calibrationApi } from "../src/cardRequests";
 import type { ConceptScanResult } from "../src/conceptScan";
-import type { GraphPageOut } from "../src/coreClientGraph";
-import { matchStudyConcept, type StudyConceptId } from "../src/studyConcept";
-import { scanStudyMatch } from "../src/studyConceptId";
+import {
+  scanStudyMatch,
+  studyConceptId,
+  type StudyConceptId,
+} from "../src/studyConceptId";
 
-/** A matched study concept id: the one graph concept named "A" has this id, so the page matches it. */
+/** A matched study concept id, as the core returns it. */
 function studyId(id: number): StudyConceptId {
-  const page: GraphPageOut = {
-    concepts: [{ id, name: "A", trust: "stored" }],
-    contexts: [],
-    mentions: [],
-    page_key: "p",
-    points: [],
-  };
-  const match = matchStudyConcept(page, ["A"]);
-  if (match.status !== "match")
-    throw new Error("the test page has one concept named A");
-  return match.conceptId;
+  return studyConceptId(id);
 }
 
 function result(

@@ -6,24 +6,12 @@ import {
 } from "../src/ui/card/cardCalibrate";
 import { CardAssistant, type AssistantApi } from "../src/ui/card/cardAssistant";
 import type { StudyCalibrationOut } from "../src/coreClientStudy";
-import type { GraphPageOut } from "../src/coreClientGraph";
-import { matchStudyConcept } from "../src/studyConcept";
-import type { StudyConceptId } from "../src/studyConceptId";
+import { studyConceptId, type StudyConceptId } from "../src/studyConceptId";
 import { studyMessage } from "../src/ui/userMessage";
 
-/** A matched study concept id: the one graph concept named "A" has this id, so the page matches it. */
+/** A matched study concept id, as the core returns it. */
 function studyId(id: number): StudyConceptId {
-  const page: GraphPageOut = {
-    concepts: [{ id, name: "A", trust: "stored" }],
-    contexts: [],
-    mentions: [],
-    page_key: "p",
-    points: [],
-  };
-  const match = matchStudyConcept(page, ["A"]);
-  if (match.status !== "match")
-    throw new Error("the test page has one concept named A");
-  return match.conceptId;
+  return studyConceptId(id);
 }
 
 const PROBING_5: StudyCalibrationOut = {

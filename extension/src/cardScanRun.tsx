@@ -10,7 +10,7 @@ import {
   requestSummary,
   type RequestRuntime,
 } from "./cardRequests";
-import type { StudyConceptMatch } from "./studyConcept";
+import type { StudyConceptMatch } from "./studyConceptId";
 import type { Joke } from "./coreClientTypes";
 import type { PanelReply } from "./messages";
 import { scanBlocks } from "./scanner";

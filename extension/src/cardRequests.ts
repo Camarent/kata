@@ -13,9 +13,8 @@ import type { DailyApi } from "./ui/card/cardDaily";
 import type { CalibrationApi } from "./ui/card/cardCalibrate";
 import type { StudyCalibrationOut } from "./coreClientStudy";
 import type { GraphConceptOut } from "./coreClientGraph";
-import type { StudyConceptMatch } from "./studyConcept";
 import { isPageRefusal } from "./ui/failureMessages";
-import { scanStudyMatch } from "./studyConceptId";
+import { scanStudyMatch, type StudyConceptMatch } from "./studyConceptId";
 
 /** The part of the card runtime the requests need: send one message to the background script. */
 export interface RequestRuntime {
