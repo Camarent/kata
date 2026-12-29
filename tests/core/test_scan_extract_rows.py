@@ -176,6 +176,33 @@ def test_lock_is_taken_before_any_concept_is_resolved(
     assert "resolve" in calls
 
 
+def test_extract_into_private_topic_creates_no_shared_topic(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "rows-private")
+    category = ensure_category(conn, "Biology")
+    private = ensure_topic(conn, category, "Cells", owner_user_id=alice)
+    shared_before = _count(conn, "SELECT count(*) FROM topics WHERE owner_user_id IS NULL")
+    context = {
+        "kind": "context",
+        "text": "Dividing cells.",
+        "concept": None,
+        "topic": None,
+        "scope": "private",
+    }
+    _run(
+        conn,
+        alice,
+        _payload(category, private),
+        _worker([_concept("Mitosis", "Mitosis")], [_point(), context]),
+    )
+    assert _count(conn, "SELECT count(*) FROM topics WHERE owner_user_id IS NULL") == shared_before
+    topic_of_context = conn.execute(
+        "SELECT topic_id FROM kg_contexts WHERE owner_user_id = %s AND concept_id IS NULL",
+        (alice,),
+    ).fetchone()
+    assert topic_of_context == (private,)
+    assert _count(conn, "SELECT count(*) FROM concepts WHERE topic_id = %s", (private,)) == 1
+
+
 def test_url_and_title_default_and_part_is_one(conn: psycopg.Connection[Any]) -> None:
     alice = _user(conn, "rows-defaults")
     area, topic = _shared_topic(conn)

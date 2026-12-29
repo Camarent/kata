@@ -142,15 +142,14 @@ def _store_study(
     engine, prompt_version = meta
     totals = StudyTotals()
     if payload.page_key is not None:
-        topic = topic_area_label(conn, payload.topic_id)
-        if topic is None:
+        if topic_area_label(conn, payload.topic_id) is None:
             raise LookupError(f"topic {payload.topic_id} does not exist")
         totals = store_study_rows(
             conn,
             job.user_id,
             {"page_key": payload.page_key, "url": payload.url, "title": payload.title},
             study_blocks,
-            topic_path=list(topic),
+            topic_id=payload.topic_id,
             model=engine,
             prompt_version=prompt_version,
             match_limit=part_limit,

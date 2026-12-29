@@ -86,6 +86,7 @@ class _Scan:
     model: str
     prompt_version: str
     page_text: str
+    topic_id: int | None = None
     concepts: dict[str, int] = field(default_factory=dict)
     counts: dict[str, int] = field(default_factory=lambda: dict.fromkeys(COUNT_KEYS, 0))
     quote_missing: int = 0
@@ -145,11 +146,13 @@ def store_scan_rows(
     model: str,
     prompt_version: str,
     match_limit: int,
+    topic_id: int | None = None,
 ) -> ScanRowsResult:
     """Store the checked rows of one page under the user's lock and queue their match jobs.
 
-    The caller opens the transaction: the lock is taken first and held until it ends. Each row is
-    stored in its own savepoint.
+    `topic_id` is the topic the page was scanned into: when given, concept and topic-less context
+    rows land on it and no row creates or looks up a topic by name. The caller opens the transaction:
+    the lock is taken first and held until it ends. Each row is stored in its own savepoint.
     """
     lock_user_scan(conn, user_id)
     source_id = upsert_source(conn, user_id, page["page_key"], page["url"], page["title"])
@@ -159,6 +162,7 @@ def store_scan_rows(
         model=model,
         prompt_version=prompt_version,
         page_text=page["text"],
+        topic_id=topic_id,
     )
     bad_lines = 0
     for row in rows:
@@ -220,8 +224,18 @@ def _store_topic(conn: psycopg.Connection[Any], scan: _Scan, row: dict[str, Any]
     scan.counts["topics"] += 1
 
 
+def _row_topic(conn: psycopg.Connection[Any], scan: _Scan, path: list[str] | None) -> int | None:
+    """The topic a row lands on: the scan's payload topic when it has one, else the topic its path
+    names (created if missing), else None."""
+    if scan.topic_id is not None:
+        return scan.topic_id
+    return ensure_topic_path(conn, path) if path is not None else None
+
+
 def _store_concept(conn: psycopg.Connection[Any], scan: _Scan, row: dict[str, Any]) -> None:
-    topic_id = ensure_topic_path(conn, row["topic"])
+    topic_id = _row_topic(conn, scan, row["topic"])
+    if topic_id is None:
+        raise ValueError("scan graph concept row names no topic")
     concept_id = ensure_concept(
         conn,
         row["name"],
@@ -249,9 +263,7 @@ def _store_point(conn: psycopg.Connection[Any], scan: _Scan, row: dict[str, Any]
 
 def _store_context(conn: psycopg.Connection[Any], scan: _Scan, row: dict[str, Any]) -> None:
     concept_id = _scan_concept(scan, row["concept"]) if row["concept"] is not None else None
-    topic_id = None
-    if concept_id is None and row["topic"] is not None:
-        topic_id = ensure_topic_path(conn, row["topic"])
+    topic_id = _row_topic(conn, scan, row["topic"]) if concept_id is None else None
     upsert_context(conn, scan.user_id, row, concept_id, topic_id, scan.source_id)
     scan.counts["contexts"] += 1
 

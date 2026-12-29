@@ -47,17 +47,17 @@ def store_study_rows(
     page: dict[str, Any],
     blocks: list[BlockRows],
     *,
-    topic_path: list[str],
+    topic_id: int,
     model: str,
     prompt_version: str,
     match_limit: int,
 ) -> StudyTotals:
-    """Store the rows of every block of one part. `page` holds page_key, url and title. At most
-    `match_limit` match jobs are queued by this part."""
+    """Store the rows of every block of one part into the payload topic `topic_id`. `page` holds
+    page_key, url and title. At most `match_limit` match jobs are queued by this part."""
     totals = StudyTotals()
     ignored = _ignored_names(conn, user_id)
     for block in blocks:
-        rows, waiting, dropped = _block_rows(block, topic_path, ignored)
+        rows, waiting, dropped = _block_rows(block, ignored)
         totals.points_waiting += waiting
         totals.edges_dropped += dropped
         stored = store_scan_rows(
@@ -68,6 +68,7 @@ def store_study_rows(
             model=model,
             prompt_version=prompt_version,
             match_limit=max(0, match_limit - len(totals.match_job_ids)),
+            topic_id=topic_id,
         )
         totals.quote_missing += stored.quote_missing
         totals.edge_missing += stored.edge_missing
@@ -76,19 +77,17 @@ def store_study_rows(
     return totals
 
 
-def _block_rows(
-    block: BlockRows, topic_path: list[str], ignored: set[str]
-) -> tuple[list[dict[str, Any]], int, int]:
+def _block_rows(block: BlockRows, ignored: set[str]) -> tuple[list[dict[str, Any]], int, int]:
     """Rows to store for one block, the count of its points waiting for the owner's pick, and the count
     of its edges dropped. Every output concept with an id gets a concept row first, so each stored row
-    finds its concept."""
+    finds its concept. The rows take the scan's payload topic, so none carries a topic path."""
     by_name = _concepts_by_name(block.concepts)
     rows: list[dict[str, Any]] = [
         {
             "kind": "concept",
             "id": concept["conceptId"],
             "name": _label(concept),
-            "topic": topic_path,
+            "topic": None,
         }
         for concept in block.concepts
         if concept["conceptId"] is not None
@@ -100,7 +99,7 @@ def _block_rows(
         mapper = _ROW_MAPPERS.get(kind) if isinstance(kind, str) else None
         if mapper is None:
             continue
-        stored, waits = mapper(row, by_name, ignored, topic_path)
+        stored, waits = mapper(row, by_name, ignored)
         waiting += waits
         if stored is not None:
             rows.append(stored)
@@ -110,20 +109,14 @@ def _block_rows(
 
 
 def _map_mentioned(
-    row: dict[str, Any],
-    by_name: dict[str, dict[str, Any]],
-    ignored: set[str],
-    topic_path: list[str],
+    row: dict[str, Any], by_name: dict[str, dict[str, Any]], ignored: set[str]
 ) -> tuple[dict[str, Any] | None, int]:
     """A mentioned row is stored as it is."""
     return row, 0
 
 
 def _map_edge(
-    row: dict[str, Any],
-    by_name: dict[str, dict[str, Any]],
-    ignored: set[str],
-    topic_path: list[str],
+    row: dict[str, Any], by_name: dict[str, dict[str, Any]], ignored: set[str]
 ) -> tuple[dict[str, Any] | None, int]:
     """An edge row with both ends resolved; None when an end waits for the owner's pick or is ignored."""
     ends = [_edge_end(by_name, ignored, row[key]) for key in ("from", "to")]
@@ -133,10 +126,7 @@ def _map_edge(
 
 
 def _map_point(
-    row: dict[str, Any],
-    by_name: dict[str, dict[str, Any]],
-    ignored: set[str],
-    topic_path: list[str],
+    row: dict[str, Any], by_name: dict[str, dict[str, Any]], ignored: set[str]
 ) -> tuple[dict[str, Any] | None, int]:
     """A point row under its resolved concept; a point whose concept waits for the owner's pick is
     counted as waiting and not stored."""
@@ -149,14 +139,11 @@ def _map_point(
 
 
 def _map_context(
-    row: dict[str, Any],
-    by_name: dict[str, dict[str, Any]],
-    ignored: set[str],
-    topic_path: list[str],
+    row: dict[str, Any], by_name: dict[str, dict[str, Any]], ignored: set[str]
 ) -> tuple[dict[str, Any] | None, int]:
-    """A context row on the topic when it names no concept, else under its resolved concept."""
+    """A context row on the payload topic when it names no concept, else under its resolved concept."""
     if row.get("concept") is None:
-        return {**row, "topic": topic_path}, 0
+        return row, 0
     target = by_name.get(norm(row["concept"]))
     if target is None or target["conceptId"] is None:
         return None, 0
