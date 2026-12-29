@@ -28,6 +28,7 @@ PAYLOAD = json.dumps(
         "known": ["Three-way handshake"],
     }
 )
+RELAY_PROMPT_MAX_BYTES = 3200  # bytes: size limit of the scan system prompt sent over the relay
 OUTPUT_META = {"engine": "local", "bad_lines": 0, "prompt_version": "scan-extract-2"}
 BLOCKS = [
     {
@@ -335,12 +336,14 @@ def test_scan_prompt_keeps_the_recall_rules_and_the_privacy_sentence() -> None:
 
 def test_scan_prompt_fits_the_relay_byte_cap_and_copies_no_fixture_text() -> None:
     prompt = scan_handler.SCAN_SYSTEM_PROMPT
-    assert len(prompt.encode()) <= 3200
+    assert len(prompt.encode()) <= RELAY_PROMPT_MAX_BYTES
     fixtures = Path(__file__).resolve().parents[1] / "fixtures" / "scan_pages"
     prompt_words = re.findall(r"[a-z0-9]+", prompt.lower())
     prompt_runs = {tuple(prompt_words[i : i + 6]) for i in range(len(prompt_words) - 5)}
     for folder in sorted(p for p in fixtures.iterdir() if p.is_dir()):
         assert folder.name not in prompt.lower()
+        for concept in json.loads((folder / "truth.json").read_text())["concepts"]:
+            assert not re.search(rf"\b{re.escape(concept)}\b", prompt, re.IGNORECASE), concept
         page_words = re.findall(r"[a-z0-9]+", (folder / "page.md").read_text().lower())
         for i in range(len(page_words) - 5):
             assert tuple(page_words[i : i + 6]) not in prompt_runs, folder.name

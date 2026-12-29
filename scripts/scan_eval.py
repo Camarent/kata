@@ -3,9 +3,12 @@
 Each page folder holds `page.md` (the page text) and `truth.json` (what a correct scan stores). The
 worker handler kata_worker.handlers.scan_extract runs one job per blank-line block of the page text that
 passes kata_core.scan.teachable, with the router `main` is given; it is the handler's own prompt that is
-scored, never a copy. The tests pass a fake router; the __main__ block passes the cloud target.
+scored, never a copy. A block over BLOCK_CHARS characters or over the relay byte cap is cut into several
+jobs. The tests pass a fake router; the __main__ block passes the cloud target.
 Usage: .venv/bin/python scripts/scan_eval.py [--config PATH] [--out PATH] [--fixtures DIR]
-Prints one line per page with each part of the score, then the mean and the prompt version.
+Prints one line per page: each part of the score, or FAILED and not scored, plus the count of replies cut
+at max_tokens when above 0. Then the mean over the scored pages with the prompt version, then the total
+of cut replies.
 """
 
 from __future__ import annotations
@@ -47,6 +50,8 @@ WEIGHTS: dict[str, int] = {
 CONTEXT_WORD_SHARE = 0.6
 # Longest block sent as one job, in characters. It mirrors CHUNK_CHARS in extension/src/scanner.ts, the block size of the extension block scanner.
 BLOCK_CHARS = 2600
+# Failure code of a page whose failed job gave no reason code, so the report never prints "None".
+NO_FAILURE_CODE = "unknown"
 
 RouterFactory = Callable[[Config], Router]
 
@@ -283,7 +288,7 @@ def _run_page(
         scan_extract.handle(job, router, cast(CoreClient, capture))
         if capture.result is None:
             # reason_code may return None for a failure; the report still needs a code.
-            failure = capture.failure or "unknown"
+            failure = capture.failure or NO_FAILURE_CODE
             break
         rows.extend(_rows_of_result(capture.result))
     if failure is not None:
@@ -379,7 +384,8 @@ class _CloudRoute:
     def route(self, task_class: str, system: str, user: str, *, skip_local: bool = False) -> Routed:
         completion = self._provider.complete_vision(system, user, ())
         if completion.usage is None or completion.usage.output_tokens == 0:
-            # shortcut: zero counts mean the engine sent no counts (extension namedModel), not a real reply length
+            # shortcut: 0 output tokens is read as "no counts sent" (extension namedModel);
+            # revisit when the provider reports missing counts as usage None.
             self.no_usage += 1
         elif completion.usage.output_tokens >= self._max_tokens:
             self.cut += 1

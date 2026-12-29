@@ -213,7 +213,7 @@ def test_mean_counts_only_scored_pages(tmp_path: Path) -> None:
     assert report[-2] == f"mean 100.0 over 1 of 2 pages prompt {PROMPT_VERSION}"
 
 
-def test_long_paragraph_is_cut_at_line_ends_and_packed(tmp_path: Path) -> None:
+def test_long_paragraph_is_cut_at_line_ends_and_packed() -> None:
     _, max_bytes = _example_limits()
     paragraph = "\n".join(
         f"Line {number} explains one step of the rubber duck method in plain words."
@@ -229,7 +229,7 @@ def test_long_paragraph_is_cut_at_line_ends_and_packed(tmp_path: Path) -> None:
     assert _words(pieces) == _words([paragraph])
 
 
-def test_long_single_line_is_cut_at_a_space(tmp_path: Path) -> None:
+def test_long_single_line_is_cut_at_a_space() -> None:
     _, max_bytes = _example_limits()
     line = " ".join(f"word{number}" for number in range(1, 1000))
 
@@ -241,7 +241,7 @@ def test_long_single_line_is_cut_at_a_space(tmp_path: Path) -> None:
     assert _words(pieces) == _words([line])
 
 
-def test_non_ascii_paragraph_is_cut_by_the_byte_cap_only(tmp_path: Path) -> None:
+def test_non_ascii_paragraph_is_cut_by_the_byte_cap_only() -> None:
     _, max_bytes = _example_limits()
     paragraph = "中" * 2000
 
