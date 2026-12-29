@@ -10,11 +10,11 @@ from collections.abc import Mapping
 from typing import Any
 
 import psycopg
-from psycopg import sql
 
 from kata_core.graph.concepts import canonical_concept_id
+from kata_core.graph.identity import set_trust as set_concept_trust
 from kata_core.graph.normalise import norm
-from kata_core.graph.versions import Entity, changed_pair, write_version
+from kata_core.graph.versions import changed_pair, set_trust_row, write_version
 
 _POINT_COLUMNS = (
     "question",
@@ -28,7 +28,6 @@ _POINT_COLUMNS = (
 )
 SOLID_SOURCE_COUNT = 2
 SOLID_USER_COUNT = 2
-_TRUST_ENTITIES: dict[str, Entity] = {"kg_points": "point", "kg_concepts": "concept"}
 
 
 def owner_user_id_for(row: Mapping[str, Any], user_id: int) -> int | None:
@@ -128,29 +127,9 @@ def _add_source(conn: psycopg.Connection[Any], point_id: int, source_id: int, qu
     )
 
 
-def _set_trust(conn: psycopg.Connection[Any], table: str, row_id: int, new_trust: str) -> None:
-    """Set `trust` on a kg_points or kg_concepts row and write an update version row when it changed."""
-    if table not in _TRUST_ENTITIES:
-        raise ValueError(
-            f"trust cannot be set on table {table!r}; expected kg_points or kg_concepts"
-        )
-    entity = _TRUST_ENTITIES[table]
-    table_name = sql.Identifier(table)
-    row = conn.execute(
-        sql.SQL("SELECT trust FROM {} WHERE id = %s").format(table_name), (row_id,)
-    ).fetchone()
-    if row is None:
-        raise RuntimeError(f"{table} row {row_id} vanished during trust update")
-    before, after = changed_pair({"trust": row[0]}, {"trust": new_trust})
-    if not before:
-        return
-    conn.execute(
-        sql.SQL("UPDATE {} SET trust = %s WHERE id = %s").format(table_name), (new_trust, row_id)
-    )
-    write_version(conn, entity, row_id, "update", before, after)
-
-
-def _refresh_trust(conn: psycopg.Connection[Any], point_id: int, concept_id: int) -> None:
+def _refresh_trust(
+    conn: psycopg.Connection[Any], user_id: int, point_id: int, concept_id: int
+) -> None:
     row = conn.execute(
         "SELECT count(DISTINCT ps.source_id), count(DISTINCT s.user_id) "
         "FROM kg_point_sources ps JOIN kg_sources s ON s.id = ps.source_id "
@@ -161,17 +140,19 @@ def _refresh_trust(conn: psycopg.Connection[Any], point_id: int, concept_id: int
         raise RuntimeError(f"point {point_id} source count returned no row")
     source_count, user_count = int(row[0]), int(row[1])
     trust = _point_trust(source_count)
-    _set_trust(conn, "kg_points", point_id, trust)
+    set_trust_row(conn, "kg_points", "point", point_id, trust)
     if trust == "solid" and user_count >= SOLID_USER_COUNT:
-        _set_trust(conn, "kg_concepts", concept_id, "solid")
+        set_concept_trust(conn, user_id, concept_id, "solid")
 
 
 def set_row_trust(conn: psycopg.Connection[Any], table: str, row_id: int, new_trust: str) -> None:
-    """Public trust setter for a kg_points or kg_concepts row, used by study reports.
+    """Public trust setter for a kg_points row, used by study reports.
 
     Raises ValueError for any other table. Writes an update version row when the trust changed.
     """
-    _set_trust(conn, table, row_id, new_trust)
+    if table != "kg_points":
+        raise ValueError(f"trust cannot be set on table {table!r}; expected kg_points")
+    set_trust_row(conn, table, "point", row_id, new_trust)
 
 
 def upsert_point(
@@ -211,5 +192,5 @@ def upsert_point(
     else:
         _update_point(conn, point_id, fields)
     _add_source(conn, point_id, source_id, row["quote"])
-    _refresh_trust(conn, point_id, concept)
+    _refresh_trust(conn, user_id, point_id, concept)
     return point_id

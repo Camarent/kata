@@ -12,9 +12,25 @@ from typing import Any
 
 import psycopg
 
-from kata_core.graph.concepts import canonical_concept_id, concept_name as _concept_name
+from kata_core.graph.concepts import (
+    canonical_concept_id,
+    concept_name as _concept_name,
+    find_concept,
+)
 from kata_core.graph.merges import merge as _merge_rows, undo_merge as _undo_merge_row
-from kata_core.graph.points import set_row_trust
+from kata_core.graph.normalise import norm
+from kata_core.graph.versions import set_trust_row
+from kata_core.storage.concept_merges import canonical_of as study_canonical_of
+from kata_core.storage.concepts import concept_is_ignored, concept_label
+
+# A point is visible to `user_id` when it is shared or owned by that user. Shared by the point reads.
+POINT_VISIBLE = "(owner_user_id IS NULL OR owner_user_id = %(user_id)s)"
+_SELF_AND_MERGED = "(SELECT k.id FROM kg_concepts k WHERE k.id = {c} OR k.merged_into = {c})"
+
+
+def member_concepts_sql(ref: str) -> str:
+    """Return an SQL subquery of the concept `ref` and the concepts merged straight into it, ids only."""
+    return _SELF_AND_MERGED.format(c=ref)
 
 
 def concept_exists(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> bool:
@@ -131,7 +147,7 @@ def visible_trust(conn: psycopg.Connection[Any], user_id: int, concept_id: int) 
 
 def set_trust(conn: psycopg.Connection[Any], user_id: int, concept_id: int, trust: str) -> None:
     """Set the trust of a concept row. Writes an update version row when the trust changed."""
-    set_row_trust(conn, "kg_concepts", concept_id, trust)
+    set_trust_row(conn, "kg_concepts", "concept", concept_id, trust)
 
 
 def lock_concept(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> None:
@@ -230,3 +246,114 @@ def _merge_row(row: tuple[Any, ...]) -> dict[str, Any]:
         "prompt_version": prompt_version,
         "undone": undone_at is not None,
     }
+
+
+def live_topic_rows(conn: psycopg.Connection[Any], user_id: int) -> list[tuple[Any, ...]]:
+    """Return (id, parent_id, name) of each topic not merged away, by name then id."""
+    return list(
+        conn.execute(
+            "SELECT id, parent_id, name FROM kg_topics WHERE merged_into IS NULL ORDER BY name, id"
+        ).fetchall()
+    )
+
+
+def listed_concept_rows(conn: psycopg.Connection[Any], user_id: int) -> list[tuple[Any, ...]]:
+    """Return (topic_id, id, name, trust) of each live concept under a topic that has a point this user sees.
+
+    A concept counts through its own points and those of the concepts merged straight into it.
+    """
+    return list(
+        conn.execute(
+            "SELECT ct.topic_id, c.id, c.name, c.trust FROM kg_concept_topics ct "
+            "JOIN kg_concepts c ON c.id = ct.concept_id "
+            "WHERE c.merged_into IS NULL AND EXISTS ("
+            "  SELECT 1 FROM kg_points p WHERE p.merged_into IS NULL "
+            "  AND p.concept_id IN " + member_concepts_sql("c.id") + " AND " + POINT_VISIBLE + ") "
+            "ORDER BY c.name, c.id",
+            {"user_id": user_id},
+        ).fetchall()
+    )
+
+
+def concept_name_trust(
+    conn: psycopg.Connection[Any], user_id: int, canonical: int
+) -> tuple[Any, Any] | None:
+    """Return (name, trust) of the concept row `canonical`, or None when there is no such row."""
+    row = conn.execute("SELECT name, trust FROM kg_concepts WHERE id = %s", (canonical,)).fetchone()
+    return None if row is None else (row[0], row[1])
+
+
+def concept_edge_rows(
+    conn: psycopg.Connection[Any], user_id: int, canonical: int
+) -> list[tuple[Any, ...]]:
+    """Return (direction, kind, concept id, name) of each edge of `canonical` whose other side is visible.
+
+    Direction is 'out' for an edge from the concept and 'in' for one to it. The other side is visible
+    only when this user sees one of its points or contexts.
+    """
+    self_set = member_concepts_sql("%(concept_id)s")
+    return list(
+        conn.execute(
+            "SELECT 'out', e.kind, c.id, c.name FROM kg_edges e "
+            "JOIN kg_concepts c ON c.id = e.to_concept_id "
+            f"WHERE e.from_concept_id IN {self_set} {_other_side_visible('c.id')} "
+            "UNION ALL "
+            "SELECT 'in', e.kind, c.id, c.name FROM kg_edges e "
+            "JOIN kg_concepts c ON c.id = e.from_concept_id "
+            f"WHERE e.to_concept_id IN {self_set} {_other_side_visible('c.id')} "
+            "ORDER BY 1, 2, 4, 3",
+            {"user_id": user_id, "concept_id": canonical},
+        ).fetchall()
+    )
+
+
+def _other_side_visible(other: str) -> str:
+    """Return an SQL condition on the edge's other concept column `other`, bound to `%(user_id)s`.
+
+    The other concept passes only when this reader sees one of its points or contexts. A concept
+    with no visible row, including a bare concept with no row at all (it has no owner), is not
+    listed on an edge.
+    """
+    own_set = member_concepts_sql(other)
+    visible = (
+        f"EXISTS (SELECT 1 FROM kg_points p WHERE p.merged_into IS NULL "
+        f"AND p.concept_id IN {own_set} AND {POINT_VISIBLE}) "
+        f"OR EXISTS (SELECT 1 FROM kg_contexts x WHERE x.concept_id IN {own_set} AND {POINT_VISIBLE})"
+    )
+    return f"AND ({visible})"
+
+
+def live_concept_rows(
+    conn: psycopg.Connection[Any], user_id: int, concept_ids: Iterable[int]
+) -> list[tuple[Any, ...]]:
+    """Return (id, name, trust) of each unmerged concept among `concept_ids`, by name then id."""
+    ids = list(concept_ids)
+    if not ids:
+        return []
+    return list(
+        conn.execute(
+            "SELECT c.id, c.name, c.trust FROM kg_concepts c "
+            "WHERE c.merged_into IS NULL AND c.id = ANY(%(ids)s) ORDER BY c.name, c.id",
+            {"ids": ids},
+        ).fetchall()
+    )
+
+
+def remembered_listed_concept_ids(
+    conn: psycopg.Connection[Any], user_id: int, study_ids: Iterable[int]
+) -> list[int]:
+    """Return the canonical concept ids of the study concepts in `study_ids` that the user does not ignore.
+
+    Each study concept is followed to its canonical id and skipped when the user ignores it. Its label,
+    normalised, finds the concept of that name. A study concept with no concept adds nothing. Reads
+    only: no row is created.
+    """
+    ids: set[int] = set()
+    for remembered_id in study_ids:
+        study_id = study_canonical_of(conn, user_id, remembered_id)
+        if concept_is_ignored(conn, user_id, study_id):
+            continue
+        kg_id = find_concept(conn, norm(concept_label(conn, study_id)))
+        if kg_id is not None:
+            ids.add(canonical_concept_id(conn, kg_id))
+    return sorted(ids)

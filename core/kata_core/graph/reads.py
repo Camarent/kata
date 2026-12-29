@@ -12,17 +12,21 @@ from typing import Any
 
 import psycopg
 
-from kata_core.graph.concepts import canonical_concept_id, find_concept
-from kata_core.graph.merges import canonical_of
-from kata_core.graph.normalise import norm
-from kata_core.storage.concept_merges import canonical_of as study_canonical_of
-from kata_core.storage.concepts import concept_is_ignored, concept_label
+from kata_core.graph.identity import (
+    POINT_VISIBLE,
+    canonical_id,
+    concept_edge_rows,
+    concept_exists,
+    concept_name_trust,
+    listed_concept_rows,
+    live_concept_rows,
+    live_topic_rows,
+    member_concepts_sql,
+    remembered_listed_concept_ids,
+)
 from kata_core.storage.scan_blocks import page_block_words
 
-_VISIBLE = "(owner_user_id IS NULL OR owner_user_id = %(user_id)s)"
 _CORE_FIRST = "CASE priority WHEN 'core' THEN 0 ELSE 1 END, id"
-# The concept itself and the concepts merged straight into it: their points and contexts belong to it.
-_SELF_AND_MERGED = "(SELECT k.id FROM kg_concepts k WHERE k.id = {c} OR k.merged_into = {c})"
 _POINT_COLUMNS = "id, question, answer, quote, priority, qtype, claim_source, trust, owner_user_id"
 
 
@@ -51,23 +55,9 @@ def topic_tree(conn: psycopg.Connection[Any], user_id: int) -> list[dict[str, An
 
     A concept is listed under a topic only when it has at least one point this user may see.
     """
-    topics = _rows(
-        conn,
-        "SELECT id, parent_id, name FROM kg_topics WHERE merged_into IS NULL ORDER BY name, id",
-        {},
-    )
-    concept_rows = _rows(
-        conn,
-        "SELECT ct.topic_id, c.id, c.name, c.trust FROM kg_concept_topics ct "
-        "JOIN kg_concepts c ON c.id = ct.concept_id "
-        "WHERE c.merged_into IS NULL AND EXISTS ("
-        "  SELECT 1 FROM kg_points p WHERE p.merged_into IS NULL "
-        "  AND p.concept_id IN " + _SELF_AND_MERGED.format(c="c.id") + " AND " + _VISIBLE + ") "
-        "ORDER BY c.name, c.id",
-        {"user_id": user_id},
-    )
+    topics = live_topic_rows(conn, user_id)
     concepts_by_topic: dict[int, list[dict[str, Any]]] = {}
-    for topic_id, concept_id, name, trust in concept_rows:
+    for topic_id, concept_id, name, trust in listed_concept_rows(conn, user_id):
         concepts_by_topic.setdefault(int(topic_id), []).append(
             {"id": int(concept_id), "name": name, "trust": trust}
         )
@@ -105,41 +95,29 @@ def concept_detail(
     concept's name. Returns None when no concept has `concept_id`, or when the concept has points or
     contexts and this reader sees none of them.
     """
-    if conn.execute("SELECT 1 FROM kg_concepts WHERE id = %s", (concept_id,)).fetchone() is None:
+    if not concept_exists(conn, user_id, concept_id):
         return None
-    canonical_id = canonical_of(conn, "concept", concept_id)
-    params = {"user_id": user_id, "concept_id": canonical_id}
-    self_set = _SELF_AND_MERGED.format(c="%(concept_id)s")
-    name, trust = conn.execute(
-        "SELECT name, trust FROM kg_concepts WHERE id = %s", (canonical_id,)
-    ).fetchone() or (None, None)
+    canonical = canonical_id(conn, user_id, concept_id)
+    params = {"user_id": user_id, "concept_id": canonical}
+    self_set = member_concepts_sql("%(concept_id)s")
+    name, trust = concept_name_trust(conn, user_id, canonical) or (None, None)
     points = _rows(
         conn,
         f"SELECT {_POINT_COLUMNS} FROM kg_points WHERE merged_into IS NULL "
-        f"AND concept_id IN {self_set} AND {_VISIBLE} ORDER BY {_CORE_FIRST}",
+        f"AND concept_id IN {self_set} AND {POINT_VISIBLE} ORDER BY {_CORE_FIRST}",
         params,
     )
     contexts = _rows(
         conn,
-        f"SELECT id, text FROM kg_contexts WHERE concept_id IN {self_set} AND {_VISIBLE} ORDER BY id",
+        f"SELECT id, text FROM kg_contexts WHERE concept_id IN {self_set} AND {POINT_VISIBLE} "
+        "ORDER BY id",
         params,
     )
     if not points and not contexts and _has_hidden_rows(conn, self_set, params):
         return None
-    edges = _rows(
-        conn,
-        "SELECT 'out', e.kind, c.id, c.name FROM kg_edges e "
-        "JOIN kg_concepts c ON c.id = e.to_concept_id "
-        f"WHERE e.from_concept_id IN {self_set} {_other_side_visible('c.id')} "
-        "UNION ALL "
-        "SELECT 'in', e.kind, c.id, c.name FROM kg_edges e "
-        "JOIN kg_concepts c ON c.id = e.from_concept_id "
-        f"WHERE e.to_concept_id IN {self_set} {_other_side_visible('c.id')} "
-        "ORDER BY 1, 2, 4, 3",
-        params,
-    )
+    edges = concept_edge_rows(conn, user_id, canonical)
     return {
-        "id": canonical_id,
+        "id": canonical,
         "name": name,
         "trust": trust,
         "points": [_point(row) for row in points],
@@ -162,41 +140,20 @@ def _has_hidden_rows(conn: psycopg.Connection[Any], self_set: str, params: dict[
     return bool(row and row[0])
 
 
-def _other_side_visible(other: str) -> str:
-    """Return an SQL condition on the edge's other concept column `other`, bound to `%(user_id)s`.
-
-    The other concept passes only when this reader sees one of its points or contexts. A concept
-    with no visible row, including a bare concept with no row at all (it has no owner), is not
-    listed on an edge.
-    """
-    own_set = _SELF_AND_MERGED.format(c=other)
-    visible = (
-        f"EXISTS (SELECT 1 FROM kg_points p WHERE p.merged_into IS NULL "
-        f"AND p.concept_id IN {own_set} AND {_VISIBLE}) "
-        f"OR EXISTS (SELECT 1 FROM kg_contexts x WHERE x.concept_id IN {own_set} AND {_VISIBLE})"
-    )
-    return f"AND ({visible})"
-
-
 def _remembered_kg_concept_ids(
     conn: psycopg.Connection[Any], user_id: int, page_key: str
 ) -> list[int]:
     """Return the canonical kg concept ids of the study concepts this user remembers on `page_key`.
 
-    Each remembered study concept is followed to its canonical id and skipped when the user ignores
-    it. Its label, normalised, finds the kg concept of that name. A study concept with no kg concept
-    adds nothing. Reads only: no row is created.
+    The remembered study concepts of the page are mapped to listed concepts by
+    `remembered_listed_concept_ids`. Reads only: no row is created.
     """
-    ids: set[int] = set()
-    for stored in page_block_words(conn, user_id, page_key).values():
-        for remembered_id in stored:
-            study_id = study_canonical_of(conn, user_id, remembered_id)
-            if concept_is_ignored(conn, user_id, study_id):
-                continue
-            kg_id = find_concept(conn, norm(concept_label(conn, study_id)))
-            if kg_id is not None:
-                ids.add(canonical_concept_id(conn, kg_id))
-    return sorted(ids)
+    study_ids = [
+        study_id
+        for stored in page_block_words(conn, user_id, page_key).values()
+        for study_id in stored
+    ]
+    return remembered_listed_concept_ids(conn, user_id, study_ids)
 
 
 def page_view(conn: psycopg.Connection[Any], user_id: int, page_key: str) -> dict[str, Any]:
@@ -221,13 +178,13 @@ def page_view(conn: psycopg.Connection[Any], user_id: int, page_key: str) -> dic
     points = _rows(
         conn,
         f"SELECT {_POINT_COLUMNS} FROM kg_points WHERE merged_into IS NULL "
-        f"AND id IN ({page_points}) AND {_VISIBLE} ORDER BY {_CORE_FIRST}",
+        f"AND id IN ({page_points}) AND {POINT_VISIBLE} ORDER BY {_CORE_FIRST}",
         params,
     )
     contexts = _rows(
         conn,
         "SELECT x.id, x.text, x.concept_id, x.topic_id FROM kg_contexts x "
-        f"WHERE x.id IN ({page_contexts}) AND {_VISIBLE} "
+        f"WHERE x.id IN ({page_contexts}) AND {POINT_VISIBLE} "
         "ORDER BY x.id",
         params,
     )
@@ -238,17 +195,17 @@ def page_view(conn: psycopg.Connection[Any], user_id: int, page_key: str) -> dic
         "WHERE s.page_key = %(page_key)s AND s.user_id = %(user_id)s ORDER BY m.id",
         params,
     )
-    concepts = _rows(
+    concept_ids = _rows(
         conn,
-        "SELECT c.id, c.name, c.trust FROM kg_concepts c "
-        "WHERE c.merged_into IS NULL AND c.id IN ("
-        f"  SELECT concept_id FROM kg_points WHERE id IN ({page_points}) AND {_VISIBLE}"
-        f"  UNION SELECT concept_id FROM kg_contexts WHERE id IN ({page_contexts}) AND {_VISIBLE}"
-        "  UNION SELECT m.concept_id FROM kg_mentions m JOIN kg_sources s ON s.id = m.source_id "
-        "  WHERE s.page_key = %(page_key)s AND s.user_id = %(user_id)s"
-        "  UNION SELECT unnest(%(remembered)s::bigint[])"
-        ") ORDER BY c.name, c.id",
+        f"SELECT concept_id FROM kg_points WHERE id IN ({page_points}) AND {POINT_VISIBLE} "
+        f"UNION SELECT concept_id FROM kg_contexts WHERE id IN ({page_contexts}) AND {POINT_VISIBLE} "
+        "UNION SELECT m.concept_id FROM kg_mentions m JOIN kg_sources s ON s.id = m.source_id "
+        "WHERE s.page_key = %(page_key)s AND s.user_id = %(user_id)s "
+        "UNION SELECT unnest(%(remembered)s::bigint[])",
         {**params, "remembered": remembered},
+    )
+    concepts = live_concept_rows(
+        conn, user_id, [int(row[0]) for row in concept_ids if row[0] is not None]
     )
     return {
         "page_key": page_key,

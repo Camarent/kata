@@ -11,7 +11,7 @@ import psycopg
 import pytest
 from kata_core.graph.concepts import upsert_concept, upsert_source, upsert_topic_path
 from kata_core.graph.contexts import upsert_context, upsert_mention
-from kata_core.graph.points import _set_trust, upsert_point
+from kata_core.graph.points import set_row_trust, upsert_point
 from support.scratch_db import ScratchDatabase
 
 USER = 7
@@ -133,7 +133,7 @@ def test_set_trust_rejects_table_other_than_points_or_concepts(db: ScratchDataba
     with db.connect() as conn:
         _, concept, _ = _concept_and_source(conn)
         with pytest.raises(ValueError, match="kg_sources"):
-            _set_trust(conn, "kg_sources", concept, "solid")
+            set_row_trust(conn, "kg_sources", concept, "solid")
     with db.connect() as conn:
         trust = conn.execute("SELECT trust FROM kg_concepts WHERE id = %s", (concept,)).fetchone()
     assert trust == ("provisional",)
