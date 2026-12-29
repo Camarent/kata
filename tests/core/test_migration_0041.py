@@ -135,6 +135,19 @@ def _row_counts(conn: psycopg.Connection[Any], tables: set[str]) -> dict[str, in
     }
 
 
+def _rows(conn: psycopg.Connection[Any], tables: set[str]) -> dict[str, list[str]]:
+    """Return every row of each table as JSON text, all columns, in a stable order."""
+    return {
+        table: [
+            row[0]
+            for row in conn.execute(
+                f"SELECT to_jsonb(t)::text FROM {table} t ORDER BY 1"
+            ).fetchall()
+        ]
+        for table in tables
+    }
+
+
 def _seed_learning(conn: psycopg.Connection[Any]) -> dict[str, int]:
     """Insert one learning row per area of the old store and return some ids."""
     user = conn.execute(
@@ -270,11 +283,12 @@ def test_0041_empties_learning_tables_and_keeps_settings_rows(db: ScratchDatabas
     with db.connect() as conn:
         ids = _seed_learning(conn)
         _seed_kept(conn, ids["user"])
-        kept_before = _row_counts(conn, KEPT)
+        kept_before = _rows(conn, KEPT)
         _apply_0041(conn)
         emptied_counts = _row_counts(conn, EMPTIED)
-        kept_after = _row_counts(conn, KEPT)
+        kept_after = _rows(conn, KEPT)
     assert set(emptied_counts.values()) == {0}
+    assert all(kept_before.values()), "every kept table needs a seeded row"
     assert kept_after == kept_before
 
 
