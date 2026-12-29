@@ -9,22 +9,8 @@ import {
 import type { CalibrationApi } from "../src/ui/card/cardCalibrate";
 import { createScanRun, type ScanRunDeps } from "../src/cardScanRun";
 import { mountCardHost } from "../src/cardHost";
-import { matchStudyConcept } from "../src/studyConcept";
 import type { ConceptScanResult } from "../src/conceptScan";
-import type { GraphPageOut } from "../src/coreClientGraph";
 import type { StudyCalibrationOut } from "../src/coreClientStudy";
-
-/** The stored graph of the page: id 7 is concept B, id 12 is concept A. The page concept is named A. */
-const GRAPH: GraphPageOut = {
-  concepts: [
-    { id: 7, name: "B", trust: "stored" },
-    { id: 12, name: "A", trust: "stored" },
-  ],
-  contexts: [],
-  mentions: [],
-  page_key: "https://example.test/page",
-  points: [],
-};
 
 /** A scan reply with one new concept labelled A and the given page concept id. */
 function scanReply(conceptId: number | null): unknown {
@@ -38,11 +24,10 @@ function scanReply(conceptId: number | null): unknown {
   };
 }
 
-/** Deps of a scan run: the background answers scans from `replies` and matches study names against GRAPH. */
+/** Deps of a scan run: the background answers scans from `replies`. */
 function depsWith(
   replies: unknown[],
   sent: { type: string }[],
-  matchUnreachable = false,
 ): ScanRunDeps {
   const queue = [...replies];
   const runtime = {
@@ -53,13 +38,6 @@ function depsWith(
       sent.push(message);
       if (message.type === "panel:scanCancel")
         return Promise.resolve(undefined);
-      if (message.type === "panel:studyConcept" && matchUnreachable)
-        return Promise.reject(new Error("extension context invalidated"));
-      if (message.type === "panel:studyConcept")
-        return Promise.resolve({
-          ok: true,
-          data: matchStudyConcept(GRAPH, message.names ?? []),
-        });
       return Promise.resolve(queue.shift());
     },
   };
@@ -114,7 +92,7 @@ function buttonOf(root: ParentNode, label: string): HTMLButtonElement {
   return found;
 }
 
-/** Deps of a card host: the background answers the scan with `scan` and matches study names against GRAPH. */
+/** Deps of a card host: the background answers the scan with `scan`. */
 function hostRuntime(
   scan: unknown,
   sent: { type: string; names?: string[] }[],
@@ -123,11 +101,6 @@ function hostRuntime(
     sendMessage: (message) => {
       sent.push(message);
       if (message.type === "panel:scanConcepts") return Promise.resolve(scan);
-      if (message.type === "panel:studyConcept")
-        return Promise.resolve({
-          ok: true,
-          data: matchStudyConcept(GRAPH, message.names ?? []),
-        });
       return Promise.resolve({ ok: true, data: null });
     },
   };
@@ -149,23 +122,15 @@ const PAGE = {
 };
 
 describe("study concept of the page", () => {
-  it("C1: a scan matches the page concept by name, so the study calls use id 12 and never id 7", async () => {
+  it("C1: a scan matches the page concept by its id, so the study calls use id 12, and sends no study message", async () => {
     const sent: { type: string; names?: string[] }[] = [];
-    const run = createScanRun(depsWith([scanReply(7)], sent));
+    const run = createScanRun(depsWith([scanReply(12)], sent));
     await run.scan();
     expect(run.studyMatch()).toEqual({ status: "match", conceptId: 12 });
-    const matchRequest = sent.find(
-      (message) => message.type === "panel:studyConcept",
-    );
-    expect(matchRequest).toEqual({
-      type: "panel:studyConcept",
-      url: document.location.href,
-      names: ["A"],
-    });
-    expect(JSON.stringify(sent)).not.toContain('"conceptId":7');
+    expect(sent.map((message) => message.type)).toEqual(["panel:scanConcepts"]);
   });
 
-  it("C1: a page concept known only by its also-known-as name matches the study concept of that name", async () => {
+  it("C1: a page concept with an also-known-as label keeps its own scan id 12", async () => {
     const sent: { type: string; names?: string[] }[] = [];
     const aliasReply = {
       ok: true,
@@ -176,7 +141,7 @@ describe("study concept of the page", () => {
             skipped: false,
             concepts: [
               {
-                conceptId: 99,
+                conceptId: 12,
                 state: "new",
                 label: "Z",
                 alsoKnownAs: [{ mergeId: 1, label: "A" }],
@@ -189,19 +154,21 @@ describe("study concept of the page", () => {
     const run = createScanRun(depsWith([aliasReply], sent));
     await run.scan();
     expect(run.studyMatch()).toEqual({ status: "match", conceptId: 12 });
-    const matchRequest = sent.find(
-      (message) => message.type === "panel:studyConcept",
-    );
-    expect(matchRequest).toEqual({
-      type: "panel:studyConcept",
-      url: document.location.href,
-      names: ["Z", "A"],
+  });
+
+  it("C3: with exam mode on, a scan with a page concept gives no study match", async () => {
+    const sent: { type: string; names?: string[] }[] = [];
+    const run = createScanRun({
+      ...depsWith([scanReply(12)], sent),
+      examOn: () => true,
     });
+    await run.scan();
+    expect(run.studyMatch()).toEqual({ status: "none" });
   });
 
   it("C1: Calibrate starts the run on the matched concept 12", async () => {
     const sent: { type: string; names?: string[] }[] = [];
-    const run = createScanRun(depsWith([scanReply(7)], sent));
+    const run = createScanRun(depsWith([scanReply(12)], sent));
     await run.scan();
     const match = run.studyMatch();
     if (match?.status !== "match") throw new Error("expected a match");
@@ -269,7 +236,7 @@ describe("study concept of the page", () => {
 
   it("C5: a page change drops the match", async () => {
     const sent: { type: string; names?: string[] }[] = [];
-    const run = createScanRun(depsWith([scanReply(7)], sent));
+    const run = createScanRun(depsWith([scanReply(12)], sent));
     await run.scan();
     run.dropStudyMatch();
     expect(run.studyMatch()).toBeNull();
@@ -288,12 +255,12 @@ describe("study concept of the page", () => {
     expect(typeof startRejected).toBe("function");
   });
 
-  it("C1 full path: scan, then Explain and Calibrate from the card host start the run on concept 12, never 7", async () => {
+  it("C1 full path: scan, then Explain and Calibrate from the card host start the run on concept 12", async () => {
     const sent: { type: string; names?: string[] }[] = [];
     const start = vi.fn(calibrationDone);
     const cards = mountCardHost(
       document,
-      hostRuntime(scanReply(7), sent) as never,
+      hostRuntime(scanReply(12), sent) as never,
       {
         calibrationApi: { startStudyCalibration: start, answerStudyCalibration: never },
       },
@@ -347,7 +314,7 @@ describe("study concept of the page", () => {
     const start = vi.fn(calibrationDone);
     const cards = mountCardHost(
       document,
-      hostRuntime(scanReply(7), sent) as never,
+      hostRuntime(scanReply(12), sent) as never,
       {
         calibrationApi: { startStudyCalibration: start, answerStudyCalibration: never },
       },
@@ -368,7 +335,7 @@ describe("study concept of the page", () => {
 
   it("C5: a new scan drops the earlier match while it runs", async () => {
     const sent: { type: string; names?: string[] }[] = [];
-    const run = createScanRun(depsWith([scanReply(7), scanReply(7)], sent));
+    const run = createScanRun(depsWith([scanReply(12), scanReply(12)], sent));
     await run.scan();
     expect(run.studyMatch()).toEqual({ status: "match", conceptId: 12 });
     const second = run.scan();
@@ -377,12 +344,12 @@ describe("study concept of the page", () => {
     expect(run.studyMatch()).toEqual({ status: "match", conceptId: 12 });
   });
 
-  it("a study match that cannot reach the background counts as no match, and the scan still finishes", async () => {
+  it("a scan with a study match finishes with it and sends the scan only", async () => {
     const sent: { type: string; names?: string[] }[] = [];
-    const deps = { ...depsWith([scanReply(7)], sent, true), onScanned: vi.fn() };
+    const deps = { ...depsWith([scanReply(12)], sent), onScanned: vi.fn() };
     const run = createScanRun(deps);
     await run.scan();
-    expect(run.studyMatch()).toEqual({ status: "none" });
+    expect(run.studyMatch()).toEqual({ status: "match", conceptId: 12 });
     expect(deps.onScanned).toHaveBeenCalledTimes(1);
   });
 });

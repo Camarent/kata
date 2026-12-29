@@ -440,6 +440,7 @@ export function mountCardHost(
     onScanned: options.onScanned,
     onScanStatus: options.onScanStatus,
     jokeAllowed: options.jokeAllowed,
+    examOn: () => contentExamMode().isOn(),
     jokeSchedule: options.jokeSchedule,
   });
   const host: CardHost = {
