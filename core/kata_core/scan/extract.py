@@ -340,6 +340,24 @@ def _extract_payload(job: Job) -> _Payload:
     area_id, topic_id, raw = payload.get("area_id"), payload.get("topic_id"), payload.get("blocks")
     if type(area_id) is not int or type(topic_id) is not int or not isinstance(raw, list):
         raise ValueError(f"job {job.id}: payload needs area_id, topic_id and blocks")
+    page_key, url, title = _page_texts(job, payload)
+    part = payload.get("part")
+    if part is not None:
+        part_match_limit({"part": part}, 0)  # raises ValueError on a bad part
+    return _Payload(
+        area_id=area_id,
+        topic_id=topic_id,
+        page_key=page_key,
+        url=(page_key or "") if url is None else url,
+        title="" if title is None else title,
+        part=part,
+        blocks=_payload_blocks(job, raw),
+    )
+
+
+def _page_texts(job: Job, payload: dict[str, Any]) -> tuple[str | None, str | None, str | None]:
+    """Check the optional page texts: page_key, url and title must be text when present. Returns page_key,
+    url and title as the payload holds them (None when absent)."""
     page_key = payload.get("page_key")
     if page_key is not None and not isinstance(page_key, str):
         raise ValueError(f"job {job.id}: page_key must be text when present")
@@ -348,9 +366,11 @@ def _extract_payload(job: Job) -> _Payload:
         title is not None and not isinstance(title, str)
     ):
         raise ValueError(f"job {job.id}: url and title must be text when present")
-    part = payload.get("part")
-    if part is not None:
-        part_match_limit({"part": part}, 0)  # raises ValueError on a bad part
+    return page_key, url, title
+
+
+def _payload_blocks(job: Job, raw: list[Any]) -> list[_Block]:
+    """Check each block of the payload list: an integer id, a text, an optional text block_hash."""
     blocks: list[_Block] = []
     for entry in raw:
         if not isinstance(entry, dict) or type(entry.get("id")) is not int:
@@ -362,15 +382,7 @@ def _extract_payload(job: Job) -> _Payload:
         if block_hash is not None and not isinstance(block_hash, str):
             raise ValueError(f"job {job.id}: block_hash must be text when present")
         blocks.append(_Block(entry["id"], entry["text"], block_hash))
-    return _Payload(
-        area_id=area_id,
-        topic_id=topic_id,
-        page_key=page_key,
-        url=(page_key or "") if url is None else url,
-        title="" if title is None else title,
-        part=part,
-        blocks=blocks,
-    )
+    return blocks
 
 
 def _concepts_by_block(output: dict[str, Any]) -> dict[int, list[dict[str, Any]]]:

@@ -9,6 +9,7 @@ the match jobs. The caller holds the user's scan lock.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -91,29 +92,76 @@ def _block_rows(
     waiting = 0
     for row in block.rows:
         kind = row.get("kind")
-        if kind == "mentioned":
-            rows.append(row)
-        elif kind == "edge":
-            ends = [_edge_end(by_name, ignored, row[key]) for key in ("from", "to")]
-            if any(end is None for end in ends):
-                continue
-            rows.append({**row, "from": ends[0], "to": ends[1]})
-        elif kind == "point":
-            target = by_name.get(norm(row["concept"]))
-            if target is None:
-                continue
-            if target["conceptId"] is None:
-                waiting += 1
-                continue
-            rows.append({**row, "concept": _label(target)})
-        elif kind == "context":
-            if row.get("concept") is None:
-                rows.append({**row, "topic": topic_path})
-                continue
-            target = by_name.get(norm(row["concept"]))
-            if target is not None and target["conceptId"] is not None:
-                rows.append({**row, "concept": _label(target)})
+        mapper = _ROW_MAPPERS.get(kind) if isinstance(kind, str) else None
+        if mapper is None:
+            continue
+        stored, waits = mapper(row, by_name, ignored, topic_path)
+        waiting += waits
+        if stored is not None:
+            rows.append(stored)
     return rows, waiting
+
+
+def _map_mentioned(
+    row: dict[str, Any],
+    by_name: dict[str, dict[str, Any]],
+    ignored: set[str],
+    topic_path: list[str],
+) -> tuple[dict[str, Any] | None, int]:
+    """A mentioned row is stored as it is."""
+    return row, 0
+
+
+def _map_edge(
+    row: dict[str, Any],
+    by_name: dict[str, dict[str, Any]],
+    ignored: set[str],
+    topic_path: list[str],
+) -> tuple[dict[str, Any] | None, int]:
+    """An edge row with both ends resolved; None when an end waits for the owner's pick or is ignored."""
+    ends = [_edge_end(by_name, ignored, row[key]) for key in ("from", "to")]
+    if any(end is None for end in ends):
+        return None, 0
+    return {**row, "from": ends[0], "to": ends[1]}, 0
+
+
+def _map_point(
+    row: dict[str, Any],
+    by_name: dict[str, dict[str, Any]],
+    ignored: set[str],
+    topic_path: list[str],
+) -> tuple[dict[str, Any] | None, int]:
+    """A point row under its resolved concept; a point whose concept waits for the owner's pick is
+    counted as waiting and not stored."""
+    target = by_name.get(norm(row["concept"]))
+    if target is None:
+        return None, 0
+    if target["conceptId"] is None:
+        return None, 1
+    return {**row, "concept": _label(target)}, 0
+
+
+def _map_context(
+    row: dict[str, Any],
+    by_name: dict[str, dict[str, Any]],
+    ignored: set[str],
+    topic_path: list[str],
+) -> tuple[dict[str, Any] | None, int]:
+    """A context row on the topic when it names no concept, else under its resolved concept."""
+    if row.get("concept") is None:
+        return {**row, "topic": topic_path}, 0
+    target = by_name.get(norm(row["concept"]))
+    if target is None or target["conceptId"] is None:
+        return None, 0
+    return {**row, "concept": _label(target)}, 0
+
+
+_ROW_MAPPERS: dict[str, Callable[..., tuple[dict[str, Any] | None, int]]] = {
+    "mentioned": _map_mentioned,
+    "edge": _map_edge,
+    "point": _map_point,
+    "context": _map_context,
+}
 
 
 def _concepts_by_name(concepts: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
