@@ -6,8 +6,9 @@ import {
   type ConceptScanResult,
   type ScanChunkEvent,
 } from "./conceptScan";
-import { CoreHttpError, type CoreClient, type GraphPageOut, type GraphTopicOut } from "./coreClient";
-import { scanEnded, startsScan, type PanelReply, type ScanPageInfo, type ScanProgressMessage } from "./messages";
+import type { GraphPageOut, GraphTopicOut } from "./coreClient";
+import { scanEnded, startsScan, type PanelReply, type ScanProgressMessage } from "./messages";
+import { createRowLoader, isScanPageInfo, type RowLoadResult, type RowsClient } from "./sidepanelRows";
 import type { PanelHandlers } from "./types";
 import { loadEngineMissing } from "./engineStatus";
 import { clearResolvedFatal, scanFatalOf } from "./scanFatal";
@@ -16,9 +17,6 @@ import type { PanelChromeLike } from "./sidepanelBoot";
 import type { StorageArea } from "./tokenStore";
 import { loadScanUsage, scanUsageSince } from "./scanUsage";
 import { hasFailureCopy, isPageRefusal, providerOutcomes } from "./ui/failureMessages";
-
-/** The core calls the stored page rows are read through. */
-type RowsClient = Pick<CoreClient, "graphPage" | "graphTopics">;
 
 /** HTTP statuses the core answers when the stored sign-in is missing or expired. */
 const AUTH_STATUSES = [401, 403];
@@ -217,21 +215,6 @@ async function refreshEngineMissing(area: StorageArea | undefined, state: PanelS
   state.engineMissing = anyFailed ? await loadEngineMissing(area) : null;
 }
 
-/** True when the reply data carries the active page's fields. */
-function isScanPageInfo(data: unknown): data is ScanPageInfo {
-  if (typeof data !== "object" || data === null) return false;
-  const page = data as Partial<ScanPageInfo>;
-  return (
-    typeof page.pageKey === "string" &&
-    typeof page.url === "string" &&
-    typeof page.title === "string" &&
-    typeof page.text === "string"
-  );
-}
-
-/** Outcome of one stored-rows load: rows loaded, the load failed (the rows shown stay), or nothing was read. */
-type RowLoadResult = "loaded" | "failed" | "skipped";
-
 /** The scan handlers of the Scan tab: chunk scan, its strip actions, all over the panel state. */
 export function scanHandlers(deps: {
   api: Pick<PanelChromeLike, "runtime">;
@@ -255,11 +238,6 @@ export function scanHandlers(deps: {
   let storedRun = 0;
   /** Count of started scans: only the latest one shows its usage line. A stored-rows load does not count. */
   let scanRun = 0;
-  /** One row load in flight; null when none runs. */
-  let rowsInFlight: Promise<RowLoadResult> | null = null;
-  /** The single waiting row load behind the in-flight one; null when none waits. */
-  let rowsWaiting: Promise<RowLoadResult> | null = null;
-
   /** True while exam mode hides the stored rows: no row load runs. */
   const examOn = (): boolean => state.examMode === true || state.examReadFailed === true;
 
@@ -285,83 +263,8 @@ export function scanHandlers(deps: {
     }
   };
 
-  /**
-   * Reads the stored page rows (the page's graph view and the topic tree) once. A load of an older scan (a
-   * newer strip opened meanwhile) changes nothing. Exam mode reads nothing. A failed load keeps the rows
-   * already shown.
-   */
-  const loadPageRows = async (): Promise<RowLoadResult> => {
-    if (graph === undefined || examOn()) return "skipped";
-    const strip = state.stripRun;
-    let client: RowsClient | null = null;
-    try {
-      client = graph.client();
-    } catch {
-      return "failed";
-    }
-    if (client === null) return "skipped";
-    let pageKey: string | null = null;
-    try {
-      const reply = await api.runtime.sendMessage({ type: "panel:scanPage" });
-      // A refused page read fails the load; a reply without page fields means no page is known, which is no failure.
-      if (!reply.ok) return "failed";
-      pageKey = isScanPageInfo(reply.data) ? reply.data.pageKey : null;
-    } catch {
-      return "failed";
-    }
-    if (strip !== state.stripRun || examOn()) return "skipped";
-    if (pageKey === null) return "skipped";
-    try {
-      const topics = client.graphTopics().catch(() => [] as GraphTopicOut[]);
-      // A page with no stored graph answers 404 and loads as no concepts, as readStoredGraph reads it.
-      const graphPage = await client.graphPage(pageKey).catch((err: unknown) => {
-        if (err instanceof CoreHttpError && err.status === 404) return null;
-        throw err;
-      });
-      const graphTopics = await topics;
-      if (strip !== state.stripRun || examOn()) return "skipped";
-      if (graphPage === null) {
-        state.graph = null;
-        state.graphTopics = [];
-      } else {
-        state.graph = graphPage;
-        state.graphTopics = graphTopics;
-      }
-      draw();
-      return "loaded";
-    } catch {
-      return "failed";
-    }
-  };
-
-  /** Starts one row load and records it as the in-flight one. */
-  const startRowLoad = (): Promise<RowLoadResult> => {
-    const load = loadPageRows().finally(() => {
-      if (rowsInFlight === load) rowsInFlight = null;
-    });
-    rowsInFlight = load;
-    return load;
-  };
-
-  /**
-   * Queues one row load through the coalescing loader: one load in flight and at most one more waiting.
-   * The returned promise resolves with the result of a load that covers this request.
-   */
-  const queueRowLoad = (): Promise<RowLoadResult> => {
-    if (rowsInFlight === null) return startRowLoad();
-    if (rowsWaiting === null) {
-      let settle!: (result: RowLoadResult) => void;
-      const waiting = new Promise<RowLoadResult>((resolve) => {
-        settle = resolve;
-      });
-      rowsWaiting = waiting;
-      void rowsInFlight.then(() => {
-        rowsWaiting = null;
-        void startRowLoad().then(settle, () => settle("failed"));
-      });
-    }
-    return rowsWaiting;
-  };
+  /** The coalescing loader of the stored page rows: one load in flight, at most one waiting. */
+  const rowLoader = createRowLoader({ api, state, draw, graph, examOn });
 
   /** Records the ended scan for the jobs line: failed when the rows load or the scan failed, else done. */
   const recordScanEnd = (loadResult: RowLoadResult): void => {
@@ -388,7 +291,7 @@ export function scanHandlers(deps: {
    */
   const endScanIfFinal = (strip: number | undefined, loadResult: RowLoadResult): void => {
     const scan = state.scan;
-    if (scan === undefined || scan.panelOwned === true || rowsInFlight !== null || rowsWaiting !== null) return;
+    if (scan === undefined || scan.panelOwned === true || rowLoader.pending() !== null) return;
     const total = Math.max(0, ...scan.chunks.map((chunk) => chunk.total));
     if (scanEnded(scan.chunks.map((chunk) => chunk.state), total)) endScan(strip, loadResult);
   };
@@ -401,7 +304,7 @@ export function scanHandlers(deps: {
   const onScanProgress = (message: ScanProgressMessage): void => {
     if (state.scan?.running !== true) return;
     const strip = state.stripRun;
-    const load = message.state === "done" ? queueRowLoad() : (rowsWaiting ?? rowsInFlight);
+    const load = message.state === "done" ? rowLoader.queue() : rowLoader.pending();
     if (load === null) endScanIfFinal(strip, "skipped");
     else void load.then((result) => endScanIfFinal(strip, result));
   };
@@ -513,7 +416,7 @@ export function scanHandlers(deps: {
       // Only a scan whose parts failed with none done stored nothing new to load.
       const chunks = state.scan?.chunks ?? [];
       const nothingStored = chunks.some((chunk) => chunk.state === "failed") && !chunks.some((chunk) => chunk.state === "done");
-      const rows = statusNow === "idle" && !nothingStored ? await queueRowLoad() : ("skipped" as const);
+      const rows = statusNow === "idle" && !nothingStored ? await rowLoader.queue() : ("skipped" as const);
       endScan(strip, rows);
       if (area !== undefined && usageStart !== null) {
         const usageEnd = await loadScanUsage(area).catch(() => null);
@@ -530,7 +433,7 @@ export function scanHandlers(deps: {
         state.scan = { ...state.scan, running: false, stopped: true, cancelledScanIds };
       }
       // Stop loads what is stored.
-      void queueRowLoad();
+      void rowLoader.queue();
       draw();
       void (async () => {
         // The cancel reply names the stopped runs: a strip stopped before its first event learns their ids here.
@@ -572,7 +475,7 @@ export function scanHandlers(deps: {
           clearResolvedFatal(state);
           // A chunk retry that ends done reloads the stored rows; the panel's ended scan then reads its new outcome.
           const strip = state.stripRun;
-          const rows = await queueRowLoad();
+          const rows = await rowLoader.queue();
           const scan = state.scan;
           const ended = scan?.panelOwned === true && !scan.running && scan.stopped !== true;
           if (strip === state.stripRun && ended && state.status.kind === "idle" && state.scanFatal === undefined) recordScanEnd(rows);

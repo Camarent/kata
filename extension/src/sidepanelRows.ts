@@ -1,0 +1,126 @@
+import { CoreHttpError, type CoreClient, type GraphTopicOut } from "./coreClient";
+import type { ScanPageInfo } from "./messages";
+import type { PanelChromeLike } from "./sidepanelBoot";
+import type { PanelState } from "./sidepanelState";
+
+/** The core calls the stored page rows are read through. */
+export type RowsClient = Pick<CoreClient, "graphPage" | "graphTopics">;
+
+/** Outcome of one stored-rows load: rows loaded, the load failed (the rows shown stay), or nothing was read. */
+export type RowLoadResult = "loaded" | "failed" | "skipped";
+
+/** The coalescing row loader of one panel: at most one load in flight and one more waiting. */
+export interface RowLoader {
+  /**
+   * Queues one row load through the coalescing loader: one load in flight and at most one more waiting.
+   * The returned promise resolves with the result of a load that covers this request.
+   */
+  queue(): Promise<RowLoadResult>;
+  /** The waiting load, else the load in flight; null when no row load is pending. */
+  pending(): Promise<RowLoadResult> | null;
+}
+
+/** True when the reply data carries the active page's fields. */
+export function isScanPageInfo(data: unknown): data is ScanPageInfo {
+  if (typeof data !== "object" || data === null) return false;
+  const page = data as Partial<ScanPageInfo>;
+  return (
+    typeof page.pageKey === "string" &&
+    typeof page.url === "string" &&
+    typeof page.title === "string" &&
+    typeof page.text === "string"
+  );
+}
+
+/** Builds the row loader of one panel over its state; `graph` absent means no row is ever read. */
+export function createRowLoader(deps: {
+  api: Pick<PanelChromeLike, "runtime">;
+  state: PanelState;
+  draw: () => void;
+  graph: { client: () => RowsClient | null } | undefined;
+  /** True while exam mode hides the stored rows: no row load runs. */
+  examOn: () => boolean;
+}): RowLoader {
+  const { api, state, draw, graph, examOn } = deps;
+
+  /** One row load in flight; null when none runs. */
+  let rowsInFlight: Promise<RowLoadResult> | null = null;
+  /** The single waiting row load behind the in-flight one; null when none waits. */
+  let rowsWaiting: Promise<RowLoadResult> | null = null;
+
+  /**
+   * Reads the stored page rows (the page's graph view and the topic tree) once. A load of an older scan (a
+   * newer strip opened meanwhile) changes nothing. Exam mode reads nothing. A failed load keeps the rows
+   * already shown.
+   */
+  const loadPageRows = async (): Promise<RowLoadResult> => {
+    if (graph === undefined || examOn()) return "skipped";
+    const strip = state.stripRun;
+    let client: RowsClient | null = null;
+    try {
+      client = graph.client();
+    } catch {
+      return "failed";
+    }
+    if (client === null) return "skipped";
+    let pageKey: string | null = null;
+    try {
+      const reply = await api.runtime.sendMessage({ type: "panel:scanPage" });
+      // A refused page read fails the load; a reply without page fields means no page is known, which is no failure.
+      if (!reply.ok) return "failed";
+      pageKey = isScanPageInfo(reply.data) ? reply.data.pageKey : null;
+    } catch {
+      return "failed";
+    }
+    if (strip !== state.stripRun || examOn()) return "skipped";
+    if (pageKey === null) return "skipped";
+    try {
+      const topics = client.graphTopics().catch(() => [] as GraphTopicOut[]);
+      // A page with no stored graph answers 404 and loads as no concepts, as readStoredGraph reads it.
+      const graphPage = await client.graphPage(pageKey).catch((err: unknown) => {
+        if (err instanceof CoreHttpError && err.status === 404) return null;
+        throw err;
+      });
+      const graphTopics = await topics;
+      if (strip !== state.stripRun || examOn()) return "skipped";
+      if (graphPage === null) {
+        state.graph = null;
+        state.graphTopics = [];
+      } else {
+        state.graph = graphPage;
+        state.graphTopics = graphTopics;
+      }
+      draw();
+      return "loaded";
+    } catch {
+      return "failed";
+    }
+  };
+
+  /** Starts one row load and records it as the in-flight one. */
+  const startRowLoad = (): Promise<RowLoadResult> => {
+    const load = loadPageRows().finally(() => {
+      if (rowsInFlight === load) rowsInFlight = null;
+    });
+    rowsInFlight = load;
+    return load;
+  };
+
+  const queue = (): Promise<RowLoadResult> => {
+    if (rowsInFlight === null) return startRowLoad();
+    if (rowsWaiting === null) {
+      let settle!: (result: RowLoadResult) => void;
+      const waiting = new Promise<RowLoadResult>((resolve) => {
+        settle = resolve;
+      });
+      rowsWaiting = waiting;
+      void rowsInFlight.then(() => {
+        rowsWaiting = null;
+        void startRowLoad().then(settle, () => settle("failed"));
+      });
+    }
+    return rowsWaiting;
+  };
+
+  return { queue, pending: () => rowsWaiting ?? rowsInFlight };
+}
