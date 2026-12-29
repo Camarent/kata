@@ -52,15 +52,19 @@ class FakeEmbedder:
 
 
 class _ModelEmbedder:
-    """Wraps a sentence_transformers model; built only by load_embedder."""
+    """Wraps a sentence_transformers model; built only by load_embedder and load_match_embedder.
 
-    def __init__(self, model: Any, model_id: str) -> None:
+    `prefix` is put before each text before it is encoded.
+    """
+
+    def __init__(self, model: Any, model_id: str, prefix: str = "") -> None:
         self._model = model
+        self._prefix = prefix
         self.name = f"model:{model_id}"
         self.dimensions = int(model.get_sentence_embedding_dimension())
 
     def embed(self, texts: list[str]) -> list[list[float]]:
-        vectors = self._model.encode(texts)
+        vectors = self._model.encode([self._prefix + text for text in texts])
         return [[float(x) for x in vector] for vector in vectors]
 
 
@@ -84,13 +88,26 @@ def revision_setting(cfg: Config) -> str:
         return ""
 
 
-def _revision_kwargs(cfg: Config) -> dict[str, str]:
-    """Return the revision argument for SentenceTransformer when retrieval.revision is set.
+def _require_revision(revision: str, kind_key: str, revision_key: str) -> None:
+    """Raise ConfigError unless `revision` is set: an empty value would load an unpinned model.
 
-    An empty or missing value gives no argument, so the model loads its default revision.
+    The key names are for the message only.
     """
-    revision = revision_setting(cfg)
-    return {"revision": revision} if revision else {}
+    if not revision:
+        raise ConfigError(
+            f"{revision_key} must be set to a pinned model revision when "
+            f"{kind_key} = 'model'; an empty or missing value would load an unpinned model"
+        )
+
+
+def _sentence_transformers(kind_key: str) -> Any:
+    """Return the sentence_transformers module; RuntimeError when it is not installed. `kind_key` is for the message."""
+    try:
+        return importlib.import_module("sentence_transformers")
+    except ImportError as exc:
+        raise RuntimeError(
+            f"{kind_key} = 'model' needs the sentence_transformers package, which is not installed"
+        ) from exc
 
 
 def load_embedder(cfg: Config) -> Embedder:
@@ -99,18 +116,38 @@ def load_embedder(cfg: Config) -> Embedder:
     if kind == "fake":
         return FakeEmbedder(int(cfg.get("retrieval", "dimensions")))
     if kind == "model":
-        if not revision_setting(cfg):
-            raise ConfigError(
-                "retrieval.revision must be set to a pinned model revision when "
-                "retrieval.embedder = 'model'; an empty or missing value would load an unpinned model"
-            )
-        try:
-            st = importlib.import_module("sentence_transformers")
-        except ImportError as exc:
-            raise RuntimeError(
-                "retrieval.embedder = 'model' needs the sentence_transformers package, "
-                "which is not installed"
-            ) from exc
+        revision = revision_setting(cfg)
+        _require_revision(revision, "retrieval.embedder", "retrieval.revision")
+        st = _sentence_transformers("retrieval.embedder")
         model_id = str(cfg.get("retrieval", "model_name"))
-        return _ModelEmbedder(st.SentenceTransformer(model_id, **_revision_kwargs(cfg)), model_id)
+        return _ModelEmbedder(st.SentenceTransformer(model_id, revision=revision), model_id)
     raise ValueError(f"retrieval.embedder must be 'fake' or 'model', got {kind!r}")
+
+
+def load_match_embedder(cfg: Config) -> Embedder:
+    """Build the scan.match embedder from the [scan] match_embedder keys: 'fake' or 'model'.
+
+    'fake' is a FakeEmbedder at retrieval.dimensions. 'model' loads scan.match_embedder_model at the
+    pinned scan.match_embedder_revision, puts scan.match_embedder_prefix before each text, and raises
+    ConfigError when the model's width is not retrieval.dimensions.
+    """
+    kind = cfg.get("scan", "match_embedder")
+    dimensions = int(cfg.get("retrieval", "dimensions"))
+    if kind == "fake":
+        return FakeEmbedder(dimensions)
+    if kind == "model":
+        revision = str(cfg.get("scan", "match_embedder_revision"))
+        _require_revision(revision, "scan.match_embedder", "scan.match_embedder_revision")
+        st = _sentence_transformers("scan.match_embedder")
+        model_id = str(cfg.get("scan", "match_embedder_model"))
+        prefix = str(cfg.get("scan", "match_embedder_prefix"))
+        embedder = _ModelEmbedder(
+            st.SentenceTransformer(model_id, revision=revision), model_id, prefix
+        )
+        if embedder.dimensions != dimensions:
+            raise ConfigError(
+                f"scan.match_embedder_model {model_id!r} has {embedder.dimensions} dimensions, "
+                f"but retrieval.dimensions is {dimensions}"
+            )
+        return embedder
+    raise ValueError(f"scan.match_embedder must be 'fake' or 'model', got {kind!r}")

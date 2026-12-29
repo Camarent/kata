@@ -18,10 +18,10 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, Protocol
 
 import psycopg
-from kata_core.graph.concept_vectors import nearest, refresh_vector
+from kata_core.graph.concept_vectors import fill_missing_vectors, nearest, refresh_vector
 from kata_core.graph.identity import canonical_id, concept_name, same_name_ids
 from kata_core.graph.match_apply import HIGH_CONFIDENCE, apply_answer
-from kata_core.retrieval.embedder import Embedder, load_embedder, revision_setting
+from kata_core.retrieval.embedder import Embedder, load_match_embedder
 from kata_core.storage.concept_merges import is_rejected
 from kata_core.storage.provision import connect
 
@@ -55,8 +55,8 @@ EXACT_ENGINE = "exact-name"
 
 log = logging.getLogger(__name__)
 
-# Embedders this process built, keyed by the retrieval settings that choose them. Guarded by the lock.
-_EMBEDDERS: dict[tuple[str, str, int, str], Embedder] = {}
+# Embedders this process built, keyed by the [scan] match_embedder settings and the width. Guarded by the lock.
+_EMBEDDERS: dict[tuple[str, str, str, str, int], Embedder] = {}
 _EMBEDDERS_LOCK = threading.Lock()
 
 
@@ -90,6 +90,7 @@ def run_match(
     concept_id: int,
     k: int,
     prompt_version: str,
+    backfill_limit: int = 0,
 ) -> MatchRun:
     """Match `concept_id` against its k nearest candidates; return the candidate ids and the counts.
 
@@ -97,9 +98,11 @@ def run_match(
     merged `concept_id` would otherwise read a missing or stale vector of its canonical.
     A name hit (`concept_id` is already merged away) skips the model and returns no candidates. Then
     the exact-name step merges the same-named concepts of the topic without the model; when that
-    merges `concept_id` away the job ends the same way. Otherwise `nearest` runs after that step, so a
-    concept just merged is no candidate. A pair with an existing match question or the same canonical
-    concept is skipped. A judge failure or a reply with no answer line leaves the pair undecided.
+    merges `concept_id` away the job ends the same way. Otherwise `fill_missing_vectors` embeds up to
+    `backfill_limit` older concepts that have no vector from this embedder, and `nearest` runs after
+    that, so a concept just merged is no candidate. A pair with an existing match question or the
+    same canonical concept is skipped. A judge failure or a reply with no answer line leaves the
+    pair undecided.
     """
     with conn.transaction():
         canonical = canonical_id(conn, user_id, concept_id)
@@ -122,6 +125,7 @@ def run_match(
         if canonical_id(conn, user_id, concept_id) != concept_id:
             return MatchRun(candidates=(), counts=counts)
         first = _side(conn, user_id, concept_id)
+        fill_missing_vectors(conn, user_id, embedder, backfill_limit)
         candidate_ids = tuple(nearest(conn, user_id, embedder, concept_id, k))
     open_pairs: list[tuple[int, MatchSide]] = []
     for candidate_id in candidate_ids:
@@ -200,7 +204,16 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
     try:
         with connect(cfg, autocommit=True) as conn:
             user_id = _job_owner(conn, job.id)
-            run = run_match(conn, user_id, _embedder_for(cfg), judge, concept_id, k, PROMPT_VERSION)
+            run = run_match(
+                conn,
+                user_id,
+                _embedder_for(cfg),
+                judge,
+                concept_id,
+                k,
+                PROMPT_VERSION,
+                backfill_limit=int(cfg.get("scan", "match_backfill_limit")),
+            )
     except Exception as exc:  # noqa: BLE001 - a database or embedder failure, or a job with no owner row, fails this job
         log.warning("job %s failed while matching concept %s: %s", job.id, concept_id, exc)
         client.fail(job.id, reason_code(exc), failure_detail(exc))
@@ -246,17 +259,18 @@ def _job_owner(conn: psycopg.Connection[Any], job_id: int) -> int:
 
 
 def _embedder_for(cfg: Config) -> Embedder:
-    """The embedder for `cfg`: built on first use, then reused while the retrieval settings match."""
+    """The scan.match embedder for `cfg`: built on first use, then reused while its settings match."""
     key = (
-        str(cfg.get("retrieval", "embedder")),
-        str(cfg.get("retrieval", "model_name")),
+        str(cfg.get("scan", "match_embedder")),
+        str(cfg.get("scan", "match_embedder_model")),
+        str(cfg.get("scan", "match_embedder_revision")),
+        str(cfg.get("scan", "match_embedder_prefix")),
         int(cfg.get("retrieval", "dimensions")),
-        revision_setting(cfg),
     )
     with _EMBEDDERS_LOCK:
         embedder = _EMBEDDERS.get(key)
         if embedder is None:
-            embedder = load_embedder(cfg)
+            embedder = load_match_embedder(cfg)
             _EMBEDDERS[key] = embedder
         return embedder
 

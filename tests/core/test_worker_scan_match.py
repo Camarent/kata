@@ -547,7 +547,9 @@ def test_handle_posts_counts_as_output(
         )
         conn.commit()
     monkeypatch.setattr(scan_match_handler, "connect", lambda cfg, **kw: db.connect(**kw))
-    monkeypatch.setattr(scan_match_handler, "load_embedder", lambda cfg: FakeEmbedder(DIMENSIONS))
+    monkeypatch.setattr(
+        scan_match_handler, "load_match_embedder", lambda cfg: FakeEmbedder(DIMENSIONS)
+    )
     router = FakeRouter("ANSWER: related | confidence: high | reason: linked")
     client = FakeClient()
     job = Job(
@@ -599,7 +601,9 @@ def test_handle_fails_with_the_provider_reason_when_no_judge_call_ran(
         )
         conn.commit()
     monkeypatch.setattr(scan_match_handler, "connect", lambda cfg, **kw: db.connect(**kw))
-    monkeypatch.setattr(scan_match_handler, "load_embedder", lambda cfg: FakeEmbedder(DIMENSIONS))
+    monkeypatch.setattr(
+        scan_match_handler, "load_match_embedder", lambda cfg: FakeEmbedder(DIMENSIONS)
+    )
     error = ProviderError("no cloud key", code=NO_CLOUD_KEY_CODE)
     router = ProviderDownRouter(error)
     client = FakeClient()
@@ -628,7 +632,9 @@ def test_handle_fails_permanently_when_the_job_id_has_no_row(
         _refresh_all(conn, user_id, mitosis)
         conn.commit()
     monkeypatch.setattr(scan_match_handler, "connect", lambda cfg, **kw: db.connect(**kw))
-    monkeypatch.setattr(scan_match_handler, "load_embedder", lambda cfg: FakeEmbedder(DIMENSIONS))
+    monkeypatch.setattr(
+        scan_match_handler, "load_match_embedder", lambda cfg: FakeEmbedder(DIMENSIONS)
+    )
     client = FakeClient()
     # No jobs row has this id, so the owner cannot be read: the job fails with no retry code.
     job = Job(
@@ -675,7 +681,7 @@ def test_handle_builds_the_embedder_once_for_two_runs(
         return FakeEmbedder(DIMENSIONS)
 
     monkeypatch.setattr(scan_match_handler, "connect", lambda cfg, **kw: db.connect(**kw))
-    monkeypatch.setattr(scan_match_handler, "load_embedder", counting_load)
+    monkeypatch.setattr(scan_match_handler, "load_match_embedder", counting_load)
     client = FakeClient()
     job = Job(
         id=job_id,
@@ -692,17 +698,79 @@ def test_handle_builds_the_embedder_once_for_two_runs(
     assert len(loads) == 1
 
 
-def test_a_changed_revision_builds_a_new_embedder(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_handler_uses_the_match_embedder(
+    db: ScratchDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with db.connect() as conn:
+        source_id, topic_id, user_id = _setup(conn)
+        mitosis = _concept(conn, "Mitosis", topic_id)
+        _point(conn, user_id, mitosis, source_id)
+        _refresh_all(conn, user_id, mitosis)
+        job_id = enqueue(
+            conn, user_id, json.dumps({"concept_id": mitosis}), scan_match_handler.KIND
+        )
+        conn.commit()
+
+    stub = FakeEmbedder(DIMENSIONS)
+    stub.name = (
+        "match-stub:384"  # the stored vector's embedder name shows the handler used this one
+    )
+    monkeypatch.setattr(scan_match_handler, "connect", lambda cfg, **kw: db.connect(**kw))
+    monkeypatch.setattr(scan_match_handler, "load_match_embedder", lambda cfg: stub)
+    client = FakeClient()
+    job = Job(
+        id=job_id,
+        payload=json.dumps({"concept_id": mitosis}),
+        kind=scan_match_handler.KIND,
+        user_id=user_id,
+    )
+
+    scan_match_handler.handle(job, FakeRouter(""), client)  # type: ignore[arg-type]  # FakeClient stands in for CoreClient
+
+    assert client.failed == []
+    with db.connect() as conn:
+        names = _rows(
+            conn, "SELECT embedder FROM kg_concept_vectors WHERE concept_id = %s", (mitosis,)
+        )
+    assert ("match-stub:384",) in names
+
+
+def test_older_concept_becomes_a_candidate(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        source_id, topic_id, user_id = _setup(conn)
+        mitosis = _concept(conn, "Mitosis", topic_id)
+        division = _concept(conn, "Cell division", topic_id)
+        _point(conn, user_id, mitosis, source_id)
+        _point(conn, user_id, division, source_id)
+        refresh_vector(conn, user_id, FakeEmbedder(DIMENSIONS), mitosis)
+        judge = FakeJudge("ANSWER: new | confidence: high | reason: different concepts")
+
+        run = run_match(
+            conn,
+            user_id,
+            FakeEmbedder(DIMENSIONS),
+            judge,
+            mitosis,
+            5,
+            PROMPT_VERSION,
+            backfill_limit=32,
+        )
+
+        assert run.candidates == (division,)
+        assert judge.calls == [("Mitosis", ("Cell division",))]
+
+
+def test_a_changed_match_revision_builds_a_new_embedder(monkeypatch: pytest.MonkeyPatch) -> None:
     base = load_config()
-    retrieval = {**base.sections["retrieval"], "revision": "abc123"}
-    pinned = Config(sections={**base.sections, "retrieval": retrieval})
+    scan = {**base.sections["scan"], "match_embedder_revision": "abc123"}
+    pinned = Config(sections={**base.sections, "scan": scan})
     loads: list[str] = []
 
     def counting_load(cfg: Any) -> FakeEmbedder:
-        loads.append(str(cfg.get("retrieval", "revision")))
+        loads.append(str(cfg.get("scan", "match_embedder_revision")))
         return FakeEmbedder(DIMENSIONS)
 
-    monkeypatch.setattr(scan_match_handler, "load_embedder", counting_load)
+    monkeypatch.setattr(scan_match_handler, "load_match_embedder", counting_load)
 
     first = scan_match_handler._embedder_for(base)
     assert scan_match_handler._embedder_for(pinned) is not first

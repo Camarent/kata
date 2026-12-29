@@ -11,7 +11,13 @@ from typing import Any
 
 import psycopg
 
-from kata_core.graph.identity import canonical_id, concept_name, nearest_live
+from kata_core.graph.identity import (
+    _MERGED_AWAY,
+    CONCEPT_VISIBLE,
+    canonical_id,
+    concept_name,
+    nearest_live,
+)
 from kata_core.retrieval.embedder import Embedder
 
 VECTOR_DIMENSIONS = 384
@@ -56,6 +62,17 @@ def refresh_vector(
     if stored is not None and stored[0] == digest:
         return
     (vector,) = embedder.embed([text])
+    _store_vector(conn, concept_id, embedder.name, digest, vector)
+
+
+def _store_vector(
+    conn: psycopg.Connection[Any],
+    concept_id: int,
+    embedder_name: str,
+    digest: str,
+    vector: list[float],
+) -> None:
+    """Check the vector has VECTOR_DIMENSIONS values, then store it with its text hash."""
     if len(vector) != VECTOR_DIMENSIONS:
         raise ValueError(
             f"embedding of concept {concept_id} has the wrong size: "
@@ -66,8 +83,43 @@ def refresh_vector(
         "VALUES (%s, %s, %s, %s::vector) "
         "ON CONFLICT (concept_id, embedder) DO UPDATE "
         "SET text_hash = EXCLUDED.text_hash, embedding = EXCLUDED.embedding",
-        (concept_id, embedder.name, digest, vector),
+        (concept_id, embedder_name, digest, vector),
     )
+
+
+def fill_missing_vectors(
+    conn: psycopg.Connection[Any], user_id: int, embedder: Embedder, limit: int
+) -> int:
+    """Embed up to `limit` visible, unmerged concepts that have no vector from `embedder`; return how many.
+
+    The concepts are the lowest ids first. They are embedded in one batch, so nothing is embedded
+    when none is missing. Vectors from other embedders are left alone. Raises ValueError when
+    `limit` is negative.
+    """
+    if limit < 0:
+        raise ValueError(f"limit must not be negative, got {limit}")
+    if limit == 0:
+        return 0
+    rows = conn.execute(
+        "SELECT c.id FROM concepts c "
+        f"WHERE NOT {_MERGED_AWAY.format(c='c.id')} AND {CONCEPT_VISIBLE} "
+        "AND NOT EXISTS (SELECT 1 FROM kg_concept_vectors v "
+        "WHERE v.concept_id = c.id AND v.embedder = %(embedder)s) "
+        "ORDER BY c.id LIMIT %(limit)s",
+        {"user_id": user_id, "embedder": embedder.name, "limit": limit},
+    ).fetchall()
+    concept_ids = [int(row[0]) for row in rows]
+    if not concept_ids:
+        return 0
+    texts = [concept_text(conn, user_id, concept_id) for concept_id in concept_ids]
+    vectors = embedder.embed(texts)
+    if len(vectors) != len(concept_ids):
+        raise ValueError(
+            f"embedder returned {len(vectors)} vectors for {len(concept_ids)} concepts"
+        )
+    for concept_id, text, vector in zip(concept_ids, texts, vectors, strict=True):
+        _store_vector(conn, concept_id, embedder.name, text_hash(text), vector)
+    return len(concept_ids)
 
 
 def nearest(

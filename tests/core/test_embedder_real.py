@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 from kata_core.config import EXAMPLE_PATH, Config, ConfigError, load_config
-from kata_core.retrieval.embedder import _ModelEmbedder, load_embedder
+from kata_core.retrieval.embedder import _ModelEmbedder, load_embedder, load_match_embedder
 
 
 class StubModel:
@@ -101,3 +101,62 @@ def test_load_embedder_fake_embedder_loads_with_empty_revision() -> None:
 
     assert embedder.name == "fake:8"
     assert embedder.dimensions == 8
+
+
+def _match_config(
+    *, revision: str = "rev-1", prefix: str = "query: ", dimensions: int = 3
+) -> Config:
+    return Config(
+        sections={
+            "retrieval": {"dimensions": dimensions},
+            "scan": {
+                "match_embedder": "model",
+                "match_embedder_model": "stub-model",
+                "match_embedder_revision": revision,
+                "match_embedder_prefix": prefix,
+            },
+        }
+    )
+
+
+def test_match_embedder_reads_the_scan_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = _install_stub_sentence_transformers(monkeypatch)
+
+    embedder = load_match_embedder(_match_config())
+
+    assert calls == [("stub-model", {"revision": "rev-1"})]
+    assert embedder.name == "model:stub-model"
+    assert embedder.dimensions == 3
+
+
+def test_match_embedder_puts_the_prefix_before_each_text(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[list[str]] = []
+
+    class RecordingModel(StubModel):
+        def encode(self, texts: list[str]) -> list[list[float]]:
+            seen.append(list(texts))
+            return super().encode(texts)
+
+    stub = types.ModuleType("sentence_transformers")
+    setattr(stub, "SentenceTransformer", lambda model_id, **kwargs: RecordingModel(3))
+    monkeypatch.setitem(sys.modules, "sentence_transformers", stub)
+
+    load_match_embedder(_match_config(prefix="query: ")).embed(["ab", "cd"])
+
+    assert seen == [["query: ab", "query: cd"]]
+
+
+def test_match_embedder_refuses_an_empty_revision(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = _install_stub_sentence_transformers(monkeypatch)
+
+    with pytest.raises(ConfigError, match="scan.match_embedder_revision"):
+        load_match_embedder(_match_config(revision=""))
+
+    assert calls == []
+
+
+def test_match_embedder_refuses_a_model_of_another_width(monkeypatch: pytest.MonkeyPatch) -> None:
+    _install_stub_sentence_transformers(monkeypatch)
+
+    with pytest.raises(ConfigError, match="retrieval.dimensions is 4"):
+        load_match_embedder(_match_config(dimensions=4))
