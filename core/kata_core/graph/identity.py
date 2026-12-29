@@ -529,10 +529,12 @@ def add_name(
     name: str,
     source_id: int | None,
     kind: str,
+    owner_user_id: int | None = None,
 ) -> None:
     """Store `name` as a surface form of `concept_id` in concept_aliases, once.
 
-    A name whose norm equals the concept's own label norm is not stored.
+    `owner_user_id` None stores a shared alias; a user id stores a private alias visible only to
+    that user. A name whose norm equals the concept's own label norm is not stored.
     """
     norm_alias = norm(name)
     if not norm_alias:
@@ -544,9 +546,9 @@ def add_name(
         return
     conn.execute(
         "INSERT INTO concept_aliases (concept_id, topic_id, alias, owner_user_id) "
-        "VALUES (%s, %s, %s, NULL) "
+        "VALUES (%s, %s, %s, %s) "
         "ON CONFLICT (topic_id, lower(alias), coalesce(owner_user_id, 0)) DO NOTHING",
-        (concept_id, row[1], name),
+        (concept_id, row[1], name, owner_user_id),
     )
 
 

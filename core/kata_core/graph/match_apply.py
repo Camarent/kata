@@ -140,7 +140,7 @@ def _apply(
         model=model,
         prompt_version=prompt_version,
     )
-    add_name(conn, winner, loser_name, None, MERGED_NAME_KIND)
+    add_name(conn, winner, loser_name, None, MERGED_NAME_KIND, owner_user_id=user_id)
 
 
 def _decide_question(

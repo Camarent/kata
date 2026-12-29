@@ -9,8 +9,14 @@ from typing import Any
 
 import psycopg
 import pytest
-from kata_core.graph.concepts import upsert_source
-from kata_core.graph.identity import canonical_id, list_concept_merges, lookup_name
+from kata_core.graph.concepts import returned_id, upsert_source
+from kata_core.graph.identity import (
+    canonical_id,
+    ensure_concept,
+    ensure_topic_path,
+    list_concept_merges,
+    lookup_name,
+)
 from kata_core.graph.match_apply import (
     accept_question,
     apply_answer,
@@ -386,3 +392,34 @@ def test_apply_and_decide_leave_points_and_sources_untouched(db: ScratchDatabase
         after = [_rows(conn, sql) for sql in tables]
 
     assert after == before
+
+
+def test_merge_alias_of_private_concept_is_private_to_the_merging_user(
+    db: ScratchDatabase,
+) -> None:
+    with db.connect() as conn:
+        _, user_a = _setup(conn)
+        user_b = create_user(conn, "other-user")
+        shared_topic = ensure_topic_path(conn, ["Biology"])
+        shared = ensure_concept(conn, "Cell division", shared_topic, MODEL, PROMPT, None)
+        private = returned_id(
+            conn.execute(
+                "INSERT INTO concepts (topic_id, label, owner_user_id) VALUES (%s, %s, %s) "
+                "RETURNING id",
+                (shared_topic, "Mitosis", user_a),
+            ).fetchone()
+        )
+
+        apply_answer(conn, user_a, shared, private, "same", SURE, "q", MODEL, PROMPT)
+
+        owners = _rows(
+            conn,
+            "SELECT owner_user_id FROM concept_aliases WHERE concept_id = %s AND alias = %s",
+            (shared, "Mitosis"),
+        )
+        seen_by_a = lookup_name(conn, user_a, norm("Mitosis"))
+        seen_by_b = lookup_name(conn, user_b, norm("Mitosis"))
+
+    assert owners == [(user_a,)]
+    assert seen_by_a == shared
+    assert seen_by_b is None
