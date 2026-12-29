@@ -11,9 +11,8 @@ from __future__ import annotations
 from typing import Any
 
 import psycopg
-from kata_core.graph.concepts import add_name, concept_name, upsert_edge
-from kata_core.graph.merges import canonical_of, merge
-from kata_core.graph.versions import Entity
+from kata_core.graph.concepts import add_name, upsert_edge
+from kata_core.graph.identity import canonical_id, concept_name, merge_concepts
 
 ANSWERS: frozenset[str] = frozenset({"same", "example_of", "part_of", "requires", "related"})
 HIGH_CONFIDENCE: float = 0.8
@@ -22,11 +21,11 @@ ACCEPTED = "accepted"
 REJECTED = "rejected"
 MERGED_NAME_KIND = "match"
 _SAME = "same"
-_CONCEPT: Entity = "concept"
 
 
 def apply_answer(
     conn: psycopg.Connection[Any],
+    user_id: int,
     a_id: int,
     b_id: int,
     answer: str,
@@ -44,7 +43,7 @@ def apply_answer(
     """
     _check_pair(a_id, b_id, answer)
     if confidence >= HIGH_CONFIDENCE:
-        _apply(conn, a_id, b_id, answer, quote, model, prompt_version)
+        _apply(conn, user_id, a_id, b_id, answer, quote, model, prompt_version)
         return
     if _reverse_pair_rejected(conn, a_id, b_id):
         return
@@ -56,39 +55,20 @@ def apply_answer(
     )
 
 
-def accept_question(conn: psycopg.Connection[Any], question_id: int) -> None:
+def accept_question(conn: psycopg.Connection[Any], user_id: int, question_id: int) -> None:
     """Apply the answer of match question `question_id` and mark it accepted. Idempotent.
 
     Raises LookupError when the question does not exist, ValueError when it was rejected.
     """
-    _decide_question(conn, question_id, ACCEPTED)
+    _decide_question(conn, user_id, question_id, ACCEPTED)
 
 
-def reject_question(conn: psycopg.Connection[Any], question_id: int) -> None:
+def reject_question(conn: psycopg.Connection[Any], user_id: int, question_id: int) -> None:
     """Mark match question `question_id` rejected. Nothing is applied and the pair is never asked again.
 
     Raises LookupError when the question does not exist, ValueError when it was accepted.
     """
-    _decide_question(conn, question_id, REJECTED)
-
-
-def lookup_name(conn: psycopg.Connection[Any], norm: str) -> int | None:
-    """Return the canonical concept id whose name or stored alias has comparison form `norm`.
-
-    Reads only the database; returns None when no concept has that form or `norm` is empty.
-    """
-    if not norm:
-        return None
-    row = conn.execute(
-        "SELECT id FROM kg_concepts WHERE norm_name = %s ORDER BY id LIMIT 1", (norm,)
-    ).fetchone()
-    if row is None:
-        row = conn.execute(
-            "SELECT concept_id FROM kg_aliases WHERE norm_alias = %s ORDER BY id LIMIT 1", (norm,)
-        ).fetchone()
-    if row is None:
-        return None
-    return canonical_of(conn, _CONCEPT, int(row[0]))
+    _decide_question(conn, user_id, question_id, REJECTED)
 
 
 def _reverse_pair_rejected(conn: psycopg.Connection[Any], a_id: int, b_id: int) -> bool:
@@ -110,6 +90,7 @@ def _check_pair(a_id: int, b_id: int, answer: str) -> None:
 
 def _apply(
     conn: psycopg.Connection[Any],
+    user_id: int,
     a_id: int,
     b_id: int,
     answer: str,
@@ -117,8 +98,8 @@ def _apply(
     model: str,
     prompt_version: str,
 ) -> None:
-    a_canonical = canonical_of(conn, _CONCEPT, a_id)
-    b_canonical = canonical_of(conn, _CONCEPT, b_id)
+    a_canonical = canonical_id(conn, user_id, a_id)
+    b_canonical = canonical_id(conn, user_id, b_id)
     if answer != _SAME:
         upsert_edge(
             conn,
@@ -133,13 +114,12 @@ def _apply(
         return
     if a_canonical == b_canonical:
         return
-    loser_name = concept_name(conn, b_canonical)
-    merge(
+    loser_name = concept_name(conn, user_id, b_canonical)
+    merge_concepts(
         conn,
-        _CONCEPT,
+        None,  # no actor: match merges recorded none before this refactor
         a_canonical,
         b_canonical,
-        None,
         quote=quote,
         model=model,
         prompt_version=prompt_version,
@@ -147,7 +127,9 @@ def _apply(
     add_name(conn, a_canonical, loser_name, None, MERGED_NAME_KIND)
 
 
-def _decide_question(conn: psycopg.Connection[Any], question_id: int, state: str) -> None:
+def _decide_question(
+    conn: psycopg.Connection[Any], user_id: int, question_id: int, state: str
+) -> None:
     row = conn.execute(
         "SELECT from_concept_id, to_concept_id, answer, quote, model, prompt_version, state "
         "FROM kg_match_questions WHERE id = %s",
@@ -163,5 +145,5 @@ def _decide_question(conn: psycopg.Connection[Any], question_id: int, state: str
             f"match question {question_id} is {current}; only an open question can be decided"
         )
     if state == ACCEPTED:
-        _apply(conn, int(from_id), int(to_id), str(answer), quote, model, prompt_version)
+        _apply(conn, user_id, int(from_id), int(to_id), str(answer), quote, model, prompt_version)
     conn.execute("UPDATE kg_match_questions SET state = %s WHERE id = %s", (state, question_id))

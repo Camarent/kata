@@ -10,10 +10,10 @@ from typing import Any
 import psycopg
 import pytest
 from kata_core.graph.concepts import upsert_concept, upsert_source, upsert_topic_path
+from kata_core.graph.identity import lookup_name
 from kata_core.graph.match_apply import (
     accept_question,
     apply_answer,
-    lookup_name,
     reject_question,
 )
 from kata_core.graph.merges import canonical_of
@@ -48,22 +48,22 @@ def _rows(
 
 def test_same_at_high_confidence_merges_loser_into_canonical(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        _, topic_id, _ = _setup(conn)
+        _, topic_id, user_id = _setup(conn)
         mitosis = _concept(conn, "Mitosis", topic_id)
         division = _concept(conn, "Cell division", topic_id)
 
-        apply_answer(conn, mitosis, division, "same", SURE, "a quote", MODEL, PROMPT)
+        apply_answer(conn, user_id, mitosis, division, "same", SURE, "a quote", MODEL, PROMPT)
 
         assert canonical_of(conn, "concept", division) == mitosis
 
 
 def test_same_merge_records_quote_model_and_prompt_version(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        _, topic_id, _ = _setup(conn)
+        _, topic_id, user_id = _setup(conn)
         mitosis = _concept(conn, "Mitosis", topic_id)
         division = _concept(conn, "Cell division", topic_id)
 
-        apply_answer(conn, mitosis, division, "same", SURE, "a quote", MODEL, PROMPT)
+        apply_answer(conn, user_id, mitosis, division, "same", SURE, "a quote", MODEL, PROMPT)
         merges = _rows(
             conn,
             "SELECT quote, model, prompt_version FROM kg_merges WHERE merged_id = %s",
@@ -75,11 +75,11 @@ def test_same_merge_records_quote_model_and_prompt_version(db: ScratchDatabase) 
 
 def test_same_merge_adds_loser_name_to_name_table(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        _, topic_id, _ = _setup(conn)
+        _, topic_id, user_id = _setup(conn)
         mitosis = _concept(conn, "Mitosis", topic_id)
         division = _concept(conn, "Cell division", topic_id)
 
-        apply_answer(conn, mitosis, division, "same", SURE, "q", MODEL, PROMPT)
+        apply_answer(conn, user_id, mitosis, division, "same", SURE, "q", MODEL, PROMPT)
         aliases = _rows(
             conn, "SELECT alias, kind FROM kg_aliases WHERE concept_id = %s", (mitosis,)
         )
@@ -92,11 +92,11 @@ def test_non_same_answer_at_high_confidence_upserts_edge_without_merge(
     db: ScratchDatabase, answer: str
 ) -> None:
     with db.connect() as conn:
-        _, topic_id, _ = _setup(conn)
+        _, topic_id, user_id = _setup(conn)
         mitosis = _concept(conn, "Mitosis", topic_id)
         cells = _concept(conn, "Cells", topic_id)
 
-        apply_answer(conn, mitosis, cells, answer, SURE, "edge quote", MODEL, PROMPT)
+        apply_answer(conn, user_id, mitosis, cells, answer, SURE, "edge quote", MODEL, PROMPT)
         edges = _rows(
             conn, "SELECT from_concept_id, to_concept_id, kind, quote, status FROM kg_edges"
         )
@@ -110,12 +110,12 @@ def test_low_confidence_inserts_one_open_question_and_changes_nothing_else(
     db: ScratchDatabase,
 ) -> None:
     with db.connect() as conn:
-        _, topic_id, _ = _setup(conn)
+        _, topic_id, user_id = _setup(conn)
         mitosis = _concept(conn, "Mitosis", topic_id)
         division = _concept(conn, "Cell division", topic_id)
         before = _rows(conn, "SELECT id, merged_into FROM kg_concepts ORDER BY id")
 
-        apply_answer(conn, mitosis, division, "same", UNSURE, "q", MODEL, PROMPT)
+        apply_answer(conn, user_id, mitosis, division, "same", UNSURE, "q", MODEL, PROMPT)
         questions = _rows(
             conn, "SELECT from_concept_id, to_concept_id, answer, state FROM kg_match_questions"
         )
@@ -131,13 +131,13 @@ def test_low_confidence_inserts_one_open_question_and_changes_nothing_else(
 
 def test_accept_question_applies_the_answer(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        _, topic_id, _ = _setup(conn)
+        _, topic_id, user_id = _setup(conn)
         mitosis = _concept(conn, "Mitosis", topic_id)
         division = _concept(conn, "Cell division", topic_id)
-        apply_answer(conn, mitosis, division, "same", UNSURE, "q", MODEL, PROMPT)
+        apply_answer(conn, user_id, mitosis, division, "same", UNSURE, "q", MODEL, PROMPT)
         question_id = _rows(conn, "SELECT id FROM kg_match_questions")[0][0]
 
-        accept_question(conn, question_id)
+        accept_question(conn, user_id, question_id)
 
         assert canonical_of(conn, "concept", division) == mitosis
         state = _rows(conn, "SELECT state FROM kg_match_questions WHERE id = %s", (question_id,))
@@ -146,13 +146,13 @@ def test_accept_question_applies_the_answer(db: ScratchDatabase) -> None:
 
 def test_reject_question_marks_rejected_and_applies_nothing(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        _, topic_id, _ = _setup(conn)
+        _, topic_id, user_id = _setup(conn)
         mitosis = _concept(conn, "Mitosis", topic_id)
         division = _concept(conn, "Cell division", topic_id)
-        apply_answer(conn, mitosis, division, "same", UNSURE, "q", MODEL, PROMPT)
+        apply_answer(conn, user_id, mitosis, division, "same", UNSURE, "q", MODEL, PROMPT)
         question_id = _rows(conn, "SELECT id FROM kg_match_questions")[0][0]
 
-        reject_question(conn, question_id)
+        reject_question(conn, user_id, question_id)
 
         assert canonical_of(conn, "concept", division) == division
         state = _rows(conn, "SELECT state FROM kg_match_questions WHERE id = %s", (question_id,))
@@ -161,14 +161,14 @@ def test_reject_question_marks_rejected_and_applies_nothing(db: ScratchDatabase)
 
 def test_rejected_pair_is_never_asked_again(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        _, topic_id, _ = _setup(conn)
+        _, topic_id, user_id = _setup(conn)
         mitosis = _concept(conn, "Mitosis", topic_id)
         division = _concept(conn, "Cell division", topic_id)
-        apply_answer(conn, mitosis, division, "same", UNSURE, "q", MODEL, PROMPT)
+        apply_answer(conn, user_id, mitosis, division, "same", UNSURE, "q", MODEL, PROMPT)
         question_id = _rows(conn, "SELECT id FROM kg_match_questions")[0][0]
-        reject_question(conn, question_id)
+        reject_question(conn, user_id, question_id)
 
-        apply_answer(conn, mitosis, division, "same", UNSURE, "q again", MODEL, PROMPT)
+        apply_answer(conn, user_id, mitosis, division, "same", UNSURE, "q again", MODEL, PROMPT)
         questions = _rows(conn, "SELECT answer, state FROM kg_match_questions")
 
     assert questions == [("same", "rejected")]
@@ -176,14 +176,14 @@ def test_rejected_pair_is_never_asked_again(db: ScratchDatabase) -> None:
 
 def test_reverse_pair_of_rejected_same_is_never_asked_again(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        _, topic_id, _ = _setup(conn)
+        _, topic_id, user_id = _setup(conn)
         mitosis = _concept(conn, "Mitosis", topic_id)
         division = _concept(conn, "Cell division", topic_id)
-        apply_answer(conn, mitosis, division, "same", UNSURE, "q", MODEL, PROMPT)
+        apply_answer(conn, user_id, mitosis, division, "same", UNSURE, "q", MODEL, PROMPT)
         question_id = _rows(conn, "SELECT id FROM kg_match_questions")[0][0]
-        reject_question(conn, question_id)
+        reject_question(conn, user_id, question_id)
 
-        apply_answer(conn, division, mitosis, "same", UNSURE, "q again", MODEL, PROMPT)
+        apply_answer(conn, user_id, division, mitosis, "same", UNSURE, "q again", MODEL, PROMPT)
         questions = _rows(conn, "SELECT answer, state FROM kg_match_questions")
 
     assert questions == [("same", "rejected")]
@@ -191,12 +191,12 @@ def test_reverse_pair_of_rejected_same_is_never_asked_again(db: ScratchDatabase)
 
 def test_reverse_pair_of_open_same_still_queues_low_confidence_answer(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        _, topic_id, _ = _setup(conn)
+        _, topic_id, user_id = _setup(conn)
         mitosis = _concept(conn, "Mitosis", topic_id)
         division = _concept(conn, "Cell division", topic_id)
-        apply_answer(conn, division, mitosis, "same", UNSURE, "q", MODEL, PROMPT)
+        apply_answer(conn, user_id, division, mitosis, "same", UNSURE, "q", MODEL, PROMPT)
 
-        apply_answer(conn, mitosis, division, "same", UNSURE, "q again", MODEL, PROMPT)
+        apply_answer(conn, user_id, mitosis, division, "same", UNSURE, "q again", MODEL, PROMPT)
         questions = _rows(
             conn, "SELECT from_concept_id, to_concept_id, answer, state FROM kg_match_questions"
         )
@@ -209,37 +209,40 @@ def test_reverse_pair_of_open_same_still_queues_low_confidence_answer(db: Scratc
 
 def test_deciding_missing_question_raises_lookup_error(db: ScratchDatabase) -> None:
     with db.connect() as conn:
+        _, _, user_id = _setup(conn)
         with pytest.raises(LookupError, match="does not exist"):
-            accept_question(conn, 999_999)
+            accept_question(conn, user_id, 999_999)
         with pytest.raises(LookupError, match="does not exist"):
-            reject_question(conn, 999_999)
+            reject_question(conn, user_id, 999_999)
 
 
 def test_rejecting_accepted_question_raises_value_error(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        _, topic_id, _ = _setup(conn)
+        _, topic_id, user_id = _setup(conn)
         mitosis = _concept(conn, "Mitosis", topic_id)
         division = _concept(conn, "Cell division", topic_id)
-        apply_answer(conn, mitosis, division, "same", UNSURE, "q", MODEL, PROMPT)
+        apply_answer(conn, user_id, mitosis, division, "same", UNSURE, "q", MODEL, PROMPT)
         question_id = _rows(conn, "SELECT id FROM kg_match_questions")[0][0]
-        accept_question(conn, question_id)
+        accept_question(conn, user_id, question_id)
 
         with pytest.raises(ValueError, match="only an open question can be decided"):
-            reject_question(conn, question_id)
+            reject_question(conn, user_id, question_id)
         state = _rows(conn, "SELECT state FROM kg_match_questions WHERE id = %s", (question_id,))
     assert state == [("accepted",)]
 
 
 def test_reverse_pair_of_rejected_example_of_is_never_asked_again(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        _, topic_id, _ = _setup(conn)
+        _, topic_id, user_id = _setup(conn)
         mitosis = _concept(conn, "Mitosis", topic_id)
         division = _concept(conn, "Cell division", topic_id)
-        apply_answer(conn, mitosis, division, "example_of", UNSURE, "q", MODEL, PROMPT)
+        apply_answer(conn, user_id, mitosis, division, "example_of", UNSURE, "q", MODEL, PROMPT)
         question_id = _rows(conn, "SELECT id FROM kg_match_questions")[0][0]
-        reject_question(conn, question_id)
+        reject_question(conn, user_id, question_id)
 
-        apply_answer(conn, division, mitosis, "example_of", UNSURE, "q again", MODEL, PROMPT)
+        apply_answer(
+            conn, user_id, division, mitosis, "example_of", UNSURE, "q again", MODEL, PROMPT
+        )
         questions = _rows(conn, "SELECT answer, state FROM kg_match_questions")
 
     assert questions == [("example_of", "rejected")]
@@ -247,33 +250,33 @@ def test_reverse_pair_of_rejected_example_of_is_never_asked_again(db: ScratchDat
 
 def test_lookup_name_resolves_exact_repeat_of_concept_name(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        _, topic_id, _ = _setup(conn)
+        _, topic_id, user_id = _setup(conn)
         mitosis = _concept(conn, "Mitosis", topic_id)
 
-        found = lookup_name(conn, norm("  MITOSIS "))
+        found = lookup_name(conn, user_id, norm("  MITOSIS "))
 
     assert found == mitosis
 
 
 def test_lookup_name_resolves_stored_alias_to_canonical_concept(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        _, topic_id, _ = _setup(conn)
+        _, topic_id, user_id = _setup(conn)
         mitosis = _concept(conn, "Mitosis", topic_id)
         division = _concept(conn, "Cell division", topic_id)
-        apply_answer(conn, mitosis, division, "same", SURE, "q", MODEL, PROMPT)
+        apply_answer(conn, user_id, mitosis, division, "same", SURE, "q", MODEL, PROMPT)
 
-        found = lookup_name(conn, norm("Cell division"))
+        found = lookup_name(conn, user_id, norm("Cell division"))
 
     assert found == mitosis
 
 
 def test_lookup_name_returns_none_for_unknown_or_empty_name(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        _, topic_id, _ = _setup(conn)
+        _, topic_id, user_id = _setup(conn)
         _concept(conn, "Mitosis", topic_id)
 
-        unknown = lookup_name(conn, norm("Photosynthesis"))
-        empty = lookup_name(conn, "")
+        unknown = lookup_name(conn, user_id, norm("Photosynthesis"))
+        empty = lookup_name(conn, user_id, "")
 
     assert unknown is None
     assert empty is None
@@ -281,21 +284,21 @@ def test_lookup_name_returns_none_for_unknown_or_empty_name(db: ScratchDatabase)
 
 def test_same_concept_pair_is_refused(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        _, topic_id, _ = _setup(conn)
+        _, topic_id, user_id = _setup(conn)
         mitosis = _concept(conn, "Mitosis", topic_id)
 
         with pytest.raises(ValueError, match="cannot be matched with itself"):
-            apply_answer(conn, mitosis, mitosis, "related", SURE, "q", MODEL, PROMPT)
+            apply_answer(conn, user_id, mitosis, mitosis, "related", SURE, "q", MODEL, PROMPT)
 
 
 def test_unknown_answer_is_refused(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        _, topic_id, _ = _setup(conn)
+        _, topic_id, user_id = _setup(conn)
         mitosis = _concept(conn, "Mitosis", topic_id)
         division = _concept(conn, "Cell division", topic_id)
 
         with pytest.raises(ValueError, match="is not one of"):
-            apply_answer(conn, mitosis, division, "maybe", SURE, "q", MODEL, PROMPT)
+            apply_answer(conn, user_id, mitosis, division, "maybe", SURE, "q", MODEL, PROMPT)
 
 
 def _snapshot(conn: psycopg.Connection[Any]) -> dict[str, list[tuple[Any, ...]]]:
@@ -316,21 +319,23 @@ def _snapshot(conn: psycopg.Connection[Any]) -> dict[str, list[tuple[Any, ...]]]
     }
 
 
-def _simulated_rescan(conn: psycopg.Connection[Any], topic_id: int) -> list[int | None]:
+def _simulated_rescan(
+    conn: psycopg.Connection[Any], user_id: int, topic_id: int
+) -> list[int | None]:
     """Scan the same names again, as a second pass over the same page would.
 
     Each name is looked up first, as a rescan does, then upserted. Returns the lookup results.
     """
     resolved: list[int | None] = []
     for name in ("Mitosis", "Cell division", "Cells"):
-        resolved.append(lookup_name(conn, norm(name)))
+        resolved.append(lookup_name(conn, user_id, norm(name)))
         _concept(conn, name, topic_id)
     return resolved
 
 
 def test_applying_twice_and_rescanning_changes_nothing_after_first_run(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        _, topic_id, _ = _setup(conn)
+        _, topic_id, user_id = _setup(conn)
         mitosis = _concept(conn, "Mitosis", topic_id)
         division = _concept(conn, "Cell division", topic_id)
         cells = _concept(conn, "Cells", topic_id)
@@ -340,13 +345,13 @@ def test_applying_twice_and_rescanning_changes_nothing_after_first_run(db: Scrat
             (division, cells, "related", UNSURE),
         ]
         for a_id, b_id, answer, confidence in answers:
-            apply_answer(conn, a_id, b_id, answer, confidence, "q", MODEL, PROMPT)
-        first_resolved = _simulated_rescan(conn, topic_id)
+            apply_answer(conn, user_id, a_id, b_id, answer, confidence, "q", MODEL, PROMPT)
+        first_resolved = _simulated_rescan(conn, user_id, topic_id)
         first = _snapshot(conn)
 
         for a_id, b_id, answer, confidence in answers:
-            apply_answer(conn, a_id, b_id, answer, confidence, "q", MODEL, PROMPT)
-        second_resolved = _simulated_rescan(conn, topic_id)
+            apply_answer(conn, user_id, a_id, b_id, answer, confidence, "q", MODEL, PROMPT)
+        second_resolved = _simulated_rescan(conn, user_id, topic_id)
         second = _snapshot(conn)
 
     expected = [mitosis, mitosis, cells]
@@ -380,11 +385,11 @@ def test_apply_and_decide_leave_points_and_sources_untouched(db: ScratchDatabase
         )
         before = [_rows(conn, sql) for sql in tables]
 
-        apply_answer(conn, mitosis, division, "same", SURE, "q", MODEL, PROMPT)
-        apply_answer(conn, mitosis, cells, "part_of", SURE, "q", MODEL, PROMPT)
-        apply_answer(conn, cells, division, "related", UNSURE, "q", MODEL, PROMPT)
+        apply_answer(conn, user_id, mitosis, division, "same", SURE, "q", MODEL, PROMPT)
+        apply_answer(conn, user_id, mitosis, cells, "part_of", SURE, "q", MODEL, PROMPT)
+        apply_answer(conn, user_id, cells, division, "related", UNSURE, "q", MODEL, PROMPT)
         question_id = _rows(conn, "SELECT id FROM kg_match_questions")[0][0]
-        accept_question(conn, question_id)
+        accept_question(conn, user_id, question_id)
         after = [_rows(conn, sql) for sql in tables]
 
     assert after == before

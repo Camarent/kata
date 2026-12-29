@@ -19,7 +19,8 @@ from typing import TYPE_CHECKING, Any, Protocol
 import psycopg
 from kata_core.graph.concept_vectors import nearest, refresh_vector
 from kata_core.graph.concepts import concept_name
-from kata_core.graph.match_apply import HIGH_CONFIDENCE, apply_answer, lookup_name
+from kata_core.graph.identity import lookup_name
+from kata_core.graph.match_apply import HIGH_CONFIDENCE, apply_answer
 from kata_core.graph.merges import canonical_of
 from kata_core.graph.normalise import norm
 from kata_core.retrieval.embedder import Embedder, load_embedder, revision_setting
@@ -80,6 +81,7 @@ class MatchRun:
 
 def run_match(
     conn: psycopg.Connection[Any],
+    user_id: int,
     embedder: Embedder,
     judge: Judge,
     concept_id: int,
@@ -99,7 +101,7 @@ def run_match(
         canonical = canonical_of(conn, "concept", concept_id)
         # nearest reads the canonical concept's stored vector, so that is the one to refresh.
         refresh_vector(conn, embedder, canonical)
-        hit = lookup_name(conn, norm(concept_name(conn, concept_id)))
+        hit = lookup_name(conn, user_id, norm(concept_name(conn, concept_id)))
         name_hit = hit is not None and hit != concept_id
         first = None if name_hit else _side(conn, concept_id)
         candidate_ids = () if name_hit else tuple(nearest(conn, embedder, concept_id, k))
@@ -147,6 +149,7 @@ def run_match(
                 continue
             apply_answer(
                 conn,
+                user_id,
                 a_id,
                 b_id,
                 answer.label,
@@ -163,6 +166,7 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
     """Match one scanned concept of a leased job and post the counts as its output, or fail the job."""
     try:
         concept_id = _concept_id(job)
+        user_id = _user_id(job)
     except Exception as exc:  # noqa: BLE001 - a bad payload fails this job, not the worker
         log.warning("job %s failed while reading its payload: %s", job.id, exc)
         client.fail(job.id, reason_code(exc), failure_detail(exc))
@@ -183,7 +187,7 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
 
     try:
         with connect(cfg, autocommit=True) as conn:
-            run = run_match(conn, _embedder_for(cfg), judge, concept_id, k, PROMPT_VERSION)
+            run = run_match(conn, user_id, _embedder_for(cfg), judge, concept_id, k, PROMPT_VERSION)
     except Exception as exc:  # noqa: BLE001 - a database or embedder failure fails this job
         log.warning("job %s failed while matching concept %s: %s", job.id, concept_id, exc)
         client.fail(job.id, reason_code(exc), failure_detail(exc))
@@ -215,6 +219,13 @@ def _concept_id(job: Job) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
         raise TypeError("scan.match payload needs a concept_id of at least 1")
     return value
+
+
+def _user_id(job: Job) -> int:
+    """The user the job belongs to. Raise TypeError when the job carries no user id."""
+    if job.user_id is None:
+        raise TypeError("scan.match job needs a user_id")
+    return job.user_id
 
 
 def _embedder_for(cfg: Config) -> Embedder:

@@ -13,6 +13,7 @@ from typing import Any
 import psycopg
 
 from kata_core.graph.concepts import canonical_concept_id, concept_name as _concept_name
+from kata_core.graph.merges import merge as _merge_rows, undo_merge as _undo_merge_row
 from kata_core.graph.points import set_row_trust
 
 
@@ -113,3 +114,96 @@ def set_trust(conn: psycopg.Connection[Any], user_id: int, concept_id: int, trus
 def lock_concept(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> None:
     """Lock the concept row until the transaction ends, so concurrent reviews run one after the other."""
     conn.execute("SELECT 1 FROM kg_concepts WHERE id = %s FOR UPDATE", (concept_id,)).fetchone()
+
+
+def lookup_name(conn: psycopg.Connection[Any], user_id: int, norm: str) -> int | None:
+    """Return the canonical concept id whose name or stored alias has comparison form `norm`.
+
+    Returns None when no concept has that form or `norm` is empty. A name matching a concept row
+    wins over an alias; the lowest id of each kind is used.
+    """
+    if not norm:
+        return None
+    row = conn.execute(
+        "SELECT id FROM kg_concepts WHERE norm_name = %s ORDER BY id LIMIT 1", (norm,)
+    ).fetchone()
+    if row is None:
+        row = conn.execute(
+            "SELECT concept_id FROM kg_aliases WHERE norm_alias = %s ORDER BY id LIMIT 1", (norm,)
+        ).fetchone()
+    if row is None:
+        return None
+    return canonical_id(conn, user_id, int(row[0]))
+
+
+def merge_concepts(
+    conn: psycopg.Connection[Any],
+    user_id: int | None,
+    canonical: int,
+    merged: int,
+    *,
+    quote: str | None = None,
+    model: str | None = None,
+    prompt_version: str | None = None,
+) -> int:
+    """Merge concept `merged` into `canonical` and return the merge id. Refusals as in the merges module.
+
+    `user_id` is the actor recorded on the version row; None records no actor (the match apply path,
+    as before). The answer fields store NULL when None.
+    """
+    return _merge_rows(
+        conn,
+        "concept",
+        canonical,
+        merged,
+        user_id,
+        quote=quote,
+        model=model,
+        prompt_version=prompt_version,
+    )
+
+
+def undo_concept_merge(conn: psycopg.Connection[Any], user_id: int, merge_id: int) -> None:
+    """Undo concept merge `merge_id`; `user_id` is the actor recorded. Idempotent.
+
+    Raises LookupError when no concept merge has `merge_id`.
+    """
+    _undo_merge_row(conn, "concept", merge_id, user_id)
+
+
+def list_concept_merges(
+    conn: psycopg.Connection[Any], user_id: int, concept_id: int
+) -> list[dict[str, Any]]:
+    """Return every concept merge that touches `concept_id`, active or undone, newest first."""
+    rows = conn.execute(
+        "SELECT id, canonical_id, merged_id, quote, model, prompt_version, undone_at "
+        "FROM kg_merges WHERE entity = 'concept' AND (canonical_id = %s OR merged_id = %s) "
+        "ORDER BY id DESC",
+        (concept_id, concept_id),
+    ).fetchall()
+    return [_merge_row(row) for row in rows]
+
+
+def get_concept_merge(
+    conn: psycopg.Connection[Any], user_id: int, merge_id: int
+) -> dict[str, Any] | None:
+    """Return the concept merge `merge_id`, or None when no concept merge has that id."""
+    row = conn.execute(
+        "SELECT id, canonical_id, merged_id, quote, model, prompt_version, undone_at "
+        "FROM kg_merges WHERE entity = 'concept' AND id = %s",
+        (merge_id,),
+    ).fetchone()
+    return None if row is None else _merge_row(row)
+
+
+def _merge_row(row: tuple[Any, ...]) -> dict[str, Any]:
+    merge_id, canonical_id_, merged_id, quote, model, prompt_version, undone_at = row
+    return {
+        "id": int(merge_id),
+        "canonical_id": int(canonical_id_),
+        "merged_id": int(merged_id),
+        "quote": quote,
+        "model": model,
+        "prompt_version": prompt_version,
+        "undone": undone_at is not None,
+    }

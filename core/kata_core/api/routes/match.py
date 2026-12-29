@@ -18,14 +18,14 @@ from pydantic import BaseModel
 
 from kata_core.api.deps import Conn, current_user
 from kata_core.auth.service import UserContext
-from kata_core.graph.match_apply import accept_question, reject_question
-from kata_core.graph.match_reads import (
+from kata_core.graph.identity import (
     concept_exists,
-    get_merge,
+    get_concept_merge,
     list_concept_merges,
-    list_open_questions,
+    undo_concept_merge,
 )
-from kata_core.graph.merges import undo_merge
+from kata_core.graph.match_apply import accept_question, reject_question
+from kata_core.graph.match_reads import list_open_questions
 
 router = APIRouter(prefix="/v1/graph")
 
@@ -77,7 +77,7 @@ def get_match_questions(ctx: Caller, conn: Conn) -> list[dict[str, Any]]:
 )
 def post_accept_question(question_id: int, ctx: Caller, conn: Conn) -> dict[str, Any]:
     """Apply the answer of an open question and mark it accepted. Accepting twice is a no-op."""
-    _decide(lambda: accept_question(conn, question_id))
+    _decide(lambda: accept_question(conn, ctx.user_id, question_id))
     return {"id": question_id, "state": "accepted"}
 
 
@@ -91,7 +91,7 @@ def post_accept_question(question_id: int, ctx: Caller, conn: Conn) -> dict[str,
 )
 def post_reject_question(question_id: int, ctx: Caller, conn: Conn) -> dict[str, Any]:
     """Mark an open question rejected. Nothing is applied. Rejecting twice is a no-op."""
-    _decide(lambda: reject_question(conn, question_id))
+    _decide(lambda: reject_question(conn, ctx.user_id, question_id))
     return {"id": question_id, "state": "rejected"}
 
 
@@ -112,9 +112,9 @@ def _decide(decide: Callable[[], None]) -> None:
 )
 def get_concept_merges(concept_id: int, ctx: Caller, conn: Conn) -> list[dict[str, Any]]:
     """Every merge that touches the concept, active or undone, newest first."""
-    if not concept_exists(conn, concept_id):
+    if not concept_exists(conn, ctx.user_id, concept_id):
         raise HTTPException(status_code=404, detail=CONCEPT_NOT_FOUND)
-    return list_concept_merges(conn, concept_id)
+    return list_concept_merges(conn, ctx.user_id, concept_id)
 
 
 @router.get(
@@ -124,10 +124,10 @@ def get_concept_merges(concept_id: int, ctx: Caller, conn: Conn) -> list[dict[st
 )
 def get_merge_detail(merge_id: int, ctx: Caller, conn: Conn) -> dict[str, Any]:
     """One concept merge with the quote, model, prompt version and undone state of its answer."""
-    merge = get_merge(conn, merge_id)
-    if merge is None:
+    merge_row = get_concept_merge(conn, ctx.user_id, merge_id)
+    if merge_row is None:
         raise HTTPException(status_code=404, detail=MERGE_NOT_FOUND)
-    return merge
+    return merge_row
 
 
 @router.post(
@@ -137,10 +137,10 @@ def get_merge_detail(merge_id: int, ctx: Caller, conn: Conn) -> dict[str, Any]:
 )
 def post_undo_merge(merge_id: int, ctx: Caller, conn: Conn) -> dict[str, Any]:
     """Undo one concept merge so the merged concept is its own row again. Undoing twice is a no-op."""
-    if get_merge(conn, merge_id) is None:
+    if get_concept_merge(conn, ctx.user_id, merge_id) is None:
         raise HTTPException(status_code=404, detail=MERGE_NOT_FOUND)
-    undo_merge(conn, "concept", merge_id, ctx.user_id)
-    undone = get_merge(conn, merge_id)
+    undo_concept_merge(conn, ctx.user_id, merge_id)
+    undone = get_concept_merge(conn, ctx.user_id, merge_id)
     if undone is None:
         raise HTTPException(status_code=404, detail=MERGE_NOT_FOUND)
     return undone
