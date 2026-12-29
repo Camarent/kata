@@ -13,7 +13,7 @@ import type {
   StudyCalibrationOut,
   StudyCalibrationStartIn,
 } from "../../coreClientStudy";
-import type { StudyConceptId } from "../../studyConcept";
+import type { StudyConceptId } from "../../studyConceptId";
 
 /** A study call's input with its concept id typed as a matched study concept: a page concept id does not fit. */
 export type StudyConceptInput<TIn extends { concept_id: number }> = Omit<

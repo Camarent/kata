@@ -13,7 +13,8 @@ import type { StudyConversationOut } from "../src/coreClientStudyFront";
 import { studyMessage } from "../src/ui/userMessage";
 import type { GraphConceptOut, GraphPageOut } from "../src/coreClientGraph";
 import type { StudyQuizOut } from "../src/coreClientStudy";
-import { matchStudyConcept, type StudyConceptId } from "../src/studyConcept";
+import { matchStudyConcept } from "../src/studyConcept";
+import type { StudyConceptId } from "../src/studyConceptId";
 
 /** A matched study concept id: the one graph concept named "A" has this id, so the page matches it. */
 function studyId(id: number): StudyConceptId {

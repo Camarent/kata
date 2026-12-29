@@ -1,24 +1,12 @@
 import type { GraphPageOut } from "./coreClientGraph";
 import { CoreHttpError } from "./coreClientErrors";
+import { studyConceptId, type StudyConceptMatch } from "./studyConceptId";
 
-/** A study concept id. Only `studyConceptId` creates one, from a number the core returned. */
-export type StudyConceptId = number & { readonly __brand: "StudyConceptId" };
-
-/** What the page's concepts say about one page concept: one match, none, or two or more. */
-export type StudyConceptMatch =
-  | { status: "match"; conceptId: StudyConceptId }
-  | { status: "none" }
-  | { status: "ambiguous" };
+export type { StudyConceptId, StudyConceptMatch } from "./studyConceptId";
 
 /** The one client call the match needs: the stored graph of a page. */
 export interface GraphPageReader {
   graphPage(pageKey: string): Promise<GraphPageOut>;
-}
-
-/** Brands a concept id the core returned. The only place a `StudyConceptId` is made. */
-function studyConceptId(id: number): StudyConceptId {
-  // The brand is a compile-time tag only; the runtime value stays the core's own id.
-  return id as StudyConceptId;
 }
 
 /** Compares names as the page's names are compared: NFKC, trimmed, white space joined, lower case. */

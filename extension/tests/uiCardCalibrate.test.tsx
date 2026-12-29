@@ -7,7 +7,8 @@ import {
 import { CardAssistant, type AssistantApi } from "../src/ui/card/cardAssistant";
 import type { StudyCalibrationOut } from "../src/coreClientStudy";
 import type { GraphPageOut } from "../src/coreClientGraph";
-import { matchStudyConcept, type StudyConceptId } from "../src/studyConcept";
+import { matchStudyConcept } from "../src/studyConcept";
+import type { StudyConceptId } from "../src/studyConceptId";
 import { studyMessage } from "../src/ui/userMessage";
 
 /** A matched study concept id: the one graph concept named "A" has this id, so the page matches it. */
