@@ -9,13 +9,13 @@ from typing import Any
 
 import psycopg
 from kata_core.graph.concepts import upsert_source
-from kata_core.graph.identity import ensure_concept, ensure_topic_path
 from kata_core.graph.points import upsert_point
 from kata_core.graph.reads import page_view
 from kata_core.storage.concepts import create_concept, ignore_concept, set_concept_definition
 from kata_core.storage.scan_blocks import remember_block_concepts
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
 from kata_core.storage.users import create_user
+from support.concepts import seed_concept
 from support.scratch_db import ScratchDatabase
 
 MODEL = "m1"
@@ -30,9 +30,8 @@ def _study_concept(conn: psycopg.Connection[Any], label: str, owner: int | None)
     return create_concept(conn, topic, label, owner)
 
 
-def _kg_concept(conn: psycopg.Connection[Any], name: str) -> int:
-    topic = ensure_topic_path(conn, ["Biology"])
-    return ensure_concept(conn, name, topic, MODEL, PROMPT)
+def _kg_concept(conn: psycopg.Connection[Any], name: str, user_id: int) -> int:
+    return seed_concept(conn, name, user_id, topic_path=["Biology"])
 
 
 def _concept_names(view: dict[str, Any]) -> list[str]:
@@ -48,7 +47,7 @@ def test_remembered_concept_with_definition_and_no_point_gets_a_row_listed_once(
         study = _study_concept(conn, "Mitosis", alice)
         set_concept_definition(conn, alice, study, "Cell division into two nuclei.")
         remember_block_concepts(conn, alice, PAGE, BLOCK, [study])
-        kg = _kg_concept(conn, "Mitosis")
+        kg = _kg_concept(conn, "Mitosis", alice)
         # A second remembered block with the same concept must not repeat the row.
         remember_block_concepts(conn, alice, PAGE, "block-2", [study])
 
@@ -67,7 +66,7 @@ def test_remembered_concept_already_on_page_by_a_point_is_listed_once(
         alice = create_user(conn, "alice")
         study = _study_concept(conn, "Mitosis", alice)
         remember_block_concepts(conn, alice, PAGE, BLOCK, [study])
-        kg = _kg_concept(conn, "Mitosis")
+        kg = _kg_concept(conn, "Mitosis", alice)
         source = upsert_source(conn, alice, PAGE, "https://example.test/a", "A")
         upsert_point(
             conn,
@@ -97,7 +96,7 @@ def test_ignored_remembered_concept_is_not_listed(db: ScratchDatabase) -> None:
         alice = create_user(conn, "alice")
         study = _study_concept(conn, "Mitosis", alice)
         remember_block_concepts(conn, alice, PAGE, BLOCK, [study])
-        _kg_concept(conn, "Mitosis")
+        _kg_concept(conn, "Mitosis", alice)
         ignore_concept(conn, alice, study)
 
         view = page_view(conn, alice, PAGE)
@@ -111,7 +110,7 @@ def test_another_users_memory_of_the_page_adds_nothing(db: ScratchDatabase) -> N
         bob = create_user(conn, "bob")
         study = _study_concept(conn, "Mitosis", owner=None)
         remember_block_concepts(conn, bob, PAGE, BLOCK, [study])
-        _kg_concept(conn, "Mitosis")
+        _kg_concept(conn, "Mitosis", alice)
 
         view = page_view(conn, alice, PAGE)
 
