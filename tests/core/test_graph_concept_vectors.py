@@ -13,7 +13,7 @@ import psycopg
 import pytest
 from kata_core.graph.concept_vectors import concept_text, nearest, refresh_vector, text_hash
 from kata_core.graph.identity import ensure_concept, ensure_topic_path
-from kata_core.graph.merges import merge
+from kata_core.graph.identity import merge
 from kata_core.retrieval.embedder import FakeEmbedder
 from support.scratch_db import ScratchDatabase
 

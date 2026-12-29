@@ -1,8 +1,9 @@
-"""Concept identity reads and trust writes for the study side: the one place that names kg_concepts
-and kg_aliases for study code.
+"""Graph row identity: merge and undo of a concept, point or topic, concept identity reads and
+trust writes for the study side: the one place that names kg_concepts and kg_aliases for study code.
 
-Every public function takes `user_id`. The old schema has no per-user concept rows, so `user_id`
-is not used yet; it is in the signature so the later schema change does not move the callers.
+A merge sets `merged_into` on the loser and moves nothing; undo clears it. Every public function
+takes `user_id`. The old schema has no per-user concept rows, so `user_id` is not used yet; it is
+in the signature so the later schema change does not move the callers.
 """
 
 from __future__ import annotations
@@ -11,11 +12,11 @@ from collections.abc import Iterable, Sequence
 from typing import Any
 
 import psycopg
+from psycopg import sql
 
 from kata_core.graph.concepts import returned_id
-from kata_core.graph.merges import merge as _merge_rows, undo_merge as _undo_merge_row
 from kata_core.graph.normalise import norm
-from kata_core.graph.versions import changed_pair, set_trust_row, write_version
+from kata_core.graph.versions import Entity, changed_pair, set_trust_row, write_version
 from kata_core.storage.concept_merges import canonical_of as study_canonical_of
 from kata_core.storage.concepts import concept_is_ignored, concept_label
 
@@ -174,6 +175,137 @@ def lookup_name(conn: psycopg.Connection[Any], user_id: int, norm: str) -> int |
     return canonical_id(conn, user_id, int(row[0]))
 
 
+_TABLES: dict[str, str] = {"concept": "kg_concepts", "point": "kg_points", "topic": "kg_topics"}
+
+
+def _table(entity: str) -> str:
+    try:
+        return _TABLES[entity]
+    except KeyError:
+        raise ValueError(
+            f"unknown graph entity {entity!r}; expected concept, point or topic"
+        ) from None
+
+
+def _merged_into(conn: psycopg.Connection[Any], table: str, entity_id: int) -> int | None:
+    row = conn.execute(
+        sql.SQL("SELECT merged_into FROM {} WHERE id = %s").format(sql.Identifier(table)),
+        (entity_id,),
+    ).fetchone()
+    if row is None:
+        raise LookupError(f"{table} row {entity_id} does not exist")
+    return None if row[0] is None else int(row[0])
+
+
+def _set_merged_into(
+    conn: psycopg.Connection[Any], table: str, entity_id: int, target: int | None
+) -> None:
+    conn.execute(
+        sql.SQL("UPDATE {} SET merged_into = %s WHERE id = %s").format(sql.Identifier(table)),
+        (target, entity_id),
+    )
+
+
+def merge(
+    conn: psycopg.Connection[Any],
+    entity: Entity,
+    canonical_id: int,
+    merged_id: int,
+    actor_user_id: int | None,
+    *,
+    quote: str | None = None,
+    model: str | None = None,
+    prompt_version: str | None = None,
+) -> int:
+    """Merge `merged_id` into `canonical_id` and return the kg_merges id.
+
+    `quote`, `model` and `prompt_version` record the answer that made the merge; None stores NULL.
+    Raises ValueError when the ids are equal, the canonical row is itself merged, or the merged row
+    already has an active merge. Raises LookupError when a row does not exist. No row changes on error.
+    """
+    table = _table(entity)
+    if canonical_id == merged_id:
+        raise ValueError(f"cannot merge {entity} {merged_id} into itself")
+    canonical_target = _merged_into(conn, table, canonical_id)
+    if canonical_target is not None:
+        raise ValueError(
+            f"{entity} {canonical_id} is merged into {canonical_target}; merge into its canonical row"
+        )
+    if _merged_into(conn, table, merged_id) is not None:
+        raise ValueError(f"{entity} {merged_id} already has an active merge; undo it first")
+    # Two concurrent merges of one loser: the partial unique index kg_merges_active_idx
+    # (migration 0033_kata_graph.sql, WHERE undone_at IS NULL) rejects the second INSERT.
+    try:
+        with conn.transaction():
+            row = conn.execute(
+                "INSERT INTO kg_merges (entity, canonical_id, merged_id, quote, model, prompt_version) "
+                "VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
+                (entity, canonical_id, merged_id, quote, model, prompt_version),
+            ).fetchone()
+    except psycopg.errors.UniqueViolation as err:
+        raise ValueError(
+            f"{entity} {merged_id} already has an active merge; undo it first"
+        ) from err
+    if row is None:
+        raise RuntimeError("merge: INSERT ... RETURNING id returned no row")
+    _set_merged_into(conn, table, merged_id, canonical_id)
+    write_version(
+        conn,
+        entity,
+        merged_id,
+        "merge",
+        {"merged_into": None},
+        {"merged_into": canonical_id},
+        actor_user_id=actor_user_id,
+    )
+    return int(row[0])
+
+
+def undo_merge(
+    conn: psycopg.Connection[Any], entity: Entity, merge_id: int, actor_user_id: int | None
+) -> None:
+    """Undo merge `merge_id`: clear merged_into, set undone_at, write an undo version row. Idempotent.
+
+    Raises LookupError when no merge of `entity` has `merge_id`.
+    """
+    table = _table(entity)
+    row = conn.execute(
+        "SELECT canonical_id, merged_id, undone_at FROM kg_merges WHERE id = %s AND entity = %s",
+        (merge_id, entity),
+    ).fetchone()
+    if row is None:
+        raise LookupError(f"merge {merge_id} of {entity} does not exist")
+    canonical_id, merged_id, undone_at = int(row[0]), int(row[1]), row[2]
+    if undone_at is not None:
+        return
+    conn.execute("UPDATE kg_merges SET undone_at = now() WHERE id = %s", (merge_id,))
+    _set_merged_into(conn, table, merged_id, None)
+    write_version(
+        conn,
+        entity,
+        merged_id,
+        "undo",
+        {"merged_into": canonical_id},
+        {"merged_into": None},
+        actor_user_id=actor_user_id,
+    )
+
+
+def canonical_of(conn: psycopg.Connection[Any], entity: Entity, entity_id: int) -> int:
+    """Follow merged_into from `entity_id` to the canonical row. Raises RuntimeError on a cycle."""
+    table = _table(entity)
+    seen = {entity_id}
+    current = entity_id
+    while True:
+        target = _merged_into(conn, table, current)
+        if target is None:
+            return current
+        if target in seen:
+            raise RuntimeError(f"{entity} merge cycle through {entity} {target}")
+        seen.add(target)
+        current = target
+
+
 def merge_concepts(
     conn: psycopg.Connection[Any],
     user_id: int | None,
@@ -184,12 +316,12 @@ def merge_concepts(
     model: str | None = None,
     prompt_version: str | None = None,
 ) -> int:
-    """Merge concept `merged` into `canonical` and return the merge id. Refusals as in the merges module.
+    """Merge concept `merged` into `canonical` and return the merge id. Refusals as in `merge`.
 
     `user_id` is the actor recorded on the version row; None records no actor (the match apply path,
     as before). The answer fields store NULL when None.
     """
-    return _merge_rows(
+    return merge(
         conn,
         "concept",
         canonical,
@@ -206,7 +338,7 @@ def undo_concept_merge(conn: psycopg.Connection[Any], user_id: int, merge_id: in
 
     Raises LookupError when no concept merge has `merge_id`.
     """
-    _undo_merge_row(conn, "concept", merge_id, user_id)
+    undo_merge(conn, "concept", merge_id, user_id)
 
 
 def list_concept_merges(

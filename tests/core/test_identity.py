@@ -9,9 +9,11 @@ from typing import Any
 
 import psycopg
 import pytest
+from psycopg import sql
 from kata_core.graph import identity
 from kata_core.graph.identity import add_name, ensure_concept, ensure_topic_path
 from support.scratch_db import ScratchDatabase
+
 
 USER_A = 1
 USER_B = 2
@@ -365,10 +367,57 @@ def test_merge_concepts_turns_an_insert_race_into_a_value_error(
         concepts_before = _concept_rows(conn)
         merges_before = _merge_rows(conn)
         # Hide the active merge from the SELECT check so the unique index is the only guard.
-        monkeypatch.setattr("kata_core.graph.merges._merged_into", lambda *_args: None)
+        monkeypatch.setattr("kata_core.graph.identity._merged_into", lambda *_args: None)
         with pytest.raises(ValueError, match="already has an active merge"):
             identity.merge_concepts(conn, user_id, c, a)
         concepts_after = _concept_rows(conn)
         merges_after = _merge_rows(conn)
     assert concepts_after == concepts_before
     assert merges_after == merges_before
+
+
+def _rows(conn: psycopg.Connection[Any], table: str) -> list[tuple[Any, ...]]:
+    return conn.execute(
+        sql.SQL("SELECT * FROM {} ORDER BY id").format(sql.Identifier(table))
+    ).fetchall()
+
+
+def _graph_point(conn: psycopg.Connection[Any], concept_id: int, question: str) -> int:
+    row = conn.execute(
+        "INSERT INTO kg_points (concept_id, question, answer, priority, qtype, identity_key) "
+        "VALUES (%s, %s, 'answer', 'core', 'recall', %s) RETURNING id",
+        (concept_id, question, question),
+    ).fetchone()
+    assert row is not None
+    return int(row[0])
+
+
+def test_point_merge_then_undo_leaves_every_point_row_equal(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        concept = _cell(conn)
+        canonical = _graph_point(conn, concept, "What is a cell?")
+        loser = _graph_point(conn, concept, "Define a cell")
+        before = _rows(conn, "kg_points")
+        merge_id = identity.merge(conn, "point", canonical, loser, None)
+        identity.undo_merge(conn, "point", merge_id, None)
+        after = _rows(conn, "kg_points")
+        merges = _merge_rows(conn)
+        ops = _version_ops(conn, "point")
+    assert after == before
+    assert merges == [("point", canonical, loser, True)]
+    assert ops == ["merge", "undo"]
+
+
+def test_topic_merge_then_undo_leaves_every_topic_row_equal(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        canonical = ensure_topic_path(conn, ["Biology"])
+        loser = ensure_topic_path(conn, ["Life science"])
+        before = _rows(conn, "kg_topics")
+        merge_id = identity.merge(conn, "topic", canonical, loser, None)
+        identity.undo_merge(conn, "topic", merge_id, None)
+        after = _rows(conn, "kg_topics")
+        merges = _merge_rows(conn)
+        ops = _version_ops(conn, "topic")
+    assert after == before
+    assert merges == [("topic", canonical, loser, True)]
+    assert ops == ["create", "create", "merge", "undo"]

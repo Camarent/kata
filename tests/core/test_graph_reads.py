@@ -11,7 +11,7 @@ import psycopg
 from kata_core.graph.concepts import upsert_edge, upsert_source
 from kata_core.graph.identity import ensure_concept, ensure_topic_path
 from kata_core.graph.contexts import upsert_mention
-from kata_core.graph.merges import merge, undo_merge
+from kata_core.graph.identity import merge, undo_merge
 from kata_core.graph.points import upsert_point
 from kata_core.graph.reads import concept_detail, page_view, topic_tree
 from support.scratch_db import ScratchDatabase

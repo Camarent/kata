@@ -16,7 +16,7 @@ from kata_core.graph.match_apply import (
     apply_answer,
     reject_question,
 )
-from kata_core.graph.merges import canonical_of
+from kata_core.graph.identity import canonical_of
 from kata_core.graph.normalise import norm
 from support.scratch_db import ScratchDatabase
 
