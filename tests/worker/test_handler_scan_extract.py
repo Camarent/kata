@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, cast
 
 import pytest
@@ -26,7 +28,7 @@ PAYLOAD = json.dumps(
         "known": ["Three-way handshake"],
     }
 )
-OUTPUT_META = {"engine": "local", "bad_lines": 0, "prompt_version": "scan-extract-1"}
+OUTPUT_META = {"engine": "local", "bad_lines": 0, "prompt_version": "scan-extract-2"}
 BLOCKS = [
     {
         "id": 1,
@@ -308,6 +310,38 @@ def test_scan_prompt_states_the_short_concept_name_rule() -> None:
     ) in scan_handler.SCAN_SYSTEM_PROMPT
 
 
+def test_scan_prompt_keeps_the_recall_rules_and_the_privacy_sentence() -> None:
+    prompt = scan_handler.SCAN_SYSTEM_PROMPT
+    assert "A block with no concept gets only its BLOCK line." not in prompt
+    assert (
+        "A block with no concept still gets its CONTEXT, MENTIONED and EDGE lines."
+    ) in prompt
+    assert (
+        "Write a CONCEPT line for every concept the block defines, explains, lists or compares, "
+        "including each type, part or step it explains, not only the main one."
+    ) in prompt
+    assert (
+        "Write a CONTEXT line for every such fact in the block, also when it belongs to no concept, "
+        "and keep the words of the block."
+    ) in prompt
+    assert (
+        "Scope public only for general knowledge; otherwise scope private, or omit the scope."
+    ) in prompt
+
+
+def test_scan_prompt_fits_the_relay_byte_cap_and_copies_no_fixture_text() -> None:
+    prompt = scan_handler.SCAN_SYSTEM_PROMPT
+    assert len(prompt.encode()) <= 3200
+    fixtures = Path(__file__).resolve().parents[1] / "fixtures" / "scan_pages"
+    prompt_words = re.findall(r"[a-z0-9]+", prompt.lower())
+    prompt_runs = {tuple(prompt_words[i : i + 6]) for i in range(len(prompt_words) - 5)}
+    for folder in sorted(p for p in fixtures.iterdir() if p.is_dir()):
+        assert folder.name not in prompt.lower()
+        page_words = re.findall(r"[a-z0-9]+", (folder / "page.md").read_text().lower())
+        for i in range(len(page_words) - 5):
+            assert tuple(page_words[i : i + 6]) not in prompt_runs, folder.name
+
+
 def test_alias_reply_keeps_word_and_canonical_name_apart() -> None:
     alias = [
         {
@@ -444,7 +478,7 @@ GOLDEN_OUTPUT = (
     '"same_as": {"confidence": 0.9, "name": "Three-way handshake"}, "word": "SYN-ACK"}], "id": 1, "rows": []}, '
     '{"concepts": [{"candidates": ["Network bridge", "Bridge pattern"], '
     '"definition": "Joins two network segments.", "name": "Network bridge", "word": "Bridge"}], "id": 2, "rows": []}, '
-    '{"concepts": [], "id": 3, "rows": []}], "engine": "local", "prompt_version": "scan-extract-1"}'
+    '{"concepts": [], "id": 3, "rows": []}], "engine": "local", "prompt_version": "scan-extract-2"}'
 )
 
 
@@ -515,7 +549,7 @@ def test_garbage_first_reply_then_valid_retries_with_hint() -> None:
                 "blocks": BLOCKS,
                 "engine": "cloud",
                 "bad_lines": 0,
-                "prompt_version": "scan-extract-1",
+                "prompt_version": "scan-extract-2",
             },
         )
     ]
@@ -934,7 +968,7 @@ def test_scan_prompt_states_the_row_line_rules() -> None:
     assert "MENTIONED: <name>" in prompt
     assert "EDGE: <from> | <part of, requires, example of or related> | <to>" in prompt
     assert "TOPIC" not in prompt
-    assert scan_handler.PROMPT_VERSION == "scan-extract-1"
+    assert scan_handler.PROMPT_VERSION == "scan-extract-2"
 
 
 class RowsEcho(EchoProvider):
