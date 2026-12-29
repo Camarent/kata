@@ -170,7 +170,9 @@ def _mouse_hover(driver: Any, selector: str) -> None:
 
     element = deep_find(driver, selector)
     assert element is not None, selector
-    ActionChains(driver).move_to_element(element).perform()
+    # Zero-length pointer move: selenium's default 250 ms step path crosses the Heat heading and
+    # its block menu, which covers the word, so the word never gets mouseenter.
+    ActionChains(driver, duration=0).move_to_element(element).perform()
 
 
 def _hover_popover_shown(driver: Any) -> bool:
