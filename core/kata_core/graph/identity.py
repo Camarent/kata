@@ -176,6 +176,7 @@ def nearest_live(
         "JOIN concepts c ON c.id = v.concept_id "
         "WHERE v.embedder = %(embedder)s AND v.concept_id <> %(exclude_id)s "
         f"AND NOT {_MERGED_AWAY.format(c='v.concept_id')} "
+        f"AND {CONCEPT_VISIBLE} "
         "ORDER BY v.embedding <=> %(query)s::vector, v.concept_id LIMIT %(k)s",
         {
             "embedder": embedder_name,

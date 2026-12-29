@@ -11,8 +11,10 @@ from typing import Any
 import psycopg
 import pytest
 from kata_core.graph import identity
+from kata_core.graph.concept_vectors import nearest, refresh_vector
 from kata_core.graph.identity import add_name, ensure_concept, ensure_topic_path
 from kata_core.graph.match_apply import apply_answer
+from kata_core.retrieval.embedder import FakeEmbedder
 from support.scratch_db import ScratchDatabase
 
 USER_A = 1
@@ -477,3 +479,45 @@ def test_refused_merge_writes_nothing_and_raises(db: ScratchDatabase) -> None:
         edge_rows = conn.execute("SELECT count(*) FROM kg_edges").fetchone()
     assert merge_rows == (1,)
     assert edge_rows == (0,)
+
+
+def _private_concept(conn: psycopg.Connection[Any], owner: int, topic_id: int, name: str) -> int:
+    concept_id = _insert_concept(conn, topic_id, name, owner)
+    _point(conn, concept_id, owner)
+    return concept_id
+
+
+def _shared_concept(conn: psycopg.Connection[Any], topic_id: int, name: str) -> int:
+    concept_id = _insert_concept(conn, topic_id, name, None)
+    _point(conn, concept_id, None)
+    return concept_id
+
+
+def _insert_concept(
+    conn: psycopg.Connection[Any], topic_id: int, name: str, owner: int | None
+) -> int:
+    row = conn.execute(
+        "INSERT INTO concepts (topic_id, label, owner_user_id) VALUES (%s, %s, %s) RETURNING id",
+        (topic_id, name, owner),
+    ).fetchone()
+    assert row is not None
+    return int(row[0])
+
+
+def test_nearest_skips_another_users_private_concept_and_keeps_own_and_shared(
+    db: ScratchDatabase,
+) -> None:
+    with db.connect() as conn:
+        ana = _user(conn, "ana")
+        ben = _user(conn, "ben")
+        topic = ensure_topic_path(conn, ["Biology"])
+        embedder = FakeEmbedder(384)
+        organ = _private_concept(conn, ana, topic, "Organ")
+        tissue = _private_concept(conn, ana, topic, "Tissue")
+        cell = _shared_concept(conn, topic, "Cell")
+        secret = _private_concept(conn, ben, topic, "Secret")
+        for concept, owner in ((organ, ana), (tissue, ana), (secret, ben)):
+            refresh_vector(conn, owner, embedder, concept)
+        refresh_vector(conn, ana, embedder, cell)
+        result = nearest(conn, ana, embedder, organ, 5)
+    assert set(result) == {tissue, cell}
