@@ -18,10 +18,8 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 import psycopg
 from kata_core.graph.concept_vectors import nearest, refresh_vector
-from kata_core.graph.concepts import concept_name
-from kata_core.graph.identity import lookup_name
+from kata_core.graph.identity import canonical_id, concept_name, lookup_name
 from kata_core.graph.match_apply import HIGH_CONFIDENCE, apply_answer
-from kata_core.graph.merges import canonical_of
 from kata_core.graph.normalise import norm
 from kata_core.retrieval.embedder import Embedder, load_embedder, revision_setting
 from kata_core.storage.provision import connect
@@ -98,13 +96,13 @@ def run_match(
     undecided.
     """
     with conn.transaction():
-        canonical = canonical_of(conn, "concept", concept_id)
+        canonical = canonical_id(conn, user_id, concept_id)
         # nearest reads the canonical concept's stored vector, so that is the one to refresh.
-        refresh_vector(conn, embedder, canonical)
-        hit = lookup_name(conn, user_id, norm(concept_name(conn, concept_id)))
+        refresh_vector(conn, user_id, embedder, canonical)
+        hit = lookup_name(conn, user_id, norm(concept_name(conn, user_id, concept_id)))
         name_hit = hit is not None and hit != concept_id
-        first = None if name_hit else _side(conn, concept_id)
-        candidate_ids = () if name_hit else tuple(nearest(conn, embedder, concept_id, k))
+        first = None if name_hit else _side(conn, user_id, concept_id)
+        candidate_ids = () if name_hit else tuple(nearest(conn, user_id, embedder, concept_id, k))
     counts: dict[str, Any] = {
         "name_hit": name_hit,
         "candidates": 0,
@@ -118,8 +116,8 @@ def run_match(
     for candidate_id in candidate_ids:
         counts["candidates"] += 1
         with conn.transaction():
-            decided = _already_decided(conn, canonical, candidate_id)
-            second = None if decided else _side(conn, candidate_id)
+            decided = _already_decided(conn, user_id, canonical, candidate_id)
+            second = None if decided else _side(conn, user_id, candidate_id)
         if second is None:
             counts["skipped"] += 1
             continue
@@ -144,7 +142,7 @@ def run_match(
         a_id, b_id = _pair(concept_id, candidate_id, answer.direction)
         with conn.transaction():
             # Recheck: another job may have decided the pair while the judge ran.
-            if _already_decided(conn, canonical, candidate_id):
+            if _already_decided(conn, user_id, canonical, candidate_id):
                 counts["skipped"] += 1
                 continue
             apply_answer(
@@ -166,7 +164,6 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
     """Match one scanned concept of a leased job and post the counts as its output, or fail the job."""
     try:
         concept_id = _concept_id(job)
-        user_id = _user_id(job)
     except Exception as exc:  # noqa: BLE001 - a bad payload fails this job, not the worker
         log.warning("job %s failed while reading its payload: %s", job.id, exc)
         client.fail(job.id, reason_code(exc), failure_detail(exc))
@@ -187,8 +184,9 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
 
     try:
         with connect(cfg, autocommit=True) as conn:
+            user_id = _job_owner(conn, job.id)
             run = run_match(conn, user_id, _embedder_for(cfg), judge, concept_id, k, PROMPT_VERSION)
-    except Exception as exc:  # noqa: BLE001 - a database or embedder failure fails this job
+    except Exception as exc:  # noqa: BLE001 - a database or embedder failure, or a job with no owner row, fails this job
         log.warning("job %s failed while matching concept %s: %s", job.id, concept_id, exc)
         client.fail(job.id, reason_code(exc), failure_detail(exc))
         return
@@ -221,11 +219,15 @@ def _concept_id(job: Job) -> int:
     return value
 
 
-def _user_id(job: Job) -> int:
-    """The user the job belongs to. Raise TypeError when the job carries no user id."""
-    if job.user_id is None:
-        raise TypeError("scan.match job needs a user_id")
-    return job.user_id
+def _job_owner(conn: psycopg.Connection[Any], job_id: int) -> int:
+    """The owner of job `job_id`, read from jobs.user_id. Never taken from the payload.
+
+    Raise LookupError when no job has that id or the job has no owner.
+    """
+    row = conn.execute("SELECT user_id FROM jobs WHERE id = %s", (job_id,)).fetchone()
+    if row is None or row[0] is None:
+        raise LookupError(f"job {job_id} has no owner row")
+    return int(row[0])
 
 
 def _embedder_for(cfg: Config) -> Embedder:
@@ -250,7 +252,7 @@ def clear_embedder_cache() -> None:
         _EMBEDDERS.clear()
 
 
-def _side(conn: psycopg.Connection[Any], concept_id: int) -> MatchSide:
+def _side(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> MatchSide:
     """One concept as the judge sees it: its name, its first core point's answer and quote.
 
     Only shared points (owner_user_id NULL) are read: another user's private point never reaches the judge.
@@ -261,7 +263,7 @@ def _side(conn: psycopg.Connection[Any], concept_id: int) -> MatchSide:
         "AND owner_user_id IS NULL ORDER BY id LIMIT 1",
         (concept_id,),
     ).fetchone()
-    name = concept_name(conn, concept_id)
+    name = concept_name(conn, user_id, concept_id)
     return MatchSide(
         name=name,
         description=str(point[0]) if point is not None else name,
@@ -269,9 +271,9 @@ def _side(conn: psycopg.Connection[Any], concept_id: int) -> MatchSide:
     )
 
 
-def _already_decided(conn: psycopg.Connection[Any], a_id: int, b_id: int) -> bool:
+def _already_decided(conn: psycopg.Connection[Any], user_id: int, a_id: int, b_id: int) -> bool:
     """True when the pair is already merged or has a match question in either direction."""
-    if canonical_of(conn, "concept", a_id) == canonical_of(conn, "concept", b_id):
+    if canonical_id(conn, user_id, a_id) == canonical_id(conn, user_id, b_id):
         return True
     row = conn.execute(
         "SELECT 1 FROM kg_match_questions "

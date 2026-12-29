@@ -92,6 +92,29 @@ def name_index(
     return {str(r[0]): canonical_concept_id(conn, int(r[1])) for r in rows}
 
 
+def nearest_live(
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    embedder_name: str,
+    query: Any,
+    exclude_id: int,
+    k: int,
+) -> list[int]:
+    """Up to `k` unmerged concept ids whose stored vector from `embedder_name` is nearest `query`.
+
+    `query` is a vector value; `exclude_id` is never returned. Vectors from other embedders are not
+    candidates.
+    """
+    rows = conn.execute(
+        "SELECT v.concept_id FROM kg_concept_vectors v "
+        "JOIN kg_concepts c ON c.id = v.concept_id "
+        "WHERE v.embedder = %s AND c.merged_into IS NULL AND v.concept_id <> %s "
+        "ORDER BY v.embedding <=> %s::vector, v.concept_id LIMIT %s",
+        (embedder_name, exclude_id, query, k),
+    ).fetchall()
+    return [int(row[0]) for row in rows]
+
+
 def visible_trust(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> str | None:
     """Return the trust of `concept_id` when the user sees at least one of its points, else None.
 
