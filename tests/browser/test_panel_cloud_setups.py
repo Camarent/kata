@@ -21,6 +21,7 @@ import pytest
 
 from browser.oidc_harness import storage_get
 from browser.panel_page import PANEL_WAIT_SECONDS, click_retrying_stale, open_panel, panel_url
+from browser.serving import serving
 from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import NO_CONTENT, RELAY_NEXT_PATH, relay_routes, stub_core
 from browser.waits import wait_until
@@ -31,7 +32,6 @@ NOT_FOUND = 404
 PAYMENT_REQUIRED = 402
 OK = 200
 JSON_TYPE = "application/json"
-SHUTDOWN_JOIN_SECONDS = 10
 
 # The two setups added through the page: both OpenAI-compatible, both on loopback.
 NAME_ONE = "First"
@@ -175,14 +175,8 @@ def fake_openai(
             return
 
     server = ThreadingHTTPServer((LOOPBACK, 0), _FakeOpenAiHandler)
-    thread = threading.Thread(target=server.serve_forever, name="fake-openai", daemon=True)
-    thread.start()
-    try:
+    with serving(server):
         yield f"http://{LOOPBACK}:{server.server_address[1]}"
-    finally:
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=SHUTDOWN_JOIN_SECONDS)
 
 
 def _open_signed_in_panel(

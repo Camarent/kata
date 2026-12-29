@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import json
 import re
-import threading
 from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
+
+from browser.serving import serving
 
 FAKE_HOST = "127.0.0.1"
 MESSAGES_PATH = "/v1/messages"
@@ -25,7 +26,6 @@ OUTPUT_TOKENS = 4
 NOT_FOUND = 404
 OK = 200
 JSON_TYPE = "application/json"
-SHUTDOWN_JOIN_SECONDS = 10
 # Distinctive substrings of the worker's four scan system prompts (kata_worker/handlers/scan_*.py,
 # kata_worker/match_prompt.py); the Messages body carries the neutral request's system verbatim.
 CLASSIFY_MARKER = "You classify one scanned page"
@@ -260,11 +260,5 @@ def fake_anthropic(
     """
     handler = _handler_for(requests, status, answer_for, failure_for)
     server = ThreadingHTTPServer((FAKE_HOST, 0), handler)
-    thread = threading.Thread(target=server.serve_forever, name="fake-anthropic", daemon=True)
-    thread.start()
-    try:
+    with serving(server):
         yield f"http://{FAKE_HOST}:{server.server_address[1]}"
-    finally:
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=SHUTDOWN_JOIN_SECONDS)
