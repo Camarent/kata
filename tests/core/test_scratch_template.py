@@ -7,14 +7,22 @@ from typing import Any
 
 import pytest
 from kata_core.config import Config
-from kata_core.storage.provision import connect, pending_migrations
+from kata_core.storage.provision import (
+    MIGRATION_GLOB,
+    MIGRATIONS_DIR,
+    MIGRATIONS_TABLE,
+    connect,
+    pending_migrations,
+)
 from support import scratch_db
+from support.migration_versions import versions_from
 from support.scratch_db import (
     CREATED_DB_NAMES,
     ScratchDatabase,
     close_scratch_database,
     drop_template_database,
     open_scratch_database,
+    open_scratch_database_at,
 )
 
 
@@ -36,6 +44,24 @@ def _table_exists(database: ScratchDatabase, table: str) -> bool:
     with database.connect() as conn:
         row = conn.execute("SELECT to_regclass(%s)", (table,)).fetchone()
     return row is not None and row[0] is not None
+
+
+def test_at_version_copy_applies_no_later_migration(cfg: Config) -> None:
+    version = "0033_kata_graph"
+    database = open_scratch_database_at(cfg, version)
+    migrations_dir = database.migrations_dir
+    try:
+        kept = sorted(path.stem for path in migrations_dir.glob(MIGRATION_GLOB))
+        shipped = sorted(path.stem for path in MIGRATIONS_DIR.glob(MIGRATION_GLOB))
+        assert kept == [name for name in shipped if name <= version]
+        with database.connect() as conn:
+            rows = conn.execute(f"SELECT version FROM {MIGRATIONS_TABLE}").fetchall()
+            # The real folder still has later migrations: the copy stops at `version`, so they stay pending.
+            assert pending_migrations(conn, MIGRATIONS_DIR) == versions_from("0034_study_core")
+        assert {str(row[0]) for row in rows} == set(kept)
+    finally:
+        close_scratch_database(database)
+    assert not migrations_dir.exists()
 
 
 def test_copies_are_migrated_and_rows_stay_in_their_copy(fresh_template: Config) -> None:

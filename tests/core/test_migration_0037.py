@@ -2,17 +2,28 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from typing import Any
 
 import psycopg
 import pytest
+from kata_core.config import Config
 from kata_core.storage.provision import migrate, rollback
-from support.migration_versions import versions_from
-from support.scratch_db import ScratchDatabase
+from support.scratch_db import ScratchDatabase, close_scratch_database, open_scratch_database_at
 
 VERSION = "0037_concept_matching"
-# This migration and every later one, oldest first.
-CHAIN = versions_from(VERSION)
+# The database stops at VERSION, so the only migration to roll back and reapply is VERSION.
+CHAIN = [VERSION]
+
+
+@pytest.fixture
+def db(cfg: Config) -> Iterator[ScratchDatabase]:
+    """A scratch database migrated up to VERSION only; later migrations cannot change its schema."""
+    database = open_scratch_database_at(cfg, VERSION)
+    yield database
+    close_scratch_database(database)
+
+
 QUESTIONS = "kg_match_questions"
 NEW_COLUMNS = {
     "kg_aliases": {"source_id", "kind"},
@@ -173,9 +184,9 @@ def test_migration_0037_rollback_keeps_old_rows_and_reapply_restores_columns(
         )
 
     with db.connect() as conn:
-        # The migrations applied on top of 0037: revert them first, newest first.
+        # Revert VERSION, the only migration this database has on top of 0036.
         for version in reversed(CHAIN):
-            assert rollback(conn) == version
+            assert rollback(conn, db.migrations_dir) == version
 
     assert QUESTIONS not in _tables(db)
     for table, names in NEW_COLUMNS.items():
@@ -185,7 +196,7 @@ def test_migration_0037_rollback_keeps_old_rows_and_reapply_restores_columns(
         assert conn.execute("SELECT kind FROM kg_edges").fetchall() == [("part_of",)]
 
     with db.connect() as conn:
-        assert migrate(conn) == CHAIN
+        assert migrate(conn, db.migrations_dir) == CHAIN
 
     for table, names in NEW_COLUMNS.items():
         assert names <= _columns(db, table), table
@@ -196,5 +207,5 @@ def test_migration_0037_rollback_keeps_old_rows_and_reapply_restores_columns(
 
 def test_migration_0037_reapply_is_a_no_op(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        assert migrate(conn) == []
+        assert migrate(conn, db.migrations_dir) == []
     assert QUESTIONS in _tables(db)

@@ -2,18 +2,28 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from typing import Any
 
 import psycopg
 import pytest
+from kata_core.config import Config
 from kata_core.storage.provision import MIGRATIONS_TABLE, migrate, rollback
-from support.migration_versions import versions_from
-from support.scratch_db import ScratchDatabase
+from support.scratch_db import ScratchDatabase, close_scratch_database, open_scratch_database_at
 
 VERSION = "0035_study_goals"
-# This migration and every later one, oldest first.
-CHAIN = versions_from(VERSION)
+# The database stops at VERSION, so the only migration to roll back and reapply is VERSION.
+CHAIN = [VERSION]
 PREVIOUS_VERSION = "0034_study_core"
+
+
+@pytest.fixture
+def db(cfg: Config) -> Iterator[ScratchDatabase]:
+    """A scratch database migrated up to VERSION only; later migrations cannot change its schema."""
+    database = open_scratch_database_at(cfg, VERSION)
+    yield database
+    close_scratch_database(database)
+
 
 # Each case: an INSERT with %(value)s in the CHECK column, a value the CHECK refuses, and one it accepts.
 # Named parameters: user, concept, track, transcript come from _seed.
@@ -223,13 +233,13 @@ def test_offer_concept_may_be_null(db: ScratchDatabase) -> None:
 
 def test_migration_leaves_kg_and_0034_columns_unchanged(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        # The migrations applied on top of 0035: revert them first, newest first.
+        # Revert VERSION, the only migration this database has on top of PREVIOUS_VERSION.
         for version in reversed(CHAIN):
-            assert rollback(conn) == version
+            assert rollback(conn, db.migrations_dir) == version
     before = _kg_and_0034_columns(db)
 
     with db.connect() as conn:
-        assert migrate(conn) == CHAIN
+        assert migrate(conn, db.migrations_dir) == CHAIN
 
     assert _kg_and_0034_columns(db) == before
 
@@ -246,9 +256,9 @@ def test_rollback_drops_study_goal_tables_and_reapply_restores_them(db: ScratchD
     columns_before = _study_0035_columns(db)
 
     with db.connect() as conn:
-        # The migrations applied on top of 0035: revert them first, newest first.
+        # Revert VERSION, the only migration this database has on top of PREVIOUS_VERSION.
         for version in reversed(CHAIN):
-            assert rollback(conn) == version
+            assert rollback(conn, db.migrations_dir) == version
 
     assert _study_0035_tables(db) == set()
     applied = _applied_versions(db)
@@ -256,7 +266,7 @@ def test_rollback_drops_study_goal_tables_and_reapply_restores_them(db: ScratchD
     assert PREVIOUS_VERSION in applied
 
     with db.connect() as conn:
-        assert migrate(conn) == CHAIN
+        assert migrate(conn, db.migrations_dir) == CHAIN
 
     assert _study_0035_tables(db) == tables
     assert _study_0035_columns(db) == columns_before
