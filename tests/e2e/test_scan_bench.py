@@ -1,0 +1,204 @@
+"""The scan bench command: scripts/bench/scan_bench.py over the real core, worker and extension path.
+
+Each test runs the bench as a subprocess with the Postgres the dev script starts (scripts/dev/pg.sh).
+The bench itself owns its scratch database, temp folder, processes and ports and cleans them up.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shlex
+import subprocess
+from pathlib import Path
+
+import pytest
+
+TESTS_DIR = Path(__file__).resolve().parents[1]
+REPO = TESTS_DIR.parent
+
+DEFAULT_PAGES = ["a-07", "a-09", "b-02", "b-07", "b-08"]
+COLUMNS = (
+    "page",
+    "pass",
+    "parts",
+    "calls",
+    "input_tokens",
+    "output_tokens",
+    "first_done_s",
+    "done_s",
+    "quiet_s",
+)
+# The fake Anthropic server of the browser tests answers every request with this usage.
+FAKE_INPUT_TOKENS = 11
+FAKE_OUTPUT_TOKENS = 4
+KEY_SENTINEL = "sk-bench-xxxxxxxxxxxx"  # a fake, low in entropy so the secret scan passes it
+RUN_TIMEOUT_SECONDS = 600
+
+
+@pytest.fixture(scope="module")
+def bench_env() -> dict[str, str]:
+    """Postgres started by the dev script, and the KATA_* variables that point at it."""
+    subprocess.run(
+        ["bash", "scripts/dev/pg.sh", "start"], cwd=REPO, check=True, capture_output=True, text=True
+    )
+    env_out = subprocess.run(
+        ["bash", "scripts/dev/pg.sh", "env"], cwd=REPO, check=True, capture_output=True, text=True
+    ).stdout
+    env = dict(os.environ)
+    for line in env_out.splitlines():
+        if line.startswith("export "):
+            assignment = shlex.split(line[len("export ") :])[0]
+            key, _, value = assignment.partition("=")
+            env[key] = value
+    return env
+
+
+def run_bench(
+    bench_env: dict[str, str], *args: str, key: str | None = None
+) -> subprocess.CompletedProcess[str]:
+    """Run the bench command with the dev Postgres env; returns the completed process."""
+    env = dict(bench_env)
+    if key is not None:
+        env["KATA_BENCH_API_KEY"] = key
+    return subprocess.run(
+        [".venv/bin/python", "scripts/bench/scan_bench.py", *args],
+        cwd=REPO,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=RUN_TIMEOUT_SECONDS,
+    )
+
+
+def parse_rows(stdout: str) -> list[dict[str, str]]:
+    """The printed rows: one dict per row of the bench table, keyed by the column names."""
+    rows: list[dict[str, str]] = []
+    for line in stdout.splitlines():
+        fields = line.split()
+        if len(fields) == len(COLUMNS) and (fields[0] in DEFAULT_PAGES or fields[0] == "total"):
+            rows.append(dict(zip(COLUMNS, fields)))
+    return rows
+
+
+def _databases(bench_env: dict[str, str]) -> set[str]:
+    """Names of the databases on the dev Postgres right now."""
+    from kata_core.config import load_config
+    from kata_core.storage.provision import connect
+
+    cfg = load_config(env=bench_env)
+    with connect(cfg, autocommit=True) as conn:
+        rows = conn.execute("SELECT datname FROM pg_database").fetchall()
+    return {str(row[0]) for row in rows}
+
+
+def _driver_procs(temp_dir: Path) -> set[str]:
+    """Pids of live processes running a bench driver bundle under temp_dir."""
+    found: set[str] = set()
+    for entry in os.listdir("/proc"):
+        if not entry.isdigit():
+            continue
+        try:
+            cmdline = (
+                (Path("/proc") / entry / "cmdline").read_bytes().decode("utf-8", errors="replace")
+            )
+        except OSError:
+            continue
+        if "scan_driver" in cmdline and str(temp_dir) in cmdline:
+            found.add(entry)
+    return found
+
+
+def test_bench_prints_one_row_per_page(bench_env: dict[str, str]) -> None:
+    result = run_bench(bench_env)
+    assert result.returncode == 0, result.stderr
+    rows = parse_rows(result.stdout)
+    initial = [row for row in rows if row["pass"] == "initial"]
+    changed = [row for row in rows if row["pass"] == "changed"]
+    total = [row for row in rows if row["page"] == "total"]
+    assert [row["page"] for row in initial] == DEFAULT_PAGES
+    assert [row["page"] for row in changed] == DEFAULT_PAGES
+    assert len(total) == 1
+    for row in rows:
+        for name in COLUMNS[2:]:
+            float(row[name])
+        assert int(row["parts"]) >= 1
+        assert int(row["calls"]) >= 1
+        assert float(row["done_s"]) > 0
+
+
+def test_bench_json_matches_the_fake_provider_counts(
+    bench_env: dict[str, str], tmp_path: Path
+) -> None:
+    json_file = tmp_path / "bench.json"
+    result = run_bench(bench_env, "a-07", "--json", str(json_file))
+    assert result.returncode == 0, result.stderr
+    data = json.loads(json_file.read_text(encoding="utf-8"))
+    total = data["total"]
+    # The default provider is the fake Anthropic server: one recorded request per call,
+    # answered with 11 input and 4 output tokens.
+    assert int(total["calls"]) >= 1
+    assert int(total["input_tokens"]) == int(total["calls"]) * FAKE_INPUT_TOKENS
+    assert int(total["output_tokens"]) == int(total["calls"]) * FAKE_OUTPUT_TOKENS
+    # The JSON holds the same numbers the command printed.
+    printed = {row["page"] + row["pass"]: row for row in parse_rows(result.stdout)}
+    for row in data["rows"]:
+        printed_row = printed[row["page"] + row["pass"]]
+        for name in COLUMNS[2:]:
+            assert float(printed_row[name]) == float(row[name]), (name, printed_row, row)
+
+
+def test_bench_reports_the_changed_page_pass(bench_env: dict[str, str]) -> None:
+    result = run_bench(bench_env, "a-07", "b-07")
+    assert result.returncode == 0, result.stderr
+    rows = parse_rows(result.stdout)
+    changed = [row for row in rows if row["pass"] == "changed"]
+    assert [row["page"] for row in changed] == ["a-07", "b-07"]
+    for row in changed:
+        assert int(row["parts"]) >= 1
+        assert int(row["calls"]) >= 1
+        assert float(row["done_s"]) > 0
+
+
+def test_bench_never_prints_the_key(bench_env: dict[str, str], tmp_path: Path) -> None:
+    json_file = tmp_path / "bench.json"
+    result = run_bench(bench_env, "a-07", "--json", str(json_file), key=KEY_SENTINEL)
+    assert result.returncode == 0, result.stderr
+    assert KEY_SENTINEL not in result.stdout
+    assert KEY_SENTINEL not in result.stderr
+    assert KEY_SENTINEL not in json_file.read_text(encoding="utf-8")
+
+
+def test_bench_uses_the_fake_without_a_url(bench_env: dict[str, str]) -> None:
+    result = run_bench(bench_env, "a-07")
+    assert result.returncode == 0, result.stderr
+    rows = parse_rows(result.stdout)
+    assert any(row["page"] == "a-07" and row["pass"] == "initial" for row in rows)
+
+
+def test_bench_cleans_up(bench_env: dict[str, str], tmp_path: Path) -> None:
+    # A temp folder of its own and the run's own database name: parallel tests do not disturb the check.
+    env = {**bench_env, "TMPDIR": str(tmp_path)}
+    base = _base_database_name(bench_env)
+    for page, succeeds in (("a-07", True), ("zz-99", False)):
+        with subprocess.Popen(
+            [".venv/bin/python", "scripts/bench/scan_bench.py", page],
+            cwd=REPO,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        ) as proc:
+            _, stderr = proc.communicate(timeout=RUN_TIMEOUT_SECONDS)
+        assert (proc.returncode == 0) is succeeds, stderr
+        assert succeeds or "zz-99" in stderr
+        assert f"{base}_bench{proc.pid}" not in _databases(bench_env)
+        # node may leave its compile cache there; nothing of the bench stays.
+        assert not list(tmp_path.glob("kata-bench-*"))
+        assert _driver_procs(tmp_path) == set()
+
+
+def _base_database_name(bench_env: dict[str, str]) -> str:
+    from kata_core.config import load_config
+
+    return str(load_config(env=bench_env).get("database", "name"))
