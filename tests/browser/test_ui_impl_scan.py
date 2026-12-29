@@ -269,12 +269,12 @@ def test_scan_highlights_mark_known_and_undo_on_the_sample_page(
             ),
         )
 
-        # Wait for the first scan to queue all its jobs (one classify plus one extract per chunk), so the
-        # count below is the rescan's jobs only.
+        # Wait for the first scan to queue all its jobs (one extract per chunk; the stub answers the stored
+        # classification, so no classify job runs), so the count below is the rescan's jobs only.
         wait_until(
             driver,
             SCAN_WAIT_SECONDS,
-            lambda d: received.count(POSTED_JOB) >= 1 + len(CHUNK_WORDS),
+            lambda d: received.count(POSTED_JOB) >= len(CHUNK_WORDS),
         )
         posted_before = received.count(POSTED_JOB)
 
