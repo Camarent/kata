@@ -13,6 +13,8 @@ from typing import Any
 import psycopg
 from kata_core.graph.concepts import upsert_edge
 from kata_core.graph.identity import add_name, canonical_id, concept_name, merge_concepts
+from kata_core.storage.concept_merges import active_merges_of
+from kata_core.storage.concepts import concept_topic_id
 
 ANSWERS: frozenset[str] = frozenset({"same", "example_of", "part_of", "requires", "related"})
 HIGH_CONFIDENCE: float = 0.8
@@ -20,6 +22,7 @@ OPEN = "open"
 ACCEPTED = "accepted"
 REJECTED = "rejected"
 MERGED_NAME_KIND = "match"
+RELATED_KIND = "related"
 _SAME = "same"
 
 
@@ -38,8 +41,9 @@ def apply_answer(
 
     At or above HIGH_CONFIDENCE the answer is applied now. Below it, one open question row is
     stored for the pair, unless the pair already has one. Nothing is stored when the reverse pair
-    has a rejected question, whatever its answer. Raises ValueError for an
-    unknown answer or when `a_id` equals `b_id`.
+    has a rejected question, whatever its answer. A `same` answer across topics is stored as a
+    related edge. Raises ValueError for an unknown answer, when `a_id` equals `b_id`, or when a
+    merge is refused; a refused merge writes nothing.
     """
     _check_pair(a_id, b_id, answer)
     if confidence >= HIGH_CONFIDENCE:
@@ -81,6 +85,11 @@ def _reverse_pair_rejected(conn: psycopg.Connection[Any], a_id: int, b_id: int) 
     return row is not None
 
 
+def _is_canonical_of_merge(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> bool:
+    """True when `concept_id` is the canonical concept of at least one active merge of `user_id`."""
+    return bool(active_merges_of(conn, user_id, concept_id))
+
+
 def _check_pair(a_id: int, b_id: int, answer: str) -> None:
     if answer not in ANSWERS:
         raise ValueError(f"match answer {answer!r} is not one of {sorted(ANSWERS)}")
@@ -100,12 +109,14 @@ def _apply(
 ) -> None:
     a_canonical = canonical_id(conn, user_id, a_id)
     b_canonical = canonical_id(conn, user_id, b_id)
-    if answer != _SAME:
+    if answer != _SAME or concept_topic_id(conn, a_canonical) != concept_topic_id(
+        conn, b_canonical
+    ):
         upsert_edge(
             conn,
             a_canonical,
             b_canonical,
-            answer,
+            answer if answer != _SAME else RELATED_KIND,
             None,
             quote=quote,
             model=model,
@@ -114,17 +125,22 @@ def _apply(
         return
     if a_canonical == b_canonical:
         return
-    loser_name = concept_name(conn, user_id, b_canonical)
+    winner, loser = a_canonical, b_canonical
+    if _is_canonical_of_merge(conn, user_id, b_canonical) and not _is_canonical_of_merge(
+        conn, user_id, a_canonical
+    ):
+        winner, loser = b_canonical, a_canonical
+    loser_name = concept_name(conn, user_id, loser)
     merge_concepts(
         conn,
         user_id,  # the merge is recorded for the user who answered
-        a_canonical,
-        b_canonical,
+        winner,
+        loser,
         quote=quote,
         model=model,
         prompt_version=prompt_version,
     )
-    add_name(conn, a_canonical, loser_name, None, MERGED_NAME_KIND)
+    add_name(conn, winner, loser_name, None, MERGED_NAME_KIND)
 
 
 def _decide_question(

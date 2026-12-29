@@ -12,6 +12,7 @@ import psycopg
 import pytest
 from kata_core.graph import identity
 from kata_core.graph.identity import add_name, ensure_concept, ensure_topic_path
+from kata_core.graph.match_apply import apply_answer
 from support.scratch_db import ScratchDatabase
 
 USER_A = 1
@@ -420,3 +421,59 @@ def test_live_topic_rows_lists_category_nodes_over_topic_nodes(db: ScratchDataba
     category_parent, category_name = by_id[int(parent_id)]
     assert category_parent is None
     assert category_name == "Biology"
+
+
+def _owned_concept(
+    conn: psycopg.Connection[Any], user_id: int, topic_path: list[str], name: str
+) -> int:
+    concept_id = ensure_concept(conn, name, ensure_topic_path(conn, topic_path), "m1", "p1")
+    _point(conn, concept_id, user_id)
+    return concept_id
+
+
+def _same_answer(conn: psycopg.Connection[Any], user_id: int, a_id: int, b_id: int) -> None:
+    apply_answer(conn, user_id, a_id, b_id, "same", 0.9, "quote", "m1", "p1")
+
+
+def test_same_answer_across_topics_stores_a_related_edge_and_no_merge(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        user_id = _user(conn)
+        cell = _owned_concept(conn, user_id, ["Biology"], "Cell")
+        force = _owned_concept(conn, user_id, ["Physics"], "Force")
+        _same_answer(conn, user_id, cell, force)
+        kinds = conn.execute(
+            "SELECT kind FROM kg_edges WHERE from_concept_id = %s AND to_concept_id = %s",
+            (cell, force),
+        ).fetchall()
+        merged = identity.canonical_id(conn, user_id, force)
+    assert [str(row[0]) for row in kinds] == ["related"]
+    assert merged == force
+
+
+def test_same_answer_swaps_the_pair_when_only_the_loser_is_canonical(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        user_id = _user(conn)
+        cell = _owned_concept(conn, user_id, ["Biology"], "Cell")
+        organelle = _owned_concept(conn, user_id, ["Biology"], "Organelle")
+        nucleus = _owned_concept(conn, user_id, ["Biology"], "Nucleus")
+        identity.merge_concepts(conn, user_id, organelle, nucleus)
+        _same_answer(conn, user_id, cell, organelle)
+        canonical = identity.canonical_id(conn, user_id, cell)
+    assert canonical == organelle
+
+
+def test_refused_merge_writes_nothing_and_raises(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        user_id = _user(conn)
+        cell = _owned_concept(conn, user_id, ["Biology"], "Cell")
+        organelle = _owned_concept(conn, user_id, ["Biology"], "Organelle")
+        merge_id = identity.merge_concepts(conn, user_id, cell, organelle)
+        identity.undo_concept_merge(conn, user_id, merge_id)
+        with pytest.raises(ValueError, match="was undone and is rejected"):
+            _same_answer(conn, user_id, cell, organelle)
+        merge_rows = conn.execute(
+            "SELECT count(*) FROM concept_merges WHERE user_id = %s", (user_id,)
+        ).fetchone()
+        edge_rows = conn.execute("SELECT count(*) FROM kg_edges").fetchone()
+    assert merge_rows == (1,)
+    assert edge_rows == (0,)

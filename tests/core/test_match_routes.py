@@ -10,7 +10,7 @@ from typing import Any
 import psycopg
 from fastapi.testclient import TestClient
 from kata_core.graph.identity import ensure_concept, ensure_topic_path
-from kata_core.graph.identity import merge
+from kata_core.graph.identity import merge, undo_merge
 from support.concepts import concept_merged_into
 from support.oidc import bearer_and_user
 from support.scratch_db import ScratchDatabase
@@ -70,6 +70,22 @@ def test_reject_marks_question_and_applies_nothing(db: ScratchDatabase, client: 
     assert rejected.json() == {"id": question, "state": "rejected"}
     with db.connect() as conn:
         assert concept_merged_into(conn, ana_id, other) is None
+
+
+def test_accepting_a_refused_merge_gives_409_and_keeps_the_question_open(
+    db: ScratchDatabase, client: TestClient
+) -> None:
+    ana_id, ana = bearer_and_user(db, "ana")
+    with db.connect() as conn:
+        canonical, other = _two_concepts(conn)
+        merge_id = merge(conn, "concept", canonical, other, ana_id)
+        undo_merge(conn, "concept", merge_id, ana_id)
+        question = _open_question(conn, other, canonical)
+
+    accept = client.post(f"/v1/graph/match/questions/{question}/accept", headers=ana)
+    assert accept.status_code == 409
+    listed = client.get("/v1/graph/match/questions", headers=ana)
+    assert [q["id"] for q in listed.json()] == [question]
 
 
 def test_unknown_question_gives_404(db: ScratchDatabase, client: TestClient) -> None:
