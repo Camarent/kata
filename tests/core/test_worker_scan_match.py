@@ -7,7 +7,7 @@ and the embedder are fakes with canned replies.
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -57,15 +57,15 @@ def fresh_embedder_cache() -> Iterator[None]:
 
 
 class FakeJudge:
-    """Canned replies keyed by the (A name, B name) pair. An unknown pair fails the test loudly."""
+    """Answers every call with one canned reply and records each call's concept and candidate names."""
 
-    def __init__(self, replies: dict[tuple[str, str], str]) -> None:
-        self._replies = dict(replies)
-        self.calls: list[tuple[str, str]] = []
+    def __init__(self, reply: str) -> None:
+        self._reply = reply
+        self.calls: list[tuple[str, tuple[str, ...]]] = []
 
-    def __call__(self, first: Any, second: Any) -> Judged:
-        self.calls.append((first.name, second.name))
-        return Judged(self._replies[(first.name, second.name)], "fake-engine")
+    def __call__(self, first: Any, candidates: Any) -> Judged:
+        self.calls.append((first.name, tuple(side.name for side in candidates)))
+        return Judged(self._reply, "fake-engine")
 
 
 @dataclass
@@ -89,14 +89,20 @@ class FakeClient:
 
 
 class RecordingJudge:
-    """Records the two sides of each pair and answers new, so no answer is applied."""
+    """Records each call's concept and candidates and answers new for each, so no answer is applied."""
 
     def __init__(self) -> None:
-        self.sides: list[tuple[MatchSide, MatchSide]] = []
+        self.calls: list[tuple[MatchSide, tuple[MatchSide, ...]]] = []
 
-    def __call__(self, first: MatchSide, second: MatchSide) -> Judged:
-        self.sides.append((first, second))
-        return Judged("ANSWER: new | confidence: low | reason: unrelated", "fake-engine")
+    def __call__(self, first: MatchSide, candidates: Sequence[MatchSide]) -> Judged:
+        self.calls.append((first, tuple(candidates)))
+        return Judged(
+            "\n".join(
+                f"ANSWER: {number} | new | confidence: low | reason: unrelated"
+                for number in range(1, len(candidates) + 1)
+            ),
+            "fake-engine",
+        )
 
 
 class FakeRouter:
@@ -172,9 +178,7 @@ def test_run_match_judges_the_nearest_candidate_and_applies_the_answer(db: Scrat
         _point(conn, user_id, mitosis, source_id)
         _point(conn, user_id, division, source_id)
         _refresh_all(conn, user_id, mitosis, division)
-        judge = FakeJudge(
-            {("Mitosis", "Cell division"): "ANSWER: same | confidence: high | reason: one concept"}
-        )
+        judge = FakeJudge("ANSWER: same | confidence: high | reason: one concept")
 
         run = run_match(conn, user_id, FakeEmbedder(DIMENSIONS), judge, mitosis, 5, PROMPT_VERSION)
 
@@ -187,7 +191,7 @@ def test_run_match_judges_the_nearest_candidate_and_applies_the_answer(db: Scrat
             "skipped": 0,
             "undecided": 0,
         }
-        assert judge.calls == [("Mitosis", "Cell division")]
+        assert judge.calls == [("Mitosis", ("Cell division",))]
         assert canonical_id(conn, user_id, division) == mitosis
         assert alias_norms(conn) == ["cell division"]
 
@@ -199,7 +203,7 @@ def test_name_table_hit_skips_the_model(db: ScratchDatabase) -> None:
         division = _concept(conn, "Cell division", topic_id)
         # a match merged Cell division into Mitosis, so the name now resolves to Mitosis
         apply_answer(conn, user_id, mitosis, division, "same", SURE, "q", MODEL, PROMPT)
-        judge = FakeJudge({})
+        judge = FakeJudge("")
 
         run = run_match(conn, user_id, FakeEmbedder(DIMENSIONS), judge, division, 5, PROMPT_VERSION)
 
@@ -231,7 +235,7 @@ def test_a_merged_concept_is_a_name_hit_and_refreshes_its_canonical_vector(
     # the merged concept never reaches nearest: its name resolves to the canonical, a name hit
     assert run.candidates == ()
     assert run.counts["name_hit"] is True
-    assert judge.sides == []
+    assert judge.calls == []
     # the canonical concept's vector is the one refreshed; the merged concept's is never read
     assert stored == [(canonical,), (other,)]
 
@@ -246,7 +250,7 @@ def test_pairs_already_queued_are_skipped_so_a_rescan_changes_nothing(db: Scratc
         # one open question per pair: both pairs are already queued, so no model call
         apply_answer(conn, user_id, mitosis, division, "related", 0.3, "q", MODEL, PROMPT)
         apply_answer(conn, user_id, mitosis, cells, "part_of", 0.3, "q", MODEL, PROMPT)
-        judge = FakeJudge({})
+        judge = FakeJudge("")
 
         first = run_match(
             conn, user_id, FakeEmbedder(DIMENSIONS), judge, mitosis, 5, PROMPT_VERSION
@@ -274,7 +278,7 @@ def test_model_failure_leaves_the_pair_undecided_not_merged(db: ScratchDatabase)
         _point(conn, user_id, division, source_id)
         _refresh_all(conn, user_id, mitosis, division)
 
-        def broken(first: Any, second: Any) -> Judged:
+        def broken(first: Any, candidates: Any) -> Judged:
             raise RuntimeError("model down")
 
         run = run_match(conn, user_id, FakeEmbedder(DIMENSIONS), broken, mitosis, 5, PROMPT_VERSION)
@@ -284,6 +288,77 @@ def test_model_failure_leaves_the_pair_undecided_not_merged(db: ScratchDatabase)
         assert canonical_id(conn, user_id, division) == division
         assert _rows(conn, "SELECT 1 FROM kg_match_questions") == []
         assert _rows(conn, "SELECT 1 FROM concept_merges") == []
+
+
+def _concept_with_candidates(
+    conn: psycopg.Connection[Any], user_id: int, topic_id: int, source_id: int, count: int
+) -> int:
+    """Store a scanned concept and `count` others, each with a point and a vector; return the scanned id."""
+    concept_ids = [_concept(conn, f"Concept {number}", topic_id) for number in range(count + 1)]
+    for concept_id in concept_ids:
+        _point(conn, user_id, concept_id, source_id)
+    _refresh_all(conn, user_id, *concept_ids)
+    return concept_ids[0]
+
+
+def test_five_candidates_cost_one_call(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        source_id, topic_id, user_id = _setup(conn)
+        scanned = _concept_with_candidates(conn, user_id, topic_id, source_id, 5)
+        judge = RecordingJudge()
+
+        run = run_match(conn, user_id, FakeEmbedder(DIMENSIONS), judge, scanned, 5, PROMPT_VERSION)
+
+    assert len(judge.calls) == 1
+    assert len(judge.calls[0][1]) == 5
+    assert run.counts["judged"] == 5
+    assert run.counts["undecided"] == 0
+
+
+def test_partial_reply_applies_the_answers_it_has(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        source_id, topic_id, user_id = _setup(conn)
+        scanned = _concept_with_candidates(conn, user_id, topic_id, source_id, 2)
+        judge = FakeJudge("ANSWER: 1 | related | confidence: high | reason: linked")
+
+        run = run_match(conn, user_id, FakeEmbedder(DIMENSIONS), judge, scanned, 5, PROMPT_VERSION)
+
+    assert len(judge.calls) == 1
+    assert run.counts["judged"] == 1
+    assert run.counts["applied"] == 1
+    assert run.counts["undecided"] == 1
+
+
+def test_no_open_pair_makes_no_call(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        _, topic_id, user_id = _setup(conn)
+        mitosis = _concept(conn, "Mitosis", topic_id)
+        division = _concept(conn, "Cell division", topic_id)
+        _refresh_all(conn, user_id, mitosis, division)
+        apply_answer(conn, user_id, mitosis, division, "related", 0.3, "q", MODEL, PROMPT)
+        judge = FakeJudge("")
+
+        run = run_match(conn, user_id, FakeEmbedder(DIMENSIONS), judge, mitosis, 5, PROMPT_VERSION)
+
+    assert run.counts["candidates"] == 1
+    assert run.counts["skipped"] == 1
+    assert judge.calls == []
+
+
+def test_failed_call_leaves_every_pair_undecided(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        source_id, topic_id, user_id = _setup(conn)
+        scanned = _concept_with_candidates(conn, user_id, topic_id, source_id, 3)
+
+        def broken(first: Any, candidates: Any) -> Judged:
+            raise RuntimeError("model down")
+
+        run = run_match(conn, user_id, FakeEmbedder(DIMENSIONS), broken, scanned, 5, PROMPT_VERSION)
+
+        questions = _rows(conn, "SELECT 1 FROM kg_match_questions")
+    assert run.counts["undecided"] == 3
+    assert run.counts["applied"] == 0
+    assert questions == []
 
 
 def test_judge_runs_with_no_transaction_open(db: ScratchDatabase) -> None:
@@ -296,9 +371,9 @@ def test_judge_runs_with_no_transaction_open(db: ScratchDatabase) -> None:
         _refresh_all(conn, user_id, mitosis, division)
         states: list[Any] = []
 
-        def judge(first: Any, second: Any) -> Judged:
+        def judge(first: Any, candidates: Any) -> Judged:
             states.append(conn.info.transaction_status)
-            return Judged("ANSWER: related | confidence: high | reason: linked", "fake-engine")
+            return Judged("ANSWER: 1 | related | confidence: high | reason: linked", "fake-engine")
 
         run = run_match(conn, user_id, FakeEmbedder(DIMENSIONS), judge, mitosis, 5, PROMPT_VERSION)
 
@@ -314,7 +389,7 @@ def test_malformed_reply_leaves_the_pair_undecided(db: ScratchDatabase) -> None:
         _point(conn, user_id, mitosis, source_id)
         _point(conn, user_id, division, source_id)
         _refresh_all(conn, user_id, mitosis, division)
-        judge = FakeJudge({("Mitosis", "Cell division"): "garbage"})
+        judge = FakeJudge("garbage")
 
         run = run_match(conn, user_id, FakeEmbedder(DIMENSIONS), judge, mitosis, 5, PROMPT_VERSION)
 
@@ -332,7 +407,7 @@ def test_core_error_from_the_judge_is_not_swallowed(db: ScratchDatabase) -> None
         _point(conn, user_id, division, source_id)
         _refresh_all(conn, user_id, mitosis, division)
 
-        def core_down(first: Any, second: Any) -> Judged:
+        def core_down(first: Any, candidates: Any) -> Judged:
             raise CoreError("core down")
 
         with pytest.raises(CoreError, match="core down"):
@@ -540,9 +615,12 @@ def test_judge_never_sees_another_users_private_point(db: ScratchDatabase) -> No
 
         run_match(conn, user_id, FakeEmbedder(DIMENSIONS), judge, mitosis, 5, PROMPT_VERSION)
 
-        assert len(judge.sides) == 1
+        assert len(judge.calls) == 1
+        first, candidates = judge.calls[0]
         texts = [
-            text for side in judge.sides[0] for text in (side.name, side.description, side.quote)
+            text
+            for side in (first, *candidates)
+            for text in (side.name, side.description, side.quote)
         ]
         assert f"The answer about concept {mitosis}." not in texts
         assert f"Quote about concept {mitosis}." not in texts
@@ -561,9 +639,12 @@ def test_judge_never_sees_the_owners_own_private_point(db: ScratchDatabase) -> N
 
         run_match(conn, user_id, FakeEmbedder(DIMENSIONS), judge, mitosis, 5, PROMPT_VERSION)
 
-        assert len(judge.sides) == 1
+        assert len(judge.calls) == 1
+        first, candidates = judge.calls[0]
         texts = [
-            text for side in judge.sides[0] for text in (side.name, side.description, side.quote)
+            text
+            for side in (first, *candidates)
+            for text in (side.name, side.description, side.quote)
         ]
         assert f"The answer about concept {mitosis}." not in texts
         assert f"Quote about concept {mitosis}." not in texts

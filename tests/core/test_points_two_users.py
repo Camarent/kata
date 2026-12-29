@@ -6,6 +6,7 @@ and the judge are fakes that record what they are given.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 import psycopg
@@ -40,14 +41,20 @@ class RecordingEmbedder(FakeEmbedder):
 
 
 class RecordingJudge:
-    """Records the two sides of each pair and answers new, so no answer is applied."""
+    """Records each call's concept and candidates and answers new for each, so no answer is applied."""
 
     def __init__(self) -> None:
-        self.sides: list[tuple[MatchSide, MatchSide]] = []
+        self.sides: list[tuple[MatchSide, Sequence[MatchSide]]] = []
 
-    def __call__(self, first: MatchSide, second: MatchSide) -> Judged:
-        self.sides.append((first, second))
-        return Judged("ANSWER: new | confidence: low | reason: unrelated", "fake-engine")
+    def __call__(self, first: MatchSide, candidates: Sequence[MatchSide]) -> Judged:
+        self.sides.append((first, candidates))
+        return Judged(
+            "\n".join(
+                f"ANSWER: {number} | new | confidence: low | reason: unrelated"
+                for number in range(1, len(candidates) + 1)
+            ),
+            "fake-engine",
+        )
 
 
 def _point_row(question: str, answer: str, scope: str) -> dict[str, Any]:
@@ -137,7 +144,7 @@ def test_judge_sees_only_shared_points(db: ScratchDatabase) -> None:
     scanned, candidate = judge.sides[0]
     # Only shared points reach the judge: the job owner's private answer does not, so the side falls back to its name.
     assert scanned == MatchSide(name="Cell division", description="Cell division", quote="")
-    assert candidate == MatchSide(name="Mitosis", description="Mitosis", quote="")
+    assert candidate == [MatchSide(name="Mitosis", description="Mitosis", quote="")]
 
 
 def test_concept_text_and_embedding_hold_only_shared_points_and_the_job_owners_points(

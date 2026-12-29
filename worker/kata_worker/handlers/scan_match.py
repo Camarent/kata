@@ -1,8 +1,8 @@
 """Job kind `scan.match`: match one scanned concept against its nearest vector candidates.
 
 The payload carries `{"concept_id": n}`. The handler refreshes the canonical concept's vector, skips the
-model when the name table already resolves the name to another concept, else judges each of the
-k nearest candidates with one routed call of task class `scan_match` and applies the answer.
+model when the name table already resolves the name to another concept, else judges the
+k nearest candidates with one routed call of task class `scan_match`, then applies each answer.
 Pairs already decided or queued are skipped, so a rescan changes nothing; a model failure leaves
 the pair undecided, not merged. The database steps run on the worker's own connection from the
 shared config (`[database]`), the same one the core uses.
@@ -14,6 +14,7 @@ import json
 import logging
 import threading
 from dataclasses import dataclass
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, Protocol
 
 import psycopg
@@ -32,7 +33,7 @@ from kata_worker.match_prompt import (
     MATCH_SYSTEM_PROMPT,
     PROMPT_VERSION,
     MatchSide,
-    build_match_prompt,
+    build_candidates_prompt,
 )
 from kata_worker.providers.base import ProviderError, failure_detail, reason_code
 
@@ -65,9 +66,9 @@ class Judged:
 
 
 class Judge(Protocol):
-    """One judge call per pair: both sides in, the reply text and engine out."""
+    """One judge call per concept: the scanned side and its open candidates in, the reply text and engine out."""
 
-    def __call__(self, first: MatchSide, second: MatchSide) -> Judged: ...
+    def __call__(self, first: MatchSide, candidates: Sequence[MatchSide]) -> Judged: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,6 +115,7 @@ def run_match(
     }
     if first is None:
         return MatchRun(candidates=(), counts=counts)
+    open_pairs: list[tuple[int, MatchSide]] = []
     for candidate_id in candidate_ids:
         counts["candidates"] += 1
         with conn.transaction():
@@ -122,20 +124,24 @@ def run_match(
         if second is None:
             counts["skipped"] += 1
             continue
-        # The judge runs with no transaction open: a slow model call holds no row lock.
-        try:
-            judged = judge(first, second)
-        except CoreError:
-            raise
-        except Exception as exc:  # noqa: BLE001 - a model failure leaves the pair undecided, not merged
-            log.warning("judge call for concept %s failed: %s", concept_id, exc)
+        open_pairs.append((candidate_id, second))
+    if not open_pairs:
+        return MatchRun(candidates=candidate_ids, counts=counts)
+    # The judge runs with no transaction open: a slow model call holds no row lock.
+    try:
+        judged = judge(first, [side for _, side in open_pairs])
+    except CoreError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - a model failure leaves every open pair undecided, not merged
+        log.warning("judge call for concept %s failed: %s", concept_id, exc)
+        counts["undecided"] += len(open_pairs)
+        return MatchRun(candidates=candidate_ids, counts=counts)
+    answers = parse_match(judged.reply, len(open_pairs))["answers"]
+    for number, (candidate_id, _) in enumerate(open_pairs, start=1):
+        answer = answers.get(number)
+        if answer is None:
             counts["undecided"] += 1
             continue
-        answers = parse_match(judged.reply)["answers"]
-        if not answers:
-            counts["undecided"] += 1
-            continue
-        answer = answers[0]
         counts["judged"] += 1
         if answer.label == NEW:
             continue
@@ -173,10 +179,10 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
     k = int(cfg.get("scan", "match_candidates"))
     provider_errors: list[ProviderError] = []
 
-    def judge(first: MatchSide, second: MatchSide) -> Judged:
+    def judge(first: MatchSide, candidates: Sequence[MatchSide]) -> Judged:
         try:
             routed = router.route(
-                MATCH_CLASS, MATCH_SYSTEM_PROMPT, build_match_prompt(first, second)
+                MATCH_CLASS, MATCH_SYSTEM_PROMPT, build_candidates_prompt(first, candidates)
             )
         except ProviderError as exc:
             provider_errors.append(exc)
