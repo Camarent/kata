@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 
 from browser.panel_page import deep_exists, deep_find, deep_find_all, open_panel
-from browser.signed_in import grant_host_permission, seed_session
+from browser.signed_in import grant_host_permission, seed_rescan_limit, seed_session
 from browser.stub_core import graph_routes, mini_quiz_routes, stub_core, study_routes
 from browser.study_e2e_support import (
     ANSWER_SELECTOR,
@@ -27,11 +27,12 @@ from browser.study_e2e_support import (
 )
 from tests.browser.float_card_steps import (
     CARD_SELECTOR,
-    MASCOT_SELECTOR,
     PIN_ROOT_SELECTOR,
+    SCAN_BUTTON_SELECTOR,
     click_when_present,
     open_card_from_pin,
     rect,
+    start_scan_from_pin,
     wait_for_pin,
 )
 from tests.browser.proto_shots import assert_selector_inside_window
@@ -82,7 +83,6 @@ PIN_COLLAPSED_SELECTOR = ".kata-float[data-screen='pin-collapsed']"
 COLLAPSE_BUTTON_SELECTOR = ".kata-float .x"
 # The drag grip span (pin.ts, class "drag"): the only element whose pointerdown starts a drag.
 DRAG_HANDLE_SELECTOR = ".kata-float .drag"
-SCAN_BUTTON_SELECTOR = ".card-main .scan"
 STOP_BUTTON_SELECTOR = ".card-scan .stop"
 RUNNING_STATUS_SELECTOR = ".card-scan .status.scanning"
 PAGE_CHANGED_SELECTOR = ".page-changed"
@@ -113,13 +113,6 @@ def _collapse_pin(driver: Any, wait: Any) -> None:
         return deep_exists(d, PIN_COLLAPSED_SELECTOR)
 
     wait.until(collapsed_or_clicked)
-
-
-def _start_scan_from_pin(driver: Any, wait: Any) -> None:
-    # The card is closed at first: the mascot opens it, then its idle scan button starts the scan.
-    wait.until(lambda d: click_when_present(d, MASCOT_SELECTOR))
-    wait.until(lambda d: deep_exists(d, CARD_SELECTOR))
-    wait.until(lambda d: click_when_present(d, SCAN_BUTTON_SELECTOR))
 
 
 QUIZ_BUTTON_SELECTOR = ".card-main .quiz"
@@ -289,7 +282,7 @@ def test_float_card_main_after_scan_shot(
         driver.get(f"{page_server}{FLOAT_PATH}")
         wait = WebDriverWait(driver, WAIT_SECONDS)
         wait_for_pin(driver, wait, PIN_EXPANDED_SELECTOR)
-        _start_scan_from_pin(driver, wait)
+        start_scan_from_pin(driver, wait)
         wait.until(lambda d: deep_exists(d, RUNNING_STATUS_SELECTOR))
         # Stop returns the card to its main screen, the state the shot names card-main.
         wait.until(lambda d: click_when_present(d, STOP_BUTTON_SELECTOR))
@@ -312,19 +305,17 @@ def test_page_changed_prompt_shot(
     received: list[str] = []
     with stub_core(STUB_ROUTES_DONE, received) as base_url:
         seed_session(driver, base_url)
+        # A one-part change stays within the default limit: the limit is 0 so the change waits for the prompt.
+        seed_rescan_limit(driver, 0)
         grant_host_permission(driver, base_url)
         driver.get(f"{page_server}{LESSON_PATH}")
         wait = WebDriverWait(driver, WAIT_SECONDS)
         wait_for_pin(driver, wait, PIN_EXPANDED_SELECTOR)
-        _start_scan_from_pin(driver, wait)
-        # The page is watched once its scan is done: change it on each poll until the prompt shows.
+        start_scan_from_pin(driver, wait)
+        # The page is watched once its scan is done: change it once, then wait for the prompt.
         wait.until(lambda d: any(request.endswith("/jobs/1") for request in received))
-
-        def prompt_after_change(d: Any) -> bool:
-            d.execute_script(PAGE_CHANGE_SCRIPT)
-            return deep_exists(d, PAGE_CHANGED_SELECTOR)
-
-        wait.until(prompt_after_change)
+        driver.execute_script(PAGE_CHANGE_SCRIPT)
+        wait.until(lambda d: deep_exists(d, PAGE_CHANGED_SELECTOR))
         assert deep_exists(driver, PAGE_CHANGED_SELECTOR) is True
         shoot(driver, f"page-changed-{color_scheme}", browser_name, width)
 

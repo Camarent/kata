@@ -264,6 +264,19 @@ function isContentMessage(message: unknown): message is ContentMessage {
   );
 }
 
+/** True when `message` is the background's report of the changed parts that wait for approval. */
+function isWaitingMessage(message: unknown): message is { type: "rescan:waiting"; count: number } {
+  if (typeof message !== "object" || message === null) return false;
+  const { type, count } = message as { type?: unknown; count?: unknown };
+  return type === "rescan:waiting" && typeof count === "number";
+}
+
+/** Opens the changed-parts prompt for `count` waiting parts and closes it for 0; no-op until the cards mount. */
+export function showWaitingParts(cards: CardHost | undefined, count: number): void {
+  if (count > 0) cards?.pageChanged(count);
+  else cards?.hidePageChanged();
+}
+
 /** Registers the page listener on the runtime; called once by the content script. */
 export function registerContentScript(
   runtime: RuntimeLike,
@@ -271,6 +284,7 @@ export function registerContentScript(
   pageState?: () => PageState,
   gate: ContentGate = OPEN_GATE,
   lastAction: LastActionStore = createLastActionStore(),
+  onChangedParts: (count: number) => void = () => undefined,
 ): void {
   let stopWatching: (() => void) | undefined;
   // Only the top frame announces its page: the background restores the page's marks from this message.
@@ -284,6 +298,11 @@ export function registerContentScript(
   // Only menu changes and Undo set a drawn state; a scan seed in the store never reaches the marks.
   lastAction.onUserState((conceptId, state) => marks.setState(conceptId, state));
   runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (isWaitingMessage(message)) {
+      onChangedParts(message.count);
+      sendResponse(undefined);
+      return false;
+    }
     if (!isContentMessage(message)) return false;
     if (message.type === "watch" || message.type === "unwatch") {
       stopWatching?.();
@@ -373,7 +392,8 @@ export async function mountFloatingUi(
     },
     onScanned: () => {
       stopWatching?.();
-      stopWatching = watchPage(doc, () => cards.pageChanged(), cards.element);
+      // The page watcher only drops the study match; the prompt comes from the waiting count of the background.
+      stopWatching = watchPage(doc, () => cards.dropStudyMatch(), cards.element);
     },
     // The card's cross leaves the pin as its icon; the icon click opens the card again.
     onCollapse: () => pin?.collapse(),
@@ -460,7 +480,10 @@ if (typeof chrome !== "undefined" && chrome.runtime) {
   // One last-action record per page: the menus write it, the pin's Undo reads it. Each change refreshes the pin's Undo and the word marks.
   const lastAction: LastActionStore = createLastActionStore();
   followLastAction(lastAction, document, () => floating?.pin.refreshUndo());
-  registerContentScript(chrome.runtime, document, () => floating?.cards.pageState() ?? idle, gate, lastAction);
+  // The background reports how many changed parts wait for a yes.
+  registerContentScript(chrome.runtime, document, () => floating?.cards.pageState() ?? idle, gate, lastAction, (count) =>
+    showWaitingParts(floating?.cards, count),
+  );
   // The rules the background stored at exam start; the bundled default until storage has them.
   let examRules: ExamRule[] = DEFAULT_RULES;
   chrome.storage.local

@@ -27,7 +27,7 @@ from browser.panel_page import (
     open_panel,
     panel_url,
 )
-from browser.signed_in import grant_host_permission, seed_session
+from browser.signed_in import grant_host_permission, seed_rescan_limit, seed_session
 from browser.stub_core import stub_core
 
 PAGE_PATH = "/page_marks.html"
@@ -244,15 +244,13 @@ def _reach_quiz_pin(ctx: Ctx) -> None:
 
 
 def _reach_page_changed(ctx: Ctx) -> None:
+    # A one-part edit stays within the default limit: the limit is 0 so the edit waits for the prompt.
+    seed_rescan_limit(ctx.driver, 0)
     _scan_page(ctx)
-    # The page is watched once its scan is done: edit it on each poll until the prompt shows.
+    # The page is watched once its scan is done: edit it once, then wait for the prompt (each edit restarts the debounce).
     ctx.wait.until(lambda _: any(request.endswith("/jobs/1") for request in ctx.received))
-
-    def prompt_after_edit(d: Any) -> bool:
-        d.execute_script(PAGE_EDIT_SCRIPT)
-        return deep_exists(d, PAGE_CHANGED_SELECTOR)
-
-    ctx.wait.until(prompt_after_edit)
+    ctx.driver.execute_script(PAGE_EDIT_SCRIPT)
+    ctx.wait.until(lambda d: deep_exists(d, PAGE_CHANGED_SELECTOR))
 
 
 def _reach_expanded_pin(ctx: Ctx) -> None:

@@ -16,19 +16,31 @@ export interface PageChangedActions {
 
 const [TITLE, , BODY, , , ACTION_LABEL, BACK_LABEL] = TEXT_PAGE_CHANGED;
 
-/** The page changed card as a Preact component. */
-export function PageChanged({ actions }: { actions: PageChangedActions }): JSX.Element {
+/**
+ * Copy for a count of changed parts waiting for a yes. Kept outside the approved inventory, which
+ * stays the copy of the prompt without a count.
+ */
+const CHANGED_PARTS_COPY = {
+  title: "Page changed",
+  body: (n: number): string =>
+    n === 1 ? "1 part of this page changed. Scan it?" : `${n} parts of this page changed. Scan them?`,
+  action: "Scan changed parts",
+};
+
+/** The page changed card as a Preact component; `count` is the number of changed parts waiting. */
+export function PageChanged({ actions, count }: { actions: PageChangedActions; count?: number }): JSX.Element {
+  const counted = count === undefined ? null : CHANGED_PARTS_COPY;
   return (
     <div class="card page-changed">
       <header>
-        <h2>{TITLE}</h2>
+        <h2>{counted === null ? TITLE : counted.title}</h2>
         <button type="button" class="x" aria-label={BACK_LABEL} title={BACK_LABEL} onClick={() => actions.onBack()}>
           ×
         </button>
       </header>
-      <p>{BODY}</p>
+      <p>{counted === null || count === undefined ? BODY : counted.body(count)}</p>
       <button type="button" class="btn primary page-changed-action" onClick={() => actions.onAction()}>
-        {ACTION_LABEL}
+        {counted === null ? ACTION_LABEL : counted.action}
       </button>
     </div>
   );

@@ -5,6 +5,7 @@ import {
   mountFloatingUi,
   pinScanState,
   registerContentScript,
+  showWaitingParts,
   type ContentMessage,
   type RuntimeLike,
 } from "../src/content";
@@ -1413,6 +1414,23 @@ describe("background concept scan and rescan", () => {
 const deep = <T extends Element = Element>(selector: string): T | null => queryDeep(document, selector) as T | null;
 
 describe("content script floating UI mount", () => {
+  /** Registers the content listener wired to the mounted cards; returns a sender of the background's waiting count. */
+  const waitingSender = (ui: Awaited<ReturnType<typeof mountFloatingUi>>): ((count: number) => void) => {
+    let listener: ((m: unknown, s: unknown, r: (x: unknown) => void) => boolean | void) | undefined;
+    const runtime: RuntimeLike = {
+      onMessage: {
+        addListener(l) {
+          listener = l;
+        },
+      },
+      sendMessage: async () => undefined,
+    };
+    registerContentScript(runtime, document, undefined, undefined, undefined, (count) =>
+      showWaitingParts(ui.cards, count),
+    );
+    return (count) => void listener?.({ type: "rescan:waiting", count }, {}, () => undefined);
+  };
+
   /** Opens the main card the way a click on the collapsed pin does. */
   const openMainCard = (ui: Awaited<ReturnType<typeof mountFloatingUi>>): void => {
     ui.pin.collapse();
@@ -1513,9 +1531,13 @@ describe("content script floating UI mount", () => {
       expect(counted).toEqual(["panel:nextJoke", "panel:scanConcepts", "panel:studyDaily"]);
       expect(deep(".card-scan .status")?.textContent).toContain("2");
 
-      // A page change after the scan shows the page-changed prompt.
-      document.body.append(document.createElement("p"));
+      // The background's waiting count (sent by the content listener) opens the prompt with the changed-parts copy.
+      const sendWaiting = waitingSender(ui);
+      sendWaiting(2);
       await vi.waitFor(() => expect(deep(".page-changed")).not.toBeNull());
+      expect(deep(".page-changed .page-changed-action")?.textContent).toContain("Scan changed parts");
+      sendWaiting(0);
+      expect(deep(".page-changed")).toBeNull();
     } finally {
       ui.dispose();
       try {
@@ -1529,6 +1551,59 @@ describe("content script floating UI mount", () => {
       }
     }
     expect(deep(".kata-card-host")).toBeNull();
+  });
+
+  it("a page change alone drops the study match and shows no prompt", async () => {
+    document.body.innerHTML = "";
+    const runtime = {
+      async sendMessage(message: unknown) {
+        // The card's daily line loads today's session when the main card opens; it needs its own shape.
+        if ((message as { type?: string }).type === "panel:studyDaily") return { ok: true, data: { items: [] } };
+        return {
+          ok: true,
+          data: {
+            areaId: 1,
+            topicId: 1,
+            area: "a",
+            topic: "t",
+            blocks: [
+              {
+                blockId: "b1",
+                concepts: [{ word: "x", conceptId: 1, label: "X", definition: "", state: "new", candidates: [] }],
+              },
+            ],
+          },
+        };
+      },
+    };
+    const ui = await mountFloatingUi(document, memoryArea(), runtime);
+    try {
+      openMainCard(ui);
+      // The scan starts the page watcher that drops the study match on every page change.
+      deep<HTMLButtonElement>(".card-main .scan")?.click();
+      await vi.waitFor(() => expect(deep(".card-scan .status.done")).not.toBeNull());
+      const drop = vi.spyOn(ui.cards, "dropStudyMatch");
+      document.body.append(document.createElement("p"));
+      await vi.waitFor(() => expect(drop).toHaveBeenCalledTimes(1));
+      // The drop alone opens no prompt: the prompt waits for the background's waiting count.
+      expect(deep(".page-changed")).toBeNull();
+    } finally {
+      ui.dispose();
+    }
+  });
+
+  it("the waiting count opens and closes the prompt", async () => {
+    document.body.innerHTML = "";
+    const ui = await mountFloatingUi(document, memoryArea(), { sendMessage: async () => ({ ok: true, data: {} }) });
+    try {
+      const sendWaiting = waitingSender(ui);
+      sendWaiting(3);
+      await vi.waitFor(() => expect(deep(".page-changed")).not.toBeNull());
+      sendWaiting(0);
+      expect(deep(".page-changed")).toBeNull();
+    } finally {
+      ui.dispose();
+    }
   });
 
   it("summary button sends the page text to the background and shows the summary", async () => {

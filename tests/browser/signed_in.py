@@ -12,6 +12,8 @@ from typing import Any
 import pytest
 
 SESSION_KEY = "kata.session"
+# The changed-parts limit the background reads (SETTINGS_KEYS.rescanAutoParts); 0 sends every change to the prompt.
+RESCAN_LIMIT_KEY = "kata.rescanAutoParts"
 # Storage key of the OIDC token set (extension/src/tokenStore.ts OIDC_KEY).
 OIDC_KEY = "kata.oidc"
 # Far-future expiry (epoch ms, 2100-01-01) so the seeded token never reads as expired.
@@ -74,6 +76,13 @@ def seed_session(driver: Any, base_url: str, token: str = TEST_TOKEN) -> None:
         reply = driver.execute_async_script(SEED_SCRIPT, key, value)
         if not isinstance(reply, dict) or "error" in reply:
             raise RuntimeError(f"seeding {key} failed: {reply}")
+
+
+def seed_rescan_limit(driver: Any, limit: int) -> None:
+    """Store the rescan limit (kata.rescanAutoParts) so a change of any size waits for the prompt."""
+    reply = driver.execute_async_script(SEED_SCRIPT, RESCAN_LIMIT_KEY, limit)
+    if not isinstance(reply, dict) or "error" in reply:
+        raise RuntimeError(f"seeding {RESCAN_LIMIT_KEY} failed: {reply}")
 
 
 def grant_host_permission(driver: Any, base_url: str) -> None:
