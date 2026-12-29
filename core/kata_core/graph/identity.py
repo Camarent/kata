@@ -1,9 +1,10 @@
-"""Graph row identity: merge and undo of a concept, point or topic, concept identity reads and
-trust writes for the study side: the one place that names kg_concepts and kg_aliases for study code.
+"""Graph row identity on the one concept store: concept identity reads, per-user concept merges
+and topic paths over categories, topics and concept_aliases.
 
-A merge sets `merged_into` on the loser and moves nothing; undo clears it. Every public function
-takes `user_id`. The old schema has no per-user concept rows, so `user_id` is not used yet; it is
-in the signature so the later schema change does not move the callers.
+Merges live in concept_merges, one row per user, recorded through
+core/kata_core/storage/concept_merges.py record_merge; nothing moves a row. Every public
+function takes `user_id` where the store is per-user. Name lookup compares the norm of labels
+and aliases of the concepts visible to the user, in Python; no normalised column is stored.
 """
 
 from __future__ import annotations
@@ -12,17 +13,43 @@ from collections.abc import Iterable, Sequence
 from typing import Any
 
 import psycopg
-from psycopg import sql
 
 from kata_core.graph.concepts import returned_id
 from kata_core.graph.normalise import norm
-from kata_core.graph.versions import Entity, changed_pair, set_trust_row, write_version
-from kata_core.storage.concept_merges import canonical_of as study_canonical_of
-from kata_core.storage.concepts import concept_is_ignored, concept_label
+from kata_core.graph.versions import Entity, set_trust_row, write_version
+from kata_core.storage.concept_merges import (
+    canonical_of as study_canonical_of,
+)
+from kata_core.storage.concept_merges import (
+    record_merge as study_record_merge,
+)
+from kata_core.storage.concept_merges import (
+    undo_merge as study_undo_merge,
+)
+from kata_core.storage.concepts import concept_is_ignored
+from kata_core.storage.taxonomy import ensure_category, ensure_topic, find_category
 
 # A point is visible to `user_id` when it is shared or owned by that user. Shared by the point reads.
 POINT_VISIBLE = "(owner_user_id IS NULL OR owner_user_id = %(user_id)s)"
-_SELF_AND_MERGED = "(SELECT k.id FROM kg_concepts k WHERE k.id = {c} OR k.merged_into = {c})"
+# A concept is visible when shared or owned by `user_id`, over a topic visible to that user.
+CONCEPT_VISIBLE = (
+    "(c.owner_user_id IS NULL OR c.owner_user_id = %(user_id)s) "
+    "AND EXISTS (SELECT 1 FROM topics t WHERE t.id = c.topic_id "
+    "AND (t.owner_user_id IS NULL OR t.owner_user_id = %(user_id)s))"
+)
+# The concept `ref` and the concepts actively merged into it for `%(user_id)s`, ids only.
+_SELF_AND_MERGED = (
+    "(SELECT k.id FROM concepts k WHERE k.id = {c} OR k.id IN "
+    "(SELECT m.merged_id FROM concept_merges m "
+    "WHERE m.user_id = %(user_id)s AND m.canonical_id = {c} AND m.undone_at IS NULL))"
+)
+# A concept actively merged away for `%(user_id)s`.
+_MERGED_AWAY = (
+    "EXISTS (SELECT 1 FROM concept_merges m WHERE m.user_id = %(user_id)s "
+    "AND m.merged_id = {c} AND m.undone_at IS NULL)"
+)
+# Score recorded for an explicit merge: the full score.
+MERGE_SCORE_FULL = 1.0
 
 
 def member_concepts_sql(ref: str) -> str:
@@ -32,32 +59,33 @@ def member_concepts_sql(ref: str) -> str:
 
 def concept_exists(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> bool:
     """Return True when `concept_id` is a concept row."""
-    row = conn.execute("SELECT 1 FROM kg_concepts WHERE id = %s", (concept_id,)).fetchone()
+    row = conn.execute("SELECT 1 FROM concepts WHERE id = %s", (concept_id,)).fetchone()
     return row is not None
 
 
 def concept_name(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> str:
-    """The stored name of `concept_id`. Raises LookupError when no concept has that id."""
-    row = conn.execute("SELECT name FROM kg_concepts WHERE id = %s", (concept_id,)).fetchone()
+    """The stored label of `concept_id`. Raises LookupError when no concept has that id."""
+    row = conn.execute("SELECT label FROM concepts WHERE id = %s", (concept_id,)).fetchone()
     if row is None:
         raise LookupError(f"concept {concept_id} does not exist")
     return str(row[0])
 
 
 def canonical_id(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> int:
-    """Follow merged_into from `concept_id` to the canonical row. Raises RuntimeError on a cycle."""
-    return canonical_concept_id(conn, concept_id)
+    """Return the canonical concept of `concept_id` for `user_id`: its active merge target, or itself."""
+    return study_canonical_of(conn, user_id, concept_id)
 
 
 def merged_group(conn: psycopg.Connection[Any], user_id: int, canonical: int) -> list[int]:
-    """Return `canonical` and every row merged into it, directly or through other merges, in id order."""
+    """Return `canonical` and every row actively merged into it for `user_id`, in id order."""
     rows = conn.execute(
         "WITH RECURSIVE members(id) AS ("
-        " SELECT c.id FROM kg_concepts c WHERE c.id = %s"
+        " SELECT %s::bigint"
         " UNION"
-        " SELECT c.id FROM kg_concepts c JOIN members m ON c.merged_into = m.id)"
+        " SELECT m.merged_id FROM concept_merges m JOIN members ON m.canonical_id = members.id"
+        " WHERE m.user_id = %s AND m.undone_at IS NULL)"
         " SELECT id FROM members ORDER BY id",
-        (canonical,),
+        (canonical, user_id),
     ).fetchall()
     return [int(r[0]) for r in rows]
 
@@ -65,47 +93,70 @@ def merged_group(conn: psycopg.Connection[Any], user_id: int, canonical: int) ->
 def live_ids(
     conn: psycopg.Connection[Any], user_id: int, concept_ids: Iterable[int]
 ) -> dict[int, int]:
-    """Map each id to the live row at the end of its merge chain.
+    """Map each id to the live row at the end of its merge chain for `user_id`.
 
-    An id with no chain end (a missing row, a dangling merge, or a merge cycle) maps to itself.
+    An id with no chain end (a missing row or a merge cycle) maps to itself.
     """
     ids = list(concept_ids)
     if not ids:
         return {}
-    rows = conn.execute(
-        "WITH RECURSIVE chain(start_id, id, merged_into) AS ("
-        " SELECT c.id, c.id, c.merged_into FROM kg_concepts c WHERE c.id = ANY(%(ids)s)"
-        " UNION"
-        " SELECT ch.start_id, c.id, c.merged_into FROM chain ch"
-        " JOIN kg_concepts c ON c.id = ch.merged_into)"
-        " SELECT start_id, id FROM chain WHERE merged_into IS NULL",
-        {"ids": ids},
-    ).fetchall()
     live = {concept_id: concept_id for concept_id in ids}
-    live.update({int(r[0]): int(r[1]) for r in rows})
+    for concept_id in ids:
+        exists = conn.execute("SELECT 1 FROM concepts WHERE id = %s", (concept_id,)).fetchone()
+        if exists is None:
+            continue
+        seen = {concept_id}
+        current = concept_id
+        while True:
+            target = study_canonical_of(conn, user_id, current)
+            if target == current:
+                live[concept_id] = current
+                break
+            if target in seen:
+                break
+            seen.add(target)
+            current = target
     return live
+
+
+def _visible_name_rows(
+    conn: psycopg.Connection[Any], user_id: int | None
+) -> tuple[list[tuple[int, str]], list[tuple[int, str]]]:
+    """Return (label rows, alias rows) as (concept_id, text) of the concepts visible to `user_id`.
+
+    Without `user_id` only shared rows are visible. Each list is in id order.
+    """
+    labels = conn.execute(
+        f"SELECT c.id, c.label FROM concepts c WHERE {CONCEPT_VISIBLE} ORDER BY c.id",
+        {"user_id": user_id},
+    ).fetchall()
+    aliases = conn.execute(
+        "SELECT a.concept_id, a.alias FROM concept_aliases a JOIN concepts c ON c.id = a.concept_id "
+        f"WHERE {CONCEPT_VISIBLE} AND (a.owner_user_id IS NULL OR a.owner_user_id = %(user_id)s) "
+        "ORDER BY a.id",
+        {"user_id": user_id},
+    ).fetchall()
+    return [(int(r[0]), str(r[1])) for r in labels], [(int(r[0]), str(r[1])) for r in aliases]
 
 
 def name_index(
     conn: psycopg.Connection[Any], user_id: int, norm_names: Iterable[str]
 ) -> dict[str, int]:
-    """Map each normalised name that a concept name or alias equals to that concept's canonical id.
+    """Map each normalised name that a visible concept label or alias equals to that concept's canonical id.
 
     When several concepts match one name, the lowest concept id is used. Names that match nothing
-    are absent from the result.
+    are absent from the result. Labels and aliases are normalised in Python; no norm column is stored.
     """
-    names = list(norm_names)
+    names = {n for n in norm_names if n}
     if not names:
         return {}
-    rows = conn.execute(
-        "SELECT norm, MIN(concept_id) FROM ("
-        " SELECT c.norm_name AS norm, c.id AS concept_id FROM kg_concepts c"
-        " WHERE c.norm_name = ANY(%(names)s)"
-        " UNION SELECT a.norm_alias, a.concept_id FROM kg_aliases a"
-        " WHERE a.norm_alias = ANY(%(names)s)) hits GROUP BY norm",
-        {"names": names},
-    ).fetchall()
-    return {str(r[0]): canonical_concept_id(conn, int(r[1])) for r in rows}
+    labels, aliases = _visible_name_rows(conn, user_id)
+    hits: dict[str, int] = {}
+    for concept_id, text in [*labels, *aliases]:
+        matched = norm(text)
+        if matched in names and (matched not in hits or concept_id < hits[matched]):
+            hits[matched] = concept_id
+    return {matched: study_canonical_of(conn, user_id, cid) for matched, cid in hits.items()}
 
 
 def nearest_live(
@@ -118,15 +169,22 @@ def nearest_live(
 ) -> list[int]:
     """Up to `k` unmerged concept ids whose stored vector from `embedder_name` is nearest `query`.
 
-    `query` is a vector value; `exclude_id` is never returned. Vectors from other embedders are not
-    candidates.
+    `query` is a vector value; `exclude_id` is never returned. Unmerged means no active merge for
+    `user_id`. Vectors from other embedders are not candidates.
     """
     rows = conn.execute(
         "SELECT v.concept_id FROM kg_concept_vectors v "
-        "JOIN kg_concepts c ON c.id = v.concept_id "
-        "WHERE v.embedder = %s AND c.merged_into IS NULL AND v.concept_id <> %s "
-        "ORDER BY v.embedding <=> %s::vector, v.concept_id LIMIT %s",
-        (embedder_name, exclude_id, query, k),
+        "JOIN concepts c ON c.id = v.concept_id "
+        "WHERE v.embedder = %(embedder)s AND v.concept_id <> %(exclude_id)s "
+        f"AND NOT {_MERGED_AWAY.format(c='v.concept_id')} "
+        "ORDER BY v.embedding <=> %(query)s::vector, v.concept_id LIMIT %(k)s",
+        {
+            "embedder": embedder_name,
+            "exclude_id": exclude_id,
+            "user_id": user_id,
+            "query": query,
+            "k": k,
+        },
     ).fetchall()
     return [int(row[0]) for row in rows]
 
@@ -137,7 +195,7 @@ def visible_trust(conn: psycopg.Connection[Any], user_id: int, concept_id: int) 
     A point is visible when shared or owned by `user_id`. A concept has no owner column.
     """
     row = conn.execute(
-        "SELECT c.trust FROM kg_concepts c WHERE c.id = %s AND EXISTS ("
+        "SELECT c.trust FROM concepts c WHERE c.id = %s AND EXISTS ("
         "SELECT 1 FROM kg_points p WHERE p.concept_id = c.id "
         "AND (p.owner_user_id IS NULL OR p.owner_user_id = %s))",
         (concept_id, user_id),
@@ -147,63 +205,30 @@ def visible_trust(conn: psycopg.Connection[Any], user_id: int, concept_id: int) 
 
 def set_trust(conn: psycopg.Connection[Any], user_id: int, concept_id: int, trust: str) -> None:
     """Set the trust of a concept row. Writes an update version row when the trust changed."""
-    set_trust_row(conn, "kg_concepts", "concept", concept_id, trust)
+    set_trust_row(conn, "concepts", "concept", concept_id, trust)
 
 
 def lock_concept(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> None:
     """Lock the concept row until the transaction ends, so concurrent reviews run one after the other."""
-    conn.execute("SELECT 1 FROM kg_concepts WHERE id = %s FOR UPDATE", (concept_id,)).fetchone()
+    conn.execute("SELECT 1 FROM concepts WHERE id = %s FOR UPDATE", (concept_id,)).fetchone()
 
 
-def lookup_name(conn: psycopg.Connection[Any], user_id: int, norm: str) -> int | None:
-    """Return the canonical concept id whose name or stored alias has comparison form `norm`.
+def lookup_name(conn: psycopg.Connection[Any], user_id: int, norm_name: str) -> int | None:
+    """Return the canonical concept id whose visible label or alias has comparison form `norm_name`.
 
-    Returns None when no concept has that form or `norm` is empty. A name matching a concept row
-    wins over an alias; the lowest id of each kind is used.
+    Returns None when no visible concept has that form or `norm_name` is empty. A label match
+    wins over an alias match; the lowest id of each kind is used.
     """
-    if not norm:
+    if not norm_name:
         return None
-    row = conn.execute(
-        "SELECT id FROM kg_concepts WHERE norm_name = %s ORDER BY id LIMIT 1", (norm,)
-    ).fetchone()
-    if row is None:
-        row = conn.execute(
-            "SELECT concept_id FROM kg_aliases WHERE norm_alias = %s ORDER BY id LIMIT 1", (norm,)
-        ).fetchone()
-    if row is None:
-        return None
-    return canonical_id(conn, user_id, int(row[0]))
-
-
-_TABLES: dict[str, str] = {"concept": "kg_concepts", "point": "kg_points", "topic": "kg_topics"}
-
-
-def _table(entity: str) -> str:
-    try:
-        return _TABLES[entity]
-    except KeyError:
-        raise ValueError(
-            f"unknown graph entity {entity!r}; expected concept, point or topic"
-        ) from None
-
-
-def _merged_into(conn: psycopg.Connection[Any], table: str, entity_id: int) -> int | None:
-    row = conn.execute(
-        sql.SQL("SELECT merged_into FROM {} WHERE id = %s").format(sql.Identifier(table)),
-        (entity_id,),
-    ).fetchone()
-    if row is None:
-        raise LookupError(f"{table} row {entity_id} does not exist")
-    return None if row[0] is None else int(row[0])
-
-
-def _set_merged_into(
-    conn: psycopg.Connection[Any], table: str, entity_id: int, target: int | None
-) -> None:
-    conn.execute(
-        sql.SQL("UPDATE {} SET merged_into = %s WHERE id = %s").format(sql.Identifier(table)),
-        (target, entity_id),
-    )
+    labels, aliases = _visible_name_rows(conn, user_id)
+    label_hits = sorted(cid for cid, text in labels if norm(text) == norm_name)
+    if label_hits:
+        return study_canonical_of(conn, user_id, label_hits[0])
+    alias_hits = sorted(cid for cid, text in aliases if norm(text) == norm_name)
+    if alias_hits:
+        return study_canonical_of(conn, user_id, alias_hits[0])
+    return None
 
 
 def merge(
@@ -217,93 +242,61 @@ def merge(
     model: str | None = None,
     prompt_version: str | None = None,
 ) -> int:
-    """Merge `merged_id` into `canonical_id` and return the kg_merges id.
+    """Merge concept `merged_id` into `canonical_id` for `actor_user_id` and return the merge id.
 
-    `quote`, `model` and `prompt_version` record the answer that made the merge; None stores NULL.
-    Raises ValueError when the ids are equal, the canonical row is itself merged, or the merged row
-    already has an active merge. Raises LookupError when a row does not exist. No row changes on error.
+    The merge is recorded through record_merge per user, which stores `quote`, `model` and
+    `prompt_version`. Raises ValueError when the ids are equal, the concepts are not visible to
+    the actor, or a merge rule refuses; LookupError when a concept is not visible. No row changes
+    on error.
     """
-    table = _table(entity)
-    if canonical_id == merged_id:
-        raise ValueError(f"cannot merge {entity} {merged_id} into itself")
-    canonical_target = _merged_into(conn, table, canonical_id)
-    if canonical_target is not None:
+    if entity != "concept":
+        raise ValueError(f"unknown graph entity {entity!r}; only per-user concept merges remain")
+    if actor_user_id is None:
         raise ValueError(
-            f"{entity} {canonical_id} is merged into {canonical_target}; merge into its canonical row"
+            "a concept merge needs the user it is recorded for; actor_user_id is required"
         )
-    if _merged_into(conn, table, merged_id) is not None:
-        raise ValueError(f"{entity} {merged_id} already has an active merge; undo it first")
-    # Two concurrent merges of one loser: the partial unique index kg_merges_active_idx
-    # (migration 0033_kata_graph.sql, WHERE undone_at IS NULL) rejects the second INSERT.
-    try:
-        with conn.transaction():
-            row = conn.execute(
-                "INSERT INTO kg_merges (entity, canonical_id, merged_id, quote, model, prompt_version) "
-                "VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
-                (entity, canonical_id, merged_id, quote, model, prompt_version),
-            ).fetchone()
-    except psycopg.errors.UniqueViolation as err:
-        raise ValueError(
-            f"{entity} {merged_id} already has an active merge; undo it first"
-        ) from err
-    if row is None:
-        raise RuntimeError("merge: INSERT ... RETURNING id returned no row")
-    _set_merged_into(conn, table, merged_id, canonical_id)
+    merge_id = study_record_merge(
+        conn,
+        actor_user_id,
+        canonical_id,
+        merged_id,
+        MERGE_SCORE_FULL,
+        quote=quote,
+        model=model,
+        prompt_version=prompt_version,
+    )
     write_version(
         conn,
-        entity,
+        "concept",
         merged_id,
         "merge",
-        {"merged_into": None},
-        {"merged_into": canonical_id},
+        None,
+        {"canonical_id": canonical_id},
         actor_user_id=actor_user_id,
     )
-    return int(row[0])
+    return merge_id
 
 
 def undo_merge(
     conn: psycopg.Connection[Any], entity: Entity, merge_id: int, actor_user_id: int | None
 ) -> None:
-    """Undo merge `merge_id`: clear merged_into, set undone_at, write an undo version row. Idempotent.
+    """Undo merge `merge_id` of `actor_user_id`: set undone_at and reject the pair. Idempotent.
 
-    Raises LookupError when no merge of `entity` has `merge_id`.
+    Raises LookupError when no merge of `entity` has `merge_id` for that user.
     """
-    table = _table(entity)
-    row = conn.execute(
-        "SELECT canonical_id, merged_id, undone_at FROM kg_merges WHERE id = %s AND entity = %s",
-        (merge_id, entity),
-    ).fetchone()
-    if row is None:
+    if entity != "concept":
+        raise ValueError(f"unknown graph entity {entity!r}; only per-user concept merges remain")
+    if actor_user_id is None:
+        raise ValueError("undoing a concept merge needs the user it belongs to")
+    record = get_concept_merge(conn, actor_user_id, merge_id)
+    if record is None:
         raise LookupError(f"merge {merge_id} of {entity} does not exist")
-    canonical_id, merged_id, undone_at = int(row[0]), int(row[1]), row[2]
-    if undone_at is not None:
+    if record["undone"]:
         return
-    conn.execute("UPDATE kg_merges SET undone_at = now() WHERE id = %s", (merge_id,))
-    _set_merged_into(conn, table, merged_id, None)
+    study_undo_merge(conn, actor_user_id, merge_id)
     write_version(
-        conn,
-        entity,
-        merged_id,
-        "undo",
-        {"merged_into": canonical_id},
-        {"merged_into": None},
-        actor_user_id=actor_user_id,
+        conn, "concept", record["merged_id"], "undo", None, None, actor_user_id=actor_user_id
     )
-
-
-def canonical_of(conn: psycopg.Connection[Any], entity: Entity, entity_id: int) -> int:
-    """Follow merged_into from `entity_id` to the canonical row. Raises RuntimeError on a cycle."""
-    table = _table(entity)
-    seen = {entity_id}
-    current = entity_id
-    while True:
-        target = _merged_into(conn, table, current)
-        if target is None:
-            return current
-        if target in seen:
-            raise RuntimeError(f"{entity} merge cycle through {entity} {target}")
-        seen.add(target)
-        current = target
 
 
 def merge_concepts(
@@ -316,10 +309,10 @@ def merge_concepts(
     model: str | None = None,
     prompt_version: str | None = None,
 ) -> int:
-    """Merge concept `merged` into `canonical` and return the merge id. Refusals as in `merge`.
+    """Merge concept `merged` into `canonical` for `user_id` and return the merge id. Refusals as in `merge`.
 
-    `user_id` is the actor recorded on the version row; None records no actor (the match apply path,
-    as before). The answer fields store NULL when None.
+    `user_id` is the user the merge is recorded for and the actor on the version row. The answer
+    fields store NULL when None.
     """
     return merge(
         conn,
@@ -334,9 +327,9 @@ def merge_concepts(
 
 
 def undo_concept_merge(conn: psycopg.Connection[Any], user_id: int, merge_id: int) -> None:
-    """Undo concept merge `merge_id`; `user_id` is the actor recorded. Idempotent.
+    """Undo concept merge `merge_id` of `user_id`. Idempotent.
 
-    Raises LookupError when no concept merge has `merge_id`.
+    Raises LookupError when no concept merge of that user has `merge_id`.
     """
     undo_merge(conn, "concept", merge_id, user_id)
 
@@ -344,12 +337,12 @@ def undo_concept_merge(conn: psycopg.Connection[Any], user_id: int, merge_id: in
 def list_concept_merges(
     conn: psycopg.Connection[Any], user_id: int, concept_id: int
 ) -> list[dict[str, Any]]:
-    """Return every concept merge that touches `concept_id`, active or undone, newest first."""
+    """Return every concept merge of `user_id` that touches `concept_id`, active or undone, newest first."""
     rows = conn.execute(
         "SELECT id, canonical_id, merged_id, quote, model, prompt_version, undone_at "
-        "FROM kg_merges WHERE entity = 'concept' AND (canonical_id = %s OR merged_id = %s) "
+        "FROM concept_merges WHERE user_id = %s AND (canonical_id = %s OR merged_id = %s) "
         "ORDER BY id DESC",
-        (concept_id, concept_id),
+        (user_id, concept_id, concept_id),
     ).fetchall()
     return [_merge_row(row) for row in rows]
 
@@ -357,11 +350,11 @@ def list_concept_merges(
 def get_concept_merge(
     conn: psycopg.Connection[Any], user_id: int, merge_id: int
 ) -> dict[str, Any] | None:
-    """Return the concept merge `merge_id`, or None when no concept merge has that id."""
+    """Return the concept merge `merge_id` of `user_id`, or None when that user has no such merge."""
     row = conn.execute(
         "SELECT id, canonical_id, merged_id, quote, model, prompt_version, undone_at "
-        "FROM kg_merges WHERE entity = 'concept' AND id = %s",
-        (merge_id,),
+        "FROM concept_merges WHERE user_id = %s AND id = %s",
+        (user_id, merge_id),
     ).fetchone()
     return None if row is None else _merge_row(row)
 
@@ -380,27 +373,39 @@ def _merge_row(row: tuple[Any, ...]) -> dict[str, Any]:
 
 
 def live_topic_rows(conn: psycopg.Connection[Any], user_id: int) -> list[tuple[Any, ...]]:
-    """Return (id, parent_id, name) of each topic not merged away, by name then id."""
+    """Return (id, parent_id, name) of the topic tree, by name then id.
+
+    Category nodes sit over topic nodes: a category node has id minus the category id and no
+    parent; a topic node's parent is minus its category id.
+    """
     return list(
         conn.execute(
-            "SELECT id, parent_id, name FROM kg_topics WHERE merged_into IS NULL ORDER BY name, id"
+            "SELECT id, parent_id, name FROM ("
+            " SELECT -c.id AS id, NULL::bigint AS parent_id, c.name AS name FROM categories c"
+            " UNION ALL"
+            " SELECT t.id, -t.category_id, t.label FROM topics t"
+            " WHERE t.owner_user_id IS NULL OR t.owner_user_id = %s"
+            ") n ORDER BY name, id",
+            (user_id,),
         ).fetchall()
     )
 
 
 def listed_concept_rows(conn: psycopg.Connection[Any], user_id: int) -> list[tuple[Any, ...]]:
-    """Return (topic_id, id, name, trust) of each live concept under a topic that has a point this user sees.
+    """Return (topic_id, id, label, trust) of each live concept that has a point this user sees.
 
     A concept counts through its own points and those of the concepts merged straight into it.
     """
     return list(
         conn.execute(
-            "SELECT ct.topic_id, c.id, c.name, c.trust FROM kg_concept_topics ct "
-            "JOIN kg_concepts c ON c.id = ct.concept_id "
-            "WHERE c.merged_into IS NULL AND EXISTS ("
-            "  SELECT 1 FROM kg_points p WHERE p.merged_into IS NULL "
-            "  AND p.concept_id IN " + member_concepts_sql("c.id") + " AND " + POINT_VISIBLE + ") "
-            "ORDER BY c.name, c.id",
+            "SELECT c.topic_id, c.id, c.label, c.trust FROM concepts c "
+            f"WHERE NOT {_MERGED_AWAY.format(c='c.id')} AND {CONCEPT_VISIBLE} AND EXISTS ("
+            "  SELECT 1 FROM kg_points p WHERE p.concept_id IN "
+            + member_concepts_sql("c.id")
+            + " AND "
+            + POINT_VISIBLE
+            + ") "
+            "ORDER BY c.label, c.id",
             {"user_id": user_id},
         ).fetchall()
     )
@@ -409,15 +414,15 @@ def listed_concept_rows(conn: psycopg.Connection[Any], user_id: int) -> list[tup
 def concept_name_trust(
     conn: psycopg.Connection[Any], user_id: int, canonical: int
 ) -> tuple[Any, Any] | None:
-    """Return (name, trust) of the concept row `canonical`, or None when there is no such row."""
-    row = conn.execute("SELECT name, trust FROM kg_concepts WHERE id = %s", (canonical,)).fetchone()
+    """Return (label, trust) of the concept row `canonical`, or None when there is no such row."""
+    row = conn.execute("SELECT label, trust FROM concepts WHERE id = %s", (canonical,)).fetchone()
     return None if row is None else (row[0], row[1])
 
 
 def concept_edge_rows(
     conn: psycopg.Connection[Any], user_id: int, canonical: int
 ) -> list[tuple[Any, ...]]:
-    """Return (direction, kind, concept id, name) of each edge of `canonical` whose other side is visible.
+    """Return (direction, kind, concept id, label) of each edge of `canonical` whose other side is visible.
 
     Direction is 'out' for an edge from the concept and 'in' for one to it. The other side is visible
     only when this user sees one of its points or contexts.
@@ -425,12 +430,12 @@ def concept_edge_rows(
     self_set = member_concepts_sql("%(concept_id)s")
     return list(
         conn.execute(
-            "SELECT 'out', e.kind, c.id, c.name FROM kg_edges e "
-            "JOIN kg_concepts c ON c.id = e.to_concept_id "
+            "SELECT 'out', e.kind, c.id, c.label FROM kg_edges e "
+            "JOIN concepts c ON c.id = e.to_concept_id "
             f"WHERE e.from_concept_id IN {self_set} {_other_side_visible('c.id')} "
             "UNION ALL "
-            "SELECT 'in', e.kind, c.id, c.name FROM kg_edges e "
-            "JOIN kg_concepts c ON c.id = e.from_concept_id "
+            "SELECT 'in', e.kind, c.id, c.label FROM kg_edges e "
+            "JOIN concepts c ON c.id = e.from_concept_id "
             f"WHERE e.to_concept_id IN {self_set} {_other_side_visible('c.id')} "
             "ORDER BY 1, 2, 4, 3",
             {"user_id": user_id, "concept_id": canonical},
@@ -447,8 +452,7 @@ def _other_side_visible(other: str) -> str:
     """
     own_set = member_concepts_sql(other)
     visible = (
-        f"EXISTS (SELECT 1 FROM kg_points p WHERE p.merged_into IS NULL "
-        f"AND p.concept_id IN {own_set} AND {POINT_VISIBLE}) "
+        f"EXISTS (SELECT 1 FROM kg_points p WHERE p.concept_id IN {own_set} AND {POINT_VISIBLE}) "
         f"OR EXISTS (SELECT 1 FROM kg_contexts x WHERE x.concept_id IN {own_set} AND {POINT_VISIBLE})"
     )
     return f"AND ({visible})"
@@ -457,15 +461,16 @@ def _other_side_visible(other: str) -> str:
 def live_concept_rows(
     conn: psycopg.Connection[Any], user_id: int, concept_ids: Iterable[int]
 ) -> list[tuple[Any, ...]]:
-    """Return (id, name, trust) of each unmerged concept among `concept_ids`, by name then id."""
+    """Return (id, label, trust) of each live concept among `concept_ids`, by label then id."""
     ids = list(concept_ids)
     if not ids:
         return []
     return list(
         conn.execute(
-            "SELECT c.id, c.name, c.trust FROM kg_concepts c "
-            "WHERE c.merged_into IS NULL AND c.id = ANY(%(ids)s) ORDER BY c.name, c.id",
-            {"ids": ids},
+            "SELECT c.id, c.label, c.trust FROM concepts c "
+            f"WHERE NOT {_MERGED_AWAY.format(c='c.id')} AND c.id = ANY(%(ids)s) "
+            "ORDER BY c.label, c.id",
+            {"user_id": user_id, "ids": ids},
         ).fetchall()
     )
 
@@ -475,57 +480,47 @@ def remembered_listed_concept_ids(
 ) -> list[int]:
     """Return the canonical concept ids of the study concepts in `study_ids` that the user does not ignore.
 
-    Each study concept is followed to its canonical id and skipped when the user ignores it. Its label,
-    normalised, finds the concept of that name. A study concept with no concept adds nothing. Reads
-    only: no row is created.
+    Each study concept is followed to its canonical id and skipped when the user ignores it. Study and
+    graph concepts are one store, so no name lookup is needed. Reads only: no row is created.
     """
     ids: set[int] = set()
     for remembered_id in study_ids:
         study_id = study_canonical_of(conn, user_id, remembered_id)
-        if concept_is_ignored(conn, user_id, study_id):
-            continue
-        kg_id = find_concept(conn, norm(concept_label(conn, study_id)))
-        if kg_id is not None:
-            ids.add(canonical_concept_id(conn, kg_id))
+        if not concept_is_ignored(conn, user_id, study_id):
+            ids.add(study_id)
     return sorted(ids)
 
 
-def canonical_concept_id(conn: psycopg.Connection[Any], concept_id: int) -> int:
-    """Follow merged_into from `concept_id` to the canonical row. Raises RuntimeError on a cycle."""
-    seen = {concept_id}
-    current = concept_id
-    while True:
-        row = conn.execute(
-            "SELECT merged_into FROM kg_concepts WHERE id = %s", (current,)
-        ).fetchone()
-        if row is None or row[0] is None:
-            return current
-        current = int(row[0])
-        if current in seen:
-            raise RuntimeError(f"concept merge cycle through concept {current}")
-        seen.add(current)
+def find_concept(
+    conn: psycopg.Connection[Any], norm_name: str, *, user_id: int | None = None
+) -> int | None:
+    """Return the id of a visible concept whose norm label or norm alias is `norm_name`, or None.
 
-
-def find_concept(conn: psycopg.Connection[Any], norm_name: str) -> int | None:
-    """Return the id of the concept whose norm name or norm alias is `norm_name`, or None. Reads only."""
-    row = conn.execute(
-        "SELECT c.id FROM kg_concepts c WHERE c.norm_name = %(name)s "
-        "UNION SELECT a.concept_id FROM kg_aliases a WHERE a.norm_alias = %(name)s "
-        "ORDER BY 1 LIMIT 1",
-        {"name": norm_name},
-    ).fetchone()
-    return None if row is None else int(row[0])
-
-
-def concept_id_by_norm_name(conn: psycopg.Connection[Any], norm_name: str) -> int | None:
-    """Return the lowest id of the concept whose own norm name is `norm_name`, or None. Reads only.
-
-    Aliases do not count here: use find_concept for a name or alias match.
+    Visible rows are the shared ones (`owner_user_id` NULL) and those `user_id` owns; without
+    `user_id` only shared rows match. A label match wins over an alias match. Reads only.
     """
-    row = conn.execute(
-        "SELECT id FROM kg_concepts WHERE norm_name = %s ORDER BY id LIMIT 1", (norm_name,)
-    ).fetchone()
-    return None if row is None else int(row[0])
+    if not norm_name:
+        return None
+    labels, aliases = _visible_name_rows(conn, user_id)
+    for concept_id, text in [*labels, *aliases]:
+        if norm(text) == norm_name:
+            return concept_id
+    return None
+
+
+def concept_id_by_norm_name(
+    conn: psycopg.Connection[Any], norm_name: str, *, user_id: int | None = None
+) -> int | None:
+    """Return the lowest id of a visible concept whose own norm label is `norm_name`, or None.
+
+    Visibility is as in find_concept. Aliases do not count here: use find_concept for a name or
+    alias match. Reads only.
+    """
+    labels, _ = _visible_name_rows(conn, user_id)
+    for concept_id, label in labels:
+        if norm(label) == norm_name:
+            return concept_id
+    return None
 
 
 def add_name(
@@ -535,56 +530,78 @@ def add_name(
     source_id: int | None,
     kind: str,
 ) -> None:
-    """Store `name` as a surface form of `concept_id` in the name table (kg_aliases), once.
+    """Store `name` as a surface form of `concept_id` in concept_aliases, once.
 
-    A name whose norm equals the concept's own norm name is not stored. `kind` is 'scan' or 'match'.
+    A name whose norm equals the concept's own label norm is not stored.
     """
     norm_alias = norm(name)
     if not norm_alias:
         return
-    row = conn.execute("SELECT norm_name FROM kg_concepts WHERE id = %s", (concept_id,)).fetchone()
-    if row is None or row[0] == norm_alias:
+    row = conn.execute(
+        "SELECT label, topic_id FROM concepts WHERE id = %s", (concept_id,)
+    ).fetchone()
+    if row is None or norm(str(row[0])) == norm_alias:
         return
     conn.execute(
-        "INSERT INTO kg_aliases (concept_id, alias, norm_alias, source_id, kind) "
-        "VALUES (%s, %s, %s, %s, %s) ON CONFLICT (concept_id, norm_alias) DO NOTHING",
-        (concept_id, name, norm_alias, source_id, kind),
+        "INSERT INTO concept_aliases (concept_id, topic_id, alias, owner_user_id) "
+        "VALUES (%s, %s, %s, NULL) "
+        "ON CONFLICT (topic_id, lower(alias), coalesce(owner_user_id, 0)) DO NOTHING",
+        (concept_id, row[1], name),
     )
 
 
 def ensure_topic_path(conn: psycopg.Connection[Any], path: Sequence[str]) -> int:
-    """Return the id of the last topic of `path`, a chain of names from area down, creating missing levels."""
+    """Return the id of the last topic of `path`, creating missing levels.
+
+    `path[0]` is the category name. Every later name is a topic of that category, so names after
+    the first are siblings under the category, not a nested chain; the last name is returned. A
+    path of one name is a topic of that name in the category of that name.
+    """
     if not path:
         raise ValueError("topic path is empty")
-    topic_id = _ensure_topic(conn, None, path[0])
-    for name in path[1:]:
-        topic_id = _ensure_topic(conn, topic_id, name)
+    category_id = _ensure_category(conn, path[0])
+    topic_id = _ensure_topic(conn, category_id, path[1] if len(path) > 1 else path[0])
+    for name in path[2:]:
+        topic_id = _ensure_topic(conn, category_id, name)
     return topic_id
 
 
-def _ensure_topic(conn: psycopg.Connection[Any], parent_id: int | None, name: str) -> int:
-    norm_name = norm(name)
-    if not norm_name:
-        raise ValueError(f"topic name {name!r} has nothing to compare")
-    row = conn.execute(
-        "SELECT id FROM kg_topics WHERE parent_id IS NOT DISTINCT FROM %s AND norm_name = %s",
-        (parent_id, norm_name),
-    ).fetchone()
-    if row is not None:
-        return int(row[0])
-    topic_id = returned_id(
-        conn.execute(
-            "INSERT INTO kg_topics (parent_id, name, norm_name) VALUES (%s, %s, %s) RETURNING id",
-            (parent_id, name, norm_name),
-        ).fetchone()
+def _ensure_category(conn: psycopg.Connection[Any], name: str) -> int:
+    if not norm(name):
+        raise ValueError(f"category name {name!r} has nothing to compare")
+    found = find_category(conn, name)
+    if found is not None:
+        return found[0]
+    category_id = ensure_category(conn, name)
+    write_version(
+        conn,
+        "topic",
+        -category_id,
+        "create",
+        None,
+        {"name": name, "category_id": category_id},
     )
+    return category_id
+
+
+def _ensure_topic(conn: psycopg.Connection[Any], category_id: int, name: str) -> int:
+    if not norm(name):
+        raise ValueError(f"topic name {name!r} has nothing to compare")
+    existing = conn.execute(
+        "SELECT id FROM topics WHERE category_id = %s AND lower(label) = lower(%s) "
+        "AND owner_user_id IS NULL",
+        (category_id, name),
+    ).fetchone()
+    if existing is not None:
+        return int(existing[0])
+    topic_id = ensure_topic(conn, category_id, name)
     write_version(
         conn,
         "topic",
         topic_id,
         "create",
         None,
-        {"name": name, "parent_id": parent_id, "norm_name": norm_name},
+        {"label": name, "category_id": category_id},
     )
     return topic_id
 
@@ -598,68 +615,44 @@ def ensure_concept(
     source_id: int | None = None,
     *,
     page_concept_id: int | None = None,
+    user_id: int | None = None,
 ) -> int:
-    """Return the canonical concept id for `name`, creating it when no name or alias matches.
+    """Return the concept id for `name` under `topic_id`, creating it when no label or alias matches.
 
-    Links the concept to `topic_id`, refreshes model and prompt_version (with an update version
-    row) when they changed, and records the scanned surface form in the name table when it
-    resolved an existing concept. `page_concept_id` is the id the page carries for the concept; the
-    old schema keeps one id per concept, so it is not read here. Raises ValueError when `name` has
-    nothing to compare.
+    `page_concept_id` is the id the page carries for the concept: when a concept row has that id,
+    its canonical id for `user_id` is returned (the id itself when `user_id` is None or no merge
+    applies). Otherwise a name or alias match resolves an existing concept visible to
+    `user_id` (see find_concept), records the scanned surface form in concept_aliases of the
+    matched row and returns that row's canonical id for `user_id`.
+    Raises ValueError when `name` has nothing to compare.
     """
+    if page_concept_id is not None:
+        row = conn.execute("SELECT 1 FROM concepts WHERE id = %s", (page_concept_id,)).fetchone()
+        if row is not None:
+            if user_id is None:
+                return page_concept_id
+            return canonical_id(conn, user_id, page_concept_id)
     norm_name = norm(name)
     if not norm_name:
         raise ValueError(f"concept name {name!r} has nothing to compare")
-    found = find_concept(conn, norm_name)
+    found = find_concept(conn, norm_name, user_id=user_id)
     if found is None:
-        concept_id = _insert_concept(conn, name, norm_name, model, prompt_version)
-    else:
-        concept_id = canonical_concept_id(conn, found)
-        _refresh_model(conn, concept_id, model, prompt_version)
-        add_name(conn, concept_id, name, source_id, "scan")
-    conn.execute(
-        "INSERT INTO kg_concept_topics (concept_id, topic_id) VALUES (%s, %s) "
-        "ON CONFLICT (concept_id, topic_id) DO NOTHING",
-        (concept_id, topic_id),
-    )
-    return concept_id
-
-
-def _insert_concept(
-    conn: psycopg.Connection[Any], name: str, norm_name: str, model: str, prompt_version: str
-) -> int:
-    concept_id = returned_id(
-        conn.execute(
-            "INSERT INTO kg_concepts (name, norm_name, model, prompt_version) "
-            "VALUES (%s, %s, %s, %s) RETURNING id",
-            (name, norm_name, model, prompt_version),
-        ).fetchone()
-    )
-    write_version(
-        conn,
-        "concept",
-        concept_id,
-        "create",
-        None,
-        {"name": name, "norm_name": norm_name, "model": model, "prompt_version": prompt_version},
-    )
-    return concept_id
-
-
-def _refresh_model(
-    conn: psycopg.Connection[Any], concept_id: int, model: str, prompt_version: str
-) -> None:
-    row = conn.execute(
-        "SELECT model, prompt_version FROM kg_concepts WHERE id = %s", (concept_id,)
-    ).fetchone()
-    if row is None:
-        raise RuntimeError(f"concept {concept_id} vanished during upsert")
-    old = {"model": row[0], "prompt_version": row[1]}
-    before, after = changed_pair(old, {"model": model, "prompt_version": prompt_version})
-    if not before:
-        return
-    conn.execute(
-        "UPDATE kg_concepts SET model = %s, prompt_version = %s WHERE id = %s",
-        (model, prompt_version, concept_id),
-    )
-    write_version(conn, "concept", concept_id, "update", before, after)
+        concept_id = returned_id(
+            conn.execute(
+                "INSERT INTO concepts (topic_id, label, owner_user_id) VALUES (%s, %s, NULL) RETURNING id",
+                (topic_id, name),
+            ).fetchone()
+        )
+        write_version(
+            conn,
+            "concept",
+            concept_id,
+            "create",
+            None,
+            {"label": name, "topic_id": topic_id},
+        )
+        return concept_id
+    add_name(conn, found, name, source_id, "scan")
+    if user_id is None:
+        return found
+    return canonical_id(conn, user_id, found)

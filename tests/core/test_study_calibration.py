@@ -355,6 +355,6 @@ def test_route_start_on_merged_concept_uses_the_canonical_chain(
     with db.connect() as conn:
         base, target, merged = _seed_concepts(conn, user_a, 3)
         _seed_requires(conn, [base, target])
-        mark_merged(conn, merged, target)
+        mark_merged(conn, user_a, merged, target)
     started = _start(client, headers, merged)
     assert started["probe"] == base

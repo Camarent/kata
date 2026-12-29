@@ -10,13 +10,12 @@ from typing import Any
 import psycopg
 import pytest
 from kata_core.graph.concepts import upsert_source
-from kata_core.graph.identity import lookup_name
+from kata_core.graph.identity import canonical_id, list_concept_merges, lookup_name
 from kata_core.graph.match_apply import (
     accept_question,
     apply_answer,
     reject_question,
 )
-from kata_core.graph.identity import canonical_of
 from kata_core.graph.normalise import norm
 from kata_core.storage.users import create_user
 from support.concepts import seed_concept
@@ -53,7 +52,7 @@ def test_same_at_high_confidence_merges_loser_into_canonical(db: ScratchDatabase
 
         apply_answer(conn, user_id, mitosis, division, "same", SURE, "a quote", MODEL, PROMPT)
 
-        assert canonical_of(conn, "concept", division) == mitosis
+        assert canonical_id(conn, user_id, division) == mitosis
 
 
 def test_same_merge_records_quote_model_and_prompt_version(db: ScratchDatabase) -> None:
@@ -63,13 +62,11 @@ def test_same_merge_records_quote_model_and_prompt_version(db: ScratchDatabase) 
         division = _concept(conn, "Cell division", user_id)
 
         apply_answer(conn, user_id, mitosis, division, "same", SURE, "a quote", MODEL, PROMPT)
-        merges = _rows(
-            conn,
-            "SELECT quote, model, prompt_version FROM kg_merges WHERE merged_id = %s",
-            (division,),
-        )
+        merges = list_concept_merges(conn, user_id, division)
 
-    assert merges == [("a quote", MODEL, PROMPT)]
+    assert [(m["quote"], m["model"], m["prompt_version"]) for m in merges] == [
+        ("a quote", MODEL, PROMPT)
+    ]
 
 
 def test_same_merge_adds_loser_name_to_name_table(db: ScratchDatabase) -> None:
@@ -79,11 +76,9 @@ def test_same_merge_adds_loser_name_to_name_table(db: ScratchDatabase) -> None:
         division = _concept(conn, "Cell division", user_id)
 
         apply_answer(conn, user_id, mitosis, division, "same", SURE, "q", MODEL, PROMPT)
-        aliases = _rows(
-            conn, "SELECT alias, kind FROM kg_aliases WHERE concept_id = %s", (mitosis,)
-        )
+        aliases = _rows(conn, "SELECT alias FROM concept_aliases WHERE concept_id = %s", (mitosis,))
 
-    assert aliases == [("Cell division", "match")]
+    assert aliases == [("Cell division",)]
 
 
 @pytest.mark.parametrize("answer", ["example_of", "part_of", "requires", "related"])
@@ -99,7 +94,7 @@ def test_non_same_answer_at_high_confidence_upserts_edge_without_merge(
         edges = _rows(
             conn, "SELECT from_concept_id, to_concept_id, kind, quote, status FROM kg_edges"
         )
-        merged = _rows(conn, "SELECT id FROM kg_merges")
+        merged = _rows(conn, "SELECT id FROM concept_merges")
 
     assert edges == [(mitosis, cells, answer, "edge quote", "auto")]
     assert merged == []
@@ -112,14 +107,14 @@ def test_low_confidence_inserts_one_open_question_and_changes_nothing_else(
         _, user_id = _setup(conn)
         mitosis = _concept(conn, "Mitosis", user_id)
         division = _concept(conn, "Cell division", user_id)
-        before = _rows(conn, "SELECT id, merged_into FROM kg_concepts ORDER BY id")
+        before = _rows(conn, "SELECT id FROM concepts ORDER BY id")
 
         apply_answer(conn, user_id, mitosis, division, "same", UNSURE, "q", MODEL, PROMPT)
         questions = _rows(
             conn, "SELECT from_concept_id, to_concept_id, answer, state FROM kg_match_questions"
         )
-        after = _rows(conn, "SELECT id, merged_into FROM kg_concepts ORDER BY id")
-        merges = _rows(conn, "SELECT id FROM kg_merges")
+        after = _rows(conn, "SELECT id FROM concepts ORDER BY id")
+        merges = _rows(conn, "SELECT id FROM concept_merges")
         edges = _rows(conn, "SELECT id FROM kg_edges")
 
     assert questions == [(mitosis, division, "same", "open")]
@@ -138,7 +133,7 @@ def test_accept_question_applies_the_answer(db: ScratchDatabase) -> None:
 
         accept_question(conn, user_id, question_id)
 
-        assert canonical_of(conn, "concept", division) == mitosis
+        assert canonical_id(conn, user_id, division) == mitosis
         state = _rows(conn, "SELECT state FROM kg_match_questions WHERE id = %s", (question_id,))
     assert state == [("accepted",)]
 
@@ -153,7 +148,7 @@ def test_reject_question_marks_rejected_and_applies_nothing(db: ScratchDatabase)
 
         reject_question(conn, user_id, question_id)
 
-        assert canonical_of(conn, "concept", division) == division
+        assert canonical_id(conn, user_id, division) == division
         state = _rows(conn, "SELECT state FROM kg_match_questions WHERE id = %s", (question_id,))
     assert state == [("rejected",)]
 
@@ -302,19 +297,20 @@ def test_unknown_answer_is_refused(db: ScratchDatabase) -> None:
 
 def _snapshot(conn: psycopg.Connection[Any]) -> dict[str, list[tuple[Any, ...]]]:
     return {
-        "concepts": _rows(conn, "SELECT id, merged_into FROM kg_concepts ORDER BY id"),
+        "concepts": _rows(conn, "SELECT id FROM concepts ORDER BY id"),
         "edges": _rows(
             conn, "SELECT from_concept_id, to_concept_id, kind, status FROM kg_edges ORDER BY id"
         ),
         "merges": _rows(
             conn,
-            "SELECT entity, canonical_id, merged_id, undone_at IS NULL FROM kg_merges ORDER BY id",
+            "SELECT user_id, canonical_id, merged_id, undone_at IS NULL FROM concept_merges "
+            "ORDER BY id",
         ),
         "questions": _rows(
             conn,
             "SELECT from_concept_id, to_concept_id, answer, state FROM kg_match_questions ORDER BY id",
         ),
-        "aliases": _rows(conn, "SELECT concept_id, norm_alias FROM kg_aliases ORDER BY id"),
+        "aliases": _rows(conn, "SELECT concept_id, alias FROM concept_aliases ORDER BY id"),
     }
 
 

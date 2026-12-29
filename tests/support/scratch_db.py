@@ -92,6 +92,15 @@ def template_config() -> Config | None:
     return _template_config
 
 
+def template_name() -> str | None:
+    """The name of the migrated template built in this process; None when none was built.
+
+    The template lives for the whole process and is dropped by the session fixture, so a
+    module-level leak check must not count it.
+    """
+    return _template_name
+
+
 def drop_template_database(cfg: Config) -> None:
     """Drop the template so the next open_scratch_database builds it again. No-op when none was built."""
     global _template_name, _template_config

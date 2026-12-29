@@ -66,7 +66,8 @@ def test_three_routes_return_seeded_data_to_owner(db: ScratchDatabase, client: T
     assert topics.status_code == 200
     roots = topics.json()
     assert [root["name"] for root in roots] == ["Biology"]
-    assert [c["name"] for c in roots[0]["concepts"]] == ["Mitosis"]
+    # The category node holds the topic node, which lists the concept.
+    assert [c["name"] for c in roots[0]["children"][0]["concepts"]] == ["Mitosis"]
 
     detail = client.get(f"/v1/graph/concepts/{concept}", headers=ana)
     assert detail.status_code == 200

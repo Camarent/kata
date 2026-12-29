@@ -18,7 +18,6 @@ from kata_core.storage.users import create_user
 from support.concepts import seed_concept
 from support.scratch_db import ScratchDatabase
 
-ACTOR = None
 DIMENSIONS = 384
 TOPIC = ["Biology"]
 
@@ -200,7 +199,7 @@ def test_nearest_skips_merged_concepts_and_resolves_them(db: ScratchDatabase, us
         for concept, question in ((organ, "organ"), (tissue, "tissue"), (cell, "cell")):
             _point(conn, concept, question)
             refresh_vector(conn, user_id, _embedder(), concept)
-        merge(conn, "concept", tissue, cell, ACTOR)
+        merge(conn, "concept", tissue, cell, user_id)
         from_organ = nearest(conn, user_id, _embedder(), organ, 5)
         from_cell = nearest(conn, user_id, _embedder(), cell, 5)
     assert from_organ == [tissue]

@@ -41,7 +41,7 @@ def test_merged_concept_resolves_to_canonical_id(db: ScratchDatabase, user_id: i
     with db.connect() as conn:
         canonical = seed_concept(conn, "Cell", user_id, topic_path=TOPIC)
         loser = seed_concept(conn, "Cytoplasm sac", user_id, topic_path=TOPIC)
-        mark_merged(conn, loser, canonical)
+        mark_merged(conn, user_id, loser, canonical)
         result = resolve_concept_names(conn, user_id, ["Cytoplasm sac"])
     assert result.concept_ids == [canonical]
     assert result.unmatched == 0

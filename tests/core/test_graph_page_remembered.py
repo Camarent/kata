@@ -15,7 +15,7 @@ from kata_core.storage.concepts import create_concept, ignore_concept, set_conce
 from kata_core.storage.scan_blocks import remember_block_concepts
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
 from kata_core.storage.users import create_user
-from support.concepts import seed_concept
+from support.concepts import count_concepts, seed_concept
 from support.scratch_db import ScratchDatabase
 
 MODEL = "m1"
@@ -117,16 +117,16 @@ def test_another_users_memory_of_the_page_adds_nothing(db: ScratchDatabase) -> N
         assert _concept_names(view) == []
 
 
-def test_remembered_concept_without_kg_concept_is_skipped_and_creates_no_row(
+def test_remembered_concept_with_no_point_is_listed_and_creates_no_row(
     db: ScratchDatabase,
 ) -> None:
     with db.connect() as conn:
         alice = create_user(conn, "alice")
         study = _study_concept(conn, "Osmosis", alice)
         remember_block_concepts(conn, alice, PAGE, BLOCK, [study])
-        kg_rows_before = conn.execute("SELECT count(*) FROM kg_concepts").fetchone()
+        rows_before = count_concepts(conn)
 
         view = page_view(conn, alice, PAGE)
 
-        assert _concept_names(view) == []
-        assert conn.execute("SELECT count(*) FROM kg_concepts").fetchone() == kg_rows_before
+        assert [concept["id"] for concept in view["concepts"]] == [study]
+        assert count_concepts(conn) == rows_before

@@ -11,7 +11,7 @@ from typing import Any
 
 import psycopg
 
-from kata_core.graph.identity import canonical_concept_id, set_trust as set_concept_trust
+from kata_core.graph.identity import canonical_id, set_trust as set_concept_trust
 from kata_core.graph.normalise import norm
 from kata_core.graph.versions import changed_pair, set_trust_row, write_version
 
@@ -173,7 +173,7 @@ def upsert_point(
     norm_question = norm(question)
     if not norm_question:
         raise ValueError(f"point question {question!r} has nothing to compare")
-    concept = canonical_concept_id(conn, concept_id)
+    concept = canonical_id(conn, user_id, concept_id)
     owner_user_id = owner_user_id_for(row, user_id)
     fields: dict[str, Any] = {
         "question": question,

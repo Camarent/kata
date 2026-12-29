@@ -240,7 +240,7 @@ def test_cold_test_after_merge_lowers_row_written_under_merged_id(db: ScratchDat
     with db.connect() as conn:
         ids = _seed(conn)
         set_known(conn, USER_A, ids["other"], "known", "confirmed", "quiz", "quiz")
-        mark_merged(conn, ids["other"], ids["concept"])
+        mark_merged(conn, USER_A, ids["other"], ids["concept"])
         changed = set_known(
             conn, USER_A, ids["concept"], "learning", "provisional", "cold_test", COLD_TEST_REASON
         )
@@ -261,7 +261,7 @@ def test_cold_test_after_merge_records_history_for_deleted_merged_row(
     with db.connect() as conn:
         ids = _seed(conn)
         set_known(conn, USER_A, ids["other"], "known", "confirmed", "quiz", "quiz")
-        mark_merged(conn, ids["other"], ids["concept"])
+        mark_merged(conn, USER_A, ids["other"], ids["concept"])
         set_known(
             conn, USER_A, ids["concept"], "learning", "provisional", "cold_test", COLD_TEST_REASON
         )
@@ -277,7 +277,7 @@ def test_failed_answer_after_merge_lowers_stale_row_under_merged_id(db: ScratchD
     with db.connect() as conn:
         ids = _seed(conn)
         set_known(conn, USER_A, ids["other"], "known", "confirmed", "quiz", "quiz")
-        mark_merged(conn, ids["other"], ids["concept"])
+        mark_merged(conn, USER_A, ids["other"], ids["concept"])
         changed = lower_after_failed_answer(
             conn, USER_A, ids["concept"], FAILED_ANSWER_REASON, None
         )
@@ -337,7 +337,7 @@ def test_set_known_takes_per_user_advisory_lock_before_first_insert(db: ScratchD
 def test_merged_concept_resolves_on_write_and_read(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         ids = _seed(conn)
-        mark_merged(conn, ids["other"], ids["concept"])
+        mark_merged(conn, USER_A, ids["other"], ids["concept"])
         set_known(conn, USER_A, ids["other"], "learning", "provisional", "quiz", "quiz")
         rows = known_for_user(conn, USER_A)
         assert [row.concept_id for row in rows] == [ids["concept"]]
@@ -349,7 +349,7 @@ def test_known_row_written_before_merge_resolves_in_known_for_user(db: ScratchDa
     with db.connect() as conn:
         ids = _seed(conn)
         set_known(conn, USER_A, ids["concept"], "learning", "provisional", "quiz", "quiz")
-        mark_merged(conn, ids["concept"], ids["other"])
+        mark_merged(conn, USER_A, ids["concept"], ids["other"])
         rows = known_for_user(conn, USER_A)
         assert [row.concept_id for row in rows] == [ids["other"]]
         via_merged = get_known(conn, USER_A, ids["concept"])
@@ -363,7 +363,7 @@ def test_lower_request_after_merge_is_ignored_for_row_under_merged_id(
     with db.connect() as conn:
         ids = _seed(conn)
         set_known(conn, USER_A, ids["other"], "known", "confirmed", "quiz", "quiz")
-        mark_merged(conn, ids["other"], ids["concept"])
+        mark_merged(conn, USER_A, ids["other"], ids["concept"])
         changed = set_known(conn, USER_A, ids["concept"], "learning", "provisional", "q", "quiz")
         assert not changed
         assert _count(conn, "study_known_history") == 1

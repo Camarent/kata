@@ -14,7 +14,7 @@ from kata_core.graph.identity import ensure_topic_path
 from kata_core.graph.contexts import upsert_context, upsert_mention
 from kata_core.graph.points import set_row_trust, upsert_point
 from kata_core.storage.users import create_user
-from support.concepts import seed_concept
+from support.concepts import mark_merged, seed_concept
 from support.scratch_db import ScratchDatabase
 
 MODEL = "m1"
@@ -125,7 +125,7 @@ def test_two_sources_of_one_user_make_point_solid_but_concept_provisional(
         )
         point_trust = conn.execute("SELECT trust FROM kg_points WHERE id = %s", (point,)).fetchone()
         concept_trust = conn.execute(
-            "SELECT trust FROM kg_concepts WHERE id = %s", (concept,)
+            "SELECT trust FROM concepts WHERE id = %s", (concept,)
         ).fetchone()
     assert point_trust == ("solid",)
     assert concept_trust == ("provisional",)
@@ -145,7 +145,7 @@ def test_two_distinct_users_make_point_and_concept_solid(
         )
         point_trust = conn.execute("SELECT trust FROM kg_points WHERE id = %s", (point,)).fetchone()
         concept_trust = conn.execute(
-            "SELECT trust FROM kg_concepts WHERE id = %s", (concept,)
+            "SELECT trust FROM concepts WHERE id = %s", (concept,)
         ).fetchone()
     assert point_trust == ("solid",)
     assert concept_trust == ("solid",)
@@ -159,7 +159,7 @@ def test_set_trust_rejects_table_other_than_points_or_concepts(
         with pytest.raises(ValueError, match="kg_sources"):
             set_row_trust(conn, "kg_sources", concept, "solid")
     with db.connect() as conn:
-        trust = conn.execute("SELECT trust FROM kg_concepts WHERE id = %s", (concept,)).fetchone()
+        trust = conn.execute("SELECT trust FROM concepts WHERE id = %s", (concept,)).fetchone()
     assert trust == ("provisional",)
 
 
@@ -170,7 +170,7 @@ def test_one_source_twice_stays_provisional(db: ScratchDatabase, user_id: int) -
         upsert_point(conn, user_id, concept, _point_row(), source, MODEL, PROMPT)
         point_trust = conn.execute("SELECT trust FROM kg_points WHERE id = %s", (point,)).fetchone()
         concept_trust = conn.execute(
-            "SELECT trust FROM kg_concepts WHERE id = %s", (concept,)
+            "SELECT trust FROM concepts WHERE id = %s", (concept,)
         ).fetchone()
     assert point_trust == ("provisional",)
     assert concept_trust == ("provisional",)
@@ -259,11 +259,39 @@ def test_context_without_concept_goes_to_topic(db: ScratchDatabase, user_id: int
 def test_mention_has_null_concept_and_creates_no_concept(db: ScratchDatabase, user_id: int) -> None:
     with db.connect() as conn:
         _, _, source = _concept_and_source(conn, user_id)
-        concepts_before = _count(conn, "kg_concepts")
+        concepts_before = _count(conn, "concepts")
         mention = upsert_mention(conn, source, "Ada Lovelace")
         stored = conn.execute(
             "SELECT concept_id FROM kg_mentions WHERE id = %s", (mention,)
         ).fetchone()
-        concepts_after = _count(conn, "kg_concepts")
+        concepts_after = _count(conn, "concepts")
     assert stored == (None,)
     assert concepts_after == concepts_before
+
+
+def test_point_of_a_merged_concept_follows_only_the_scanning_users_merge(
+    db: ScratchDatabase,
+) -> None:
+    with db.connect() as conn:
+        alice = create_user(conn, "merge-alice")
+        bob = create_user(conn, "merge-bob")
+        canonical = seed_concept(conn, "Organ", alice, topic_path=["Biology"])
+        loser = seed_concept(conn, "Tissue", alice, topic_path=["Biology"])
+        mark_merged(conn, alice, loser, canonical)
+        stored = []
+        for user, question in ((alice, "Q alice"), (bob, "Q bob")):
+            source = upsert_source(conn, user, "page-m", "https://example.test/m", "M")
+            row = {
+                "question": question,
+                "answer": "A",
+                "level": "core",
+                "type": "recall",
+                "claim_source": None,
+                "scope": "public",
+                "quote": "quote",
+            }
+            point = upsert_point(conn, user, loser, row, source, "m1", "p1")
+            stored.append(
+                conn.execute("SELECT concept_id FROM kg_points WHERE id = %s", (point,)).fetchone()
+            )
+    assert stored == [(canonical,), (loser,)]

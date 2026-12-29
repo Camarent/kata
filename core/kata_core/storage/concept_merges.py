@@ -50,9 +50,14 @@ def record_merge(
     canonical_id: int,
     merged_id: int,
     score: float,
+    *,
+    quote: str | None = None,
+    model: str | None = None,
+    prompt_version: str | None = None,
 ) -> int:
     """Merge `merged_id` into `canonical_id` for `user_id` and return the merge id.
 
+    `quote`, `model` and `prompt_version` record the answer that made the merge; None stores NULL.
     Raises LookupError when either concept is not visible to the user. Raises ValueError when the
     ids are equal, the concepts sit in different topics, the pair was undone before, the merged
     concept is already canonical of an active merge, or the canonical concept is itself merged
@@ -73,10 +78,17 @@ def record_merge(
         )
     if _is_merged_in_active_merge(conn, user_id, canonical_id):
         raise ValueError(f"concept {canonical_id} is merged; merges do not chain")
-    row = conn.execute(
-        "INSERT INTO concept_merges (user_id, canonical_id, merged_id, score) VALUES (%s, %s, %s, %s) RETURNING id",
-        (user_id, canonical_id, merged_id, score),
-    ).fetchone()
+    try:
+        with conn.transaction():
+            row = conn.execute(
+                "INSERT INTO concept_merges (user_id, canonical_id, merged_id, score, quote, model, prompt_version) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id",
+                (user_id, canonical_id, merged_id, score, quote, model, prompt_version),
+            ).fetchone()
+    except psycopg.errors.UniqueViolation as err:
+        # Two concurrent merges of one loser: the partial unique index
+        # concept_merges_active_merged (migration 0031) rejects the second INSERT.
+        raise ValueError(f"concept {merged_id} already has an active merge; undo it first") from err
     if row is None:
         raise RuntimeError("record_merge: INSERT ... RETURNING id returned no row")
     return int(row[0])

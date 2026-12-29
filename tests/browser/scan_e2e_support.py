@@ -148,7 +148,7 @@ def jobs_rows(db: ScratchDatabase) -> list[tuple[int, str, str]]:
 
 
 def stored_concept_names(db: ScratchDatabase) -> set[str]:
-    """The concept names the graph store has written to kg_concepts."""
+    """The concept names the graph store has written to concepts."""
     with db.connect() as conn:
         return set(concept_names(conn))
 

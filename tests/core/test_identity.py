@@ -1,6 +1,7 @@
 """Concept identity reads and trust writes (graph.identity): one test per public function.
 
 Runs against a real Postgres scratch database; every test gets its own migrated database.
+Merges are per-user rows in concept_merges, recorded through storage.concept_merges.record_merge.
 """
 
 from __future__ import annotations
@@ -9,23 +10,27 @@ from typing import Any
 
 import psycopg
 import pytest
-from psycopg import sql
 from kata_core.graph import identity
 from kata_core.graph.identity import add_name, ensure_concept, ensure_topic_path
 from support.scratch_db import ScratchDatabase
-
 
 USER_A = 1
 USER_B = 2
 
 
+def _user(conn: psycopg.Connection[Any], name: str = "identity-user") -> int:
+    row = conn.execute("INSERT INTO users (name) VALUES (%s) RETURNING id", (name,)).fetchone()
+    assert row is not None
+    return int(row[0])
+
+
 def _cell(conn: psycopg.Connection[Any]) -> int:
-    topic = ensure_topic_path(conn, ["Biology"])
+    topic = ensure_topic_path(conn, ["Biology", "Cells"])
     return ensure_concept(conn, "Cell", topic, "m1", "p1")
 
 
-def _merge(conn: psycopg.Connection[Any], loser: int, winner: int) -> None:
-    conn.execute("UPDATE kg_concepts SET merged_into = %s WHERE id = %s", (winner, loser))
+def _merge(conn: psycopg.Connection[Any], user_id: int, loser: int, winner: int) -> None:
+    identity.merge_concepts(conn, user_id, winner, loser)
 
 
 def _point(conn: psycopg.Connection[Any], concept_id: int, owner: int | None) -> None:
@@ -61,22 +66,26 @@ def test_concept_name_raises_lookup_error_for_a_missing_id(db: ScratchDatabase) 
             identity.concept_name(conn, USER_A, 999_999)
 
 
-def test_canonical_id_follows_merged_into_to_the_live_row(db: ScratchDatabase) -> None:
+def test_canonical_id_follows_the_active_merge_to_the_live_row(db: ScratchDatabase) -> None:
     with db.connect() as conn:
+        user_id = _user(conn)
         winner = _cell(conn)
-        loser = ensure_concept(conn, "Cyte", ensure_topic_path(conn, ["Biology"]), "m2", "p2")
-        _merge(conn, loser, winner)
-        canonical = identity.canonical_id(conn, USER_A, loser)
+        topic = ensure_topic_path(conn, ["Biology", "Cells"])
+        loser = ensure_concept(conn, "Cyte", topic, "m2", "p2")
+        _merge(conn, user_id, loser, winner)
+        canonical = identity.canonical_id(conn, user_id, loser)
     assert canonical == winner
 
 
 def test_merged_group_lists_the_row_and_every_row_merged_into_it(db: ScratchDatabase) -> None:
     with db.connect() as conn:
+        user_id = _user(conn)
         winner = _cell(conn)
-        loser = ensure_concept(conn, "Cyte", ensure_topic_path(conn, ["Biology"]), "m2", "p2")
-        other = ensure_concept(conn, "Sac", ensure_topic_path(conn, ["Biology"]), "m3", "p3")
-        _merge(conn, loser, winner)
-        group = identity.merged_group(conn, USER_A, winner)
+        topic = ensure_topic_path(conn, ["Biology", "Cells"])
+        loser = ensure_concept(conn, "Cyte", topic, "m2", "p2")
+        other = ensure_concept(conn, "Sac", topic, "m3", "p3")
+        _merge(conn, user_id, loser, winner)
+        group = identity.merged_group(conn, user_id, winner)
     assert group == sorted([winner, loser])
     assert other not in group
 
@@ -85,14 +94,16 @@ def test_live_ids_maps_a_merged_id_to_the_live_row_and_a_missing_id_to_itself(
     db: ScratchDatabase,
 ) -> None:
     with db.connect() as conn:
+        user_id = _user(conn)
         winner = _cell(conn)
-        loser = ensure_concept(conn, "Cyte", ensure_topic_path(conn, ["Biology"]), "m2", "p2")
-        _merge(conn, loser, winner)
-        live = identity.live_ids(conn, USER_A, [loser, winner, 999_999])
+        topic = ensure_topic_path(conn, ["Biology", "Cells"])
+        loser = ensure_concept(conn, "Cyte", topic, "m2", "p2")
+        _merge(conn, user_id, loser, winner)
+        live = identity.live_ids(conn, user_id, [loser, winner, 999_999])
     assert live == {loser: winner, winner: winner, 999_999: 999_999}
 
 
-def test_name_index_maps_a_name_and_an_alias_to_the_canonical_id(db: ScratchDatabase) -> None:
+def test_name_index_maps_a_label_and_an_alias_to_the_canonical_id(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         cell = _cell(conn)
         add_name(conn, cell, "Cyte", None, "match")
@@ -122,7 +133,7 @@ def test_set_trust_writes_the_trust_of_the_concept(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         cell = _cell(conn)
         identity.set_trust(conn, USER_A, cell, "provisional")
-        row = conn.execute("SELECT trust FROM kg_concepts WHERE id = %s", (cell,)).fetchone()
+        row = conn.execute("SELECT trust FROM concepts WHERE id = %s", (cell,)).fetchone()
     assert row is not None
     assert row[0] == "provisional"
 
@@ -133,22 +144,17 @@ def test_lock_concept_holds_the_row_lock_until_the_transaction_ends(db: ScratchD
         holder.commit()
         identity.lock_concept(holder, USER_A, cell)
         with pytest.raises(psycopg.errors.LockNotAvailable):
-            other.execute("SELECT 1 FROM kg_concepts WHERE id = %s FOR UPDATE NOWAIT", (cell,))
+            other.execute("SELECT 1 FROM concepts WHERE id = %s FOR UPDATE NOWAIT", (cell,))
 
 
-def _user(conn: psycopg.Connection[Any]) -> int:
-    row = conn.execute("INSERT INTO users (name) VALUES ('identity-user') RETURNING id").fetchone()
-    assert row is not None
-    return int(row[0])
-
-
-def test_merge_concepts_moves_the_loser_under_the_canonical_and_records_the_answer(
+def test_merge_concepts_records_the_merge_for_the_user_and_the_answer(
     db: ScratchDatabase,
 ) -> None:
     with db.connect() as conn:
         user_id = _user(conn)
         winner = _cell(conn)
-        loser = ensure_concept(conn, "Cyte", ensure_topic_path(conn, ["Biology"]), "m2", "p2")
+        topic = ensure_topic_path(conn, ["Biology", "Cells"])
+        loser = ensure_concept(conn, "Cyte", topic, "m2", "p2")
         merge_id = identity.merge_concepts(
             conn, user_id, winner, loser, quote="same thing", model="m1", prompt_version="p1"
         )
@@ -166,15 +172,38 @@ def test_merge_concepts_moves_the_loser_under_the_canonical_and_records_the_answ
     }
 
 
+def test_ensure_concept_returns_the_canonical_id_when_the_page_id_was_merged_away(
+    db: ScratchDatabase,
+) -> None:
+    with db.connect() as conn:
+        user_id = _user(conn)
+        winner = _cell(conn)
+        topic = ensure_topic_path(conn, ["Biology", "Cells"])
+        loser = ensure_concept(conn, "Cyte", topic, "m2", "p2")
+        identity.merge_concepts(
+            conn, user_id, winner, loser, quote="q", model="m1", prompt_version="p1"
+        )
+        resolved = ensure_concept(
+            conn, "Cell", topic, "m1", "p1", page_concept_id=loser, user_id=user_id
+        )
+    assert resolved == winner
+
+
 def test_undo_concept_merge_gives_the_loser_its_own_row_back(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         user_id = _user(conn)
         winner = _cell(conn)
-        loser = ensure_concept(conn, "Cyte", ensure_topic_path(conn, ["Biology"]), "m2", "p2")
+        topic = ensure_topic_path(conn, ["Biology", "Cells"])
+        loser = ensure_concept(conn, "Cyte", topic, "m2", "p2")
         merge_id = identity.merge_concepts(conn, user_id, winner, loser)
+        identity.undo_concept_merge(conn, user_id, merge_id)
         identity.undo_concept_merge(conn, user_id, merge_id)
         canonical = identity.canonical_id(conn, user_id, loser)
         undone = identity.get_concept_merge(conn, user_id, merge_id)
+        undo_rows = conn.execute(
+            "SELECT entity_id FROM kg_versions WHERE entity = 'concept' AND op = 'undo'"
+        ).fetchall()
+    assert undo_rows == [(loser,)]
     assert canonical == loser
     assert undone is not None
     assert undone["undone"] is True
@@ -186,8 +215,9 @@ def test_list_concept_merges_returns_active_and_undone_merges_newest_first(
     with db.connect() as conn:
         user_id = _user(conn)
         winner = _cell(conn)
-        loser = ensure_concept(conn, "Cyte", ensure_topic_path(conn, ["Biology"]), "m2", "p2")
-        other = ensure_concept(conn, "Sac", ensure_topic_path(conn, ["Biology"]), "m3", "p3")
+        topic = ensure_topic_path(conn, ["Biology", "Cells"])
+        loser = ensure_concept(conn, "Cyte", topic, "m2", "p2")
+        other = ensure_concept(conn, "Sac", topic, "m3", "p3")
         first = identity.merge_concepts(conn, user_id, winner, loser)
         identity.undo_concept_merge(conn, user_id, first)
         second = identity.merge_concepts(conn, user_id, winner, other)
@@ -202,7 +232,7 @@ def test_get_concept_merge_returns_none_for_an_unknown_merge_id(db: ScratchDatab
     assert found is None
 
 
-def test_lookup_name_resolves_a_name_or_alias_to_the_canonical_row(db: ScratchDatabase) -> None:
+def test_lookup_name_resolves_a_label_or_alias_to_the_canonical_row(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         cell = _cell(conn)
         add_name(conn, cell, "Cyte", None, "match")
@@ -217,12 +247,12 @@ def test_lookup_name_resolves_a_name_or_alias_to_the_canonical_row(db: ScratchDa
 
 
 def _concept_rows(conn: psycopg.Connection[Any]) -> list[tuple[Any, ...]]:
-    return conn.execute("SELECT * FROM kg_concepts ORDER BY id").fetchall()
+    return conn.execute("SELECT * FROM concepts ORDER BY id").fetchall()
 
 
 def _merge_rows(conn: psycopg.Connection[Any]) -> list[tuple[Any, ...]]:
     return conn.execute(
-        "SELECT entity, canonical_id, merged_id, undone_at IS NOT NULL FROM kg_merges ORDER BY id"
+        "SELECT user_id, canonical_id, merged_id, undone_at IS NOT NULL FROM concept_merges ORDER BY id"
     ).fetchall()
 
 
@@ -237,7 +267,8 @@ def test_undo_concept_merge_leaves_every_concept_row_equal(db: ScratchDatabase) 
     with db.connect() as conn:
         user_id = _user(conn)
         winner = _cell(conn)
-        loser = ensure_concept(conn, "Tissue", ensure_topic_path(conn, ["Biology"]), "m1", "p1")
+        topic = ensure_topic_path(conn, ["Biology", "Cells"])
+        loser = ensure_concept(conn, "Tissue", topic, "m1", "p1")
         before = _concept_rows(conn)
         merge_id = identity.merge_concepts(conn, user_id, winner, loser)
         identity.undo_concept_merge(conn, user_id, merge_id)
@@ -251,12 +282,13 @@ def test_undo_concept_merge_keeps_merge_row_and_writes_merge_and_undo_versions(
     with db.connect() as conn:
         user_id = _user(conn)
         winner = _cell(conn)
-        loser = ensure_concept(conn, "Tissue", ensure_topic_path(conn, ["Biology"]), "m1", "p1")
+        topic = ensure_topic_path(conn, ["Biology", "Cells"])
+        loser = ensure_concept(conn, "Tissue", topic, "m1", "p1")
         merge_id = identity.merge_concepts(conn, user_id, winner, loser)
         identity.undo_concept_merge(conn, user_id, merge_id)
         merges = _merge_rows(conn)
         ops = _version_ops(conn, "concept")
-    assert merges == [("concept", winner, loser, True)]
+    assert merges == [(user_id, winner, loser, True)]
     assert ops == ["create", "create", "merge", "undo"]
 
 
@@ -264,7 +296,8 @@ def test_merge_concepts_records_the_user_as_version_actor(db: ScratchDatabase) -
     with db.connect() as conn:
         user_id = _user(conn)
         winner = _cell(conn)
-        loser = ensure_concept(conn, "Tissue", ensure_topic_path(conn, ["Biology"]), "m1", "p1")
+        topic = ensure_topic_path(conn, ["Biology", "Cells"])
+        loser = ensure_concept(conn, "Tissue", topic, "m1", "p1")
         identity.merge_concepts(conn, user_id, winner, loser)
         actor = conn.execute(
             "SELECT actor_user_id FROM kg_versions WHERE entity = 'concept' AND op = 'merge'"
@@ -272,35 +305,28 @@ def test_merge_concepts_records_the_user_as_version_actor(db: ScratchDatabase) -
     assert actor == (user_id,)
 
 
-def test_merge_concepts_with_no_user_records_a_null_actor_and_null_answer(
-    db: ScratchDatabase,
-) -> None:
+def test_merge_concepts_without_a_user_is_refused(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         winner = _cell(conn)
-        loser = ensure_concept(conn, "Tissue", ensure_topic_path(conn, ["Biology"]), "m1", "p1")
-        merge_id = identity.merge_concepts(conn, None, winner, loser)
-        actor = conn.execute(
-            "SELECT actor_user_id FROM kg_versions WHERE entity = 'concept' AND op = 'merge'"
-        ).fetchone()
-        stored = conn.execute(
-            "SELECT quote, model, prompt_version FROM kg_merges WHERE id = %s", (merge_id,)
-        ).fetchone()
-    assert actor == (None,)
-    assert stored == (None, None, None)
+        topic = ensure_topic_path(conn, ["Biology", "Cells"])
+        loser = ensure_concept(conn, "Tissue", topic, "m1", "p1")
+        with pytest.raises(ValueError, match="actor_user_id is required"):
+            identity.merge_concepts(conn, None, winner, loser)
+        assert _merge_rows(conn) == []
 
 
-def test_merge_concepts_follows_a_chain_to_the_last_canonical(db: ScratchDatabase) -> None:
+def test_merge_concepts_refuses_a_chain_and_changes_no_row(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         user_id = _user(conn)
-        topic = ensure_topic_path(conn, ["Biology"])
+        topic = ensure_topic_path(conn, ["Biology", "Cells"])
         a = ensure_concept(conn, "Alpha", topic, "m1", "p1")
         b = ensure_concept(conn, "Beta", topic, "m1", "p1")
         c = ensure_concept(conn, "Gamma", topic, "m1", "p1")
-        identity.merge_concepts(conn, user_id, b, a)
-        identity.merge_concepts(conn, user_id, c, b)
-        found = identity.canonical_id(conn, user_id, a)
-        middle = identity.canonical_id(conn, user_id, b)
-    assert (found, middle) == (c, c)
+        identity.merge_concepts(conn, user_id, a, b)
+        with pytest.raises(ValueError, match="merges do not chain"):
+            identity.merge_concepts(conn, user_id, b, c)
+        assert identity.canonical_id(conn, user_id, b) == a
+        assert identity.canonical_id(conn, user_id, c) == c
 
 
 def test_merge_concepts_refuses_a_self_merge_and_changes_no_row(db: ScratchDatabase) -> None:
@@ -319,19 +345,17 @@ def test_merge_concepts_refuses_a_self_merge_and_changes_no_row(db: ScratchDatab
 def test_merge_concepts_refuses_a_merge_into_a_merged_row(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         user_id = _user(conn)
-        topic = ensure_topic_path(conn, ["Biology"])
+        topic = ensure_topic_path(conn, ["Biology", "Cells"])
         a = ensure_concept(conn, "Alpha", topic, "m1", "p1")
         b = ensure_concept(conn, "Beta", topic, "m1", "p1")
         c = ensure_concept(conn, "Gamma", topic, "m1", "p1")
-        identity.merge_concepts(conn, user_id, b, a)
+        identity.merge_concepts(conn, user_id, a, b)
         concepts_before = _concept_rows(conn)
         merges_before = _merge_rows(conn)
-        with pytest.raises(ValueError, match="merge into its canonical"):
-            identity.merge_concepts(conn, user_id, a, c)
-        concepts_after = _concept_rows(conn)
-        merges_after = _merge_rows(conn)
-    assert concepts_after == concepts_before
-    assert merges_after == merges_before
+        with pytest.raises(ValueError, match="is merged; merges do not chain"):
+            identity.merge_concepts(conn, user_id, b, c)
+        assert _concept_rows(conn) == concepts_before
+        assert _merge_rows(conn) == merges_before
 
 
 def test_merge_concepts_refuses_a_second_active_merge_of_the_same_loser(
@@ -339,19 +363,15 @@ def test_merge_concepts_refuses_a_second_active_merge_of_the_same_loser(
 ) -> None:
     with db.connect() as conn:
         user_id = _user(conn)
-        topic = ensure_topic_path(conn, ["Biology"])
+        topic = ensure_topic_path(conn, ["Biology", "Cells"])
         a = ensure_concept(conn, "Alpha", topic, "m1", "p1")
         b = ensure_concept(conn, "Beta", topic, "m1", "p1")
         c = ensure_concept(conn, "Gamma", topic, "m1", "p1")
-        identity.merge_concepts(conn, user_id, b, a)
-        concepts_before = _concept_rows(conn)
+        identity.merge_concepts(conn, user_id, a, b)
         merges_before = _merge_rows(conn)
         with pytest.raises(ValueError, match="already has an active merge"):
-            identity.merge_concepts(conn, user_id, c, a)
-        concepts_after = _concept_rows(conn)
-        merges_after = _merge_rows(conn)
-    assert concepts_after == concepts_before
-    assert merges_after == merges_before
+            identity.merge_concepts(conn, user_id, c, b)
+        assert _merge_rows(conn) == merges_before
 
 
 def test_merge_concepts_turns_an_insert_race_into_a_value_error(
@@ -359,65 +379,44 @@ def test_merge_concepts_turns_an_insert_race_into_a_value_error(
 ) -> None:
     with db.connect() as conn:
         user_id = _user(conn)
-        topic = ensure_topic_path(conn, ["Biology"])
+        topic = ensure_topic_path(conn, ["Biology", "Cells"])
         a = ensure_concept(conn, "Alpha", topic, "m1", "p1")
         b = ensure_concept(conn, "Beta", topic, "m1", "p1")
-        c = ensure_concept(conn, "Gamma", topic, "m1", "p1")
-        identity.merge_concepts(conn, user_id, b, a)
-        concepts_before = _concept_rows(conn)
+        identity.merge_concepts(conn, user_id, a, b)
         merges_before = _merge_rows(conn)
-        # Hide the active merge from the SELECT check so the unique index is the only guard.
-        monkeypatch.setattr("kata_core.graph.identity._merged_into", lambda *_args: None)
+        # Hide the active merge from the SELECT checks so the unique index is the only guard.
+        monkeypatch.setattr(
+            "kata_core.storage.concept_merges._is_merged_in_active_merge", lambda *_args: False
+        )
+        monkeypatch.setattr(
+            "kata_core.storage.concept_merges._is_canonical_of_active_merge", lambda *_args: False
+        )
         with pytest.raises(ValueError, match="already has an active merge"):
-            identity.merge_concepts(conn, user_id, c, a)
-        concepts_after = _concept_rows(conn)
-        merges_after = _merge_rows(conn)
-    assert concepts_after == concepts_before
-    assert merges_after == merges_before
+            identity.merge_concepts(conn, user_id, a, b)
+        assert _merge_rows(conn) == merges_before
 
 
-def _rows(conn: psycopg.Connection[Any], table: str) -> list[tuple[Any, ...]]:
-    return conn.execute(
-        sql.SQL("SELECT * FROM {} ORDER BY id").format(sql.Identifier(table))
-    ).fetchall()
-
-
-def _graph_point(conn: psycopg.Connection[Any], concept_id: int, question: str) -> int:
-    row = conn.execute(
-        "INSERT INTO kg_points (concept_id, question, answer, priority, qtype, identity_key) "
-        "VALUES (%s, %s, 'answer', 'core', 'recall', %s) RETURNING id",
-        (concept_id, question, question),
-    ).fetchone()
-    assert row is not None
-    return int(row[0])
-
-
-def test_point_merge_then_undo_leaves_every_point_row_equal(db: ScratchDatabase) -> None:
+def test_point_and_topic_merges_are_refused_in_the_one_concept_store(
+    db: ScratchDatabase,
+) -> None:
     with db.connect() as conn:
-        concept = _cell(conn)
-        canonical = _graph_point(conn, concept, "What is a cell?")
-        loser = _graph_point(conn, concept, "Define a cell")
-        before = _rows(conn, "kg_points")
-        merge_id = identity.merge(conn, "point", canonical, loser, None)
-        identity.undo_merge(conn, "point", merge_id, None)
-        after = _rows(conn, "kg_points")
-        merges = _merge_rows(conn)
-        ops = _version_ops(conn, "point")
-    assert after == before
-    assert merges == [("point", canonical, loser, True)]
-    assert ops == ["merge", "undo"]
+        user_id = _user(conn)
+        with pytest.raises(ValueError, match="only per-user concept merges remain"):
+            identity.merge(conn, "point", 1, 2, user_id)
+        with pytest.raises(ValueError, match="only per-user concept merges remain"):
+            identity.merge(conn, "topic", 1, 2, user_id)
 
 
-def test_topic_merge_then_undo_leaves_every_topic_row_equal(db: ScratchDatabase) -> None:
+def test_live_topic_rows_lists_category_nodes_over_topic_nodes(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        canonical = ensure_topic_path(conn, ["Biology"])
-        loser = ensure_topic_path(conn, ["Life science"])
-        before = _rows(conn, "kg_topics")
-        merge_id = identity.merge(conn, "topic", canonical, loser, None)
-        identity.undo_merge(conn, "topic", merge_id, None)
-        after = _rows(conn, "kg_topics")
-        merges = _merge_rows(conn)
-        ops = _version_ops(conn, "topic")
-    assert after == before
-    assert merges == [("topic", canonical, loser, True)]
-    assert ops == ["create", "create", "merge", "undo"]
+        topic_id = ensure_topic_path(conn, ["Biology", "Cells"])
+        rows = identity.live_topic_rows(conn, USER_A)
+    by_id = {int(r[0]): (r[1], r[2]) for r in rows}
+    parent_id, topic_label = by_id[topic_id]
+    assert topic_label == "Cells"
+    assert (
+        parent_id is not None and int(parent_id) < 0
+    )  # the topic's parent is minus its category id
+    category_parent, category_name = by_id[int(parent_id)]
+    assert category_parent is None
+    assert category_name == "Biology"

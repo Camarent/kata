@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 from kata_core.graph.identity import ensure_concept, ensure_topic_path
 from kata_core.graph.identity import merge
+from kata_core.storage.users import get_or_create_by_sub, user_id_by_sub
 from support.concepts import concept_merged_into
 from support.fake_idp import FakeIdp
 from support.scratch_db import ScratchDatabase
@@ -34,6 +35,8 @@ QUESTION_TEXT_SELECTOR = ".match-question-text"
 MERGE_MODEL_SELECTOR = ".merge-model"
 ACCEPT_LABEL = "Same concept"
 UNDO_LABEL = "Undo merge"
+# The default subject of support.fake_idp.FakeIdp.
+FAKE_SUBJECT = "fake-user"
 MODEL = "m1"
 PROMPT = "p1"
 QUESTION_QUOTE = "Mitosis is cell division."
@@ -62,7 +65,9 @@ def _seed_question(conn: Any, from_id: int, to_id: int, quote: str) -> int:
 
 def _merged_into(db: ScratchDatabase, concept_id: int) -> int | None:
     with db.connect() as conn:
-        return concept_merged_into(conn, concept_id)
+        user_id = user_id_by_sub(conn, FAKE_SUBJECT)
+        assert user_id is not None
+        return concept_merged_into(conn, user_id, concept_id)
 
 
 @pytest.fixture
@@ -80,9 +85,11 @@ def seeded(db: ScratchDatabase) -> dict[str, int]:
         division = ensure_concept(conn, "Cell division", topic, MODEL, PROMPT)
         other = ensure_concept(conn, "Meiosis", topic, MODEL, PROMPT)
         question = _seed_question(conn, division, mitosis, QUESTION_QUOTE)
+        # The panel signs in as this subject, so the merge is recorded for the signed-in user.
+        user_id = get_or_create_by_sub(conn, FAKE_SUBJECT, FAKE_SUBJECT)
         # A merge of `other` into `mitosis`, and an open question from `mitosis` so its merges load in the panel.
         merge_id = merge(
-            conn, "concept", mitosis, other, None, quote=MERGE_QUOTE, model=MERGE_MODEL
+            conn, "concept", mitosis, other, user_id, quote=MERGE_QUOTE, model=MERGE_MODEL
         )
         _seed_question(conn, mitosis, division, OTHER_QUOTE)
     return {

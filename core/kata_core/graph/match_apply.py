@@ -117,7 +117,7 @@ def _apply(
     loser_name = concept_name(conn, user_id, b_canonical)
     merge_concepts(
         conn,
-        None,  # no actor: match merges recorded none before this refactor
+        user_id,  # the merge is recorded for the user who answered
         a_canonical,
         b_canonical,
         quote=quote,

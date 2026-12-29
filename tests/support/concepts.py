@@ -16,8 +16,15 @@ from kata_core.graph.normalise import norm
 
 SEED_MODEL = "test-model"
 SEED_PROMPT_VERSION = "test-prompt"
-SEED_TOPIC = ("Test topic",)
-KG_TABLES = ("kg_topics", "kg_concepts", "kg_aliases", "kg_concept_topics", "kg_versions")
+SEED_TOPIC = ("Test category", "Test topic")
+CONCEPT_TABLES = (
+    "categories",
+    "topics",
+    "concepts",
+    "concept_aliases",
+    "concept_merges",
+    "kg_versions",
+)
 
 
 def seed_concept(
@@ -33,14 +40,14 @@ def seed_concept(
     """
     require_user(conn, user_id)
     topic_id = ensure_topic_path(conn, topic_path)
-    concept_id = ensure_concept(conn, name, topic_id, SEED_MODEL, SEED_PROMPT_VERSION, None)
+    concept_id = ensure_concept(conn, name, topic_id, SEED_MODEL, SEED_PROMPT_VERSION, None, user_id=user_id)
     for alias in aliases:
         add_name(conn, concept_id, alias, None, "scan")
     return concept_id
 
 
 def concept_id_by_name(conn: psycopg.Connection[Any], user_id: int, name: str) -> int | None:
-    """Return the canonical id the concept `name` (own name or alias) resolves to, or None."""
+    """Return the canonical id the concept `name` (own label or alias) resolves to, or None."""
     return lookup_name(conn, user_id, norm(name))
 
 
@@ -53,63 +60,69 @@ def require_user(conn: psycopg.Connection[Any], user_id: int) -> None:
         )
 
 
-def mark_merged(conn: psycopg.Connection[Any], concept_id: int, canonical_id: int) -> None:
-    """Make `concept_id` a merged loser of `canonical_id`, the state a finished merge leaves."""
+def mark_merged(
+    conn: psycopg.Connection[Any], user_id: int, concept_id: int, canonical_id: int
+) -> None:
+    """Make `concept_id` a merged loser of `canonical_id` for `user_id`, the state a finished merge leaves."""
     conn.execute(
-        "UPDATE kg_concepts SET merged_into = %s WHERE id = %s", (canonical_id, concept_id)
+        "INSERT INTO concept_merges (user_id, canonical_id, merged_id, score) VALUES (%s, %s, %s, 1.0) "
+        "ON CONFLICT (user_id, merged_id) WHERE undone_at IS NULL DO NOTHING",
+        (user_id, canonical_id, concept_id),
     )
 
 
 def concept_trust(conn: psycopg.Connection[Any], concept_id: int) -> str | None:
     """Return the trust of concept `concept_id`, or None when no concept row has that id."""
-    row = conn.execute("SELECT trust FROM kg_concepts WHERE id = %s", (concept_id,)).fetchone()
+    row = conn.execute("SELECT trust FROM concepts WHERE id = %s", (concept_id,)).fetchone()
     return None if row is None else str(row[0])
 
 
 def count_concepts(conn: psycopg.Connection[Any]) -> int:
     """Return the number of concept rows."""
-    row = conn.execute("SELECT count(*) FROM kg_concepts").fetchone()
+    row = conn.execute("SELECT count(*) FROM concepts").fetchone()
     assert row is not None
     return int(row[0])
 
 
 def concept_ids(conn: psycopg.Connection[Any]) -> list[int]:
     """Return the id of every concept row, sorted."""
-    rows = conn.execute("SELECT id FROM kg_concepts ORDER BY id").fetchall()
+    rows = conn.execute("SELECT id FROM concepts ORDER BY id").fetchall()
     return [int(row[0]) for row in rows]
 
 
 def topic_ids(conn: psycopg.Connection[Any]) -> list[int]:
     """Return the id of every topic row, sorted."""
-    rows = conn.execute("SELECT id FROM kg_topics ORDER BY id").fetchall()
+    rows = conn.execute("SELECT id FROM topics ORDER BY id").fetchall()
     return [int(row[0]) for row in rows]
 
 
-def concept_merged_into(conn: psycopg.Connection[Any], concept_id: int) -> int | None:
-    """Return the canonical id `concept_id` was merged into, or None when it is not merged."""
+def concept_merged_into(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> int | None:
+    """Return the canonical id `concept_id` is actively merged into for `user_id`, or None."""
     row = conn.execute(
-        "SELECT merged_into FROM kg_concepts WHERE id = %s", (concept_id,)
+        "SELECT canonical_id FROM concept_merges WHERE user_id = %s AND merged_id = %s AND undone_at IS NULL",
+        (user_id, concept_id),
     ).fetchone()
-    assert row is not None
-    return None if row[0] is None else int(row[0])
+    if row is None:
+        return None
+    return int(row[0])
 
 
 def concept_names(conn: psycopg.Connection[Any]) -> list[str]:
-    """Return the name of every concept row, sorted."""
-    rows = conn.execute("SELECT name FROM kg_concepts ORDER BY name").fetchall()
+    """Return the label of every concept row, sorted."""
+    rows = conn.execute("SELECT label FROM concepts ORDER BY label").fetchall()
     return [str(row[0]) for row in rows]
 
 
 def alias_norms(conn: psycopg.Connection[Any]) -> list[str]:
     """Return the normalised form of every alias row, sorted."""
-    rows = conn.execute("SELECT norm_alias FROM kg_aliases ORDER BY norm_alias").fetchall()
-    return [str(row[0]) for row in rows]
+    rows = conn.execute("SELECT alias FROM concept_aliases ORDER BY id").fetchall()
+    return sorted(norm(str(row[0])) for row in rows)
 
 
 def kg_row_counts(conn: psycopg.Connection[Any]) -> dict[str, int]:
     """Return the row count of each concept table, to check that a read writes nothing."""
     counts: dict[str, int] = {}
-    for table in KG_TABLES:
+    for table in CONCEPT_TABLES:
         row = conn.execute(f"SELECT count(*) FROM {table}").fetchone()
         assert row is not None
         counts[table] = int(row[0])

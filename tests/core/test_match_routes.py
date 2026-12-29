@@ -41,7 +41,7 @@ def _open_question(conn: psycopg.Connection[Any], from_id: int, to_id: int) -> i
 def test_open_question_is_listed_then_accepted_and_gone(
     db: ScratchDatabase, client: TestClient
 ) -> None:
-    _, ana = bearer_and_user(db, "ana")
+    ana_id, ana = bearer_and_user(db, "ana")
     with db.connect() as conn:
         canonical, other = _two_concepts(conn)
         question = _open_question(conn, other, canonical)
@@ -56,11 +56,11 @@ def test_open_question_is_listed_then_accepted_and_gone(
     assert accepted.json() == {"id": question, "state": "accepted"}
     assert client.get("/v1/graph/match/questions", headers=ana).json() == []
     with db.connect() as conn:
-        assert concept_merged_into(conn, canonical) == other
+        assert concept_merged_into(conn, ana_id, canonical) == other
 
 
 def test_reject_marks_question_and_applies_nothing(db: ScratchDatabase, client: TestClient) -> None:
-    _, ana = bearer_and_user(db, "ana")
+    ana_id, ana = bearer_and_user(db, "ana")
     with db.connect() as conn:
         canonical, other = _two_concepts(conn)
         question = _open_question(conn, other, canonical)
@@ -69,7 +69,7 @@ def test_reject_marks_question_and_applies_nothing(db: ScratchDatabase, client: 
     assert rejected.status_code == 200
     assert rejected.json() == {"id": question, "state": "rejected"}
     with db.connect() as conn:
-        assert concept_merged_into(conn, other) is None
+        assert concept_merged_into(conn, ana_id, other) is None
 
 
 def test_unknown_question_gives_404(db: ScratchDatabase, client: TestClient) -> None:
@@ -97,11 +97,18 @@ def test_answered_question_gives_409_for_the_other_answer(
 def test_concept_merges_list_shows_quote_model_prompt_and_undone_state(
     db: ScratchDatabase, client: TestClient
 ) -> None:
-    _, ana = bearer_and_user(db, "ana")
+    ana_id, ana = bearer_and_user(db, "ana")
     with db.connect() as conn:
         canonical, other = _two_concepts(conn)
         merge_id = merge(
-            conn, "concept", canonical, other, None, quote=QUOTE, model=MODEL, prompt_version=PROMPT
+            conn,
+            "concept",
+            canonical,
+            other,
+            ana_id,
+            quote=QUOTE,
+            model=MODEL,
+            prompt_version=PROMPT,
         )
 
     merges = client.get(f"/v1/graph/concepts/{canonical}/merges", headers=ana)
@@ -128,19 +135,26 @@ def test_concept_merges_list_shows_quote_model_prompt_and_undone_state(
 
 
 def test_undo_restores_the_merged_concept(db: ScratchDatabase, client: TestClient) -> None:
-    _, ana = bearer_and_user(db, "ana")
+    ana_id, ana = bearer_and_user(db, "ana")
     with db.connect() as conn:
         canonical, other = _two_concepts(conn)
         merge_id = merge(
-            conn, "concept", canonical, other, None, quote=QUOTE, model=MODEL, prompt_version=PROMPT
+            conn,
+            "concept",
+            canonical,
+            other,
+            ana_id,
+            quote=QUOTE,
+            model=MODEL,
+            prompt_version=PROMPT,
         )
-        assert concept_merged_into(conn, other) == canonical
+        assert concept_merged_into(conn, ana_id, other) == canonical
 
     undone = client.post(f"/v1/graph/merges/{merge_id}/undo", headers=ana)
     assert undone.status_code == 200
     assert undone.json()["undone"] is True
     with db.connect() as conn:
-        assert concept_merged_into(conn, other) is None
+        assert concept_merged_into(conn, ana_id, other) is None
 
 
 def test_unknown_concept_and_merge_give_404(db: ScratchDatabase, client: TestClient) -> None:

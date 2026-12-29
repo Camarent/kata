@@ -18,7 +18,7 @@ from kata_core.graph.concept_vectors import refresh_vector
 from kata_core.graph.concepts import upsert_source
 from kata_core.graph.identity import ensure_concept, ensure_topic_path
 from kata_core.graph.match_apply import HIGH_CONFIDENCE, apply_answer
-from kata_core.graph.identity import canonical_of, merge
+from kata_core.graph.identity import canonical_id, merge
 from kata_core.graph.points import upsert_point
 from kata_core.jobs.queue import enqueue
 from kata_core.retrieval.embedder import FakeEmbedder
@@ -187,7 +187,7 @@ def test_run_match_judges_the_nearest_candidate_and_applies_the_answer(db: Scrat
             "undecided": 0,
         }
         assert judge.calls == [("Mitosis", "Cell division")]
-        assert canonical_of(conn, "concept", division) == mitosis
+        assert canonical_id(conn, user_id, division) == mitosis
         assert alias_norms(conn) == ["cell division"]
 
 
@@ -280,9 +280,9 @@ def test_model_failure_leaves_the_pair_undecided_not_merged(db: ScratchDatabase)
 
         assert run.counts["undecided"] == 1
         assert run.counts["applied"] == 0
-        assert canonical_of(conn, "concept", division) == division
+        assert canonical_id(conn, user_id, division) == division
         assert _rows(conn, "SELECT 1 FROM kg_match_questions") == []
-        assert _rows(conn, "SELECT 1 FROM kg_merges") == []
+        assert _rows(conn, "SELECT 1 FROM concept_merges") == []
 
 
 def test_judge_runs_with_no_transaction_open(db: ScratchDatabase) -> None:

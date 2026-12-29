@@ -19,7 +19,7 @@ import psycopg
 from kata_core.graph.concepts import upsert_edge, upsert_source
 from kata_core.graph.contexts import upsert_context, upsert_mention
 from kata_core.graph.identity import (
-    canonical_concept_id,
+    canonical_id,
     concept_id_by_norm_name,
     ensure_concept,
     ensure_topic_path,
@@ -230,8 +230,9 @@ def _store_concept(conn: psycopg.Connection[Any], scan: _Scan, row: dict[str, An
         scan.prompt_version,
         scan.source_id,
         page_concept_id=row.get("id"),
+        user_id=scan.user_id,
     )
-    scan.concepts[norm(row["name"])] = concept_id
+    scan.concepts[norm(row["name"])] = canonical_id(conn, scan.user_id, concept_id)
     scan.counts["concepts"] += 1
 
 
@@ -293,7 +294,7 @@ def _edge_end(conn: psycopg.Connection[Any], scan: _Scan, name: str) -> int | No
     concept_id = scan.concepts.get(norm(name))
     if concept_id is not None:
         return concept_id
-    stored_id = concept_id_by_norm_name(conn, norm(name))
+    stored_id = concept_id_by_norm_name(conn, norm(name), user_id=scan.user_id)
     if stored_id is None:
         return None
-    return canonical_concept_id(conn, stored_id)
+    return canonical_id(conn, scan.user_id, stored_id)
