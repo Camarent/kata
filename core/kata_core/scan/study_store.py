@@ -2,7 +2,8 @@
 
 The worker names a concept in its rows by word or label. A row is stored only when its concept is an
 output concept of its block. A point of a concept the owner has not picked yet (conceptId None) is not
-stored and is counted in `points_waiting`; a row naming no output concept is dropped. The stored rows go
+stored and is counted in `points_waiting`; an edge with an end that waits for the pick or is ignored is
+dropped and counted in `edges_dropped`; a row naming no output concept is dropped. The stored rows go
 to `store_scan_rows`, which quote-checks each point against its block text, resolves edge ends and queues
 the match jobs. The caller holds the user's scan lock.
 """
@@ -35,6 +36,7 @@ class StudyTotals:
     points_waiting: int = 0
     quote_missing: int = 0
     edge_missing: int = 0
+    edges_dropped: int = 0
     bad_lines: int = 0
     match_job_ids: list[int] = field(default_factory=list)
 
@@ -55,8 +57,9 @@ def store_study_rows(
     totals = StudyTotals()
     ignored = _ignored_names(conn, user_id)
     for block in blocks:
-        rows, waiting = _block_rows(block, topic_path, ignored)
+        rows, waiting, dropped = _block_rows(block, topic_path, ignored)
         totals.points_waiting += waiting
+        totals.edges_dropped += dropped
         stored = store_scan_rows(
             conn,
             user_id,
@@ -75,9 +78,10 @@ def store_study_rows(
 
 def _block_rows(
     block: BlockRows, topic_path: list[str], ignored: set[str]
-) -> tuple[list[dict[str, Any]], int]:
-    """Rows to store for one block, and the count of its points waiting for the owner's pick. Every
-    output concept with an id gets a concept row first, so each stored row finds its concept."""
+) -> tuple[list[dict[str, Any]], int, int]:
+    """Rows to store for one block, the count of its points waiting for the owner's pick, and the count
+    of its edges dropped. Every output concept with an id gets a concept row first, so each stored row
+    finds its concept."""
     by_name = _concepts_by_name(block.concepts)
     rows: list[dict[str, Any]] = [
         {
@@ -90,6 +94,7 @@ def _block_rows(
         if concept["conceptId"] is not None
     ]
     waiting = 0
+    dropped = 0
     for row in block.rows:
         kind = row.get("kind")
         mapper = _ROW_MAPPERS.get(kind) if isinstance(kind, str) else None
@@ -99,7 +104,9 @@ def _block_rows(
         waiting += waits
         if stored is not None:
             rows.append(stored)
-    return rows, waiting
+        elif kind == "edge":
+            dropped += 1
+    return rows, waiting, dropped
 
 
 def _map_mentioned(

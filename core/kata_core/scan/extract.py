@@ -103,7 +103,9 @@ def extract_output_hook(
             part_limit = part_match_limit(
                 {"part": payload.part}, int(cfg.get("scan", "max_match_jobs_per_scan"))
             )
-            result.update(_store_study(conn, job, payload, study_blocks, part_limit, meta, result))
+            result.update(
+                _store_study(conn, job, payload, study_blocks, part_limit, meta, bad_lines)
+            )
         for key in PASS_THROUGH_KEYS:
             if key in output:
                 result[key] = output[key]
@@ -132,10 +134,11 @@ def _store_study(
     study_blocks: list[BlockRows],
     part_limit: int,
     meta: tuple[str, str],
-    result: dict[str, Any],
+    bad_lines: int,
 ) -> dict[str, Any]:
-    """Store the study rows of the part and return the output keys they add. Without a page key no
-    study row is stored: the counts stay zero and no match job is queued."""
+    """Store the study rows of the part and return the output keys they add. `bad_lines` is the count
+    the worker reply already carries; the returned `bad_lines` adds the rows rolled back here. Without a
+    page key no study row is stored: the counts stay zero and no match job is queued."""
     engine, prompt_version = meta
     totals = StudyTotals()
     if payload.page_key is not None:
@@ -152,12 +155,13 @@ def _store_study(
             prompt_version=prompt_version,
             match_limit=part_limit,
         )
-    result["bad_lines"] = int(result["bad_lines"]) + totals.bad_lines
     return {
         "prompt_version": prompt_version,
         "quote_missing": totals.quote_missing,
         "points_waiting": totals.points_waiting,
         "edge_missing": totals.edge_missing,
+        "edges_dropped": totals.edges_dropped,
+        "bad_lines": bad_lines + totals.bad_lines,
         "match_job_ids": totals.match_job_ids,
     }
 

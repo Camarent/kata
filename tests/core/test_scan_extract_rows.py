@@ -354,6 +354,24 @@ def test_edge_to_an_ignored_concept_is_not_stored(conn: psycopg.Connection[Any])
     assert _count(conn, "SELECT count(*) FROM kg_edges") == 0
 
 
+def test_edge_to_a_concept_waiting_for_the_pick_is_dropped_and_counted(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "rows-edge-waiting")
+    area, topic = _shared_topic(conn)
+    worker = _worker(
+        [
+            _concept("Mitosis", "Mitosis"),
+            _concept("Cell", "Cell", ["Cell (biology)", "Cell (battery)"]),
+        ],
+        [{"kind": "edge", "from": "Mitosis", "relation": "part of", "to": "Cell"}],
+    )
+    output = _run(conn, alice, _payload(area, topic), worker)
+    assert output["edges_dropped"] == 1
+    assert output["edge_missing"] == 0
+    assert _count(conn, "SELECT count(*) FROM kg_edges") == 0
+
+
 def test_one_match_job_per_stored_concept(conn: psycopg.Connection[Any]) -> None:
     alice = _user(conn, "rows-match")
     area, topic = _shared_topic(conn)
