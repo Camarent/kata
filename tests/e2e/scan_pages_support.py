@@ -51,8 +51,8 @@ def load_page(page_id: str) -> PageFixture:
 
 
 def _block_text(page_text: str) -> str:
-    """The page text as the one block: the outline marks each concept with "(C) ", which the teachable
-    filter reads as a copyright footer and drops the whole block. The marks are removed here only."""
+    """The page text as the one block. The fake replies were written for the text without the "(C) "
+    concept marks, so the marks are removed here only."""
     return page_text.replace(CONCEPT_MARK, "")
 
 
