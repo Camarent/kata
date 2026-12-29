@@ -1,0 +1,417 @@
+# Test kata configuration for local test runs. It is the example config with the database on port 54329.
+# Every key here is required in a real config file. Values are synthetic placeholders.
+# The database password variable stays local: its value is set in the environment, never in this file.
+# Override any key with KATA_<SECTION>_<KEY>.
+
+[core]
+host = "127.0.0.1"
+port = 8080
+
+[database]
+host = "127.0.0.1"
+port = 54329
+name = "kata_dev"
+user = "kata_dev"
+password_env = "KATA_DATABASE_PASSWORD"
+
+[oidc]
+# OIDC issuer URL. Empty turns the OIDC feature off.
+issuer = ""
+# Public OAuth client id of the browser extension. Served by GET /v1/oidc/extension-settings; empty turns that endpoint off.
+extension_client_id = ""
+audience = ""
+# List of accepted `aud` values of access tokens. Read by core/kata_core/auth/oidc.py; empty = only the legacy `audience` is accepted.
+audiences = []
+jwks_cache_seconds = 3600
+# Minimum wait before refetching JWKS for an unknown key id, and after a failed JWKS fetch.
+jwks_unknown_kid_refresh_seconds = 300
+# Required `typ` header of access tokens (RFC 9068).
+token_typ = "at+jwt"
+# Token claims read for the display name and the username.
+name_claim = "name"
+username_claim = "preferred_username"
+# Prefix on the `sub` of a machine (client credentials) token.
+machine_sub_prefix = "client-"
+# Route names a machine token may call.
+machine_routes = ["jobs.pull", "jobs.result", "jobs.output", "jobs.fail", "events.ingest", "exam.analysis.next", "exam.analysis.output", "exam.analysis.fail"]
+http_timeout_seconds = 10
+
+[learn_api]
+# Learn platform API base URL. Empty turns the learn integration off.
+base_url = ""
+# OAuth token endpoint. Empty = taken from issuer discovery.
+token_endpoint = ""
+client_id = ""
+# Name of the env var holding the client secret (the value is never in this file).
+client_secret_env = "KATA_LEARN_API_CLIENT_SECRET"
+# File holding the client secret; used when the env var is unset.
+client_secret_file = ""
+resource = ""
+audience = ""
+topic_stats_scope = ""
+publish_scope = ""
+# Client id for publish calls. Empty = same client as client_id.
+publish_client_id = ""
+token_leeway_seconds = 60
+http_timeout_seconds = 10
+course_prefix = ""
+# Learn course URL; {learn_course_id} is replaced with the course id.
+open_url_template = "https://learn.invalid/courses/{learn_course_id}/"
+poll_delay_seconds = 2
+poll_max_attempts = 30
+# Path templates; {course} is replaced with the url-quoted learn course id.
+topic_stats_path = "/api/v1/courses/{course}/topic-stats"
+source_path = "/api/v1/courses/{course}/source"
+build_path = "/api/v1/courses/{course}/build"
+course_path = "/api/v1/courses/{course}"
+# Course bundle caps the publish step checks before it sends a source (UTF-8 bytes).
+bundle_max_files = 200
+bundle_max_file_bytes = 1048576
+bundle_max_total_bytes = 8388608
+
+[worker]
+poll_interval_seconds = 5
+request_timeout_seconds = 30
+# Model calls per worker job that parses model JSON: a failed parse is retried with a hint, then the job fails.
+model_attempts = 2
+# scan.extract jobs at once when the scan_extract target is local: 1 to 4; a larger value is clamped to 4. A cloud target runs one at a time.
+extract_concurrency = 3
+core_url = "http://127.0.0.1:8080"
+# Extra core hosts the worker may use besides loopback (whole names; empty = loopback only).
+core_hosts = []
+# OAuth client credentials of the worker (machine caller). The secret itself is never in this file.
+# Set to the learn client id (the worker reuses the learn client; there is no kata-worker client). Empty placeholder in this example.
+client_id = ""
+scope = ""
+resource = ""
+client_secret_env = "KATA_WORKER_CLIENT_SECRET"
+client_secret_file = ""
+
+[term]
+# OAuth client credentials of the term client (machine caller). The secret itself is never in this file.
+client_id = ""
+scope = ""
+resource = ""
+client_secret_env = "KATA_TERM_CLIENT_SECRET"
+client_secret_file = ""
+
+[jobs]
+lease_seconds = 900
+# Seconds a track.source_read job stays leased: 17 pieces, 2 attempts, 210 s each.
+source_read_lease_seconds = 7200
+# Times a job may be leased (a handler process that dies on each run) before it is marked failed.
+max_attempts = 5
+# Seconds between polls of the job runner (python -m kata_core.jobs).
+runner_poll_seconds = 5
+# Cap on the output a job may store, in bytes.
+max_output_bytes = 262144
+
+[scan]
+# Minimum classifier confidence (0..1) for a page to be classed without asking the owner.
+classify_pass_bar = 0.8
+# Cap on the candidate concepts offered for one block.
+max_candidates = 5
+# Minimum confidence (0..1) for the scan to merge two concept aliases; a merge needs confidence at or above it. When unsure, do not merge.
+alias_merge_threshold = 0.95
+# Blocks shorter than this many characters are skipped by the scan.
+min_block_chars = 40
+# Cap on the blocks one scan job may process.
+max_blocks_per_job = 40
+# How many nearest vector candidates one scan.match job judges per scanned concept.
+match_candidates = 5
+# Cap on the new scan.match jobs one scan.extract output queues; concepts already scheduled do not count.
+max_match_jobs_per_scan = 8
+
+[retrieval]
+embedder = "fake"
+model_name = "intfloat/multilingual-e5-small"
+# pin the commit hash when the embedder flips from fake to model
+revision = ""
+rrf_k = 60
+candidate_limit = 50
+dimensions = 384
+
+[lesson_check]
+min_score = 0.02
+known_hits = 3
+search_limit = 5
+
+# Opt-in smoke run, started by the lead by hand (never by CI). allowed_models lists the
+# only models it may call; budget_micro_usd caps its spend. No secrets here: keys stay in env.
+[smoke]
+allowed_models = "claude-haiku-5-5"
+budget_micro_usd = 500000
+
+# Opt-in local smoke run, started by the lead by hand (never by CI). The base URL comes from env
+# KATA_SMOKE_LOCAL_BASE_URL or the --base-url flag; it is never written here.
+[smoke_local]
+models = "kata-l"
+case_timeout_seconds = 180
+warmup_timeout_seconds = 600
+num_ctx = 8192
+
+# Per task class: the sampling temperature (0 to 2) sent with each model call, or "" to send none.
+# Classification and extraction run at 0 so the same input gives the same answer.
+[temperature]
+tag = 0.0
+explain = ""
+summary = ""
+batch = ""
+generate_course = ""
+scan_classify = 0.0
+scan_extract = 0.0
+quiz_generate = ""
+vision = ""
+exam_analyse = ""
+
+[policy]
+quiet_mark_enabled = true
+quiet_mark_idle_seconds = 600
+nudge_enabled = true
+nudge_error_threshold = 3
+nudge_window_seconds = 900
+stop_enabled = true
+stop_error_threshold = 8
+# Same limit for each type; state is kept per type.
+rate_limit_seconds = 300
+late_event_seconds = 120
+
+[trainer]
+# Trainer CLI run by the job runner. Config-supplied executable (TOML array); default is the dojo CLI in the container image.
+enabled = true
+command = ["/opt/trainer/dojo"]
+# Optional wasm asset path passed to `dojo build --wasm`; empty leaves the flag out.
+wasm = ""
+# Optional web asset path passed to `dojo build --web`; empty leaves the flag out.
+web = ""
+# Seconds before a trainer run is killed.
+timeout_seconds = 120
+# Cap on concepts per generated course.
+max_concepts = 10
+# Cap on courses one user may hold; 0 means unlimited, negative values fail startup.
+max_courses_per_user = 10
+# Dojo ladder rung (0..3) a course starts at for its learning concepts; new concepts start at 0.
+learning_start_rung = 2
+# Minimum items a course must keep, else the job fails.
+min_items = 5
+# Cap on the trainer artifact size, in bytes.
+max_artifact_bytes = 16777216
+# Cap on a saved trainer progress document, in bytes (413 above it).
+max_progress_bytes = 4194304
+
+[knowledge]
+# Score change per trainer evidence step, and the largest change per save.
+trainer_step = 0.1
+trainer_max_step = 0.3
+# Score at or above known_threshold is known; at or above learning_threshold is learning.
+known_threshold = 0.8
+learning_threshold = 0.4
+# Contrary trainer evidence rows needed before a user mark is overwritten.
+assertion_hold = 3
+# Base score for a concept with no evidence, by mark state.
+base_known = 0.9
+base_learning = 0.5
+base_new = 0.1
+
+[planning]
+enabled = true
+# Known share of a partly known unit at or above which it is skimmed, not studied.
+skim_share = 0.5
+# Words per unit of reading effort (units = ceil(words / words_per_unit), at least 1).
+words_per_unit = 400
+# Minutes per unit for each action.
+minutes_skip = 1
+minutes_skim = 5
+minutes_practice = 15
+minutes_learn = 30
+# Days of known-mark history a goal's velocity is measured over (D15).
+velocity_window_days = 14
+
+# Model host: the GPU-PC model control and info service. Only the GPU-PC worker sets control_enabled = true.
+[modelhost]
+# Off by default: the worker never sends control requests unless this is true.
+control_enabled = false
+# Off by default: the scheduler never runs model swaps unless this is true.
+schedule = false
+# Base URL of the model host info service (loopback default; the GPU-PC serves it).
+info_url = "http://127.0.0.1:11435"
+# Path to the modelctl executable on the GPU-PC. Empty = not installed here.
+modelctl_path = ""
+# Directory of the model host checkout that holds modelctl. Empty = not installed here.
+modelhost_dir = ""
+# Seconds before a modelctl control run is killed.
+control_timeout_seconds = 120
+# Seconds before a capabilities request to the info service times out.
+capabilities_timeout_seconds = 10
+# Seconds a fetched capabilities document stays fresh before it is fetched again.
+capabilities_ttl_seconds = 300
+# Cap on the text the model host returns to the worker, in bytes.
+max_text_bytes = 262144
+
+[exams]
+# Cap on the bytes one exam result import body may have. Larger bodies get 413.
+max_import_bytes = 262144
+
+[importing]
+# Cap on the bytes one skill list import body (POST /import) may have. Larger bodies get 413.
+max_bytes = 262144
+
+[quiz]
+# Cap on the bytes one quiz source fetch reads.
+max_fetch_bytes = 262144
+# Contact the quiz source fetch sends in its User-Agent, in brackets after the version. Printable ASCII on one line. "" = none.
+fetch_contact = ""
+# Cap on the questions kept from one quiz source.
+max_questions_per_source = 50
+# Questions in one mini quiz. At most 5.
+mini_quiz_size = 5
+
+[summary]
+# Cap on the characters of the page text one summary job reads.
+max_text_chars = 20000
+# Cap on the characters of one summary.
+max_summary_chars = 2000
+
+[reader]
+# The reader takes documents only when true. Off until the owner turns it on.
+enabled = false
+# Cap on the bytes one uploaded document may have.
+max_file_bytes = 10485760
+# Cap on the pages one document may have.
+max_pages = 50
+# A page with fewer text characters than this counts as scanned: its image goes to vision.
+min_page_chars = 40
+# Longest side of a page image sent to vision, in pixels.
+max_image_side_px = 1600
+# Cap on the bytes of one page image.
+max_image_bytes = 2097152
+# Cap on the page images one document may send to vision.
+max_images_per_document = 20
+# Cap on the text characters kept from one page.
+max_text_chars_per_page = 20000
+# Memory cap, in MB, of the sandboxed extract child process.
+child_memory_mb = 1024
+# CPU seconds cap of the sandboxed extract child process.
+child_cpu_seconds = 30
+# Wall-clock seconds cap of one extract.
+wall_seconds = 60
+# Seconds between two polls of the spool directory.
+poll_seconds = 1
+# Seconds the worker waits for one spool result.
+wait_seconds = 120
+# Directory the reader polls for jobs and writes results to.
+spool_dir = "/spool"
+
+[jokes]
+# Set false to stop the joke job fetching from the sources.
+enabled = true
+# Comma list of source ids the joke job may fetch from, in order: jokeapi. icanhazdadjoke is opt-in.
+sources = "jokeapi"
+# Seconds one joke source fetch may take.
+timeout_seconds = 10
+# Cap on the bytes one joke source response may have.
+max_response_bytes = 16384
+# Cap on the characters of one joke.
+max_joke_chars = 300
+# Jokes the cache keeps ready for the next request.
+cache_size = 50
+# Seconds between two refills of the joke cache.
+refill_interval_seconds = 7200
+
+[relay]
+# Seconds one relay call may stay leased to a worker before it returns to the queue.
+lease_seconds = 240
+# Leases one relay call may use before it is marked failed (a worker that always dies stops here).
+max_attempts = 3
+# Cap on the bytes of one relay request.
+max_request_bytes = 8192
+# Cap on the bytes one worker request sends to the relay: a longer scan.extract payload is split into several requests.
+max_chunk_bytes = 6144
+# Cap on the bytes of one relay answer.
+max_answer_bytes = 65536
+# Seconds a relay caller waits for an answer before it gives up. The add-on falls back to the cloud inside one relay call, so this must exceed the add-on's answer budget (RELAY_ANSWER_BUDGET_MS) and stay below lease_seconds.
+timeout_seconds = 210
+# Output token cap per relay reply; large enough for a reasoning model, which spends it on reasoning before any reply text.
+max_tokens = 4096
+# Seconds since the add-on last polled for relay work that still count as online; an offline add-on is skipped.
+presence_window_seconds = 20
+
+[exam_mode]
+# Seconds an exam session may sit idle before it ends on its own.
+idle_timeout_seconds = 10800
+# Seconds one analysis lease holds a queued item for a worker before it returns to the queue.
+analysis_lease_seconds = 900
+# Most items one analysis lane holds at a time.
+lane_max_items = 200
+# Cap on the characters of one exam question.
+max_question_chars = 4000
+# Cap on the characters of one page of text sent to the model fallback.
+max_page_chars = 20000
+# Most bytes one exam file import may send (Content-Length and streamed bytes are both checked).
+max_import_chars = 60000
+# Most questions one imported exam file may hold.
+max_import_questions = 100
+# Most choices one imported question may hold.
+max_choices_per_question = 10
+# Most imported previews the RAM result store holds at a time.
+preview_max_items = 20
+# Seconds an imported preview stays readable after it is ready; after that it answers 410.
+preview_ttl_seconds = 900
+# Cap on the characters of one exam name.
+max_name_chars = 80
+# Path to the answer-detection rules file; empty uses the rules shipped with the core. Read on every request.
+rules_path = ""
+# Most rules the rules file may hold.
+max_rules = 50
+# Cap on the characters of one rule selector.
+max_selector_chars = 300
+
+
+# [models]: the model routing switch and retry backoff. local_enabled = false sends every task to its cloud tier alone.
+[models]
+local_enabled = false
+# Seconds the add-on waits before its one retry of a cloud call that failed with 429 or 5xx.
+cloud_retry_backoff_seconds = 2
+
+# [model_tiers]: one entry per tier. engine "local" (the client's own model, model "") or "cloud" (a named cloud model).
+# deadline_seconds: longest one call on the tier may take. soft_limit_tokens and soft_limit_calls: cloud usage level
+# that deep health reports as a warning; 0 means no limit.
+# The model of a cloud tier is never sent to the add-on: it only matches usage rows to the soft limits.
+[model_tiers]
+kata-l = { engine = "local", model = "", deadline_seconds = 45, soft_limit_tokens = 0, soft_limit_calls = 0 }
+kata-m = { engine = "local", model = "", deadline_seconds = 90, soft_limit_tokens = 0, soft_limit_calls = 0 }
+low = { engine = "cloud", model = "claude-haiku-5-5", deadline_seconds = 60, soft_limit_tokens = 0, soft_limit_calls = 0 }
+mid = { engine = "cloud", model = "claude-sonnet-5-6", deadline_seconds = 90, soft_limit_tokens = 0, soft_limit_calls = 0 }
+
+# [model_chains]: per task class, the tiers in call order. Local tiers first, the cloud tier last.
+# Each chain's deadlines must add up to no more than the add-on's answer budget (195 s).
+[model_chains]
+tag = ["kata-l", "low"]
+summary = ["kata-l", "low"]
+batch = ["kata-l", "low"]
+scan_classify = ["kata-l", "low"]
+explain = ["kata-l", "low"]
+generate_course = ["kata-l", "low"]
+scan_extract = ["kata-m", "mid"]
+scan_match = ["kata-l", "low"]
+quiz_generate = ["kata-l", "low"]
+exam_analyse = ["kata-m", "mid"]
+vision = ["mid"]
+study_quick = ["kata-l", "low"]
+tutor = ["kata-m", "mid"]
+
+# [study]: the study core's limits. target_retention is the recall the scheduler aims for (0.70 to 0.85).
+# daily_cap and daily_minutes bound one day's study; calibration_* bound the first-use probe.
+# misconception_retest_days and cold_test_interval_days set the retest gaps; transcript_max_chars and
+# selection_max_chars cap the text sent to a model.
+[study]
+target_retention = 0.80
+daily_cap = 20
+daily_minutes = 30
+calibration_max_questions = 10
+calibration_minutes = 10
+misconception_retest_days = 7
+cold_test_interval_days = 30
+transcript_max_chars = 6000
+selection_max_chars = 2000
+assistant_history_turns = 6
