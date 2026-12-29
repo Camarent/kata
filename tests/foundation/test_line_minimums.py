@@ -14,9 +14,10 @@ EDITOR_CONFIG = REPO_ROOT / "editor" / "vitest.config.ts"
 
 LINES_THRESHOLD = re.compile(r"thresholds:\s*\{\s*lines:\s*(\d+)\s*\}")
 # check-all picks the coverage script in its case arm: the unit and merge modes run plain test,
-# every other mode (final, full) runs test:cov.
+# the final and full modes and every other mode (py, ext, editor, browser) run test:cov.
 COVERAGE_SCRIPT_ARM = re.compile(
-    r"unit\|merge\)[^\n]*JS_TEST_SCRIPT=test\s*;;\s*\n\s*\*\)[^\n]*JS_TEST_SCRIPT=test:cov"
+    r"unit\|merge\)[^\n]*JS_TEST_SCRIPT=test\s*;;\s*\n\s*final\|full\)[^\n]*JS_TEST_SCRIPT=test:cov\s*;;"
+    r"\s*\n\s*\*\)[^\n]*JS_TEST_SCRIPT=test:cov"
 )
 
 

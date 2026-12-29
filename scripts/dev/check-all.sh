@@ -6,7 +6,8 @@
 #   scripts/dev/check-all.sh          full chain: ruff, mypy, smoke tests (-m smoke), extension build,
 #                                     then the concurrent jobs (pytest with coverage, -m 'not flaky and
 #                                     not browser'; extension test and js audit; editor test; browser
-#                                     tests), then the jscpd duplication report
+#                                     tests), then the jscpd duplication report. The pytest job fails
+#                                     below 90 percent line coverage of core and worker (final and full only)
 #   scripts/dev/check-all.sh --unit   ruff, mypy, pytest -m 'not integration and not e2e and not smoke'
 #   scripts/dev/check-all.sh --py     ruff, mypy, pytest (with coverage) only: the Python part of the
 #                                     full run, without the -m filter
@@ -106,10 +107,12 @@ fi
 MODE="${MODE_FLAG#--}"
 MODE="${MODE:-full}"
 
-# No coverage in the task gate (--unit) and the merge gate (--merge): no floor is enforced and nobody
-# reads the number there. The other modes report it.
+# No coverage in the task gate (--unit) and the merge gate (--merge): nobody reads the number there.
+# Final and full enforce a line-coverage minimum of 90 percent (--cov-fail-under) for core and worker;
+# py, ext, editor and browser report it without a minimum, so a partial run is never held to it.
 case "$MODE" in
   unit|merge) PY_COV_ARGS=(); JS_TEST_SCRIPT=test ;;
+  final|full) PY_COV_ARGS=(--cov=core --cov=worker --cov-report=term --cov-fail-under=90); JS_TEST_SCRIPT=test:cov ;;
   *) PY_COV_ARGS=(--cov=core --cov=worker --cov-report=term); JS_TEST_SCRIPT=test:cov ;;
 esac
 

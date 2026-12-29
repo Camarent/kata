@@ -32,6 +32,18 @@ def test_task_and_merge_gates_run_without_coverage():
     )
 
 
+def test_final_and_full_enforce_the_coverage_minimum_and_other_modes_do_not():
+    text = SCRIPT.read_text(encoding="utf-8")
+    fail_under = "--cov-fail-under=90"
+    final_full = _lines_with(text, "  final|full) PY_COV_ARGS=(")
+    other = _lines_with(text, "  *) PY_COV_ARGS=(")
+    unit_merge = _lines_with(text, "  unit|merge) PY_COV_ARGS=(")
+    assert len(final_full) == 1 and len(other) == 1 and len(unit_merge) == 1
+    assert fail_under in final_full[0]
+    assert fail_under not in other[0]
+    assert fail_under not in unit_merge[0]
+
+
 def test_extension_step_runs_the_mode_test_script():
     text = SCRIPT.read_text(encoding="utf-8")
     lines = _lines_with(text, 'npm --prefix extension run "$JS_TEST_SCRIPT"')
