@@ -325,6 +325,10 @@ def test_scan_prompt_keeps_the_recall_rules_and_the_privacy_sentence() -> None:
         "and keep the words of the block."
     ) in prompt
     assert (
+        "A CONTEXT line that belongs to no concept comes right after its BLOCK line, "
+        "before the first CONCEPT line of that block."
+    ) in prompt
+    assert (
         "Scope public only for general knowledge; otherwise scope private, or omit the scope."
     ) in prompt
 
