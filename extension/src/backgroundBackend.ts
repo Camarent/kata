@@ -11,6 +11,7 @@ import type { ChunkBlock, ChunkTarget, ConceptScanResult, ScanChunkEvent } from 
 import type { HighlightResult } from "./highlight";
 import { createConceptScanner, pageKeyOf, refusalError } from "./backgroundRescan";
 import { createScannedPageStore } from "./scannedPages";
+import { createScanStateStore } from "./scanStateStore";
 import { readPage } from "./pageRead";
 import { OfflineQueue, type FlushResult } from "./offlineQueue";
 import { userTab } from "./panelFallback";
@@ -247,6 +248,7 @@ export function createBackend(
 
   const examFlag = new ExamModeFlag(area, api.storage?.onChanged ?? { addListener() {} });
   const scannedPages = createScannedPageStore(area);
+  const scanState = createScanStateStore(area);
   const scanner = createConceptScanner({
     api,
     tokens,
@@ -254,9 +256,11 @@ export function createBackend(
     pollMs: POLL_MS,
     maxWaitMs: SCAN_JOB_MAX_WAIT_MS,
     blocked: () => examFlag.isOn(),
+    loadBlocked: () => examFlag.load(),
     runningCancels: runningScanCancels,
     pages: scannedPages,
     area,
+    scanState,
     reportRescan: (tabId, shown) => {
       const report = reportChunks(api, tabId, shownHighlights(shown));
       return { onChunk: report, end: () => endScanReport(report) };
@@ -278,7 +282,7 @@ export function createBackend(
     const report = reportChunks(api, tabId);
     let result: Awaited<ReturnType<typeof scanner.scanBlocks>>;
     try {
-      result = await scanner.scanBlocks(session, tabId, pageKey, read.page, signal, report);
+      result = await scanner.scanBlocks(session, tabId, pageKey, read.page, signal, report, undefined, options?.explicit === true);
     } finally {
       endScanReport(report);
     }
@@ -302,6 +306,7 @@ export function createBackend(
       examFlag,
       stopRescan: () => scanner.stopRescan(),
       scannedPages,
+      scanState,
     }),
     ...createPublishBackend({ api, requireSession, clientFor }),
     ...createLibraryBackend({ requireSession, clientFor }),
@@ -336,16 +341,23 @@ export function createBackend(
       if (origin === null || !(await new SettingsStore(area).autoScanSites()).includes(origin)) return undefined;
       const session = await tokens.loadSession();
       if (!session) return undefined;
-      // No stopRescan here: a failed scan of this tab must leave the rescan of another watched tab running.
-      // Registered so panel:scanCancel stops it too; the cancel leaves the set when the scan ends.
-      const controller = new AbortController();
-      const cancel = (): void => controller.abort();
-      runningScanCancels.add(cancel);
-      try {
-        return await scanTabPage(session, tabId, controller.signal);
-      } finally {
-        runningScanCancels.delete(cancel);
+      const pageKey = pageKeyOf(url);
+      const watchedNow = scanner.current();
+      // A page with stored state, or one already watched, gets no whole scan: it is restored when needed
+      // and runs one check of the page. A first visit gets a first scan of every planned block as today.
+      if ((await scanState.read(pageKey)) === null && watchedNow?.pageKey !== pageKey) {
+        // No stopRescan here: a failed scan of this tab must leave the rescan of another watched tab running.
+        // Registered so panel:scanCancel stops it too; the cancel leaves the set when the scan ends.
+        const controller = new AbortController();
+        const cancel = (): void => controller.abort();
+        runningScanCancels.add(cancel);
+        try {
+          return await scanTabPage(session, tabId, controller.signal);
+        } finally {
+          runningScanCancels.delete(cancel);
+        }
       }
+      return scanner.restoreAndCheck(tabId, pageKey, true);
     },
 
     async addCurrentSite(origin: string) {
@@ -389,6 +401,8 @@ export function createBackend(
           session,
           chunkId,
           (watched) => {
+            // The retry asks for a reporter again for its final event: the one before has ended.
+            if (report !== undefined) endScanReport(report);
             report = reportChunks(api, watched.tabId, shownHighlights(watched.result));
             return report;
           },
@@ -442,6 +456,12 @@ export function createBackend(
       const session = await tokens.loadSession();
       if (!session) return;
       const pageKey = pageKeyOf(url);
+      // After a restart nothing is watched: restore the stored scan of the active tab's page and run one
+      // check of it. A page whose scan runs now is never restored: its stored state belongs to that scan.
+      const active = await userTab(api);
+      if (active?.id === tabId && scanner.current() === undefined && !scanOwnsTab()) {
+        await scanner.restoreAndCheck(tabId, pageKey);
+      }
       // A page the store does not know has no stored marks: no core request.
       if ((await scannedPages.read(pageKey)) === null) return;
       const marks = await clientFor(session).getPageMarks(pageKey);

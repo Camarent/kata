@@ -1,13 +1,17 @@
 import type { ChromeLike, PageRefusal } from "./messages";
 import type { CoreClient } from "./coreClient";
+import type { PageMarks, ScanConceptItem } from "./coreClientTypes";
 import {
   extractConceptChunk,
   extractedChunks,
   runConceptScan,
   SCAN_EXTRACT_WINDOW,
+  type ChunkBlock,
+  type ChunkTarget,
   type ConceptScanError,
   type ConceptScanResult,
   type ScanChunkEvent,
+  type ScanChunkStatus,
 } from "./conceptScan";
 import { SCAN_CANCELLED } from "./config";
 import { EXAM_MODE_CODE } from "./examModeGate";
@@ -18,6 +22,7 @@ import { userTab } from "./panelFallback";
 import { createRescanner, mergeMarks, type Rescanner } from "./rescan";
 import { createScanSlots } from "./scanSlots";
 import type { ScannedPageStore } from "./scannedPages";
+import type { ScanStateEntry, ScanStatePart, ScanStateStore } from "./scanStateStore";
 import { RESCAN_AUTO_PARTS_DEFAULT, SettingsStore } from "./settingsStore";
 import type { StorageArea, TokenStore } from "./tokenStore";
 import type { Session } from "./types";
@@ -136,6 +141,65 @@ export function refusalError(refusal: PageRefusal): ConceptScanError {
   return { error: `page cannot be scanned: ${refusal}`, code: refusal };
 }
 
+/** The reason a part stored as waiting or running gets when the scan it belonged to was interrupted. */
+const INTERRUPTED_REASON = "interrupted";
+
+/** Review states the core may report for a stored concept mark; anything else counts as new. */
+const REVIEW_STATES: readonly string[] = ["known", "learning", "new"];
+
+/** One stored page-marks block as a scan block, so a restored watch keeps the page's marks. */
+function marksBlockOf(block: PageMarks["blocks"][number]): ChunkBlock {
+  return {
+    blockId: block.block_hash,
+    concepts: block.concepts.map(
+      (concept): ScanConceptItem => ({
+        word: concept.word,
+        conceptId: concept.concept_id,
+        label: concept.label,
+        definition: concept.definition,
+        state: REVIEW_STATES.includes(concept.state) ? (concept.state as ScanConceptItem["state"]) : "new",
+        candidates: [],
+        alsoKnownAs: concept.also_known_as.map((merge) => ({ mergeId: merge.merge_id, label: merge.label })),
+      }),
+    ),
+  };
+}
+
+/** The page topic of the core's page marks. */
+function targetOfMarks(marks: PageMarks): ChunkTarget {
+  return { areaId: marks.area_id, topicId: marks.topic_id, area: marks.area, topic: marks.topic };
+}
+
+/** The page topic the core classified `pageKey` as, for a scan stopped before any part ended; null when it has none. */
+async function classifiedTarget(client: CoreClient, pageKey: string): Promise<ChunkTarget | null> {
+  const found = await client.getClassification(pageKey);
+  if (found === null || typeof found.area_id !== "number") return null;
+  return { areaId: found.area_id, topicId: found.topic_id, area: found.area, topic: found.topic };
+}
+
+/** The stored part as a chunk status; a part the interrupted scan never finished comes back failed. */
+function restoredChunk(part: ScanStatePart): ScanChunkStatus {
+  if (part.state === "waiting" || part.state === "running") {
+    return { chunkId: part.chunkId, state: "failed", reason: INTERRUPTED_REASON };
+  }
+  return {
+    chunkId: part.chunkId,
+    state: part.state,
+    ...(part.reason === undefined ? {} : { reason: part.reason }),
+    ...(part.code === undefined ? {} : { code: part.code }),
+  };
+}
+
+/** Copies a chunk status into the stored part shape (the optional fields only when set). */
+function partOf(status: ScanChunkStatus): ScanStatePart {
+  return {
+    chunkId: status.chunkId,
+    state: status.state,
+    ...(status.reason === undefined ? {} : { reason: status.reason }),
+    ...(status.code === undefined ? {} : { code: status.code }),
+  };
+}
+
 /** The watched page: its tab, page key and last merged result. */
 interface WatchedScan {
   tabId: number;
@@ -152,6 +216,8 @@ interface ConceptScannerDeps {
   maxWaitMs: number;
   /** True while scans must not start (exam mode on): a pending rescan then does nothing. */
   blocked?: () => boolean;
+  /** Reads what `blocked` answers from storage; a restore waits for it, as a new process has not read it yet. */
+  loadBlocked?: () => Promise<void>;
   /** Cancels of the running scans; a rescan registers its own so a Stop reaches it. Default: a set nothing reads. */
   runningCancels?: Set<() => void>;
   /** Remembers the skipped blocks of each scanned page. Default: none, so every chunk of a repeat scan runs. */
@@ -162,13 +228,19 @@ interface ConceptScannerDeps {
   area?: StorageArea;
   /** Reports how many changed parts wait for the person's approval, each time that count changes. Default: none. */
   onChangedPartsWaiting?(report: { tabId: number; pageKey: string; count: number }): void;
+  /**
+   * The scan-state store the scan writes and a restart reads back. Default: none, so nothing is
+   * stored and nothing is restored.
+   */
+  scanState?: ScanStateStore;
 }
 
 /** The concept scan of a page and the rescan that follows it. */
 interface ConceptScanner {
   /**
    * Runs the concept scan over the blocks of a page already read; `onChunk` gets every chunk event. With `only`,
-   * just the blocks with those ids are extracted; the others are skipped as unchanged.
+   * just the blocks with those ids are extracted; the others are skipped as unchanged. `explicit` marks a scan
+   * the person started, stored with the scan state.
    */
   scanBlocks(
     session: Session,
@@ -178,6 +250,7 @@ interface ConceptScanner {
     signal?: AbortSignal,
     onChunk?: (event: ScanChunkEvent) => void,
     only?: ReadonlySet<string>,
+    explicit?: boolean,
   ): Promise<ScanPageResult | ConceptScanError>;
   /** Watches the page of `tabId` and rescans it on change, keeping `first` as the last result. */
   startRescan(tabId: number, pageKey: string, first: ConceptScanResult, explicit?: boolean): void;
@@ -185,14 +258,15 @@ interface ConceptScanner {
   stopRescan(): void;
   /**
    * Sends every changed part of the watched page that waits for approval and answers the merged page. Checks the
-   * exam mode first (an error with code `exam_mode`); an error when nothing is watched. Stop ends it.
+   * exam mode first (an error with code `exam_mode`). With nothing watched it first restores the stored scan of
+   * the active tab's page; an error when there is none. Stop ends it.
    */
   scanChangedParts(session: Session, signal?: AbortSignal): Promise<ConceptScanResult | ConceptScanError>;
   /**
    * Runs one chunk of the watched scan again. Checks that the active tab still shows the watched page with the
    * same number of blocks; else an error. Reports `running`, then `done` or `failed` through the reporter that
    * `reporterFor` makes for the watched page, updates the watched result and returns the final event.
-   * An error when nothing is watched.
+   * With nothing watched it first restores and checks the active tab's page; an error when that leaves no watch.
    */
   retryChunk(
     session: Session,
@@ -202,7 +276,17 @@ interface ConceptScanner {
   ): Promise<ScanChunkEvent | ConceptScanError>;
   /** The watched page, its tab and its last merged result (scan plus rescans), or undefined when nothing is watched. */
   current(): WatchedScan | undefined;
-  /** A watched page changed in the DOM: restarts the rescan debounce for that tab. */
+  /**
+   * Restores the stored scan state of `pageKey` as the watched scan of `tabId` when nothing is watched (with
+   * `takeOver`, also over the watch of another page), then runs one check of the page under the automatic limit.
+   * Single-flight per tab and page: a second caller for the same tab and page joins the running restore and
+   * check and sends nothing of its own. Undefined when there was nothing to send or no watch to check.
+   */
+  restoreAndCheck(tabId: number, pageKey: string, takeOver?: boolean): Promise<ScanPageResult | ConceptScanError | undefined>;
+  /**
+   * A watched page changed in the DOM: restarts the rescan debounce for that tab. With nothing watched, a change
+   * of the active tab restores and checks its stored scan.
+   */
   pageMutated(tabId: number): void;
   /**
    * Stops the rescan when the watched tab navigates away. With `url`, a change to the same page (another fragment)
@@ -213,7 +297,7 @@ interface ConceptScanner {
 
 /** Builds the concept scanner over the chrome tabs API, the token store and the core client factory. */
 export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
-  const { api, tokens, clientFor, pollMs, maxWaitMs, blocked, runningCancels = new Set<() => void>(), pages, reportRescan, area, onChangedPartsWaiting } = deps;
+  const { api, tokens, clientFor, pollMs, maxWaitMs, blocked, runningCancels = new Set<() => void>(), pages, reportRescan, area, onChangedPartsWaiting, scanState, loadBlocked } = deps;
   // One slot set over all scans and rescans: the page of the active tab gets the next free slot.
   const slots = createScanSlots(SCAN_EXTRACT_WINDOW, async () => (await userTab(api))?.id);
 
@@ -236,6 +320,8 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
         pending: boolean;
         /** Changed parts sent without asking since the scan the person started or approved. */
         sentSinceApproval: number;
+        /** The chunk ids of the parts sent without asking; stored with the scan state. */
+        sentChunkIds: number[];
         /** Changed parts waiting for approval; reported through `onChangedPartsWaiting` when it changes. */
         waitingParts: number;
       }
@@ -247,12 +333,42 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
   const blockIdsByTab = new Map<number, string[]>();
   /** Text hash of the last scan of each tab (see textHashOf). */
   const textHashByTab = new Map<number, string>();
+  /** The part states the last scan of each tab reported, by chunk id. */
+  const partsByTab = new Map<number, ScanStatePart[]>();
+  /** The page topic the last scan of each tab found, when it found one. */
+  const targetByTab = new Map<number, ChunkTarget>();
+  /** Whether the last scan of each tab was started by the person. */
+  const explicitByTab = new Map<number, boolean>();
+  /** The page keys of the scans that run now, one item per scan: their stored state is never restored. */
+  const scanningPages: string[] = [];
+  /** Tabs whose watch ended in this process: a part retry or a page change there restores nothing. */
+  const stoppedTabs = new Set<number>();
 
   const snapshotOf = (current: { tabId: number; pageKey: string; last: ConceptScanResult }): WatchedScan => ({
     tabId: current.tabId,
     pageKey: current.pageKey,
     result: current.last,
   });
+
+  /**
+   * Writes the scan state of one tab's page: the plan and each part's state as the last scan of the tab
+   * reported them, and the parts sent without asking while that page is watched. Without a store this
+   * does nothing.
+   */
+  const persistState = async (tabId: number, pageKey: string): Promise<void> => {
+    if (scanState === undefined) return;
+    const current = watched?.tabId === tabId && watched.pageKey === pageKey ? watched : undefined;
+    const target = targetByTab.get(tabId);
+    const entry: ScanStateEntry = {
+      pageKey,
+      target: target === undefined ? null : { ...target },
+      startedByPerson: explicitByTab.get(tabId) ?? current?.explicit === true,
+      blockIds: [...(blockIdsByTab.get(tabId) ?? [])],
+      parts: (partsByTab.get(tabId) ?? []).filter((part) => part !== undefined),
+      sentWithoutAsking: current === undefined ? [] : [...current.sentChunkIds],
+    };
+    await scanState.write(entry);
+  };
 
   /** Match jobs the retries of the watched scan kept, and the client that cancels them; a Stop cancels each once. */
   const retryMatchJobs = new Set<number>();
@@ -264,13 +380,14 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
   };
 
   const stopRescan = (): void => {
+    if (watched !== undefined) stoppedTabs.add(watched.tabId);
     watched?.rescanner.stop();
     watched = undefined;
     cancelRetryMatchJobs();
   };
 
   /** Runs the concept scan over the blocks of a page read from `tabId` and remembers their block ids and text hash. */
-  const scanBlocks = (
+  const scanBlocks = async (
     session: Session,
     tabId: number,
     pageKey: string,
@@ -278,6 +395,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     signal?: AbortSignal,
     onChunk?: (event: ScanChunkEvent) => void,
     only?: ReadonlySet<string>,
+    explicit = false,
   ): Promise<ScanPageResult | ConceptScanError> => {
     const { blocks } = page;
     blockIdsByTab.set(
@@ -285,9 +403,37 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
       blocks.map((block) => block.id),
     );
     textHashByTab.set(tabId, textHashOf(blocks.map((block) => block.text)));
+    // Each part's state as the scan reports it, stored with the scan state as the part ends.
+    const parts: ScanStatePart[] = [];
+    partsByTab.set(tabId, parts);
+    targetByTab.delete(tabId);
+    explicitByTab.set(tabId, explicit);
+    // Written only once the plan is known (a scan that failed before keeps the older state) and only while this
+    // is the newest scan of the tab, so it never writes the parts of another page.
+    const persistScan = (): Promise<void> =>
+      parts.length > 0 && partsByTab.get(tabId) === parts ? persistState(tabId, pageKey).catch(() => undefined) : Promise.resolve();
+    const record = (event: ScanChunkEvent): void => {
+      parts[event.chunkId] = partOf(event);
+      if (event.target !== undefined) targetByTab.set(tabId, event.target);
+      // The store serializes its writes, so the per-part write can run ahead of the caller's event.
+      void persistScan();
+      onChunk?.(event);
+    };
     const slot = <T>(job: () => Promise<T>): Promise<T> => slots.run(tabId, job, signal);
-    return runConceptScan(clientFor(session), { pageKey, url: page.url, title: page.title, blocks }, { pollMs, maxWaitMs, signal, onChunk, pages, slot, only }).then(
-      (result) => ("error" in result ? result : { ...result, secretBlocks: page.secretBlocks }));
+    scanningPages.push(pageKey);
+    let result: ConceptScanResult | ConceptScanError;
+    try {
+      result = await runConceptScan(clientFor(session), { pageKey, url: page.url, title: page.title, blocks }, { pollMs, maxWaitMs, signal, onChunk: record, pages, slot, only });
+    } finally {
+      scanningPages.splice(scanningPages.indexOf(pageKey), 1);
+    }
+    if (!("error" in result)) {
+      for (const status of result.chunks) parts[status.chunkId] = partOf(status);
+      targetByTab.set(tabId, { areaId: result.areaId, topicId: result.topicId, area: result.area, topic: result.topic });
+    }
+    // A scan stopped halfway still leaves its finished parts stored.
+    await persistScan();
+    return "error" in result ? result : { ...result, secretBlocks: page.secretBlocks };
   };
 
   const retryChunk = async (
@@ -296,6 +442,12 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     reporterFor: (watched: WatchedScan) => (event: ScanChunkEvent) => void,
     signal?: AbortSignal,
   ): Promise<ScanChunkEvent | ConceptScanError> => {
+    // After a stopped background process nothing is watched: restore and check the active tab's page first.
+    if (watched === undefined) {
+      await restoreActive(async (tabId, pageKey) => {
+        if (!stoppedTabs.has(tabId)) await restoreAndCheck(tabId, pageKey);
+      });
+    }
     const current = watched;
     if (!current) return { error: "no scan to retry" };
     const tab = await userTab(api);
@@ -374,6 +526,10 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     if (watched === current) {
       current.last = withChunkEvent(current.last, oldBlockId, event);
       if (event.state === "done") current.blockIds[chunkId] = block.id;
+      const parts = partsByTab.get(current.tabId) ?? [];
+      parts[chunkId] = partOf(event);
+      partsByTab.set(current.tabId, parts);
+      await persistState(current.tabId, current.pageKey).catch(() => undefined);
     }
     // The final event reports after the merge: its highlights then hold the new blocks, not the old ones.
     reporterFor(snapshotOf(current))(event);
@@ -405,7 +561,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     const report = reportRescan?.(current.tabId, current.last);
     let next: ScanPageResult | ConceptScanError;
     try {
-      next = await scanBlocks(session, current.tabId, current.pageKey, page, signal, report?.onChunk, changed);
+      next = await scanBlocks(session, current.tabId, current.pageKey, page, signal, report?.onChunk, changed, current.explicit);
     } finally {
       report?.end();
     }
@@ -415,6 +571,12 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     current.last = mergeScanResult(current.last, next, kept, current.blockIds);
     current.blockIds = kept;
     current.textHash = textHash;
+    // After each rescan: the merged part states go to the scan state.
+    partsByTab.set(
+      current.tabId,
+      current.last.chunks.map(partOf),
+    );
+    await persistState(current.tabId, current.pageKey).catch(() => undefined);
     return next;
   };
 
@@ -445,28 +607,29 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
 
   /**
    * One scan of the watched page, sent without asking only while the changed parts fit in the limit left; the
-   * others wait for approval. A page with the same block texts queues no job.
+   * others wait for approval. A page with the same block texts queues no job. Answers what the send returned.
    */
-  const scanWatched = async (current: WatchedRescan): Promise<void> => {
+  const scanWatched = async (current: WatchedRescan): Promise<ScanPageResult | ConceptScanError | undefined> => {
     const session = await tokens.loadSession();
-    if (!session) return;
+    if (!session) return undefined;
     // A refused page keeps the last good result: a rescan sends no core request for it.
     const read = await readPage(api, current.tabId, {
       explicit: current.explicit,
     });
-    if (read.kind === "refused") return;
+    if (read.kind === "refused") return undefined;
     // A page that reports another address (in-page navigation) is not the watched page: its blocks stay out.
-    if (!isSamePage(read.page.url, current.pageKey)) return;
+    if (!isSamePage(read.page.url, current.pageKey)) return undefined;
     const textHash = textHashOf(read.page.blocks.map((block) => block.text));
     if (textHash === current.textHash) {
       setWaitingParts(current, 0);
-      return;
+      return undefined;
     }
-    const changedCount = changedBlockIds(current, read.page.blocks).size;
+    const changed = changedBlockIds(current, read.page.blocks);
+    const changedCount = changed.size;
     const limit = area ? await new SettingsStore(area).rescanAutoParts() : RESCAN_AUTO_PARTS_DEFAULT;
     if (current.sentSinceApproval + changedCount > limit) {
       setWaitingParts(current, changedCount);
-      return;
+      return undefined;
     }
     setWaitingParts(current, 0);
     // Stop also clears `pending`: the aborted rescan must not run again and queue jobs the Stop never cancelled.
@@ -474,7 +637,12 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
       current.pending = false;
     });
     // Counted only once the send lands: a failed send leaves the parts unsent, so they wait again.
-    if (!("error" in sent)) current.sentSinceApproval += changedCount;
+    if (!("error" in sent)) {
+      current.sentSinceApproval += changedCount;
+      current.sentChunkIds.push(...read.page.blocks.flatMap((block, index) => (changed.has(block.id) ? [index] : [])));
+      await persistState(current.tabId, current.pageKey).catch(() => undefined);
+    }
+    return sent;
   };
 
   /**
@@ -513,6 +681,8 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     }
     // Counted again from zero only once the approval lands, so a failed approval keeps the limit in force.
     current.sentSinceApproval = 0;
+    current.sentChunkIds = [];
+    await persistState(current.tabId, current.pageKey).catch(() => undefined);
     if (watched !== current) return { error: SCAN_CANCELLED, cancelled: true };
     return current.last;
   };
@@ -521,7 +691,15 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
   const scanChangedParts = async (session: Session, signal?: AbortSignal): Promise<ConceptScanResult | ConceptScanError> => {
     const refused: ConceptScanError = { error: "exam mode is on: changed parts are not sent", code: EXAM_MODE_CODE };
     if (blocked?.()) return refused;
-    const current = watched;
+    let current = watched;
+    if (current === undefined) {
+      // After a stopped background process nothing is watched: restore the active tab's stored state first,
+      // then send its waiting parts. No automatic check runs here.
+      await restoreActive((tabId, pageKey) => restoreWatched(tabId, pageKey));
+      current = watched;
+      // The restore read the exam flag: in exam mode it restored nothing.
+      if (blocked?.()) return refused;
+    }
     if (!current) return { error: "no scan to rescan" };
     while (current.running) await current.running;
     // A Stop, a new scan or exam mode may have arrived during the wait.
@@ -542,7 +720,17 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     await singleFlight(current, () => scanWatched(current)).catch(() => undefined);
   };
 
-  const startRescan = (tabId: number, pageKey: string, first: ConceptScanResult, explicit = false): void => {
+  /** Arms the rescan watch of a tab's page over `first`; the caller sets the counts the scan starts with. */
+  const armWatch = (
+    tabId: number,
+    pageKey: string,
+    first: ConceptScanResult,
+    explicit: boolean,
+    blockIds: string[],
+    textHash: string | undefined,
+    sentSinceApproval: number,
+    sentChunkIds: number[],
+  ): void => {
     const rescanner = createRescanner({
       observe(onMutation) {
         mutationHandlers.set(tabId, onMutation);
@@ -559,22 +747,149 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
         rescanOnce(tabId).catch(() => undefined);
       },
     });
-    // A scan the person started (or approved) starts the count again; an automatic scan of the same page keeps it.
-    const previous = watched;
-    const keepsCount = !explicit && previous?.tabId === tabId && previous.pageKey === pageKey;
     watched = {
       tabId,
       pageKey,
       last: first,
       explicit,
-      blockIds: blockIdsByTab.get(tabId) ?? [],
-      textHash: textHashByTab.get(tabId),
+      blockIds,
+      textHash,
       rescanner,
       running: undefined,
       pending: false,
-      sentSinceApproval: keepsCount ? previous.sentSinceApproval : 0,
+      sentSinceApproval,
+      sentChunkIds,
       waitingParts: 0,
     };
+  };
+
+  const startRescan = (tabId: number, pageKey: string, first: ConceptScanResult, explicit = false): void => {
+    // A scan the person started (or approved) starts the count again; an automatic scan of the same page keeps it.
+    const previous = watched;
+    const keepsCount = !explicit && previous?.tabId === tabId && previous.pageKey === pageKey;
+    explicitByTab.set(tabId, explicit);
+    partsByTab.set(tabId, (first.chunks ?? []).map(partOf));
+    armWatch(
+      tabId,
+      pageKey,
+      first,
+      explicit,
+      blockIdsByTab.get(tabId) ?? [],
+      textHashByTab.get(tabId),
+      keepsCount ? previous.sentSinceApproval : 0,
+      keepsCount ? [...previous.sentChunkIds] : [],
+    );
+    void persistState(tabId, pageKey).catch(() => undefined);
+  };
+
+  /**
+   * The watched result of a stored entry: its parts, and the core marks of the blocks the page still has. A page
+   * with the stored blocks is unchanged: its text hash is then known, so the check sends nothing. Null when the
+   * tab shows another page or no topic is known.
+   */
+  const restoredPage = async (
+    client: CoreClient,
+    tabId: number,
+    entry: ScanStateEntry,
+  ): Promise<{ target: ChunkTarget; last: ConceptScanResult; textHash: string | undefined } | null> => {
+    const read = await readPage(api, tabId, { explicit: entry.startedByPerson });
+    if (read.kind === "ok" && !isSamePage(read.page.url, entry.pageKey)) return null;
+    const pageBlocks = read.kind === "ok" ? read.page.blocks : [];
+    const marks = await client.getPageMarks(entry.pageKey);
+    const target = entry.target ?? (marks === null ? await classifiedTarget(client, entry.pageKey) : targetOfMarks(marks));
+    if (target === null) return null;
+    const pageBlockIds = new Set(pageBlocks.map((block) => block.id));
+    const blocks = (marks?.blocks ?? [])
+      .filter((block) => pageBlockIds.has(block.block_hash) && block.concepts.length > 0)
+      .map(marksBlockOf);
+    const unchanged = pageBlocks.length === entry.blockIds.length && pageBlocks.every((block, index) => block.id === entry.blockIds[index]);
+    return {
+      target,
+      last: { ...target, blocks, chunks: entry.parts.map(restoredChunk), badLines: 0 },
+      textHash: unchanged ? textHashOf(pageBlocks.map((block) => block.text)) : undefined,
+    };
+  };
+
+  /** The in-flight restores, by tab and page: a second caller joins the running one. */
+  const restoresInFlight = new Map<string, Promise<boolean>>();
+  /** The in-flight restore-and-check runs, by tab and page: a second caller joins the running one. */
+  const checksInFlight = new Map<string, Promise<ScanPageResult | ConceptScanError | undefined>>();
+
+  /**
+   * Restores the stored scan state of `pageKey` as the watched scan of `tabId` when nothing is watched.
+   * A part stored as waiting or running comes back failed with the reason `interrupted`. The marks of the
+   * other blocks come from the core's page marks, so a later retry or rescan keeps them. With `takeOver` the
+   * watch of another tab or page gives way. A page whose scan runs now is never restored. Single-flight per
+   * tab and page: a second caller joins the running restore. False when nothing was restored.
+   */
+  const restoreWatched = async (tabId: number, pageKey: string, takeOver = false): Promise<boolean> => {
+    const key = `${tabId}|${pageKey}`;
+    const inFlight = restoresInFlight.get(key);
+    if (inFlight !== undefined) return inFlight;
+    const promise = (async (): Promise<boolean> => {
+      await loadBlocked?.();
+      if (scanState === undefined || !mayRestore(tabId, pageKey, takeOver)) return false;
+      const session = await tokens.loadSession();
+      if (!session) return false;
+      const entry = await scanState.read(pageKey);
+      if (entry === null) return false;
+      const restored = await restoredPage(clientFor(session), tabId, entry);
+      // A scan that started meanwhile owns the page: its stored state belongs to that scan.
+      if (restored === null || !mayRestore(tabId, pageKey, takeOver)) return false;
+      const { target, last, textHash } = restored;
+      watched?.rescanner.stop();
+      blockIdsByTab.set(tabId, [...entry.blockIds]);
+      partsByTab.set(tabId, entry.parts.map((part) => ({ ...part })));
+      targetByTab.set(tabId, target);
+      explicitByTab.set(tabId, entry.startedByPerson);
+      armWatch(tabId, pageKey, last, entry.startedByPerson, [...entry.blockIds], textHash, entry.sentWithoutAsking.length, [...entry.sentWithoutAsking]);
+      return true;
+    })();
+    restoresInFlight.set(key, promise);
+    try {
+      return await promise;
+    } finally {
+      if (restoresInFlight.get(key) === promise) restoresInFlight.delete(key);
+    }
+  };
+
+  /** True while the stored state of `pageKey` may become the watch of `tabId`. */
+  const mayRestore = (tabId: number, pageKey: string, takeOver: boolean): boolean => {
+    if (blocked?.() || scanningPages.includes(pageKey)) return false;
+    return watched === undefined || (takeOver && (watched.tabId !== tabId || watched.pageKey !== pageKey));
+  };
+
+  /** Runs `restore` for the page of the active tab. A failed restore leaves nothing watched, which the caller reports. */
+  const restoreActive = async (restore: (tabId: number, pageKey: string) => Promise<unknown>): Promise<void> => {
+    try {
+      const tab = await userTab(api);
+      if (tab?.id !== undefined && tab.url !== undefined) await restore(tab.id, pageKeyOf(tab.url));
+    } catch {
+      // Nothing to add: the caller answers its nothing-watched error.
+    }
+  };
+
+  const restoreAndCheck = async (tabId: number, pageKey: string, takeOver = false): Promise<ScanPageResult | ConceptScanError | undefined> => {
+    const key = `${tabId}|${pageKey}`;
+    const inFlight = checksInFlight.get(key);
+    if (inFlight !== undefined) return inFlight;
+    const promise = (async (): Promise<ScanPageResult | ConceptScanError | undefined> => {
+      await restoreWatched(tabId, pageKey, takeOver);
+      const current = watched;
+      if (current === undefined || current.tabId !== tabId || current.pageKey !== pageKey) return undefined;
+      if (blocked?.()) return undefined;
+      if (current.running) {
+        current.pending = true;
+        return undefined;
+      }
+      return singleFlight(current, () => scanWatched(current));
+    })();
+    checksInFlight.set(key, promise);
+    try {
+      return await promise;
+    } finally {
+      if (checksInFlight.get(key) === promise) checksInFlight.delete(key);
+    }
   };
 
   return {
@@ -583,9 +898,17 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     startRescan,
     stopRescan,
     scanChangedParts,
+    restoreAndCheck,
     current: () => (watched ? snapshotOf(watched) : undefined),
     pageMutated(tabId) {
-      mutationHandlers.get(tabId)?.();
+      const onMutation = mutationHandlers.get(tabId);
+      if (onMutation !== undefined) {
+        onMutation();
+      } else if (watched === undefined && scanState !== undefined && !stoppedTabs.has(tabId)) {
+        void restoreActive(async (activeId, pageKey) => {
+          if (activeId === tabId) await restoreAndCheck(tabId, pageKey);
+        });
+      }
     },
     tabNavigated(tabId, url) {
       if (watched?.tabId !== tabId) return;
