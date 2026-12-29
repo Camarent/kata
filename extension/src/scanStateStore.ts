@@ -49,7 +49,8 @@ function isChunkState(value: unknown): value is ScanChunkState {
   return typeof value === "string" && (PART_STATES as ReadonlyArray<string>).includes(value);
 }
 
-function isPart(value: unknown): value is ScanStatePart {
+/** True when `value` has the shape of one stored scan part. */
+export function isScanStatePart(value: unknown): value is ScanStatePart {
   if (typeof value !== "object" || value === null) return false;
   const part = value as Record<string, unknown>;
   return (
@@ -81,7 +82,7 @@ function isEntry(value: unknown): value is ScanStateEntry {
     typeof entry.startedByPerson === "boolean" &&
     isStringList(entry.blockIds) &&
     Array.isArray(entry.parts) &&
-    entry.parts.every(isPart) &&
+    entry.parts.every(isScanStatePart) &&
     isNumberList(entry.sentWithoutAsking)
   );
 }

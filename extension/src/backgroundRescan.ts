@@ -284,6 +284,11 @@ interface ConceptScanner {
    */
   restoreAndCheck(tabId: number, pageKey: string, takeOver?: boolean): Promise<ScanPageResult | ConceptScanError | undefined>;
   /**
+   * The part states of `pageKey`: the watched scan's, else the stored state's. Read only; restores nothing and
+   * sends no job. Undefined when no state of the page is known.
+   */
+  partStatesOf(pageKey: string): Promise<ScanStatePart[] | undefined>;
+  /**
    * A watched page changed in the DOM: restarts the rescan debounce for that tab. With nothing watched, a change
    * of the active tab restores and checks its stored scan.
    */
@@ -869,6 +874,25 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     }
   };
 
+  /**
+   * The part states of `pageKey`: the watched scan's when it watches that page, else the stored state's.
+   * Read only: it restores nothing and sends no job. Undefined when no state of the page is known.
+   */
+  const partStatesOf = async (pageKey: string): Promise<ScanStatePart[] | undefined> => {
+    const watchedParts =
+      watched?.pageKey === pageKey ? partsByTab.get(watched.tabId)?.map((part) => ({ ...part })) : undefined;
+    if (scanState === undefined) return watchedParts;
+    try {
+      const entry = await scanState.read(pageKey);
+      // The watched scan owns these parts; the stored state is the fallback when it has none. With no watched
+      // scan owning them, a stored waiting or running part was interrupted.
+      return watchedParts ?? entry?.parts.map((part) => partOf(restoredChunk(part)));
+    } catch {
+      // A storage error must not reject the caller's page read: no part states, but the page still comes back.
+      return watchedParts;
+    }
+  };
+
   const restoreAndCheck = async (tabId: number, pageKey: string, takeOver = false): Promise<ScanPageResult | ConceptScanError | undefined> => {
     const key = `${tabId}|${pageKey}`;
     const inFlight = checksInFlight.get(key);
@@ -899,6 +923,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     stopRescan,
     scanChangedParts,
     restoreAndCheck,
+    partStatesOf,
     current: () => (watched ? snapshotOf(watched) : undefined),
     pageMutated(tabId) {
       const onMutation = mutationHandlers.get(tabId);

@@ -14,6 +14,7 @@ import type {
 import type { StudyCalibrationAnswerIn, StudyCalibrationStartIn, StudyExplainIn, StudyQuizAnswerIn } from "./coreClientStudy";
 import type { StorageChangeSource } from "./examMode";
 import type { ChunkBlock, ChunkTarget, ScanChunkState } from "./conceptScan";
+import type { ScanStatePart } from "./scanStateStore";
 import type { MiniQuizScope } from "./coreClientTracks";
 
 /** Message the side panel sends to the page through the background script. */
@@ -85,6 +86,8 @@ export interface ScanPageInfo {
   text: string;
   /** Blocks left out of `text` because they hold a secret. */
   secretBlocks: number;
+  /** The part states of the page's scan, from the watched scan or the stored state; absent when none is known. */
+  parts?: ScanStatePart[];
 }
 
 /** Minimal shape of the `chrome.runtime` messaging API used here. */

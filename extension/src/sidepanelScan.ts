@@ -7,7 +7,8 @@ import {
   type ScanChunkEvent,
 } from "./conceptScan";
 import type { GraphPageOut, GraphTopicOut } from "./coreClient";
-import { scanEnded, startsScan, type PanelReply, type ScanProgressMessage } from "./messages";
+import { scanEnded, startsScan, type PanelReply, type ScanPageInfo, type ScanProgressMessage } from "./messages";
+import { isScanStatePart } from "./scanStateStore";
 import { createRowLoader, isScanPageInfo, type RowLoadResult, type RowsClient } from "./sidepanelRows";
 import type { PanelHandlers } from "./types";
 import { loadEngineMissing } from "./engineStatus";
@@ -199,6 +200,28 @@ export function leftOutOf(result: ConceptScanResult & { secretBlocks?: number })
   };
 }
 
+/**
+ * Shows the strip of a restored scan: its stored parts, when at least one part failed and no scan runs now.
+ * A running scan keeps its own strip (a waiting or running part means one runs), and a scan with no failed part
+ * shows none. `parts` comes from a runtime reply: anything but a list of stored parts is ignored. Returns true
+ * when it set the strip.
+ */
+function restoredStrip(state: PanelState, parts: unknown): boolean {
+  if (!Array.isArray(parts) || !parts.every(isScanStatePart) || state.scan?.running === true) return false;
+  if (parts.some((part) => part.state === "waiting" || part.state === "running")) return false;
+  if (!parts.some((part) => part.state === "failed")) return false;
+  const total = parts.length;
+  const chunks = parts.map((part, index) => ({
+    chunkId: part.chunkId,
+    state: part.state,
+    ...(part.state === "skipped" ? {} : { position: index + 1 }),
+    total,
+    ...(part.code === undefined ? {} : { failedCode: part.code }),
+  }));
+  state.scan = { running: false, chunks };
+  return true;
+}
+
 /** Outcome of the scan that just ended: failed on an error status or any failed chunk, else done. */
 function scanOutcome(state: PanelState): JobEnd["outcome"] {
   const failedChunk = state.scan?.chunks.some((chunk) => chunk.state === "failed") ?? false;
@@ -325,7 +348,8 @@ export function scanHandlers(deps: {
     if (client === null) return;
     const run = ++storedRun;
     const strip = state.stripRun;
-    const pageKey = await readPageKey();
+    const page = await readScanPage();
+    const pageKey = page?.pageKey ?? null;
     // Exam mode may have turned on during the read: the stored answers stay hidden.
     if (examOn()) return;
     // The loading line shows only once there is a page to read: a panel over no page is not redrawn.
@@ -347,15 +371,16 @@ export function scanHandlers(deps: {
       state.graph = stored.graphPage;
       state.graphTopics = stored.graphTopics;
     }
+    const restored = restoredStrip(state, page?.parts);
     // A late read with nothing to show or to clear must not redraw an open screen.
-    if (stored !== null || wasLoading) draw();
+    if (stored !== null || wasLoading || restored) draw();
   };
 
-  /** The page key of the active page, or null when the background knows no page. */
-  const readPageKey = async (): Promise<string | null> => {
+  /** The active page's scan fields, or null when the background knows no page. */
+  const readScanPage = async (): Promise<ScanPageInfo | null> => {
     try {
       const reply = await api.runtime.sendMessage({ type: "panel:scanPage" });
-      return reply.ok && isScanPageInfo(reply.data) ? reply.data.pageKey : null;
+      return reply.ok && isScanPageInfo(reply.data) ? reply.data : null;
     } catch {
       return null;
     }

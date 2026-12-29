@@ -390,7 +390,9 @@ export function createBackend(
       if (page.blocks.length === 0) throw new Error("page has no text blocks");
       const text = pageTextOf(page.blocks);
       const { url, title, secretBlocks } = page;
-      return { pageKey: pageKeyOf(url), url, title, text, secretBlocks };
+      const pageKey = pageKeyOf(url);
+      const parts = await scanner.partStatesOf(pageKey);
+      return { pageKey, url, title, text, secretBlocks, ...(parts === undefined ? {} : { parts }) };
     },
 
     async retryScanChunk(chunkId, signal) {
