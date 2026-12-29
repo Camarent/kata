@@ -45,6 +45,18 @@ RUN python -m venv /opt/venv \
  && /opt/venv/bin/pip install --no-cache-dir --index-url "$(cat /build/torch-index)" torch \
  && /opt/venv/bin/pip install --no-cache-dir -r /build/requirements.txt
 
+# Model: the embedding model at the pinned revision, into the Hugging Face cache at /opt/hf.
+# Only JSON, tokenizer and safetensors files: no pickle, ONNX or OpenVINO file is fetched.
+FROM base AS model
+ARG EMBED_MODEL_ID
+ARG EMBED_MODEL_REVISION
+COPY --from=deps /opt/venv /opt/venv
+ENV PATH=/opt/venv/bin:$PATH \
+    HF_HOME=/opt/hf
+RUN test -n "${EMBED_MODEL_ID}" && test -n "${EMBED_MODEL_REVISION}" \
+ || { echo "deploy/versions.env: fill EMBED_MODEL_ID and EMBED_MODEL_REVISION before building" >&2; exit 1; }
+RUN python -c "import os; from huggingface_hub import snapshot_download; snapshot_download(repo_id=os.environ['EMBED_MODEL_ID'], revision=os.environ['EMBED_MODEL_REVISION'], allow_patterns=['*.json', 'tokenizer*', '*.safetensors'])"
+
 # Runtime: non-root user, venv, fetched tools, and the core package only.
 FROM base AS runtime
 ARG EMBED_MODEL_ID
@@ -54,7 +66,9 @@ ENV PATH=/opt/venv/bin:$PATH \
     PYTHONPATH=/app/core:/app/worker:/app/reader \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    KATA_CORE_PORT=8080
+    KATA_CORE_PORT=8080 \
+    HF_HOME=/opt/hf \
+    HF_HUB_OFFLINE=1
 RUN groupadd --system --gid 10001 kata \
  && useradd --system --uid 10001 --gid kata --home-dir /app --shell /usr/sbin/nologin kata
 # Spool dirs for the worker/reader hand-off. Owned by kata so a new named volume copies that owner on first mount.
@@ -63,6 +77,9 @@ RUN mkdir -p /spool/in /spool/out \
 COPY --from=deps /opt/venv /opt/venv
 COPY --from=fetch /usr/local/bin/gitleaks /usr/local/bin/
 COPY --from=fetch /opt/trainer /opt/trainer
+# Embedding model: root-owned and read-only for the kata user (no write bit).
+COPY --from=model /opt/hf /opt/hf
+RUN chmod -R a=rX /opt/hf
 WORKDIR /app
 COPY core/ /app/core/
 # kata_core.config reads its defaults from /app/config/kata.example.toml (EXAMPLE_PATH).
