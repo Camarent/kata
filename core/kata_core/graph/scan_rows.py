@@ -16,14 +16,14 @@ from typing import Any
 
 import psycopg
 
-from kata_core.graph.concepts import (
-    canonical_concept_id,
-    upsert_concept,
-    upsert_edge,
-    upsert_source,
-    upsert_topic_path,
-)
+from kata_core.graph.concepts import upsert_edge, upsert_source
 from kata_core.graph.contexts import upsert_context, upsert_mention
+from kata_core.graph.identity import (
+    canonical_concept_id,
+    concept_id_by_norm_name,
+    ensure_concept,
+    ensure_topic_path,
+)
 from kata_core.graph.normalise import norm
 from kata_core.graph.points import upsert_point
 from kata_core.jobs.queue import enqueue, scheduled_job
@@ -48,7 +48,7 @@ _NONE = type(None)
 # Field name and accepted types per row kind. A list field holds strings only.
 _ROW_FIELDS: dict[str, dict[str, tuple[type, ...]]] = {
     "topic": {"path": (list,)},
-    "concept": {"name": (str,), "topic": (list,)},
+    "concept": {"name": (str,), "topic": (list,), "id": (int, _NONE)},
     "point": {
         "concept": (str,),
         "question": (str,),
@@ -197,6 +197,9 @@ def _match_payload(concept_id: int) -> str:
 
 
 def _valid(value: object, types: tuple[type, ...]) -> bool:
+    if isinstance(value, bool):
+        # bool is an int in Python; no row field takes a bool, so True or False is a wrong type.
+        return False
     if not isinstance(value, types):
         return False
     return not isinstance(value, list) or all(isinstance(item, str) for item in value)
@@ -213,14 +216,20 @@ def _store_row(conn: psycopg.Connection[Any], scan: _Scan, row: dict[str, Any]) 
 
 
 def _store_topic(conn: psycopg.Connection[Any], scan: _Scan, row: dict[str, Any]) -> None:
-    upsert_topic_path(conn, row["path"])
+    ensure_topic_path(conn, row["path"])
     scan.counts["topics"] += 1
 
 
 def _store_concept(conn: psycopg.Connection[Any], scan: _Scan, row: dict[str, Any]) -> None:
-    topic_id = upsert_topic_path(conn, row["topic"])
-    concept_id = upsert_concept(
-        conn, row["name"], topic_id, scan.model, scan.prompt_version, scan.source_id
+    topic_id = ensure_topic_path(conn, row["topic"])
+    concept_id = ensure_concept(
+        conn,
+        row["name"],
+        topic_id,
+        scan.model,
+        scan.prompt_version,
+        scan.source_id,
+        page_concept_id=row.get("id"),
     )
     scan.concepts[norm(row["name"])] = concept_id
     scan.counts["concepts"] += 1
@@ -241,7 +250,7 @@ def _store_context(conn: psycopg.Connection[Any], scan: _Scan, row: dict[str, An
     concept_id = _scan_concept(scan, row["concept"]) if row["concept"] is not None else None
     topic_id = None
     if concept_id is None and row["topic"] is not None:
-        topic_id = upsert_topic_path(conn, row["topic"])
+        topic_id = ensure_topic_path(conn, row["topic"])
     upsert_context(conn, scan.user_id, row, concept_id, topic_id, scan.source_id)
     scan.counts["contexts"] += 1
 
@@ -284,9 +293,7 @@ def _edge_end(conn: psycopg.Connection[Any], scan: _Scan, name: str) -> int | No
     concept_id = scan.concepts.get(norm(name))
     if concept_id is not None:
         return concept_id
-    row = conn.execute(
-        "SELECT id FROM kg_concepts WHERE norm_name = %s ORDER BY id LIMIT 1", (norm(name),)
-    ).fetchone()
-    if row is None:
+    stored_id = concept_id_by_norm_name(conn, norm(name))
+    if stored_id is None:
         return None
-    return canonical_concept_id(conn, int(row[0]))
+    return canonical_concept_id(conn, stored_id)

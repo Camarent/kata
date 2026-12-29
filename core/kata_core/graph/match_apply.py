@@ -11,8 +11,8 @@ from __future__ import annotations
 from typing import Any
 
 import psycopg
-from kata_core.graph.concepts import add_name, upsert_edge
-from kata_core.graph.identity import canonical_id, concept_name, merge_concepts
+from kata_core.graph.concepts import upsert_edge
+from kata_core.graph.identity import add_name, canonical_id, concept_name, merge_concepts
 
 ANSWERS: frozenset[str] = frozenset({"same", "example_of", "part_of", "requires", "related"})
 HIGH_CONFIDENCE: float = 0.8

@@ -8,7 +8,8 @@ from __future__ import annotations
 from typing import Any
 
 import psycopg
-from kata_core.graph.concepts import upsert_concept, upsert_source, upsert_topic_path
+from kata_core.graph.concepts import upsert_source
+from kata_core.graph.identity import ensure_concept, ensure_topic_path
 from kata_core.graph.points import upsert_point
 from kata_core.graph.reads import page_view
 from kata_core.storage.concepts import create_concept, ignore_concept, set_concept_definition
@@ -30,8 +31,8 @@ def _study_concept(conn: psycopg.Connection[Any], label: str, owner: int | None)
 
 
 def _kg_concept(conn: psycopg.Connection[Any], name: str) -> int:
-    topic = upsert_topic_path(conn, ["Biology"])
-    return upsert_concept(conn, name, topic, MODEL, PROMPT)
+    topic = ensure_topic_path(conn, ["Biology"])
+    return ensure_concept(conn, name, topic, MODEL, PROMPT)
 
 
 def _concept_names(view: dict[str, Any]) -> list[str]:

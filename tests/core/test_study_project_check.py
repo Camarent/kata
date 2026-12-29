@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from kata_core.config import Config
 from kata_core.events.envelope import Envelope, validate
 from kata_core.events.store import ingest
-from kata_core.graph.concepts import upsert_concept, upsert_topic_path
+from kata_core.graph.identity import ensure_concept, ensure_topic_path
 from kata_core.study.known import get_known
 from kata_core.study.project_check import record_project_check
 from support.oidc import FAKE_PREFIX, bearer_and_user
@@ -31,8 +31,8 @@ def _user(conn: psycopg.Connection[Any], name: str) -> int:
 
 
 def _concept(conn: psycopg.Connection[Any], name: str) -> int:
-    topic = upsert_topic_path(conn, ["Build"])
-    return upsert_concept(conn, name, topic, "m1", "p1")
+    topic = ensure_topic_path(conn, ["Build"])
+    return ensure_concept(conn, name, topic, "m1", "p1")
 
 
 def _payload(concepts: Any, **overrides: Any) -> dict[str, Any]:

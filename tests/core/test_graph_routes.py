@@ -10,7 +10,8 @@ from typing import Any
 
 import psycopg
 from fastapi.testclient import TestClient
-from kata_core.graph.concepts import upsert_concept, upsert_source, upsert_topic_path
+from kata_core.graph.concepts import upsert_source
+from kata_core.graph.identity import ensure_concept, ensure_topic_path
 from kata_core.graph.points import upsert_point
 from support.oidc import bearer_and_user
 from support.scratch_db import ScratchDatabase
@@ -42,8 +43,8 @@ def _seed_ana_private_claim(conn: psycopg.Connection[Any], ana_id: int) -> tuple
 
     Return (concept_id, ana's source id).
     """
-    topic = upsert_topic_path(conn, ["Biology"])
-    concept = upsert_concept(conn, "Mitosis", topic, MODEL, PROMPT)
+    topic = ensure_topic_path(conn, ["Biology"])
+    concept = ensure_concept(conn, "Mitosis", topic, MODEL, PROMPT)
     source = upsert_source(conn, ana_id, PAGE, URL, "A")
     upsert_point(
         conn,

@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from kata_core.graph.concepts import upsert_concept, upsert_topic_path
+from kata_core.graph.identity import ensure_concept, ensure_topic_path
 from kata_core.graph.merges import merge
 from support.fake_idp import FakeIdp
 from support.scratch_db import ScratchDatabase
@@ -78,10 +78,10 @@ def browser_name() -> str:
 def seeded(db: ScratchDatabase) -> dict[str, int]:
     """Two concepts with one open question (accept merges them) and one applied merge with a quote and model."""
     with db.connect() as conn:
-        topic = upsert_topic_path(conn, ["Biology"])
-        mitosis = upsert_concept(conn, "Mitosis", topic, MODEL, PROMPT)
-        division = upsert_concept(conn, "Cell division", topic, MODEL, PROMPT)
-        other = upsert_concept(conn, "Meiosis", topic, MODEL, PROMPT)
+        topic = ensure_topic_path(conn, ["Biology"])
+        mitosis = ensure_concept(conn, "Mitosis", topic, MODEL, PROMPT)
+        division = ensure_concept(conn, "Cell division", topic, MODEL, PROMPT)
+        other = ensure_concept(conn, "Meiosis", topic, MODEL, PROMPT)
         question = _seed_question(conn, division, mitosis, QUESTION_QUOTE)
         # A merge of `other` into `mitosis`, and an open question from `mitosis` so its merges load in the panel.
         merge_id = merge(

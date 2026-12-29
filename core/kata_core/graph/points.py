@@ -11,8 +11,7 @@ from typing import Any
 
 import psycopg
 
-from kata_core.graph.concepts import canonical_concept_id
-from kata_core.graph.identity import set_trust as set_concept_trust
+from kata_core.graph.identity import canonical_concept_id, set_trust as set_concept_trust
 from kata_core.graph.normalise import norm
 from kata_core.graph.versions import changed_pair, set_trust_row, write_version
 

@@ -9,7 +9,7 @@ from typing import Any
 
 import psycopg
 from fastapi.testclient import TestClient
-from kata_core.graph.concepts import upsert_concept, upsert_topic_path
+from kata_core.graph.identity import ensure_concept, ensure_topic_path
 from kata_core.graph.merges import merge
 from support.oidc import bearer_and_user
 from support.scratch_db import ScratchDatabase
@@ -21,9 +21,9 @@ QUOTE = "Mitosis is cell division."
 
 def _two_concepts(conn: psycopg.Connection[Any]) -> tuple[int, int]:
     """Return (canonical id 'Mitosis', id 'Cell division')."""
-    topic = upsert_topic_path(conn, ["Biology"])
-    canonical = upsert_concept(conn, "Mitosis", topic, MODEL, PROMPT)
-    other = upsert_concept(conn, "Cell division", topic, MODEL, PROMPT)
+    topic = ensure_topic_path(conn, ["Biology"])
+    canonical = ensure_concept(conn, "Mitosis", topic, MODEL, PROMPT)
+    other = ensure_concept(conn, "Cell division", topic, MODEL, PROMPT)
     return canonical, other
 
 

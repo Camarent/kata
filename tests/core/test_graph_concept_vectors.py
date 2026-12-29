@@ -12,7 +12,7 @@ from typing import Any
 import psycopg
 import pytest
 from kata_core.graph.concept_vectors import concept_text, nearest, refresh_vector, text_hash
-from kata_core.graph.concepts import upsert_concept, upsert_topic_path
+from kata_core.graph.identity import ensure_concept, ensure_topic_path
 from kata_core.graph.merges import merge
 from kata_core.retrieval.embedder import FakeEmbedder
 from support.scratch_db import ScratchDatabase
@@ -33,7 +33,7 @@ def _other_embedder() -> FakeEmbedder:
 
 
 def _concept(conn: psycopg.Connection[Any], name: str, topic: int) -> int:
-    return upsert_concept(conn, name, topic, "m1", "p1")
+    return ensure_concept(conn, name, topic, "m1", "p1")
 
 
 class _CountingEmbedder:
@@ -78,7 +78,7 @@ def _stored_distance(conn: psycopg.Connection[Any], concept_id: int, vector: lis
 
 def test_concept_text_is_name_then_core_points_in_id_order(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        topic = upsert_topic_path(conn, ["Biology"])
+        topic = ensure_topic_path(conn, ["Biology"])
         concept = _concept(conn, "Organ", topic)
         _point(conn, concept, "What is a tissue?")
         _point(conn, concept, "What is detail?", priority="detail")
@@ -92,7 +92,7 @@ def test_concept_text_is_name_then_core_points_in_id_order(db: ScratchDatabase) 
 
 def test_concept_text_leaves_out_points_owned_by_a_user(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        topic = upsert_topic_path(conn, ["Biology"])
+        topic = ensure_topic_path(conn, ["Biology"])
         concept = _concept(conn, "Organ", topic)
         _point(conn, concept, "What is an organ?")
         _point(conn, concept, "What is my private note?", owner_user_id=7)
@@ -102,7 +102,7 @@ def test_concept_text_leaves_out_points_owned_by_a_user(db: ScratchDatabase) -> 
 
 def test_refresh_vector_rejects_an_embedding_of_the_wrong_size(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        topic = upsert_topic_path(conn, ["Biology"])
+        topic = ensure_topic_path(conn, ["Biology"])
         concept = _concept(conn, "Organ", topic)
         _point(conn, concept, "What is an organ?")
         with pytest.raises(ValueError, match="expected 384, got 10"):
@@ -112,7 +112,7 @@ def test_refresh_vector_rejects_an_embedding_of_the_wrong_size(db: ScratchDataba
 def test_nearest_embeds_nothing_and_reuses_the_stored_vector(db: ScratchDatabase) -> None:
     counting = _CountingEmbedder()
     with db.connect() as conn:
-        topic = upsert_topic_path(conn, ["Biology"])
+        topic = ensure_topic_path(conn, ["Biology"])
         organ = _concept(conn, "Organ", topic)
         tissue = _concept(conn, "Tissue", topic)
         _point(conn, organ, "What is an organ?")
@@ -126,7 +126,7 @@ def test_nearest_embeds_nothing_and_reuses_the_stored_vector(db: ScratchDatabase
 
 def test_nearest_raises_when_the_concept_has_no_stored_vector(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        topic = upsert_topic_path(conn, ["Biology"])
+        topic = ensure_topic_path(conn, ["Biology"])
         organ = _concept(conn, "Organ", topic)
         _point(conn, organ, "What is an organ?")
         with pytest.raises(LookupError, match="refresh_vector first"):
@@ -139,7 +139,7 @@ def test_text_hash_is_sha256_of_the_utf8_text() -> None:
 
 def test_refresh_skips_when_hash_is_unchanged(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        topic = upsert_topic_path(conn, ["Biology"])
+        topic = ensure_topic_path(conn, ["Biology"])
         concept = _concept(conn, "Organ", topic)
         _point(conn, concept, "What is an organ?")
         refresh_vector(conn, USER_ID, _embedder(), concept)
@@ -155,7 +155,7 @@ def test_refresh_skips_when_hash_is_unchanged(db: ScratchDatabase) -> None:
 
 def test_refresh_rewrites_when_points_change(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        topic = upsert_topic_path(conn, ["Biology"])
+        topic = ensure_topic_path(conn, ["Biology"])
         concept = _concept(conn, "Organ", topic)
         _point(conn, concept, "What is an organ?")
         refresh_vector(conn, USER_ID, _embedder(), concept)
@@ -174,7 +174,7 @@ def test_refresh_rewrites_when_points_change(db: ScratchDatabase) -> None:
 
 def test_nearest_excludes_the_concept_itself(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        topic = upsert_topic_path(conn, ["Biology"])
+        topic = ensure_topic_path(conn, ["Biology"])
         organ = _concept(conn, "Organ", topic)
         tissue = _concept(conn, "Tissue", topic)
         _point(conn, organ, "What is an organ?")
@@ -187,7 +187,7 @@ def test_nearest_excludes_the_concept_itself(db: ScratchDatabase) -> None:
 
 def test_nearest_skips_merged_concepts_and_resolves_them(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        topic = upsert_topic_path(conn, ["Biology"])
+        topic = ensure_topic_path(conn, ["Biology"])
         organ = _concept(conn, "Organ", topic)
         tissue = _concept(conn, "Tissue", topic)
         cell = _concept(conn, "Cell", topic)
@@ -203,7 +203,7 @@ def test_nearest_skips_merged_concepts_and_resolves_them(db: ScratchDatabase) ->
 
 def test_nearest_only_compares_vectors_of_the_same_embedder(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        topic = upsert_topic_path(conn, ["Biology"])
+        topic = ensure_topic_path(conn, ["Biology"])
         organ = _concept(conn, "Organ", topic)
         tissue = _concept(conn, "Tissue", topic)
         other_only = _concept(conn, "Other", topic)
@@ -219,7 +219,7 @@ def test_nearest_only_compares_vectors_of_the_same_embedder(db: ScratchDatabase)
 
 def test_nearest_rejects_k_below_one(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        topic = upsert_topic_path(conn, ["Biology"])
+        topic = ensure_topic_path(conn, ["Biology"])
         organ = _concept(conn, "Organ", topic)
         with pytest.raises(ValueError, match="k must be at least 1"):
             nearest(conn, USER_ID, _embedder(), organ, 0)

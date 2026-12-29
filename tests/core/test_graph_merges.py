@@ -9,7 +9,7 @@ from typing import Any
 
 import psycopg
 import pytest
-from kata_core.graph.concepts import upsert_concept, upsert_topic_path
+from kata_core.graph.identity import ensure_concept, ensure_topic_path
 from kata_core.graph.merges import canonical_of, merge, undo_merge
 from psycopg import sql
 from support.scratch_db import ScratchDatabase
@@ -48,9 +48,9 @@ def _version_ops(conn: psycopg.Connection[Any], entity: str) -> list[str]:
 
 def test_concept_merge_then_undo_leaves_every_concept_row_equal(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        topic = upsert_topic_path(conn, ["Biology"])
-        canonical = upsert_concept(conn, "Organ", topic, "m1", "p1")
-        loser = upsert_concept(conn, "Tissue", topic, "m1", "p1")
+        topic = ensure_topic_path(conn, ["Biology"])
+        canonical = ensure_concept(conn, "Organ", topic, "m1", "p1")
+        loser = ensure_concept(conn, "Tissue", topic, "m1", "p1")
         before = _rows(conn, "kg_concepts")
         merge_id = merge(conn, "concept", canonical, loser, ACTOR)
         undo_merge(conn, "concept", merge_id, ACTOR)
@@ -60,8 +60,8 @@ def test_concept_merge_then_undo_leaves_every_concept_row_equal(db: ScratchDatab
 
 def test_point_merge_then_undo_leaves_every_point_row_equal(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        topic = upsert_topic_path(conn, ["Biology"])
-        concept = upsert_concept(conn, "Cell", topic, "m1", "p1")
+        topic = ensure_topic_path(conn, ["Biology"])
+        concept = ensure_concept(conn, "Cell", topic, "m1", "p1")
         canonical = _point(conn, concept, "What is a cell?")
         loser = _point(conn, concept, "Define a cell")
         before = _rows(conn, "kg_points")
@@ -77,8 +77,8 @@ def test_point_merge_then_undo_leaves_every_point_row_equal(db: ScratchDatabase)
 
 def test_topic_merge_then_undo_leaves_every_topic_row_equal(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        canonical = upsert_topic_path(conn, ["Biology"])
-        loser = upsert_topic_path(conn, ["Life science"])
+        canonical = ensure_topic_path(conn, ["Biology"])
+        loser = ensure_topic_path(conn, ["Life science"])
         before = _rows(conn, "kg_topics")
         merge_id = merge(conn, "topic", canonical, loser, ACTOR)
         undo_merge(conn, "topic", merge_id, ACTOR)
@@ -92,9 +92,9 @@ def test_topic_merge_then_undo_leaves_every_topic_row_equal(db: ScratchDatabase)
 
 def test_undo_keeps_merge_row_and_writes_merge_and_undo_versions(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        topic = upsert_topic_path(conn, ["Biology"])
-        canonical = upsert_concept(conn, "Organ", topic, "m1", "p1")
-        loser = upsert_concept(conn, "Tissue", topic, "m1", "p1")
+        topic = ensure_topic_path(conn, ["Biology"])
+        canonical = ensure_concept(conn, "Organ", topic, "m1", "p1")
+        loser = ensure_concept(conn, "Tissue", topic, "m1", "p1")
         merge_id = merge(conn, "concept", canonical, loser, ACTOR)
         undo_merge(conn, "concept", merge_id, ACTOR)
         merges = _merge_rows(conn)
@@ -107,9 +107,9 @@ def test_merge_with_answer_fields_stores_quote_model_and_prompt_version(
     db: ScratchDatabase,
 ) -> None:
     with db.connect() as conn:
-        topic = upsert_topic_path(conn, ["Biology"])
-        canonical = upsert_concept(conn, "Organ", topic, "m1", "p1")
-        loser = upsert_concept(conn, "Tissue", topic, "m1", "p1")
+        topic = ensure_topic_path(conn, ["Biology"])
+        canonical = ensure_concept(conn, "Organ", topic, "m1", "p1")
+        loser = ensure_concept(conn, "Tissue", topic, "m1", "p1")
         merge_id = merge(
             conn,
             "concept",
@@ -135,9 +135,9 @@ def test_merge_with_answer_fields_stores_quote_model_and_prompt_version(
 
 def test_merge_without_answer_fields_stores_null(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        topic = upsert_topic_path(conn, ["Biology"])
-        canonical = upsert_concept(conn, "Organ", topic, "m1", "p1")
-        loser = upsert_concept(conn, "Tissue", topic, "m1", "p1")
+        topic = ensure_topic_path(conn, ["Biology"])
+        canonical = ensure_concept(conn, "Organ", topic, "m1", "p1")
+        loser = ensure_concept(conn, "Tissue", topic, "m1", "p1")
         merge_id = merge(conn, "concept", canonical, loser, ACTOR)
         stored = conn.execute(
             "SELECT quote, model, prompt_version FROM kg_merges WHERE id = %s", (merge_id,)
@@ -147,10 +147,10 @@ def test_merge_without_answer_fields_stores_null(db: ScratchDatabase) -> None:
 
 def test_canonical_of_follows_chain_a_to_b_to_c(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        topic = upsert_topic_path(conn, ["Biology"])
-        a = upsert_concept(conn, "Alpha", topic, "m1", "p1")
-        b = upsert_concept(conn, "Beta", topic, "m1", "p1")
-        c = upsert_concept(conn, "Gamma", topic, "m1", "p1")
+        topic = ensure_topic_path(conn, ["Biology"])
+        a = ensure_concept(conn, "Alpha", topic, "m1", "p1")
+        b = ensure_concept(conn, "Beta", topic, "m1", "p1")
+        c = ensure_concept(conn, "Gamma", topic, "m1", "p1")
         merge(conn, "concept", b, a, ACTOR)
         merge(conn, "concept", c, b, ACTOR)
         found = canonical_of(conn, "concept", a)
@@ -161,8 +161,8 @@ def test_canonical_of_follows_chain_a_to_b_to_c(db: ScratchDatabase) -> None:
 
 def test_self_merge_raises_value_error_and_changes_no_row(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        topic = upsert_topic_path(conn, ["Biology"])
-        a = upsert_concept(conn, "Alpha", topic, "m1", "p1")
+        topic = ensure_topic_path(conn, ["Biology"])
+        a = ensure_concept(conn, "Alpha", topic, "m1", "p1")
         concepts_before = _rows(conn, "kg_concepts")
         versions_before = _rows(conn, "kg_versions")
         with pytest.raises(ValueError, match="into itself"):
@@ -177,10 +177,10 @@ def test_self_merge_raises_value_error_and_changes_no_row(db: ScratchDatabase) -
 
 def test_merge_into_merged_row_raises_value_error_and_changes_no_row(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        topic = upsert_topic_path(conn, ["Biology"])
-        a = upsert_concept(conn, "Alpha", topic, "m1", "p1")
-        b = upsert_concept(conn, "Beta", topic, "m1", "p1")
-        c = upsert_concept(conn, "Gamma", topic, "m1", "p1")
+        topic = ensure_topic_path(conn, ["Biology"])
+        a = ensure_concept(conn, "Alpha", topic, "m1", "p1")
+        b = ensure_concept(conn, "Beta", topic, "m1", "p1")
+        c = ensure_concept(conn, "Gamma", topic, "m1", "p1")
         merge(conn, "concept", b, a, ACTOR)
         concepts_before = _rows(conn, "kg_concepts")
         merges_before = _merge_rows(conn)
@@ -199,10 +199,10 @@ def test_second_active_merge_of_loser_raises_value_error_and_changes_no_row(
     db: ScratchDatabase,
 ) -> None:
     with db.connect() as conn:
-        topic = upsert_topic_path(conn, ["Biology"])
-        a = upsert_concept(conn, "Alpha", topic, "m1", "p1")
-        b = upsert_concept(conn, "Beta", topic, "m1", "p1")
-        c = upsert_concept(conn, "Gamma", topic, "m1", "p1")
+        topic = ensure_topic_path(conn, ["Biology"])
+        a = ensure_concept(conn, "Alpha", topic, "m1", "p1")
+        b = ensure_concept(conn, "Beta", topic, "m1", "p1")
+        c = ensure_concept(conn, "Gamma", topic, "m1", "p1")
         merge(conn, "concept", b, a, ACTOR)
         concepts_before = _rows(conn, "kg_concepts")
         merges_before = _merge_rows(conn)
@@ -221,10 +221,10 @@ def test_insert_race_unique_violation_becomes_value_error(
     db: ScratchDatabase, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     with db.connect() as conn:
-        topic = upsert_topic_path(conn, ["Biology"])
-        a = upsert_concept(conn, "Alpha", topic, "m1", "p1")
-        b = upsert_concept(conn, "Beta", topic, "m1", "p1")
-        c = upsert_concept(conn, "Gamma", topic, "m1", "p1")
+        topic = ensure_topic_path(conn, ["Biology"])
+        a = ensure_concept(conn, "Alpha", topic, "m1", "p1")
+        b = ensure_concept(conn, "Beta", topic, "m1", "p1")
+        c = ensure_concept(conn, "Gamma", topic, "m1", "p1")
         merge(conn, "concept", b, a, ACTOR)
         merges_before = _merge_rows(conn)
         # Hide the active merge from the SELECT check so the unique index is the only guard.

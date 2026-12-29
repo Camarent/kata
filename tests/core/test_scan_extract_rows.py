@@ -14,7 +14,8 @@ import psycopg
 import pytest
 from kata_core.config import Config
 from kata_core.graph.job_kinds import SCAN_MATCH_KIND
-from kata_core.graph.scan_rows import store_scan_rows
+from kata_core.graph import scan_rows
+from kata_core.graph.scan_rows import check_row, store_scan_rows
 from kata_core.jobs.queue import Job, cancel, claim_next, complete, enqueue, get_job
 from kata_core.jobs.runner import Registry, run_output_hook
 from kata_core.scan import extract
@@ -189,7 +190,9 @@ def test_url_and_title_from_payload_are_stored(conn: psycopg.Connection[Any]) ->
     area, topic = _shared_topic(conn)
     payload = _payload(area, topic, url=PAGE_URL, title="Mitosis", part={"index": 0, "total": 1})
     _run(conn, alice, payload, _worker([_concept("Mitosis", "Mitosis")], [_point()]))
-    row = conn.execute("SELECT url, title FROM kg_sources WHERE page_key = %s", (PAGE_KEY,)).fetchone()
+    row = conn.execute(
+        "SELECT url, title FROM kg_sources WHERE page_key = %s", (PAGE_KEY,)
+    ).fetchone()
     assert row == (PAGE_URL, "Mitosis")
 
 
@@ -226,7 +229,9 @@ def test_no_page_key_stores_no_study_row(conn: psycopg.Connection[Any]) -> None:
     assert _count(conn, "SELECT count(*) FROM kg_points") == 0
 
 
-def test_each_output_concept_gets_a_kg_concept_with_its_label(conn: psycopg.Connection[Any]) -> None:
+def test_each_output_concept_gets_a_kg_concept_with_its_label(
+    conn: psycopg.Connection[Any],
+) -> None:
     alice = _user(conn, "rows-concept")
     area, topic = _shared_topic(conn)
     output = _run(
@@ -242,7 +247,9 @@ def test_point_quote_is_checked_against_block_text(conn: psycopg.Connection[Any]
     alice = _user(conn, "rows-quote")
     area, topic = _shared_topic(conn)
     rows = [_point(), _point(quote="Mitosis is a bakery product")]
-    output = _run(conn, alice, _payload(area, topic), _worker([_concept("Mitosis", "Mitosis")], rows))
+    output = _run(
+        conn, alice, _payload(area, topic), _worker([_concept("Mitosis", "Mitosis")], rows)
+    )
     assert output["quote_missing"] == 1
     assert _count(conn, "SELECT count(*) FROM kg_points") == 1
 
@@ -264,11 +271,19 @@ def test_contexts_mentions_and_edges_stored_and_missing_end_counted(
     alice = _user(conn, "rows-edges")
     area, topic = _shared_topic(conn)
     rows = [
-        {"kind": "context", "text": "Cells divide.", "concept": None, "topic": None, "scope": "private"},
+        {
+            "kind": "context",
+            "text": "Cells divide.",
+            "concept": None,
+            "topic": None,
+            "scope": "private",
+        },
         {"kind": "mentioned", "name": "Nucleus"},
         {"kind": "edge", "from": "Mitosis", "relation": "part of", "to": "Ghost"},
     ]
-    output = _run(conn, alice, _payload(area, topic), _worker([_concept("Mitosis", "Mitosis")], rows))
+    output = _run(
+        conn, alice, _payload(area, topic), _worker([_concept("Mitosis", "Mitosis")], rows)
+    )
     assert output["edge_missing"] == 1
     assert _count(conn, "SELECT count(*) FROM kg_contexts") == 1
     assert _count(conn, "SELECT count(*) FROM kg_mentions") == 1
@@ -301,7 +316,8 @@ def test_point_of_a_which_one_concept_waits_for_the_pick(conn: psycopg.Connectio
     assert output["points_waiting"] == 1
     assert _count(conn, "SELECT count(*) FROM kg_points") == 0
     picked = conn.execute(
-        "INSERT INTO concepts (topic_id, label) VALUES (%s, %s) RETURNING id", (topic, "Cell (biology)")
+        "INSERT INTO concepts (topic_id, label) VALUES (%s, %s) RETURNING id",
+        (topic, "Cell (biology)"),
     ).fetchone()
     assert picked is not None
     remember_choice(conn, alice, topic, "Cell", int(picked[0]))
@@ -412,7 +428,13 @@ def test_output_keeps_old_keys_and_adds_study_keys(conn: psycopg.Connection[Any]
         conn, alice, _payload(area, topic), _worker([_concept("Mitosis", "Mitosis")], [_point()])
     )
     assert {"areaId", "topicId", "blocks", "bad_lines", "engine"} <= set(output)
-    for key in ("prompt_version", "quote_missing", "points_waiting", "edge_missing", "match_job_ids"):
+    for key in (
+        "prompt_version",
+        "quote_missing",
+        "points_waiting",
+        "edge_missing",
+        "match_job_ids",
+    ):
         assert key in output
 
 
@@ -429,7 +451,9 @@ def test_malformed_row_is_value_error_and_stores_nothing(conn: psycopg.Connectio
     alice = _user(conn, "rows-malformed")
     area, topic = _shared_topic(conn)
     job = _job(conn, alice, _payload(area, topic))
-    worker = _worker([_concept("Mitosis", "Mitosis")], [_point(), {"kind": "point", "concept": "Mitosis"}])
+    worker = _worker(
+        [_concept("Mitosis", "Mitosis")], [_point(), {"kind": "point", "concept": "Mitosis"}]
+    )
     with pytest.raises(ValueError):
         extract_output_hook(conn, job, worker)
     assert _count(conn, "SELECT count(*) FROM kg_concepts") == 0
@@ -470,7 +494,10 @@ def test_rerun_adds_no_row_and_other_user_sees_no_private_point(
     jobs_after_first = _count(conn, "SELECT count(*) FROM jobs WHERE kind = %s", (SCAN_MATCH_KIND,))
     _run(conn, alice, _payload(area, topic), worker)
     assert {table: _ids(conn, table) for table in tables} == ids_after_first
-    assert _count(conn, "SELECT count(*) FROM jobs WHERE kind = %s", (SCAN_MATCH_KIND,)) == jobs_after_first
+    assert (
+        _count(conn, "SELECT count(*) FROM jobs WHERE kind = %s", (SCAN_MATCH_KIND,))
+        == jobs_after_first
+    )
     _run(conn, bob, _payload(area, topic), worker)
     assert _count(conn, "SELECT count(*) FROM kg_points WHERE owner_user_id = %s", (alice,)) == 1
     assert _count(conn, "SELECT count(*) FROM kg_points WHERE owner_user_id = %s", (bob,)) == 1
@@ -603,3 +630,34 @@ def test_edge_end_resolves_by_norm_name_and_missing_end_is_counted(
     )
     assert output["edge_missing"] == 1
     assert _count(conn, "SELECT count(*) FROM kg_edges") == 1
+
+
+def test_concept_row_id_reaches_ensure_concept(
+    conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    alice = _user(conn, "rows-page-id")
+    passed: list[int | None] = []
+    stored = scan_rows.ensure_concept
+
+    def record_page_id(*args: Any, **kwargs: Any) -> int:
+        passed.append(kwargs.get("page_concept_id"))
+        return stored(*args, **kwargs)
+
+    monkeypatch.setattr(scan_rows, "ensure_concept", record_page_id)
+    rows = [{"kind": "concept", "id": 41, "name": "Mitosis", "topic": ["Biology", "Cells"]}]
+    store_scan_rows(
+        conn,
+        alice,
+        {"page_key": PAGE_KEY, "url": PAGE_URL, "title": "Mitosis", "text": TEACHABLE},
+        rows,
+        model=ENGINE,
+        prompt_version=PROMPT,
+        match_limit=8,
+    )
+    assert passed == [41]
+
+
+@pytest.mark.parametrize("bad_id", ["41", True, 1.5], ids=["string", "bool", "float"])
+def test_concept_row_with_malformed_id_is_a_bad_row(bad_id: object) -> None:
+    with pytest.raises(ValueError, match="'id'"):
+        check_row({"kind": "concept", "id": bad_id, "name": "Mitosis", "topic": ["Biology"]})

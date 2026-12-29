@@ -9,7 +9,8 @@ from typing import Any
 
 import psycopg
 import pytest
-from kata_core.graph.concepts import upsert_concept, upsert_source, upsert_topic_path
+from kata_core.graph.concepts import upsert_source
+from kata_core.graph.identity import ensure_concept, ensure_topic_path
 from kata_core.graph.contexts import upsert_context, upsert_mention
 from kata_core.graph.points import set_row_trust, upsert_point
 from support.scratch_db import ScratchDatabase
@@ -42,8 +43,8 @@ def _count(conn: psycopg.Connection[Any], table: str) -> int:
 def _concept_and_source(
     conn: psycopg.Connection[Any], page_key: str = "page-1"
 ) -> tuple[int, int, int]:
-    topic = upsert_topic_path(conn, ["Biology"])
-    concept = upsert_concept(conn, "Mitosis", topic, MODEL, PROMPT)
+    topic = ensure_topic_path(conn, ["Biology"])
+    concept = ensure_concept(conn, "Mitosis", topic, MODEL, PROMPT)
     source = upsert_source(conn, USER, page_key, "https://example.test/a", "A")
     return topic, concept, source
 

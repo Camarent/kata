@@ -79,7 +79,12 @@ def _block_rows(
     output concept with an id gets a concept row first, so each stored row finds its concept."""
     by_name = _concepts_by_name(block.concepts)
     rows: list[dict[str, Any]] = [
-        {"kind": "concept", "name": _label(concept), "topic": topic_path}
+        {
+            "kind": "concept",
+            "id": concept["conceptId"],
+            "name": _label(concept),
+            "topic": topic_path,
+        }
         for concept in block.concepts
         if concept["conceptId"] is not None
     ]

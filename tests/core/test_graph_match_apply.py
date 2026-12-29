@@ -9,8 +9,8 @@ from typing import Any
 
 import psycopg
 import pytest
-from kata_core.graph.concepts import upsert_concept, upsert_source, upsert_topic_path
-from kata_core.graph.identity import lookup_name
+from kata_core.graph.concepts import upsert_source
+from kata_core.graph.identity import ensure_concept, ensure_topic_path, lookup_name
 from kata_core.graph.match_apply import (
     accept_question,
     apply_answer,
@@ -32,12 +32,12 @@ def _setup(conn: psycopg.Connection[Any]) -> tuple[int, int, int]:
     assert user is not None
     user_id = int(user[0])
     source_id = upsert_source(conn, user_id, "page-1", "https://example.org/1", "One")
-    topic_id = upsert_topic_path(conn, ["Biology"])
+    topic_id = ensure_topic_path(conn, ["Biology"])
     return source_id, topic_id, user_id
 
 
 def _concept(conn: psycopg.Connection[Any], name: str, topic_id: int) -> int:
-    return upsert_concept(conn, name, topic_id, MODEL, PROMPT)
+    return ensure_concept(conn, name, topic_id, MODEL, PROMPT)
 
 
 def _rows(
