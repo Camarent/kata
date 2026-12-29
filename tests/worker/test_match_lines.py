@@ -9,7 +9,6 @@ from kata_worker.match_prompt import (
     PROMPT_VERSION,
     MatchSide,
     build_candidates_prompt,
-    build_match_prompt,
 )
 
 ALPHA = MatchSide(
@@ -21,19 +20,6 @@ BETA = MatchSide(name="Cell energy", description="How cells get power", quote="C
 GAMMA = MatchSide(
     name="Respiration", description="Breaking sugar for energy", quote="Cells respire."
 )
-
-
-def test_prompt_carries_both_descriptions_and_quotes() -> None:
-    prompt = build_match_prompt(ALPHA, BETA)
-    for text in (
-        ALPHA.name,
-        ALPHA.description,
-        ALPHA.quote,
-        BETA.name,
-        BETA.description,
-        BETA.quote,
-    ):
-        assert text in prompt
 
 
 def test_prompt_version_is_pinned() -> None:
@@ -60,11 +46,6 @@ def test_system_prompt_asks_for_the_numbered_line_form() -> None:
         "ANSWER: <number> | <label> | confidence: <high or low> | reason: <one short sentence>"
         in MATCH_SYSTEM_PROMPT
     )
-
-
-def test_prompt_puts_first_concept_as_a() -> None:
-    prompt = build_match_prompt(ALPHA, BETA)
-    assert prompt.index("Concept A: Mitochondrion") < prompt.index("Concept B: Cell energy")
 
 
 def test_candidates_prompt_gives_concept_a_once_then_each_candidate_numbered_from_one() -> None:

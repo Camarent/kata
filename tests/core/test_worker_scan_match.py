@@ -16,10 +16,10 @@ import pytest
 from kata_core.config import Config, load_config
 from kata_core.graph.concept_vectors import refresh_vector
 from kata_core.graph.concepts import upsert_source
-from kata_core.graph.identity import ensure_concept, ensure_topic_path
+from kata_core.graph.identity import add_name, ensure_concept, ensure_topic_path
 from kata_core.graph.match_apply import HIGH_CONFIDENCE, apply_answer
 from kata_core.graph.identity import canonical_id
-from kata_core.graph.merges import merge
+from kata_core.graph.merges import merge, undo_concept_merge
 from kata_core.graph.points import upsert_point
 from kata_core.jobs.queue import enqueue
 from kata_core.retrieval.embedder import FakeEmbedder
@@ -190,6 +190,7 @@ def test_run_match_judges_the_nearest_candidate_and_applies_the_answer(db: Scrat
             "applied": 1,
             "skipped": 0,
             "undecided": 0,
+            "exact": 0,
         }
         assert judge.calls == [("Mitosis", ("Cell division",))]
         assert canonical_id(conn, user_id, division) == mitosis
@@ -211,6 +212,121 @@ def test_name_table_hit_skips_the_model(db: ScratchDatabase) -> None:
     assert run.counts["name_hit"] is True
     assert run.counts["judged"] == 0
     assert judge.calls == []
+
+
+def _twin(
+    conn: psycopg.Connection[Any], name: str, topic_id: int, owner_user_id: int | None
+) -> int:
+    """A second concept row with `name` under `topic_id`, private to `owner_user_id` when given.
+
+    The label is unique per topic and owner, so a same-named twin needs its own owner; ensure_concept
+    would return the existing row instead.
+    """
+    row = conn.execute(
+        "INSERT INTO concepts (topic_id, label, owner_user_id) VALUES (%s, %s, %s) RETURNING id",
+        (topic_id, name, owner_user_id),
+    ).fetchone()
+    assert row is not None
+    return int(row[0])
+
+
+def test_equal_label_merges_with_no_model_call(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        _, topic_id, user_id = _setup(conn)
+        older = _concept(conn, "Cell division", topic_id)
+        scanned = _twin(conn, "Cell division", topic_id, user_id)
+        judge = RecordingJudge()
+
+        run = run_match(conn, user_id, FakeEmbedder(DIMENSIONS), judge, scanned, 5, PROMPT_VERSION)
+
+        assert canonical_id(conn, user_id, scanned) == older
+    assert run.candidates == ()
+    assert run.counts["name_hit"] is False
+    assert run.counts["exact"] == 1
+    assert judge.calls == []
+
+
+def test_equal_alias_merges_with_no_model_call(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        _, topic_id, user_id = _setup(conn)
+        older = _concept(conn, "Mitosis", topic_id)
+        scanned = _concept(conn, "Cell division", topic_id)
+        add_name(conn, older, "Cell division", None, "match")
+        judge = RecordingJudge()
+
+        run = run_match(conn, user_id, FakeEmbedder(DIMENSIONS), judge, scanned, 5, PROMPT_VERSION)
+
+        assert canonical_id(conn, user_id, scanned) == older
+    assert run.candidates == ()
+    assert run.counts["exact"] == 1
+    assert judge.calls == []
+
+
+def test_undone_equal_name_pair_is_not_merged_again(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        _, topic_id, user_id = _setup(conn)
+        older = _concept(conn, "Cell division", topic_id)
+        scanned = _twin(conn, "Cell division", topic_id, user_id)
+        merge_id = merge(conn, "concept", older, scanned, user_id)
+        undo_concept_merge(conn, user_id, merge_id)
+        judge = RecordingJudge()
+
+        run = run_match(conn, user_id, FakeEmbedder(DIMENSIONS), judge, scanned, 5, PROMPT_VERSION)
+
+        assert canonical_id(conn, user_id, scanned) == scanned
+    assert run.counts["exact"] == 0
+    assert run.counts["name_hit"] is False
+
+
+def test_other_candidates_are_judged_after_an_exact_merge(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        source_id, topic_id, user_id = _setup(conn)
+        scanned = _concept(conn, "Cell division", topic_id)
+        twin = _twin(conn, "Cell division", topic_id, user_id)
+        cells = _concept(conn, "Cells", topic_id)
+        _point(conn, user_id, scanned, source_id)
+        _point(conn, user_id, cells, source_id)
+        _refresh_all(conn, user_id, cells)
+        judge = RecordingJudge()
+
+        run = run_match(conn, user_id, FakeEmbedder(DIMENSIONS), judge, scanned, 5, PROMPT_VERSION)
+
+        assert canonical_id(conn, user_id, twin) == scanned
+    assert run.candidates == (cells,)
+    assert run.counts["exact"] == 1
+    assert run.counts["judged"] == 1
+    assert [[side.name for side in names] for _, names in judge.calls] == [["Cells"]]
+
+
+def test_same_name_in_another_topic_is_judged(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        source_id, topic_id, user_id = _setup(conn)
+        other_topic = ensure_topic_path(conn, ["Biology", "Genes"])
+        other = _twin(conn, "Cell division", other_topic, None)
+        scanned = _twin(conn, "Cell division", topic_id, None)
+        _point(conn, user_id, other, source_id)
+        _refresh_all(conn, user_id, other)
+        judge = RecordingJudge()
+
+        run = run_match(conn, user_id, FakeEmbedder(DIMENSIONS), judge, scanned, 5, PROMPT_VERSION)
+
+        assert canonical_id(conn, user_id, scanned) == scanned
+    assert run.candidates == (other,)
+    assert run.counts["exact"] == 0
+    assert [[side.name for side in names] for _, names in judge.calls] == [["Cell division"]]
+
+
+def test_counts_report_exact_names(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        _, topic_id, user_id = _setup(conn)
+        _concept(conn, "Cell division", topic_id)
+        scanned = _twin(conn, "Cell division", topic_id, user_id)
+
+        run = run_match(
+            conn, user_id, FakeEmbedder(DIMENSIONS), RecordingJudge(), scanned, 5, PROMPT_VERSION
+        )
+
+    assert run.counts["exact"] == 1
 
 
 def test_a_merged_concept_is_a_name_hit_and_refreshes_its_canonical_vector(

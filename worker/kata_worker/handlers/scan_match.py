@@ -1,7 +1,7 @@
 """Job kind `scan.match`: match one scanned concept against its nearest vector candidates.
 
 The payload carries `{"concept_id": n}`. The handler refreshes the canonical concept's vector, skips the
-model when the name table already resolves the name to another concept, else judges the
+model when the concept is already merged away or its same-named topic concepts settle it, else judges the
 k nearest candidates with one routed call of task class `scan_match`, then applies each answer.
 Pairs already decided or queued are skipped, so a rescan changes nothing; a model failure leaves
 the pair undecided, not merged. The database steps run on the worker's own connection from the
@@ -19,9 +19,8 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 import psycopg
 from kata_core.graph.concept_vectors import nearest, refresh_vector
-from kata_core.graph.identity import canonical_id, concept_name, lookup_name
+from kata_core.graph.identity import canonical_id, concept_name, same_name_ids
 from kata_core.graph.match_apply import HIGH_CONFIDENCE, apply_answer
-from kata_core.graph.normalise import norm
 from kata_core.retrieval.embedder import Embedder, load_embedder, revision_setting
 from kata_core.storage.concept_merges import is_rejected
 from kata_core.storage.provision import connect
@@ -49,6 +48,10 @@ MATCH_CLASS = "scan_match"
 # high applies now, low queues.
 CONFIDENCES = {"high": HIGH_CONFIDENCE, "low": 0.0}
 NEW = "new"
+# The exact-name step's answer: a same-named pair is `same` at high confidence, with no model.
+EXACT_ANSWER = "same"
+EXACT_REASON = "same name"
+EXACT_ENGINE = "exact-name"
 
 log = logging.getLogger(__name__)
 
@@ -92,29 +95,34 @@ def run_match(
 
     The canonical concept's vector is refreshed first, because `nearest` reads that stored vector: a
     merged `concept_id` would otherwise read a missing or stale vector of its canonical.
-    A name-table hit (the concept's name now resolves to a concept other than `concept_id`, as after
-    a merge) skips the model and returns no candidates. A pair with an existing match question or the
-    same canonical concept is skipped. A judge failure or a reply with no answer line leaves the pair
-    undecided.
+    A name hit (`concept_id` is already merged away) skips the model and returns no candidates. Then
+    the exact-name step merges the same-named concepts of the topic without the model; when that
+    merges `concept_id` away the job ends the same way. Otherwise `nearest` runs after that step, so a
+    concept just merged is no candidate. A pair with an existing match question or the same canonical
+    concept is skipped. A judge failure or a reply with no answer line leaves the pair undecided.
     """
     with conn.transaction():
         canonical = canonical_id(conn, user_id, concept_id)
         # nearest reads the canonical concept's stored vector, so that is the one to refresh.
         refresh_vector(conn, user_id, embedder, canonical)
-        hit = lookup_name(conn, user_id, norm(concept_name(conn, user_id, concept_id)))
-        name_hit = hit is not None and hit != concept_id
-        first = None if name_hit else _side(conn, user_id, concept_id)
-        candidate_ids = () if name_hit else tuple(nearest(conn, user_id, embedder, concept_id, k))
     counts: dict[str, Any] = {
-        "name_hit": name_hit,
+        "name_hit": canonical != concept_id,
         "candidates": 0,
         "judged": 0,
         "applied": 0,
         "skipped": 0,
         "undecided": 0,
+        "exact": 0,
     }
-    if first is None:
+    if canonical != concept_id:
         return MatchRun(candidates=(), counts=counts)
+    _settle_exact_names(conn, user_id, concept_id, prompt_version, counts)
+    with conn.transaction():
+        # An exact merge can have merged concept_id away: it then has no candidates and the job ends.
+        if canonical_id(conn, user_id, concept_id) != concept_id:
+            return MatchRun(candidates=(), counts=counts)
+        first = _side(conn, user_id, concept_id)
+        candidate_ids = tuple(nearest(conn, user_id, embedder, concept_id, k))
     open_pairs: list[tuple[int, MatchSide]] = []
     for candidate_id in candidate_ids:
         counts["candidates"] += 1
@@ -257,6 +265,43 @@ def clear_embedder_cache() -> None:
     """Forget the embedders this process built, so the next `handle` builds them again. Tests use it."""
     with _EMBEDDERS_LOCK:
         _EMBEDDERS.clear()
+
+
+def _settle_exact_names(
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    concept_id: int,
+    prompt_version: str,
+    counts: dict[str, Any],
+) -> None:
+    """Merge `concept_id` with each same-named concept of its topic, the lower id kept, no model call.
+
+    Each pair is its own transaction. A pair already decided is skipped. The loop stops once
+    `concept_id` is merged away. `counts["exact"]` counts the pairs this step merged.
+    """
+    for other_id in same_name_ids(conn, user_id, concept_id):
+        with conn.transaction():
+            if _already_decided(conn, user_id, concept_id, other_id):
+                continue
+            a_id, b_id = sorted((concept_id, other_id))
+            apply_answer(
+                conn,
+                user_id,
+                a_id,
+                b_id,
+                EXACT_ANSWER,
+                HIGH_CONFIDENCE,
+                EXACT_REASON,
+                EXACT_ENGINE,
+                prompt_version,
+            )
+            merged = canonical_id(conn, user_id, other_id) == canonical_id(
+                conn, user_id, concept_id
+            )
+        if merged:
+            counts["exact"] += 1
+        if canonical_id(conn, user_id, concept_id) != concept_id:
+            return
 
 
 def _side(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> MatchSide:

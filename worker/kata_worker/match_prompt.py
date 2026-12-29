@@ -39,21 +39,6 @@ class MatchSide:
     quote: str
 
 
-def build_match_prompt(first: MatchSide, second: MatchSide) -> str:
-    """Build the user message for one pair: both descriptions and both quotes, A first, B second."""
-    return "\n".join(
-        [
-            f"Concept A: {first.name}",
-            f"Description A: {first.description}",
-            f"Quote A: {first.quote}",
-            "",
-            f"Concept B: {second.name}",
-            f"Description B: {second.description}",
-            f"Quote B: {second.quote}",
-        ]
-    )
-
-
 def build_candidates_prompt(first: MatchSide, candidates: Sequence[MatchSide]) -> str:
     """Build the user message for one concept and its candidates: concept A once, then each candidate
     under its number from 1, in the order given."""
