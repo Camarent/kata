@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from support.concepts import seed_concept
 from support.fake_idp import FakeIdp
 from support.scratch_db import ScratchDatabase
 
@@ -83,14 +84,12 @@ def seed_other_users_point(db: ScratchDatabase) -> None:
     """A shared core point whose only source is a page another user scanned."""
     with db.connect(autocommit=True) as conn:
         user = conn.execute("INSERT INTO users (name) VALUES ('other') RETURNING id").fetchone()
-        concept = conn.execute(
-            "INSERT INTO kg_concepts (name, norm_name) VALUES ('Osmosis', 'osmosis') RETURNING id"
-        ).fetchone()
-        assert user is not None and concept is not None
+        assert user is not None
+        concept = seed_concept(conn, "Osmosis", int(user[0]))
         point = conn.execute(
             "INSERT INTO kg_points (concept_id, question, answer, priority, qtype, identity_key) "
             "VALUES (%s, %s, 'another answer', 'core', 'recall', 'other-point') RETURNING id",
-            (concept[0], OTHER_QUESTION),
+            (concept, OTHER_QUESTION),
         ).fetchone()
         source = conn.execute(
             "INSERT INTO kg_sources (user_id, page_key, url) "

@@ -24,6 +24,7 @@ from kata_core.scan.job_kinds import OUTPUT_HOOKS, SCAN_EXTRACT_KIND
 from kata_core.storage.concepts import ignore_concept
 from kata_core.storage.page_scan import remember_choice
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
+from support.concepts import concept_ids, concept_names, count_concepts, topic_ids
 from support.scratch_db import ScratchDatabase
 
 T0 = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
@@ -214,7 +215,7 @@ def test_bad_part_is_value_error_and_stores_nothing(
     with pytest.raises(ValueError):
         extract_output_hook(conn, job, _worker([_concept("Mitosis", "Mitosis")], [_point()]))
     assert _count(conn, "SELECT count(*) FROM kg_sources") == 0
-    assert _count(conn, "SELECT count(*) FROM kg_concepts") == 0
+    assert count_concepts(conn) == 0
     assert _count(conn, "SELECT count(*) FROM kg_points") == 0
 
 
@@ -239,8 +240,7 @@ def test_each_output_concept_gets_a_kg_concept_with_its_label(
     )
     concept = output["blocks"][0]["concepts"][0]
     assert isinstance(concept["conceptId"], int)
-    labels = [str(r[0]) for r in conn.execute("SELECT name FROM kg_concepts").fetchall()]
-    assert labels == ["Mitosis"]
+    assert concept_names(conn) == ["Mitosis"]
 
 
 def test_point_quote_is_checked_against_block_text(conn: psycopg.Connection[Any]) -> None:
@@ -456,7 +456,7 @@ def test_malformed_row_is_value_error_and_stores_nothing(conn: psycopg.Connectio
     )
     with pytest.raises(ValueError):
         extract_output_hook(conn, job, worker)
-    assert _count(conn, "SELECT count(*) FROM kg_concepts") == 0
+    assert count_concepts(conn) == 0
     assert _count(conn, "SELECT count(*) FROM kg_points") == 0
 
 
@@ -482,18 +482,23 @@ def test_rerun_adds_no_row_and_other_user_sees_no_private_point(
     _run(conn, alice, _payload(area, topic), worker)
     tables = (
         "kg_sources",
-        "kg_topics",
-        "kg_concepts",
         "kg_points",
         "kg_contexts",
         "kg_mentions",
         "kg_edges",
     )
-    ids_after_first = {table: _ids(conn, table) for table in tables}
+
+    def snapshot() -> dict[str, list[int]]:
+        ids = {table: _ids(conn, table) for table in tables}
+        ids["kg_concepts"] = concept_ids(conn)
+        ids["kg_topics"] = topic_ids(conn)
+        return ids
+
+    ids_after_first = snapshot()
     assert all(ids_after_first[table] for table in ("kg_contexts", "kg_mentions", "kg_edges"))
     jobs_after_first = _count(conn, "SELECT count(*) FROM jobs WHERE kind = %s", (SCAN_MATCH_KIND,))
     _run(conn, alice, _payload(area, topic), worker)
-    assert {table: _ids(conn, table) for table in tables} == ids_after_first
+    assert snapshot() == ids_after_first
     assert (
         _count(conn, "SELECT count(*) FROM jobs WHERE kind = %s", (SCAN_MATCH_KIND,))
         == jobs_after_first
@@ -534,7 +539,7 @@ def test_row_whose_store_raises_is_rolled_back_alone_and_counted_in_bad_lines(
     assert result.counts["points"] == 1
     assert result.counts["contexts"] == 0
     assert len(result.match_job_ids) == 1
-    assert _count(conn, "SELECT count(*) FROM kg_concepts") == 1
+    assert count_concepts(conn) == 1
     assert _count(conn, "SELECT count(*) FROM kg_points") == 1
     assert _count(conn, "SELECT count(*) FROM kg_contexts") == 0
 
@@ -573,7 +578,7 @@ def test_parts_of_one_page_share_the_match_limit(
     )
     assert len(first["match_job_ids"]) == 1
     assert len(second["match_job_ids"]) == 1
-    assert _count(conn, "SELECT count(*) FROM kg_concepts") == 4
+    assert count_concepts(conn) == 4
     assert _count(conn, "SELECT count(*) FROM jobs WHERE kind = %s", (SCAN_MATCH_KIND,)) == 2
 
 

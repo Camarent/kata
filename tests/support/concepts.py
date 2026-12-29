@@ -73,6 +73,39 @@ def count_concepts(conn: psycopg.Connection[Any]) -> int:
     return int(row[0])
 
 
+def concept_ids(conn: psycopg.Connection[Any]) -> list[int]:
+    """Return the id of every concept row, sorted."""
+    rows = conn.execute("SELECT id FROM kg_concepts ORDER BY id").fetchall()
+    return [int(row[0]) for row in rows]
+
+
+def topic_ids(conn: psycopg.Connection[Any]) -> list[int]:
+    """Return the id of every topic row, sorted."""
+    rows = conn.execute("SELECT id FROM kg_topics ORDER BY id").fetchall()
+    return [int(row[0]) for row in rows]
+
+
+def concept_merged_into(conn: psycopg.Connection[Any], concept_id: int) -> int | None:
+    """Return the canonical id `concept_id` was merged into, or None when it is not merged."""
+    row = conn.execute(
+        "SELECT merged_into FROM kg_concepts WHERE id = %s", (concept_id,)
+    ).fetchone()
+    assert row is not None
+    return None if row[0] is None else int(row[0])
+
+
+def concept_names(conn: psycopg.Connection[Any]) -> list[str]:
+    """Return the name of every concept row, sorted."""
+    rows = conn.execute("SELECT name FROM kg_concepts ORDER BY name").fetchall()
+    return [str(row[0]) for row in rows]
+
+
+def alias_norms(conn: psycopg.Connection[Any]) -> list[str]:
+    """Return the normalised form of every alias row, sorted."""
+    rows = conn.execute("SELECT norm_alias FROM kg_aliases ORDER BY norm_alias").fetchall()
+    return [str(row[0]) for row in rows]
+
+
 def kg_row_counts(conn: psycopg.Connection[Any]) -> dict[str, int]:
     """Return the row count of each concept table, to check that a read writes nothing."""
     counts: dict[str, int] = {}

@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 
 from kata_core.config import load_config, process_config
+from support.concepts import concept_names
 from support.fake_idp import FakeIdp
 from support.scratch_db import ScratchDatabase
 
@@ -73,8 +74,19 @@ STRIP_STATE_SCRIPT = "return document.querySelector('.scan-strip-state')?.textCo
 
 
 def cloud_setups(base_url):
-    setup = {"id": "setup-main", "name": "Main", "kind": CLOUD_KEY["kind"], "baseUrl": base_url, "apiKey": CLOUD_KEY["apiKey"]}
-    entry = {"setupId": "setup-main", "model": CLOUD_KEY["model"], "limitField": "max_tokens", "readsImages": None}
+    setup = {
+        "id": "setup-main",
+        "name": "Main",
+        "kind": CLOUD_KEY["kind"],
+        "baseUrl": base_url,
+        "apiKey": CLOUD_KEY["apiKey"],
+    }
+    entry = {
+        "setupId": "setup-main",
+        "model": CLOUD_KEY["model"],
+        "limitField": "max_tokens",
+        "readsImages": None,
+    }
     return {"setups": [setup], "levels": {"quick": [entry], "strong": [entry]}}
 
 
@@ -138,8 +150,7 @@ def jobs_rows(db: ScratchDatabase) -> list[tuple[int, str, str]]:
 def stored_concept_names(db: ScratchDatabase) -> set[str]:
     """The concept names the graph store has written to kg_concepts."""
     with db.connect() as conn:
-        rows = conn.execute("SELECT name FROM kg_concepts").fetchall()
-    return {str(row[0]) for row in rows}
+        return set(concept_names(conn))
 
 
 def quiet_condition(db: ScratchDatabase, ignore: tuple[str, ...] = ()) -> Any:

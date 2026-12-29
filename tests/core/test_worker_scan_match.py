@@ -22,6 +22,7 @@ from kata_core.graph.identity import canonical_of, merge
 from kata_core.graph.points import upsert_point
 from kata_core.jobs.queue import enqueue
 from kata_core.retrieval.embedder import FakeEmbedder
+from support.concepts import alias_norms
 from support.scratch_db import ScratchDatabase, close_scratch_database, open_scratch_database
 
 from kata_worker.core_client import CoreError, Job
@@ -187,7 +188,7 @@ def test_run_match_judges_the_nearest_candidate_and_applies_the_answer(db: Scrat
         }
         assert judge.calls == [("Mitosis", "Cell division")]
         assert canonical_of(conn, "concept", division) == mitosis
-        assert _rows(conn, "SELECT norm_alias FROM kg_aliases") == [("cell division",)]
+        assert alias_norms(conn) == ["cell division"]
 
 
 def test_name_table_hit_skips_the_model(db: ScratchDatabase) -> None:

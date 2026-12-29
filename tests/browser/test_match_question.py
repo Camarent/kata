@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 from kata_core.graph.identity import ensure_concept, ensure_topic_path
 from kata_core.graph.identity import merge
+from support.concepts import concept_merged_into
 from support.fake_idp import FakeIdp
 from support.scratch_db import ScratchDatabase
 
@@ -61,11 +62,7 @@ def _seed_question(conn: Any, from_id: int, to_id: int, quote: str) -> int:
 
 def _merged_into(db: ScratchDatabase, concept_id: int) -> int | None:
     with db.connect() as conn:
-        row = conn.execute(
-            "SELECT merged_into FROM kg_concepts WHERE id = %s", (concept_id,)
-        ).fetchone()
-    assert row is not None
-    return None if row[0] is None else int(row[0])
+        return concept_merged_into(conn, concept_id)
 
 
 @pytest.fixture
