@@ -28,6 +28,8 @@ export default defineConfig({
       provider: "v8",
       reporter: ["text-summary", "json-summary"],
       include: ["extension/src/**"],
+      // Line minimum, enforced by test:cov (the final and full gates). Lower it only with a reason.
+      thresholds: { lines: 90 },
     },
     projects: [
       {
