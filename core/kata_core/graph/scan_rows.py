@@ -210,18 +210,17 @@ def _valid(value: object, types: tuple[type, ...]) -> bool:
 
 
 def _store_row(conn: psycopg.Connection[Any], scan: _Scan, row: dict[str, Any]) -> bool:
-    """Store one row in its own savepoint. Returns False when it raised ValueError: that row is rolled back alone."""
+    """Store one row in its own savepoint. Returns False when it raised ValueError or has no store
+    entry (a kind this path never stores, such as "topic"): that row is rolled back alone."""
+    handler = _STORE.get(row["kind"])
+    if handler is None:
+        return False
     try:
         with conn.transaction():
-            _STORE[row["kind"]](conn, scan, row)
+            handler(conn, scan, row)
     except ValueError:
         return False
     return True
-
-
-def _store_topic(conn: psycopg.Connection[Any], scan: _Scan, row: dict[str, Any]) -> None:
-    ensure_topic_path(conn, row["path"])
-    scan.counts["topics"] += 1
 
 
 def _row_topic(conn: psycopg.Connection[Any], scan: _Scan, path: list[str] | None) -> int | None:
@@ -284,7 +283,6 @@ def _store_edge(conn: psycopg.Connection[Any], scan: _Scan, row: dict[str, Any])
 
 
 _STORE: dict[str, Callable[[psycopg.Connection[Any], _Scan, dict[str, Any]], None]] = {
-    "topic": _store_topic,
     "concept": _store_concept,
     "point": _store_point,
     "context": _store_context,

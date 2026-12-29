@@ -709,6 +709,29 @@ def test_concept_row_id_reaches_ensure_concept(
     assert passed == [41]
 
 
+def test_topic_row_in_private_extract_creates_no_topic_and_is_a_bad_line(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "rows-topic-kind")
+    category = ensure_category(conn, "Biology")
+    private_topic = ensure_topic(conn, category, "Cells", owner_user_id=alice)
+    topics_before = topic_ids(conn)
+    rows = [{"kind": "topic", "path": ["Biology", "Leaked"]}]
+    result = store_scan_rows(
+        conn,
+        alice,
+        {"page_key": PAGE_KEY, "url": PAGE_URL, "title": "Mitosis", "text": TEACHABLE},
+        rows,
+        model=ENGINE,
+        prompt_version=PROMPT,
+        match_limit=8,
+        topic_id=private_topic,
+    )
+    assert result.bad_lines == 1
+    assert result.counts["topics"] == 0
+    assert topic_ids(conn) == topics_before
+
+
 @pytest.mark.parametrize("bad_id", ["41", True, 1.5], ids=["string", "bool", "float"])
 def test_concept_row_with_malformed_id_is_a_bad_row(bad_id: object) -> None:
     with pytest.raises(ValueError, match="'id'"):
