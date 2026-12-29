@@ -205,7 +205,9 @@ def _token_usage(result: NeutralResult) -> TokenUsage | None:
     if result.usage is None:
         return None
     return TokenUsage(
-        input_tokens=result.usage.input_tokens, output_tokens=result.usage.output_tokens
+        input_tokens=result.usage.input_tokens,
+        output_tokens=result.usage.output_tokens,
+        model=result.usage.model,
     )
 
 
@@ -268,6 +270,12 @@ class ClientProvider:
     def complete(self, system: str, user: str, temperature: float | None = None) -> str:
         """Return the reply text for one system and one user message; raise ProviderError on failure."""
         return self._send(system, user, (), temperature).text
+
+    def complete_counted(
+        self, system: str, user: str, temperature: float | None = None
+    ) -> Completion:
+        """Return the reply text with the usage the engine reported; raise ProviderError on failure."""
+        return self._send(system, user, (), temperature)
 
     def complete_vision(
         self,

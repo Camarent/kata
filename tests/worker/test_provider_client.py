@@ -12,7 +12,7 @@ from kata_core.config import Config
 from kata_core.jobs.failure import ProviderReason
 from kata_worker.core_client import CoreError, RelayCallState, RequestTooLarge
 from kata_worker.providers import client as client_module
-from kata_worker.providers.base import ProviderError, ProviderUnreachable
+from kata_worker.providers.base import ProviderError, ProviderUnreachable, TokenUsage
 from kata_worker.providers.client import (
     ClientProvider,
     FAILED_MESSAGE,
@@ -212,6 +212,24 @@ def test_complete_vision_passes_the_reported_usage_through() -> None:
     assert completion.usage is not None
     assert completion.usage.input_tokens == 11
     assert completion.usage.output_tokens == 5
+
+
+def test_counted_completion_names_the_model() -> None:
+    body = json.dumps(
+        {
+            "v": 2,
+            "engine": "cloud",
+            "text": ANSWER,
+            "usage": {"input_tokens": 11, "output_tokens": 5, "model": "model-a"},
+        }
+    )
+    core = FakeCore(states=[RelayCallState(state="done", answer=body)])
+
+    with current_job_user(JOB_USER):
+        completion = _provider(core, FakeClock(), "cloud").complete_counted(SYSTEM, USER)
+
+    assert completion.text == ANSWER
+    assert completion.usage == TokenUsage(input_tokens=11, output_tokens=5, model="model-a")
 
 
 def test_complete_vision_reports_no_usage_when_the_answer_has_none() -> None:
