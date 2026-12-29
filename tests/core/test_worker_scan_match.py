@@ -549,6 +549,27 @@ def test_judge_never_sees_another_users_private_point(db: ScratchDatabase) -> No
         assert f"The answer about concept {division}." in texts
 
 
+def test_judge_never_sees_the_owners_own_private_point(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        source_id, topic_id, user_id = _setup(conn)
+        mitosis = _concept(conn, "Mitosis", topic_id)
+        division = _concept(conn, "Cell division", topic_id)
+        _point(conn, user_id, mitosis, source_id)
+        _point(conn, user_id, division, source_id, scope="public")
+        _refresh_all(conn, user_id, mitosis, division)
+        judge = RecordingJudge()
+
+        run_match(conn, user_id, FakeEmbedder(DIMENSIONS), judge, mitosis, 5, PROMPT_VERSION)
+
+        assert len(judge.sides) == 1
+        texts = [
+            text for side in judge.sides[0] for text in (side.name, side.description, side.quote)
+        ]
+        assert f"The answer about concept {mitosis}." not in texts
+        assert f"Quote about concept {mitosis}." not in texts
+        assert f"The answer about concept {division}." in texts
+
+
 def test_high_confidence_is_the_threshold_apply_answer_uses() -> None:
     assert scan_match_handler.CONFIDENCES["high"] >= HIGH_CONFIDENCE
     assert scan_match_handler.CONFIDENCES["low"] == 0.0

@@ -106,6 +106,20 @@ def test_concept_text_leaves_out_points_owned_by_a_user(db: ScratchDatabase, use
     assert text == "Organ\n\nWhat is an organ?\nanswer to What is an organ?"
 
 
+def test_concept_text_includes_the_owners_own_private_point(
+    db: ScratchDatabase, user_id: int
+) -> None:
+    with db.connect() as conn:
+        concept = _concept(conn, "Organ", user_id)
+        _point(conn, concept, "What is an organ?")
+        _point(conn, concept, "What is my private note?", owner_user_id=user_id)
+        text = concept_text(conn, user_id, concept)
+    assert text == (
+        "Organ\n\nWhat is an organ?\nanswer to What is an organ?\n\n"
+        "What is my private note?\nanswer to What is my private note?"
+    )
+
+
 def test_refresh_vector_rejects_an_embedding_of_the_wrong_size(
     db: ScratchDatabase, user_id: int
 ) -> None:
