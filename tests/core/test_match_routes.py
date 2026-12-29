@@ -9,16 +9,25 @@ from typing import Any
 
 import psycopg
 from fastapi.testclient import TestClient
+from kata_core.graph.concept_vectors import refresh_vector
+from kata_core.graph.concepts import upsert_source
 from kata_core.graph.identity import ensure_concept, ensure_topic_path
 from kata_core.graph.merges import merge, undo_merge
+from kata_core.graph.points import upsert_point
+from kata_core.retrieval.embedder import FakeEmbedder
 from kata_core.storage.concepts import create_concept
 from support.concepts import concept_merged_into
 from support.oidc import bearer_and_user
 from support.scratch_db import ScratchDatabase
 
+from kata_worker.handlers.scan_match import Judged, run_match
+from kata_worker.match_prompt import PROMPT_VERSION, MatchSide
+
 MODEL = "m1"
 PROMPT = "p1"
 QUOTE = "Mitosis is cell division."
+PRIVATE_QUOTE = "Owner-only quote about mitosis."
+DIMENSIONS = 384
 
 
 def _two_concepts(conn: psycopg.Connection[Any]) -> tuple[int, int]:
@@ -200,6 +209,54 @@ def test_open_question_list_hides_a_question_with_another_users_concept(
     bob_list = client.get("/v1/graph/match/questions", headers=bob).json()
     assert [q["id"] for q in ana_list] == [shared_question]
     assert [q["id"] for q in bob_list] == [shared_question, private_question]
+
+
+def test_owner_private_quote_is_not_stored_in_a_question_another_user_reads(
+    db: ScratchDatabase, client: TestClient
+) -> None:
+    ana_id, ana = bearer_and_user(db, "ana")
+    _, bob = bearer_and_user(db, "bob")
+    with db.connect() as conn:
+        topic = ensure_topic_path(conn, ["Biology"])
+        canonical = ensure_concept(conn, "Mitosis", topic, MODEL, PROMPT)
+        other = ensure_concept(conn, "Cell division", topic, MODEL, PROMPT)
+        source = upsert_source(conn, ana_id, "page-a", "https://example.org/a", "A")
+        upsert_point(
+            conn,
+            ana_id,
+            canonical,
+            {
+                "question": "What is mitosis?",
+                "answer": "Private answer about mitosis.",
+                "quote": PRIVATE_QUOTE,
+                "level": "core",
+                "type": "recall",
+                "claim_source": None,
+                "scope": "private",
+            },
+            source,
+            MODEL,
+            PROMPT,
+        )
+        embedder = FakeEmbedder(DIMENSIONS)
+        refresh_vector(conn, ana_id, embedder, canonical)
+        refresh_vector(conn, ana_id, embedder, other)
+
+        def echoing(first: MatchSide, second: MatchSide) -> Judged:
+            """An unsure judge that repeats the quotes it was shown; the reason is stored as the question quote."""
+            reply = (
+                f"ANSWER: same | confidence: low | reason: one concept {first.quote} {second.quote}"
+            )
+            return Judged(reply, "fake-engine")
+
+        run_match(conn, ana_id, embedder, echoing, canonical, 5, PROMPT_VERSION)
+
+    listed = client.get("/v1/graph/match/questions", headers=bob)
+    assert listed.status_code == 200
+    question = listed.json()[0]
+    assert len(listed.json()) == 1
+    assert {question["from_concept_id"], question["to_concept_id"]} == {canonical, other}
+    assert PRIVATE_QUOTE not in listed.text
 
 
 def test_accept_and_reject_of_a_question_with_a_hidden_concept_give_404_and_change_nothing(

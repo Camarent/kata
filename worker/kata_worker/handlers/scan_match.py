@@ -256,14 +256,14 @@ def clear_embedder_cache() -> None:
 def _side(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> MatchSide:
     """One concept as the judge sees it: its name, its first core point's answer and quote.
 
-    Only shared points and the points of `user_id` (the job owner) are read: another user's private point
-    never reaches the judge.
+    Only shared points are read, for the text and the quote alike: no private point of any user reaches the
+    judge or is stored in a match question, which every user who sees both concepts can read.
     """
     point = conn.execute(
         "SELECT answer, quote FROM kg_points "
         "WHERE concept_id = %s AND priority = 'core' AND merged_into IS NULL "
-        "AND (owner_user_id IS NULL OR owner_user_id = %s) ORDER BY id LIMIT 1",
-        (concept_id, user_id),
+        "AND owner_user_id IS NULL ORDER BY id LIMIT 1",
+        (concept_id,),
     ).fetchone()
     name = concept_name(conn, user_id, concept_id)
     return MatchSide(
