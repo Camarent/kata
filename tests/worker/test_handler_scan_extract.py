@@ -29,7 +29,7 @@ PAYLOAD = json.dumps(
     }
 )
 RELAY_PROMPT_MAX_BYTES = 3200  # bytes: size limit of the scan system prompt sent over the relay
-OUTPUT_META = {"engine": "local", "bad_lines": 0, "prompt_version": "scan-extract-2"}
+OUTPUT_META = {"engine": "local", "bad_lines": 0, "prompt_version": "scan-extract-3"}
 BLOCKS = [
     {
         "id": 1,
@@ -314,12 +314,12 @@ def test_scan_prompt_states_the_short_concept_name_rule() -> None:
 def test_scan_prompt_keeps_the_recall_rules_and_the_privacy_sentence() -> None:
     prompt = scan_handler.SCAN_SYSTEM_PROMPT
     assert "A block with no concept gets only its BLOCK line." not in prompt
+    assert ("A block with no concept still gets its CONTEXT, MENTIONED and EDGE lines.") in prompt
+    assert "Write a CONCEPT line for every concept" not in prompt
     assert (
-        "A block with no concept still gets its CONTEXT, MENTIONED and EDGE lines."
-    ) in prompt
-    assert (
-        "Write a CONCEPT line for every concept the block defines, explains, lists or compares, "
-        "including each type, part or step it explains, not only the main one."
+        "A concept is a named idea, method, thing or process that the block teaches and that a learner "
+        "would study by name; a property, term or detail of a concept is not its own concept, "
+        "write it as a POINT."
     ) in prompt
     assert (
         "Write a CONTEXT line for every such fact in the block, also when it belongs to no concept, "
@@ -485,7 +485,7 @@ GOLDEN_OUTPUT = (
     '"same_as": {"confidence": 0.9, "name": "Three-way handshake"}, "word": "SYN-ACK"}], "id": 1, "rows": []}, '
     '{"concepts": [{"candidates": ["Network bridge", "Bridge pattern"], '
     '"definition": "Joins two network segments.", "name": "Network bridge", "word": "Bridge"}], "id": 2, "rows": []}, '
-    '{"concepts": [], "id": 3, "rows": []}], "engine": "local", "prompt_version": "scan-extract-2"}'
+    '{"concepts": [], "id": 3, "rows": []}], "engine": "local", "prompt_version": "scan-extract-3"}'
 )
 
 
@@ -556,7 +556,7 @@ def test_garbage_first_reply_then_valid_retries_with_hint() -> None:
                 "blocks": BLOCKS,
                 "engine": "cloud",
                 "bad_lines": 0,
-                "prompt_version": "scan-extract-2",
+                "prompt_version": "scan-extract-3",
             },
         )
     ]
@@ -975,7 +975,7 @@ def test_scan_prompt_states_the_row_line_rules() -> None:
     assert "MENTIONED: <name>" in prompt
     assert "EDGE: <from> | <part of, requires, example of or related> | <to>" in prompt
     assert "TOPIC" not in prompt
-    assert scan_handler.PROMPT_VERSION == "scan-extract-2"
+    assert scan_handler.PROMPT_VERSION == "scan-extract-3"
 
 
 class RowsEcho(EchoProvider):
