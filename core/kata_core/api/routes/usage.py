@@ -5,7 +5,8 @@ The user id always comes from `current_user`, never from the body or the path.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from calendar import monthrange
+from datetime import UTC, date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response
@@ -13,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from kata_core.api.deps import Conn, current_user
 from kata_core.auth.service import UserContext
-from kata_core.storage.usage import add_usage, get_addon_usage, get_usage
+from kata_core.storage.usage import add_usage, get_addon_usage, get_addon_usage_between, get_usage
 
 router = APIRouter(prefix="/usage")
 
@@ -86,3 +87,34 @@ def read_usage(ctx: Caller, conn: Conn) -> UsageReadOut:
         )
     ]
     return UsageReadOut(day=today.isoformat(), micro_usd=micro_usd, calls=calls, addon=addon)
+
+
+class UsageMonthOut(BaseModel):
+    """GET /usage/month: the caller's add-on tokens by model over the current month (UTC)."""
+
+    month: str
+    addon: list[AddonModelUsageOut] = Field(default_factory=list)
+
+
+@router.get("/month", response_model=UsageMonthOut)
+def read_usage_month(ctx: Caller, conn: Conn) -> UsageMonthOut:
+    """The caller's add-on tokens by model for the current month (UTC), summed over its days.
+
+    Empty addon list when nothing is recorded this month.
+    """
+    today = datetime.now(UTC).date()
+    last_day = date(today.year, today.month, monthrange(today.year, today.month)[1])
+    addon = [
+        AddonModelUsageOut(
+            model=model,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            cache_creation_input_tokens=cache_creation,
+            cache_read_input_tokens=cache_read,
+            calls=addon_calls,
+        )
+        for model, input_tokens, output_tokens, cache_creation, cache_read, addon_calls in (
+            get_addon_usage_between(conn, ctx.user_id, today.replace(day=1), last_day)
+        )
+    ]
+    return UsageMonthOut(month=today.strftime("%Y-%m"), addon=addon)
