@@ -13,6 +13,7 @@ from kata_worker.core_client import CoreError
 from kata_worker.model_retry import ask_lines
 from kata_worker.providers.base import failure_detail, reason_code
 from kata_worker.reply_lines import PIPE, BadLine, require_fields, split_fields, tagged_lines
+from kata_worker.scan_call_log import CallLog
 
 if TYPE_CHECKING:
     from kata_worker.core_client import CoreClient, Job
@@ -188,10 +189,11 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
     and `unseen`: the ids of the chunks cut from the request, which the classifier never saw.
     """
     cap = int(worker_config().get("relay", "max_chunk_bytes"))
+    counted = CallLog(router)
     try:
         system, user, chunk_ids, unseen_ids = _request(job.payload, cap)
         asked = ask_lines(
-            router, SCAN_CLASS, system, user, _classification_parser(chunk_ids, unseen_ids)
+            counted, SCAN_CLASS, system, user, _classification_parser(chunk_ids, unseen_ids)
         )
     except CoreError:
         raise  # a ledger call failed inside the router: run_forever logs it and goes on
@@ -200,4 +202,4 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
         client.fail(job.id, reason_code(exc), failure_detail(exc))
         return
     log.info("job %s classified the scan by engine %s", job.id, asked.engine)
-    client.output(job.id, asked.value)
+    client.output(job.id, {**asked.value, "usage": counted.usage_rows()})

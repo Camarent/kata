@@ -51,6 +51,7 @@ class FakeClient:
     """Records the calls a handler makes on the core client."""
 
     outputs: list[tuple[int, dict[str, Any]]] = field(default_factory=list)
+    usages: list[tuple[int, Any]] = field(default_factory=list)
     failed: list[int] = field(default_factory=list)
     # Each fail call with its reason code and detail, in call order.
     fail_calls: list[tuple[int, str | None, list[dict[str, str]] | None]] = field(
@@ -58,7 +59,9 @@ class FakeClient:
     )
 
     def output(self, job_id: int, obj: dict[str, Any]) -> None:
-        self.outputs.append((job_id, obj))
+        """Record the output without its `usage`, which goes to `usages`."""
+        self.usages.append((job_id, obj.get("usage")))
+        self.outputs.append((job_id, {key: value for key, value in obj.items() if key != "usage"}))
 
     def fail(
         self, job_id: int, error: str | None = None, detail: list[dict[str, str]] | None = None
@@ -133,6 +136,17 @@ def test_scan_class_routes_local_first_and_mid_cloud_second() -> None:
     assert [tier.name for tier in chain] == ["kata-m", "mid"]
     assert [tier.engine for tier in chain] == ["local", "cloud"]
     assert _build(cfg).target_of(scan_handler.SCAN_CLASS) == "local"
+
+
+def test_output_posts_usage_row_per_call_with_no_reported_tokens() -> None:
+    local = FakeProvider(name="local", script=[_reply(BLOCKS)])
+    client = FakeClient()
+
+    scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
+
+    assert client.usages == [
+        (12, [{"model": "", "calls": 1, "input_tokens": 0, "output_tokens": 0}])
+    ]
 
 
 def test_success_posts_blocks_with_engine_and_sends_scan_prompt() -> None:

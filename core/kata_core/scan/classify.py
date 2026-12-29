@@ -16,6 +16,7 @@ import psycopg
 
 from kata_core.config import load_config
 from kata_core.jobs.queue import Job, store_output
+from kata_core.scan.usage import USAGE_KEY, well_formed_usage
 from kata_core.storage.page_scan import get_classification, put_classification
 from kata_core.storage.taxonomy import ensure_category, ensure_topic, list_visible_topics
 
@@ -57,6 +58,9 @@ def classify_output_hook(
         result["picks"] = output["picks"]
     if isinstance(output.get("unseen"), list):
         result["unseen"] = output["unseen"]
+    usage = well_formed_usage(output.get(USAGE_KEY))
+    if usage is not None:
+        result[USAGE_KEY] = usage
     if store_output(conn, job.id, job.user_id, result) is None:
         raise LookupError(f"job {job.id} of user {job.user_id} is not leased")
 
