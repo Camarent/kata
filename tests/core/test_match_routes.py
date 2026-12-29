@@ -257,3 +257,18 @@ def test_undo_of_another_users_merge_gives_404_and_keeps_the_merge(
 
 def test_no_token_gives_401(db: ScratchDatabase, client: TestClient) -> None:
     assert client.get("/v1/graph/match/questions").status_code == 401
+
+
+def test_another_users_rowless_private_concept_is_404_on_detail_and_calibration(
+    db: ScratchDatabase, client: TestClient
+) -> None:
+    ana_id, _ = bearer_and_user(db, "ana")
+    _, bob = bearer_and_user(db, "bob")
+    with db.connect() as conn:
+        topic = ensure_topic_path(conn, ["Biology"])
+        secret = create_concept(conn, topic, "Secret idea", ana_id)
+
+    detail = client.get(f"/v1/graph/concepts/{secret}", headers=bob)
+    assert detail.status_code == 404
+    calibration = client.post("/study/calibration", json={"concept_id": secret}, headers=bob)
+    assert calibration.status_code == 404

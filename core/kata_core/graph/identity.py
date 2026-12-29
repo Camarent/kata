@@ -26,7 +26,7 @@ from kata_core.storage.concept_merges import (
 from kata_core.storage.concept_merges import (
     undo_merge as study_undo_merge,
 )
-from kata_core.storage.concepts import concept_is_ignored
+from kata_core.storage.concepts import concept_is_ignored, concept_visible
 from kata_core.storage.taxonomy import ensure_category, ensure_topic, find_category
 
 # A point is visible to `user_id` when it is shared or owned by that user. Shared by the point reads.
@@ -58,9 +58,8 @@ def member_concepts_sql(ref: str) -> str:
 
 
 def concept_exists(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> bool:
-    """Return True when `concept_id` is a concept row."""
-    row = conn.execute("SELECT 1 FROM concepts WHERE id = %s", (concept_id,)).fetchone()
-    return row is not None
+    """Return True when `concept_id` is a concept row visible to `user_id`."""
+    return concept_visible(conn, user_id, concept_id)
 
 
 def concept_name(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> str:
