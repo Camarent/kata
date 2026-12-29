@@ -363,13 +363,15 @@ def test_one_match_job_per_stored_concept(conn: psycopg.Connection[Any]) -> None
     assert len(output["match_job_ids"]) == 2
 
 
-def test_public_rows_have_no_owner_and_private_rows_have_the_user(
+def test_public_context_has_no_owner_and_public_point_on_an_owned_concept_has_the_user(
     conn: psycopg.Connection[Any],
 ) -> None:
     alice = _user(conn, "rows-scope")
     area, topic = _shared_topic(conn)
+    # The scan resolves "Mitosis" to a concept alice owns, so a public point on it belongs to alice.
+    # Its quote differs from the private point's: points with one quote merge.
     rows = [
-        _point(question="Q public", scope="public"),
+        _point(question="Q public", scope="public", quote="identical daughter cells"),
         _point(question="Q private"),
         {
             "kind": "context",
@@ -388,7 +390,7 @@ def test_public_rows_have_no_owner_and_private_rows_have_the_user(
     ]
     _run(conn, alice, _payload(area, topic), _worker([_concept("Mitosis", "Mitosis")], rows))
     points = conn.execute("SELECT question, owner_user_id FROM kg_points").fetchall()
-    assert dict(points) == {"Q public": None, "Q private": alice}
+    assert dict(points) == {"Q public": alice, "Q private": alice}
     contexts = conn.execute("SELECT text, owner_user_id FROM kg_contexts").fetchall()
     assert dict(contexts) == {"Ctx public": None, "Ctx private": alice}
 
