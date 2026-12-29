@@ -141,10 +141,12 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
   };
   const handlers = buildPanelHandlers({ api, state, tokens, bearer, draw, send, examMode, localModel, cloudKey, settingsPages, startCoursePoll: () => courseRefresh.start(), ...(link === undefined ? {} : { onRetry: link.run }) });
 
-  // Chunk progress of a running scan updates the strip on the Scan tab as each event arrives.
+  // Chunk progress of a running scan updates the strip on the Scan tab as each event arrives; after each
+  // done chunk the stored page rows reload through the scan handlers' coalescing loader.
   api.runtime.onMessage?.addListener((message) => {
     if (!isScanProgressMessage(message)) return;
     applyScanProgress(state, message);
+    void handlers.onScanProgress?.(message);
     draw();
   });
 

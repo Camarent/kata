@@ -19,6 +19,7 @@ import pytest
 from kata_core.config import Config, load_config
 from kata_core.relay import service as relay_service
 from kata_core.study.explain_back import WRONG_FACT, WRONG_MISSING
+from support.concepts import seed_concept
 from support.oidc import FAKE_PREFIX
 
 WORKER_USER = "worker"
@@ -138,23 +139,21 @@ def _auth(token: str) -> dict[str, str]:
 
 
 def _seed_concept(db: Any, name: str, points: list[tuple[str, str, str]]) -> tuple[int, list[int]]:
-    """Insert one concept with shared core points (question, answer, quote); return the concept and point ids."""
+    """Seed one concept of the learner with shared core points (question, answer, quote); return the concept and point ids."""
     with db.connect(autocommit=True) as conn:
-        concept = conn.execute(
-            "INSERT INTO kg_concepts (name, norm_name) VALUES (%s, %s) RETURNING id",
-            (name, name.lower()),
-        ).fetchone()
-        assert concept is not None
+        user = conn.execute("SELECT id FROM users WHERE name = %s", (USER,)).fetchone()
+        assert user is not None
+        concept_id = seed_concept(conn, name, int(user[0]))
         point_ids: list[int] = []
         for index, (question, answer, quote) in enumerate(points):
             row = conn.execute(
                 "INSERT INTO kg_points (concept_id, question, answer, quote, priority, qtype, identity_key) "
                 "VALUES (%s, %s, %s, %s, 'core', 'recall', %s) RETURNING id",
-                (concept[0], question, answer, quote, f"{POINT_IDENTITY_PREFIX}-{name}-{index}"),
+                (concept_id, question, answer, quote, f"{POINT_IDENTITY_PREFIX}-{name}-{index}"),
             ).fetchone()
             assert row is not None
             point_ids.append(int(row[0]))
-    return int(concept[0]), point_ids
+    return concept_id, point_ids
 
 
 def _meet(db: Any, user_name: str, point_id: int) -> None:

@@ -1,11 +1,7 @@
-"""Graph merges (D53 shape): a merged concept, point or topic points at a canonical row via merged_into.
+"""Concept merges on the graph: record, undo and read them per user, over concept_merges.
 
-A merge moves and deletes nothing: it sets `merged_into` on the loser, inserts one `kg_merges` row and
-one `kg_versions` merge row. Undo clears `merged_into`, sets `undone_at` and writes an undo version row.
-Refusals raise ValueError before any write.
-
-`match_apply.apply_answer` is the production caller of merge; the match route is the caller of undo_merge.
-Only canonical_of is read in production, by the graph reads module.
+Merge and undo take the acting user and write a version row on the merged concept; the list and
+get reads only. The storage rows live in storage/concept_merges.py; this module adds the version rows.
 """
 
 from __future__ import annotations
@@ -13,40 +9,18 @@ from __future__ import annotations
 from typing import Any
 
 import psycopg
-from psycopg import sql
 
 from kata_core.graph.versions import Entity, write_version
-
-_TABLES: dict[str, str] = {"concept": "kg_concepts", "point": "kg_points", "topic": "kg_topics"}
-
-
-def _table(entity: str) -> str:
-    try:
-        return _TABLES[entity]
-    except KeyError:
-        raise ValueError(
-            f"unknown graph entity {entity!r}; expected concept, point or topic"
-        ) from None
+from kata_core.storage.concept_merges import (
+    record_merge as study_record_merge,
+)
+from kata_core.storage.concept_merges import (
+    undo_merge as study_undo_merge,
+)
 
 
-def _merged_into(conn: psycopg.Connection[Any], table: str, entity_id: int) -> int | None:
-    row = conn.execute(
-        sql.SQL("SELECT merged_into FROM {} WHERE id = %s").format(sql.Identifier(table)),
-        (entity_id,),
-    ).fetchone()
-    if row is None:
-        raise LookupError(f"{table} row {entity_id} does not exist")
-    return None if row[0] is None else int(row[0])
-
-
-def _set_merged_into(
-    conn: psycopg.Connection[Any], table: str, entity_id: int, target: int | None
-) -> None:
-    conn.execute(
-        sql.SQL("UPDATE {} SET merged_into = %s WHERE id = %s").format(sql.Identifier(table)),
-        (target, entity_id),
-    )
-
+# Score recorded for an explicit merge: the full score.
+MERGE_SCORE_FULL = 1.0
 
 def merge(
     conn: psycopg.Connection[Any],
@@ -59,90 +33,131 @@ def merge(
     model: str | None = None,
     prompt_version: str | None = None,
 ) -> int:
-    """Merge `merged_id` into `canonical_id` and return the kg_merges id.
+    """Merge concept `merged_id` into `canonical_id` for `actor_user_id` and return the merge id.
 
-    `quote`, `model` and `prompt_version` record the answer that made the merge; None stores NULL.
-    Raises ValueError when the ids are equal, the canonical row is itself merged, or the merged row
-    already has an active merge. Raises LookupError when a row does not exist. No row changes on error.
+    The merge is recorded through record_merge per user, which stores `quote`, `model` and
+    `prompt_version`. Raises ValueError when the ids are equal, the concepts are not visible to
+    the actor, or a merge rule refuses; LookupError when a concept is not visible. No row changes
+    on error.
     """
-    table = _table(entity)
-    if canonical_id == merged_id:
-        raise ValueError(f"cannot merge {entity} {merged_id} into itself")
-    canonical_target = _merged_into(conn, table, canonical_id)
-    if canonical_target is not None:
+    if entity != "concept":
+        raise ValueError(f"unknown graph entity {entity!r}; only per-user concept merges remain")
+    if actor_user_id is None:
         raise ValueError(
-            f"{entity} {canonical_id} is merged into {canonical_target}; merge into its canonical row"
+            "a concept merge needs the user it is recorded for; actor_user_id is required"
         )
-    if _merged_into(conn, table, merged_id) is not None:
-        raise ValueError(f"{entity} {merged_id} already has an active merge; undo it first")
-    # Two concurrent merges of one loser: the partial unique index kg_merges_active_idx
-    # (migration 0033_kata_graph.sql, WHERE undone_at IS NULL) rejects the second INSERT.
-    try:
-        with conn.transaction():
-            row = conn.execute(
-                "INSERT INTO kg_merges (entity, canonical_id, merged_id, quote, model, prompt_version) "
-                "VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
-                (entity, canonical_id, merged_id, quote, model, prompt_version),
-            ).fetchone()
-    except psycopg.errors.UniqueViolation as err:
-        raise ValueError(
-            f"{entity} {merged_id} already has an active merge; undo it first"
-        ) from err
-    if row is None:
-        raise RuntimeError("merge: INSERT ... RETURNING id returned no row")
-    _set_merged_into(conn, table, merged_id, canonical_id)
+    merge_id = study_record_merge(
+        conn,
+        actor_user_id,
+        canonical_id,
+        merged_id,
+        MERGE_SCORE_FULL,
+        quote=quote,
+        model=model,
+        prompt_version=prompt_version,
+    )
     write_version(
         conn,
-        entity,
+        "concept",
         merged_id,
         "merge",
-        {"merged_into": None},
-        {"merged_into": canonical_id},
+        None,
+        {"canonical_id": canonical_id},
         actor_user_id=actor_user_id,
     )
-    return int(row[0])
+    return merge_id
 
 
 def undo_merge(
     conn: psycopg.Connection[Any], entity: Entity, merge_id: int, actor_user_id: int | None
 ) -> None:
-    """Undo merge `merge_id`: clear merged_into, set undone_at, write an undo version row. Idempotent.
+    """Undo merge `merge_id` of `actor_user_id`: set undone_at and reject the pair. Idempotent.
 
-    Raises LookupError when no merge of `entity` has `merge_id`.
+    Raises LookupError when no merge of `entity` has `merge_id` for that user.
     """
-    table = _table(entity)
-    row = conn.execute(
-        "SELECT canonical_id, merged_id, undone_at FROM kg_merges WHERE id = %s AND entity = %s",
-        (merge_id, entity),
-    ).fetchone()
-    if row is None:
+    if entity != "concept":
+        raise ValueError(f"unknown graph entity {entity!r}; only per-user concept merges remain")
+    if actor_user_id is None:
+        raise ValueError("undoing a concept merge needs the user it belongs to")
+    record = get_concept_merge(conn, actor_user_id, merge_id)
+    if record is None:
         raise LookupError(f"merge {merge_id} of {entity} does not exist")
-    canonical_id, merged_id, undone_at = int(row[0]), int(row[1]), row[2]
-    if undone_at is not None:
+    if record["undone"]:
         return
-    conn.execute("UPDATE kg_merges SET undone_at = now() WHERE id = %s", (merge_id,))
-    _set_merged_into(conn, table, merged_id, None)
+    study_undo_merge(conn, actor_user_id, merge_id)
     write_version(
-        conn,
-        entity,
-        merged_id,
-        "undo",
-        {"merged_into": canonical_id},
-        {"merged_into": None},
-        actor_user_id=actor_user_id,
+        conn, "concept", record["merged_id"], "undo", None, None, actor_user_id=actor_user_id
     )
 
 
-def canonical_of(conn: psycopg.Connection[Any], entity: Entity, entity_id: int) -> int:
-    """Follow merged_into from `entity_id` to the canonical row. Raises RuntimeError on a cycle."""
-    table = _table(entity)
-    seen = {entity_id}
-    current = entity_id
-    while True:
-        target = _merged_into(conn, table, current)
-        if target is None:
-            return current
-        if target in seen:
-            raise RuntimeError(f"{entity} merge cycle through {entity} {target}")
-        seen.add(target)
-        current = target
+def merge_concepts(
+    conn: psycopg.Connection[Any],
+    user_id: int | None,
+    canonical: int,
+    merged: int,
+    *,
+    quote: str | None = None,
+    model: str | None = None,
+    prompt_version: str | None = None,
+) -> int:
+    """Merge concept `merged` into `canonical` for `user_id` and return the merge id. Refusals as in `merge`.
+
+    `user_id` is the user the merge is recorded for and the actor on the version row. The answer
+    fields store NULL when None.
+    """
+    return merge(
+        conn,
+        "concept",
+        canonical,
+        merged,
+        user_id,
+        quote=quote,
+        model=model,
+        prompt_version=prompt_version,
+    )
+
+
+def undo_concept_merge(conn: psycopg.Connection[Any], user_id: int, merge_id: int) -> None:
+    """Undo concept merge `merge_id` of `user_id`. Idempotent.
+
+    Raises LookupError when no concept merge of that user has `merge_id`.
+    """
+    undo_merge(conn, "concept", merge_id, user_id)
+
+
+def list_concept_merges(
+    conn: psycopg.Connection[Any], user_id: int, concept_id: int
+) -> list[dict[str, Any]]:
+    """Return every concept merge of `user_id` that touches `concept_id`, active or undone, newest first."""
+    rows = conn.execute(
+        "SELECT id, canonical_id, merged_id, quote, model, prompt_version, undone_at "
+        "FROM concept_merges WHERE user_id = %s AND (canonical_id = %s OR merged_id = %s) "
+        "ORDER BY id DESC",
+        (user_id, concept_id, concept_id),
+    ).fetchall()
+    return [_merge_row(row) for row in rows]
+
+
+def get_concept_merge(
+    conn: psycopg.Connection[Any], user_id: int, merge_id: int
+) -> dict[str, Any] | None:
+    """Return the concept merge `merge_id` of `user_id`, or None when that user has no such merge."""
+    row = conn.execute(
+        "SELECT id, canonical_id, merged_id, quote, model, prompt_version, undone_at "
+        "FROM concept_merges WHERE user_id = %s AND id = %s",
+        (user_id, merge_id),
+    ).fetchone()
+    return None if row is None else _merge_row(row)
+
+
+def _merge_row(row: tuple[Any, ...]) -> dict[str, Any]:
+    merge_id, canonical_id_, merged_id, quote, model, prompt_version, undone_at = row
+    return {
+        "id": int(merge_id),
+        "canonical_id": int(canonical_id_),
+        "merged_id": int(merged_id),
+        "quote": quote,
+        "model": model,
+        "prompt_version": prompt_version,
+        "undone": undone_at is not None,
+    }

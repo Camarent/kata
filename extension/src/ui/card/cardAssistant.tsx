@@ -13,7 +13,7 @@ import {
   type CalibrationApi,
   type StudyConceptInput,
 } from "./cardCalibrate";
-import type { StudyConceptId } from "../../studyConcept";
+import type { StudyConceptId } from "../../studyConceptId";
 import { CardDaily, type DailyApi } from "./cardDaily";
 import { CardExplainBack, type ExplainBackApi, type ExplainBackTarget } from "./cardExplainBack";
 import { CardStudyQuiz, type StudyQuizApi } from "./cardStudyQuiz";

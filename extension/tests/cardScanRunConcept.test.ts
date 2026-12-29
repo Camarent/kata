@@ -22,12 +22,6 @@ function depsWith(replies: unknown[]): ScanRunDeps {
     sendMessage: (message: { type: string }): Promise<unknown> => {
       if (message.type === "panel:scanCancel")
         return Promise.resolve(undefined);
-      // The study match of the page: one match for any names; the scan tests read the match, not its lookup.
-      if (message.type === "panel:studyConcept")
-        return Promise.resolve({
-          ok: true,
-          data: { status: "match", conceptId: 7 },
-        });
       return Promise.resolve(queue.shift());
     },
   };

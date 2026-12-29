@@ -1,16 +1,13 @@
-"""Parse the scan output format (D10): one tagged line per item, turned into JSON-ready rows.
+"""Row parsers for the scan output format (D10): the body of one POINT, CONTEXT, MENTIONED or EDGE line
+becomes a JSON-ready row.
 
-Pure: no I/O and no kata_core import. A malformed line is dropped and counted in bad_lines;
-syntax never fails a job. Prose lines and code fences are skipped without being counted.
+Pure: no I/O and no kata_core import. A parser raises BadLine for a malformed body; the caller drops and
+counts that line.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from dataclasses import dataclass, field
-from typing import TypedDict
-
-from kata_worker.reply_lines import PIPE, BadLine, require_fields, split_fields, tagged_lines
+from kata_worker.reply_lines import PIPE, BadLine, require_fields, split_fields
 
 Row = dict[str, object]
 
@@ -24,23 +21,6 @@ DEFAULT_TYPE = "recall"
 DEFAULT_SCOPE = "private"
 POINT_KEYS = ("type", "claim", "scope")
 CONTEXT_KEYS = ("scope",)
-
-
-class ScanParse(TypedDict):
-    """The parsed page: rows in file order, and how many lines were dropped."""
-
-    rows: list[Row]
-    bad_lines: int
-
-
-@dataclass
-class _Scan:
-    """Parser state carried from one line to the next."""
-
-    topic: list[str] | None = None
-    concept: str | None = None
-    rows: list[Row] = field(default_factory=list)
-    bad_lines: int = 0
 
 
 def _keyed(part: str, allowed: tuple[str, ...]) -> tuple[str, str]:
@@ -67,23 +47,9 @@ def _scope(value: str) -> str:
     return value if value in SCOPES else DEFAULT_SCOPE
 
 
-def _topic(body: str, state: _Scan) -> Row:
-    path = [segment.strip() for segment in body.split(">")]
-    if "" in path:
-        raise BadLine
-    state.topic = path
-    state.concept = None
-    return {"kind": "topic", "path": path}
-
-
-def _concept(body: str, state: _Scan) -> Row:
-    name = require_fields(body, 1, PIPE)[0]
-    state.concept = name
-    return {"kind": "concept", "name": name, "topic": state.topic}
-
-
-def _point(body: str, state: _Scan) -> Row:
-    if state.concept is None:
+def parse_point(body: str, concept: str | None) -> Row:
+    """Parse the body of a POINT line under `concept`; raise BadLine when there is no concept or a field is bad."""
+    if concept is None:
         raise BadLine
     parts = split_fields(body, PIPE)
     if len(parts) < 4 or "" in parts:
@@ -112,7 +78,7 @@ def _point(body: str, state: _Scan) -> Row:
             scope = _scope(value)
     return {
         "kind": "point",
-        "concept": state.concept,
+        "concept": concept,
         "question": question,
         "answer": answer,
         "quote": quote,
@@ -123,7 +89,8 @@ def _point(body: str, state: _Scan) -> Row:
     }
 
 
-def _context(body: str, state: _Scan) -> Row:
+def parse_context(body: str, concept: str | None, topic: list[str] | None) -> Row:
+    """Parse the body of a CONTEXT line under `concept` and `topic`; raise BadLine on a bad field."""
     parts = split_fields(body, PIPE)
     if len(parts) > 2 or "" in parts:
         raise BadLine
@@ -134,45 +101,21 @@ def _context(body: str, state: _Scan) -> Row:
     return {
         "kind": "context",
         "text": parts[0],
-        "concept": state.concept,
-        "topic": state.topic,
+        "concept": concept,
+        "topic": topic,
         "scope": scope,
     }
 
 
-def _mentioned(body: str, _state: _Scan) -> Row:
+def parse_mentioned(body: str) -> Row:
+    """Parse the body of a MENTIONED line; raise BadLine when the name is empty."""
     return {"kind": "mentioned", "name": require_fields(body, 1, PIPE)[0]}
 
 
-def _edge(body: str, _state: _Scan) -> Row:
+def parse_edge(body: str) -> Row:
+    """Parse the body of an EDGE line `from | relation | to`; raise BadLine on a bad field or relation."""
     parts = require_fields(body, 3, PIPE)
     relation = RELATION_ALIASES.get(parts[1], parts[1])
     if relation not in RELATIONS:
         raise BadLine
     return {"kind": "edge", "from": parts[0], "relation": relation, "to": parts[2]}
-
-
-HANDLERS: dict[str, Callable[[str, _Scan], Row]] = {
-    "TOPIC": _topic,
-    "CONCEPT": _concept,
-    "POINT": _point,
-    "CONTEXT": _context,
-    "MENTIONED": _mentioned,
-    "EDGE": _edge,
-}
-
-
-def parse_scan(text: str) -> ScanParse:
-    """Parse the model's line-format output. Unknown or prose lines are skipped, not counted."""
-    state = _Scan()
-    for tag, body in tagged_lines(text):
-        handler = HANDLERS.get(tag)
-        if handler is None:
-            continue
-        try:
-            row = handler(body, state)
-        except BadLine:
-            state.bad_lines += 1
-            continue
-        state.rows.append(row)
-    return {"rows": state.rows, "bad_lines": state.bad_lines}

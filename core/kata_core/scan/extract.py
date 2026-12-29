@@ -16,15 +16,17 @@ from typing import Any
 import psycopg
 
 from kata_core.config import load_config
+from kata_core.graph.scan_rows import check_row, lock_user_scan, part_match_limit
 from kata_core.jobs.queue import Job, store_output
 from kata_core.scan.auto_merge import maybe_merge
 from kata_core.scan.resolve import ResolvedItem, is_ignored, resolve_item
+from kata_core.scan.study_store import BlockRows, StudyTotals, store_study_rows
 from kata_core.scan.teachable import teachable
 from kata_core.storage.concept_merges import active_merges_of, canonical_of, effective_state
 from kata_core.storage.concept_rank import UNMARKED
 from kata_core.storage.concepts import concept_definition, concept_label
 from kata_core.storage.scan_blocks import page_block_words, remember_block_concepts
-from kata_core.storage.taxonomy import topic_visible
+from kata_core.storage.taxonomy import topic_area_label, topic_visible
 
 # Keys the worker posts beside the blocks; copied to the rewritten output unchanged when present.
 PASS_THROUGH_KEYS = ("engine",)
@@ -44,52 +46,123 @@ def extract_output_hook(
     job: Job,
     output: dict[str, Any],
 ) -> None:
-    """Resolve a `scan.extract` output to the owner's topic, and rewrite the job output."""
-    area_id, topic_id, page_key, blocks = _extract_payload(job)
-    if not topic_visible(conn, job.user_id, topic_id):
-        raise LookupError(f"topic {topic_id} is not visible to user {job.user_id}")
+    """Resolve a `scan.extract` output to the owner's topic, store its study rows, and rewrite the job
+    output. The user's scan lock is taken first, before any concept is resolved. A malformed payload
+    or output raises ValueError and stores nothing. The block limit is checked before the topic, so a
+    payload with too many blocks and an invisible topic raises ValueError, not LookupError."""
+    payload = _extract_payload(job)
     cfg = load_config()
     max_blocks = int(cfg.get("scan", "max_blocks_per_job"))
-    if len(blocks) > max_blocks:
-        raise ValueError(f"job {job.id} has {len(blocks)} blocks, the limit is {max_blocks}")
+    if len(payload.blocks) > max_blocks:
+        raise ValueError(
+            f"job {job.id} has {len(payload.blocks)} blocks, the limit is {max_blocks}"
+        )
     min_chars = int(cfg.get("scan", "min_block_chars"))
     threshold = float(cfg.get("scan", "alias_merge_threshold"))
     concepts_by_block = _concepts_by_block(output)
     bad_lines = _bad_lines(output)
+    storing = _is_storing(output)
+    rows_by_block = _rows_by_block(output) if storing else {}
+    meta = _study_meta(output) if storing else None
 
-    result_blocks: list[dict[str, Any]] = []
-    for block in blocks:
-        ok, reason = teachable(block.text, min_chars)
-        if not ok:
-            result_blocks.append({"blockId": block.id, "skipped": reason, "concepts": []})
-            continue
-        worker_concepts = concepts_by_block.get(block.id, [])
-        remembered = _remembered_words(conn, job.user_id, page_key, block.block_hash)
-        concepts = _block_concepts(
+    with conn.transaction():
+        lock_user_scan(conn, job.user_id)
+        if not topic_visible(conn, job.user_id, payload.topic_id):
+            raise LookupError(f"topic {payload.topic_id} is not visible to user {job.user_id}")
+        result_blocks: list[dict[str, Any]] = []
+        study_blocks: list[BlockRows] = []
+        for block in payload.blocks:
+            ok, reason = teachable(block.text, min_chars)
+            if not ok:
+                result_blocks.append({"blockId": block.id, "skipped": reason, "concepts": []})
+                continue
+            worker_concepts = concepts_by_block.get(block.id, [])
+            remembered = _remembered_words(conn, job.user_id, payload.page_key, block.block_hash)
+            concepts = _block_concepts(
+                conn,
+                job.user_id,
+                payload.topic_id,
+                payload.page_key,
+                block,
+                worker_concepts,
+                threshold,
+                remembered,
+            )
+            entry: dict[str, Any] = {"blockId": block.id, "concepts": concepts}
+            if not worker_concepts and not remembered and bad_lines == 0:
+                entry["noConcepts"] = True
+            result_blocks.append(entry)
+            study_blocks.append(BlockRows(block.text, concepts, rows_by_block.get(block.id, [])))
+        result: dict[str, Any] = {
+            "areaId": payload.area_id,
+            "topicId": payload.topic_id,
+            "blocks": result_blocks,
+            "bad_lines": bad_lines,
+        }
+        if meta is not None:
+            part_limit = part_match_limit(
+                {"part": payload.part}, int(cfg.get("scan", "max_match_jobs_per_scan"))
+            )
+            result.update(
+                _store_study(conn, job, payload, study_blocks, part_limit, meta, bad_lines)
+            )
+        for key in PASS_THROUGH_KEYS:
+            if key in output:
+                result[key] = output[key]
+        if store_output(conn, job.id, job.user_id, result) is None:
+            raise LookupError(f"job {job.id} of user {job.user_id} is not leased")
+
+
+def _is_storing(output: dict[str, Any]) -> bool:
+    """A worker reply with a prompt_version (every current worker) stores its rows. An older reply
+    without one keeps its output as before and stores nothing."""
+    return "prompt_version" in output
+
+
+def _study_meta(output: dict[str, Any]) -> tuple[str, str]:
+    """The model name and prompt version of a storing reply. Raises ValueError when either is not text."""
+    engine, prompt_version = output.get("engine"), output.get("prompt_version")
+    if not isinstance(engine, str) or not isinstance(prompt_version, str):
+        raise ValueError("scan extract output needs engine and prompt_version as text")  # noqa: TRY004 - the spec pins ValueError, not TypeError
+    return engine, prompt_version
+
+
+def _store_study(
+    conn: psycopg.Connection[Any],
+    job: Job,
+    payload: _Payload,
+    study_blocks: list[BlockRows],
+    part_limit: int,
+    meta: tuple[str, str],
+    bad_lines: int,
+) -> dict[str, Any]:
+    """Store the study rows of the part and return the output keys they add. `bad_lines` is the count
+    the worker reply already carries; the returned `bad_lines` adds the rows rolled back here. Without a
+    page key no study row is stored: the counts stay zero and no match job is queued."""
+    engine, prompt_version = meta
+    totals = StudyTotals()
+    if payload.page_key is not None:
+        if topic_area_label(conn, payload.topic_id) is None:
+            raise LookupError(f"topic {payload.topic_id} does not exist")
+        totals = store_study_rows(
             conn,
             job.user_id,
-            topic_id,
-            page_key,
-            block,
-            worker_concepts,
-            threshold,
-            remembered,
+            {"page_key": payload.page_key, "url": payload.url, "title": payload.title},
+            study_blocks,
+            topic_id=payload.topic_id,
+            model=engine,
+            prompt_version=prompt_version,
+            match_limit=part_limit,
         )
-        entry: dict[str, Any] = {"blockId": block.id, "concepts": concepts}
-        if not worker_concepts and not remembered and bad_lines == 0:
-            entry["noConcepts"] = True
-        result_blocks.append(entry)
-    result: dict[str, Any] = {
-        "areaId": area_id,
-        "topicId": topic_id,
-        "blocks": result_blocks,
-        "bad_lines": bad_lines,
+    return {
+        "prompt_version": prompt_version,
+        "quote_missing": totals.quote_missing,
+        "points_waiting": totals.points_waiting,
+        "edge_missing": totals.edge_missing,
+        "edges_dropped": totals.edges_dropped,
+        "bad_lines": bad_lines + totals.bad_lines,
+        "match_job_ids": totals.match_job_ids,
     }
-    for key in PASS_THROUGH_KEYS:
-        if key in output:
-            result[key] = output[key]
-    if store_output(conn, job.id, job.user_id, result) is None:
-        raise LookupError(f"job {job.id} of user {job.user_id} is not leased")
 
 
 def _block_concepts(
@@ -229,9 +302,37 @@ def remembered_outputs(
     ]
 
 
-def _extract_payload(job: Job) -> tuple[int, int, str | None, list[_Block]]:
-    """Read `{"area_id": n, "topic_id": n, "page_key": s?, "blocks": [{"id": n, "text": s, "block_hash": s?}]}`
-    from the job payload. `page_key` and `block_hash` are optional: older clients omit them."""
+@dataclass(frozen=True, slots=True)
+class _Payload:
+    """The checked job payload: the owner's area and topic, the page and its optional part, the blocks."""
+
+    area_id: int
+    topic_id: int
+    page_key: str | None
+    url: str
+    title: str
+    part: dict[str, Any] | None
+    blocks: list[_Block]
+
+
+def _rows_by_block(output: dict[str, Any]) -> dict[int, list[dict[str, Any]]]:
+    """Index the rows of each block of the worker's reply. A block without `rows` has none. Every row
+    is checked here, before anything is stored: a malformed row raises ValueError."""
+    by_block: dict[int, list[dict[str, Any]]] = {}
+    for entry in output.get("blocks", []):
+        rows = entry.get("rows", [])
+        if not isinstance(rows, list):
+            raise ValueError("every block in scan extract output needs a rows list when present")  # noqa: TRY004 - the spec pins ValueError, not TypeError
+        for row in rows:
+            check_row(row)
+        by_block[entry["id"]] = rows
+    return by_block
+
+
+def _extract_payload(job: Job) -> _Payload:
+    """Read `{"area_id": n, "topic_id": n, "page_key": s?, "url": s?, "title": s?, "part": {index, total}?,
+    "blocks": [{"id": n, "text": s, "block_hash": s?}]}` from the job payload. Optional fields default:
+    `url` to the page key, `title` to empty, `part` to one part. A bad part raises ValueError."""
     payload = json.loads(job.payload)
     if not isinstance(payload, dict):
         # Task spec: every bad payload or output is a ValueError, so the route answers one error kind.
@@ -242,9 +343,37 @@ def _extract_payload(job: Job) -> tuple[int, int, str | None, list[_Block]]:
     area_id, topic_id, raw = payload.get("area_id"), payload.get("topic_id"), payload.get("blocks")
     if type(area_id) is not int or type(topic_id) is not int or not isinstance(raw, list):
         raise ValueError(f"job {job.id}: payload needs area_id, topic_id and blocks")
+    page_key, url, title = _page_texts(job, payload)
+    part = payload.get("part")
+    if part is not None:
+        part_match_limit({"part": part}, 0)  # raises ValueError on a bad part
+    return _Payload(
+        area_id=area_id,
+        topic_id=topic_id,
+        page_key=page_key,
+        url=(page_key or "") if url is None else url,
+        title="" if title is None else title,
+        part=part,
+        blocks=_payload_blocks(job, raw),
+    )
+
+
+def _page_texts(job: Job, payload: dict[str, Any]) -> tuple[str | None, str | None, str | None]:
+    """Check the optional page texts: page_key, url and title must be text when present. Returns page_key,
+    url and title as the payload holds them (None when absent)."""
     page_key = payload.get("page_key")
     if page_key is not None and not isinstance(page_key, str):
         raise ValueError(f"job {job.id}: page_key must be text when present")
+    url, title = payload.get("url"), payload.get("title")
+    if (url is not None and not isinstance(url, str)) or (
+        title is not None and not isinstance(title, str)
+    ):
+        raise ValueError(f"job {job.id}: url and title must be text when present")
+    return page_key, url, title
+
+
+def _payload_blocks(job: Job, raw: list[Any]) -> list[_Block]:
+    """Check each block of the payload list: an integer id, a text, an optional text block_hash."""
     blocks: list[_Block] = []
     for entry in raw:
         if not isinstance(entry, dict) or type(entry.get("id")) is not int:
@@ -256,7 +385,7 @@ def _extract_payload(job: Job) -> tuple[int, int, str | None, list[_Block]]:
         if block_hash is not None and not isinstance(block_hash, str):
             raise ValueError(f"job {job.id}: block_hash must be text when present")
         blocks.append(_Block(entry["id"], entry["text"], block_hash))
-    return area_id, topic_id, page_key, blocks
+    return blocks
 
 
 def _concepts_by_block(output: dict[str, Any]) -> dict[int, list[dict[str, Any]]]:

@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ScanGraphInput } from "../src/coreClientGraph";
 import type { PageRefusal, PanelReply } from "../src/messages";
 import { failureMessage, hasFailureCopy, leftOutText, refusalText } from "../src/ui/failureMessages";
 import { renderScanStrip, type ScanStripChunk } from "../src/ui/panel/scanStrip";
@@ -15,11 +14,6 @@ const NO_LEFT_OUT: ScanLeftOut = { secretBlocks: 0, badLines: 0, unseen: 0, notP
 function strip(overrides: Partial<Parameters<typeof renderScanStrip>[0]> = {}): HTMLElement {
   const chunks: ScanStripChunk[] = [{ chunkId: 0, state: "done", position: 1, total: 1 }];
   return renderScanStrip({ running: false, chunks, onStop: vi.fn(), onRetryChunk: vi.fn(), ...overrides });
-}
-
-/** One failed graph part of a three-part page, the same shape the graph read keeps. */
-function graphPart(partIndex: number): ScanGraphInput {
-  return { pageKey: "https://example.test/a", url: "https://example.test/a", title: "A", text: "t", partIndex, partTotal: 3 };
 }
 
 describe("refusal text", () => {
@@ -108,24 +102,6 @@ describe("scan strip left-out lines", () => {
   it("draws no left-out line when every count is zero or the scan left nothing out", () => {
     expect(strip({ leftOut: NO_LEFT_OUT }).querySelectorAll(".scan-left-out")).toHaveLength(0);
     expect(strip().querySelectorAll(".scan-left-out")).toHaveLength(0);
-  });
-});
-
-describe("failed graph part rows", () => {
-  it("shows a row with Retry for each failed part, and Retry calls the handler with that part's index only", () => {
-    const onGraphPartRetry = vi.fn();
-    const wrap = strip({ graphPartFailures: [graphPart(0), graphPart(2)], onGraphPartRetry });
-    const rows = wrap.querySelectorAll("li.scan-failed-chunk");
-    expect(rows).toHaveLength(2);
-    expect(rows[1]?.textContent).toContain("Page graph part 3 of 3");
-    rows[1]?.querySelector("button")?.click();
-    expect(onGraphPartRetry).toHaveBeenCalledTimes(1);
-    expect(onGraphPartRetry).toHaveBeenCalledWith(2);
-  });
-
-  it("draws no graph part row without a Retry handler", () => {
-    const wrap = strip({ graphPartFailures: [graphPart(0)] });
-    expect(wrap.querySelectorAll("li.scan-failed-chunk")).toHaveLength(0);
   });
 });
 

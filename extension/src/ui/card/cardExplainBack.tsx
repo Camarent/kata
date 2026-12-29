@@ -7,7 +7,7 @@ import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 import { ExplainBackTurn, type ExplainBackGrade } from "../studyTurns";
 import type { StudyConceptInput } from "./cardCalibrate";
-import type { StudyConceptId } from "../../studyConcept";
+import type { StudyConceptId } from "../../studyConceptId";
 import type {
   StudyExplainIn,
   StudyExplainQueuedOut,

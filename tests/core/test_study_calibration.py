@@ -24,14 +24,27 @@ from kata_core.study.calibration import (
     record_answer,
     start_probe,
 )
+from kata_core.storage.users import create_user
 from kata_core.study.known import get_known, set_known
+from support.concepts import mark_merged, seed_concept
 from support.oidc import FakeOidcValidator, bearer_and_user, bearer_for
 from support.scratch_db import ScratchDatabase
 
 START = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
 USER_A = 1
-USER_B = 2
 MAX_MINUTES = 10
+
+
+@pytest.fixture
+def user_a(db: ScratchDatabase) -> int:
+    with db.connect() as conn:
+        return create_user(conn, "alice")
+
+
+@pytest.fixture
+def user_b(db: ScratchDatabase) -> int:
+    with db.connect() as conn:
+        return create_user(conn, "bob")
 
 
 def _linear_prerequisites(length: int) -> dict[int, list[int]]:
@@ -39,9 +52,9 @@ def _linear_prerequisites(length: int) -> dict[int, list[int]]:
     return {index: [index - 1] for index in range(1, length)}
 
 
-def _state(chain: tuple[int, ...], max_questions: int = 100) -> ProbeState:
+def _state(chain: tuple[int, ...], max_questions: int = 100, user_id: int = USER_A) -> ProbeState:
     return start_probe(
-        user_id=USER_A,
+        user_id=user_id,
         chain=chain,
         max_questions=max_questions,
         max_minutes=MAX_MINUTES,
@@ -96,16 +109,8 @@ def test_minute_cap_stops_run() -> None:
         record_answer(state, True, after_cap)
 
 
-def _seed_concepts(conn: psycopg.Connection[Any], count: int) -> list[int]:
-    ids: list[int] = []
-    for index in range(count):
-        row = conn.execute(
-            "INSERT INTO kg_concepts (name, norm_name) VALUES (%s, %s) RETURNING id",
-            (f"Concept {index}", f"concept {index}"),
-        ).fetchone()
-        assert row is not None
-        ids.append(int(row[0]))
-    return ids
+def _seed_concepts(conn: psycopg.Connection[Any], user_id: int, count: int) -> list[int]:
+    return [seed_concept(conn, f"Concept {index}", user_id) for index in range(count)]
 
 
 def _seed_requires(conn: psycopg.Connection[Any], ids: list[int]) -> None:
@@ -116,30 +121,31 @@ def _seed_requires(conn: psycopg.Connection[Any], ids: list[int]) -> None:
         )
 
 
-def test_load_requires_follows_transitive_chain(db: ScratchDatabase) -> None:
+def test_load_requires_follows_transitive_chain(db: ScratchDatabase, user_a: int) -> None:
     with db.connect() as conn:
-        ids = _seed_concepts(conn, 4)
+        ids = _seed_concepts(conn, user_a, 4)
         _seed_requires(conn, ids)
-        requires = load_requires(conn, ids[3])
+        requires = load_requires(conn, user_a, ids[3])
     assert chain_for(ids[3], requires) == tuple(ids)
 
 
 def test_finish_writes_known_below_highest_correct_and_keeps_confirmed_and_built(
     db: ScratchDatabase,
+    user_a: int,
 ) -> None:
     with db.connect() as conn:
-        ids = _seed_concepts(conn, 5)
-        set_known(conn, USER_A, ids[1], "known", "confirmed", None, "explain_back")
-        set_known(conn, USER_A, ids[2], "known", "built", None, "build")
-        set_known(conn, USER_A, ids[3], "learning", "provisional", None, "quiz")
-        state = record_answer(_state(tuple(ids)), True, START)
+        ids = _seed_concepts(conn, user_a, 5)
+        set_known(conn, user_a, ids[1], "known", "confirmed", None, "explain_back")
+        set_known(conn, user_a, ids[2], "known", "built", None, "build")
+        set_known(conn, user_a, ids[3], "learning", "provisional", None, "quiz")
+        state = record_answer(_state(tuple(ids), user_id=user_a), True, START)
         state = record_answer(state, True, START)
         state = record_answer(state, True, START)
         changed = finish_probe(conn, state)
-        confirmed = get_known(conn, USER_A, ids[1])
-        built = get_known(conn, USER_A, ids[2])
-        learning = get_known(conn, USER_A, ids[3])
-        fresh = get_known(conn, USER_A, ids[0])
+        confirmed = get_known(conn, user_a, ids[1])
+        built = get_known(conn, user_a, ids[2])
+        learning = get_known(conn, user_a, ids[3])
+        fresh = get_known(conn, user_a, ids[0])
     assert confirmed is not None and confirmed.confidence == "confirmed"
     assert built is not None and built.confidence == "built"
     assert learning is not None and learning.state == "known"
@@ -149,14 +155,16 @@ def test_finish_writes_known_below_highest_correct_and_keeps_confirmed_and_built
     assert ids[1] not in changed and ids[2] not in changed
 
 
-def test_finish_leaves_other_users_rows_alone(db: ScratchDatabase) -> None:
+def test_finish_leaves_other_users_rows_alone(
+    db: ScratchDatabase, user_a: int, user_b: int
+) -> None:
     with db.connect() as conn:
-        ids = _seed_concepts(conn, 3)
-        set_known(conn, USER_B, ids[0], "learning", "provisional", None, "quiz")
-        before = get_known(conn, USER_B, ids[0])
-        state = record_answer(_state(tuple(ids)), True, START)
+        ids = _seed_concepts(conn, user_a, 3)
+        set_known(conn, user_b, ids[0], "learning", "provisional", None, "quiz")
+        before = get_known(conn, user_b, ids[0])
+        state = record_answer(_state(tuple(ids), user_id=user_a), True, START)
         finish_probe(conn, state)
-        after = get_known(conn, USER_B, ids[0])
+        after = get_known(conn, user_b, ids[0])
     assert before is not None
     assert after is not None
     assert (after.state, after.confidence, after.basis) == (
@@ -211,10 +219,10 @@ def _answer(client: TestClient, headers: dict[str, str], run_id: int, correct: b
 def test_route_runs_to_the_end_and_writes_the_chain(
     client: TestClient, db: ScratchDatabase
 ) -> None:
+    user_a, headers = bearer_and_user(db, "alice")
     with db.connect() as conn:
-        ids = _seed_concepts(conn, 3)
+        ids = _seed_concepts(conn, user_a, 3)
         _seed_requires(conn, ids)
-    headers = bearer_for(db, "alice")
     started = _start(client, headers, ids[2])
     assert started["probe"] == ids[1]
     second = _answer(client, headers, started["run_id"], True).json()
@@ -229,10 +237,10 @@ def test_route_runs_to_the_end_and_writes_the_chain(
 def test_route_reply_names_the_probe_and_the_written_concepts(
     client: TestClient, db: ScratchDatabase
 ) -> None:
+    user_a, headers = bearer_and_user(db, "alice")
     with db.connect() as conn:
-        ids = _seed_concepts(conn, 3)
+        ids = _seed_concepts(conn, user_a, 3)
         _seed_requires(conn, ids)
-    headers = bearer_for(db, "alice")
     started = _start(client, headers, ids[2])
     assert started["probe_name"] == "Concept 1"
     second = _answer(client, headers, started["run_id"], True).json()
@@ -246,15 +254,15 @@ def test_route_leaves_out_the_name_of_a_concept_the_caller_cannot_see(
     client: TestClient, db: ScratchDatabase
 ) -> None:
     user_bob, _ = bearer_and_user(db, "bob")
+    user_a, headers = bearer_and_user(db, "alice")
     with db.connect() as conn:
-        ids = _seed_concepts(conn, 3)
+        ids = _seed_concepts(conn, user_a, 3)
         _seed_requires(conn, ids)
         conn.execute(
             "INSERT INTO kg_points (concept_id, question, answer, priority, qtype, identity_key, "
             "owner_user_id) VALUES (%s, 'bob private', 'a', 'core', 'recall', 'bob-k', %s)",
             (ids[1], user_bob),
         )
-    headers = bearer_for(db, "alice")
     started = _start(client, headers, ids[2])
     assert started["probe"] == ids[1]
     assert started["probe_name"] is None
@@ -269,10 +277,10 @@ def test_route_leaves_out_the_name_of_a_concept_the_caller_cannot_see(
 def test_route_question_cap_from_config_refuses_the_answer_past_it(
     capped_client: TestClient, db: ScratchDatabase
 ) -> None:
+    user_a, headers = bearer_and_user(db, "alice")
     with db.connect() as conn:
-        ids = _seed_concepts(conn, 8)
+        ids = _seed_concepts(conn, user_a, 8)
         _seed_requires(conn, ids)
-    headers = bearer_for(db, "alice")
     run_id = _start(capped_client, headers, ids[7])["run_id"]
     assert _answer(capped_client, headers, run_id, False).json()["done"] is False
     closing = _answer(capped_client, headers, run_id, False).json()
@@ -284,10 +292,10 @@ def test_route_question_cap_from_config_refuses_the_answer_past_it(
 def test_route_minute_cap_answer_is_409_and_still_writes_the_result(
     client: TestClient, db: ScratchDatabase
 ) -> None:
+    user_a, headers = bearer_and_user(db, "alice")
     with db.connect() as conn:
-        ids = _seed_concepts(conn, 3)
+        ids = _seed_concepts(conn, user_a, 3)
         _seed_requires(conn, ids)
-    headers = bearer_for(db, "alice")
     run_id = _start(client, headers, ids[2])["run_id"]
     assert _answer(client, headers, run_id, True).status_code == 200
     long_ago = (datetime.now(UTC) - timedelta(days=1)).isoformat()
@@ -314,20 +322,21 @@ def test_route_minute_cap_answer_is_409_and_still_writes_the_result(
 def test_route_start_with_zero_question_cap_is_done_at_once(
     db: ScratchDatabase, cfg: Config
 ) -> None:
+    user_a, headers = bearer_and_user(db, "alice")
     with db.connect() as conn:
-        ids = _seed_concepts(conn, 2)
+        ids = _seed_concepts(conn, user_a, 2)
         _seed_requires(conn, ids)
-    headers = bearer_for(db, "alice")
     for http in _app_client(db, _with_study(cfg, calibration_max_questions=0)):
         started = _start(http, headers, ids[1])
         assert started["probe"] is None and started["done"] is True
 
 
 def test_route_run_belongs_to_its_owner(client: TestClient, db: ScratchDatabase) -> None:
+    user_a, headers = bearer_and_user(db, "alice")
     with db.connect() as conn:
-        ids = _seed_concepts(conn, 2)
+        ids = _seed_concepts(conn, user_a, 2)
         _seed_requires(conn, ids)
-    run_id = _start(client, bearer_for(db, "alice"), ids[1])["run_id"]
+    run_id = _start(client, headers, ids[1])["run_id"]
     other = _answer(client, bearer_for(db, "bob"), run_id, True)
     assert other.status_code == 404
 
@@ -342,9 +351,10 @@ def test_route_start_on_unknown_concept_is_404(client: TestClient, db: ScratchDa
 def test_route_start_on_merged_concept_uses_the_canonical_chain(
     client: TestClient, db: ScratchDatabase
 ) -> None:
+    user_a, headers = bearer_and_user(db, "alice")
     with db.connect() as conn:
-        base, target, merged = _seed_concepts(conn, 3)
+        base, target, merged = _seed_concepts(conn, user_a, 3)
         _seed_requires(conn, [base, target])
-        conn.execute("UPDATE kg_concepts SET merged_into = %s WHERE id = %s", (target, merged))
-    started = _start(client, bearer_for(db, "alice"), merged)
+        mark_merged(conn, user_a, merged, target)
+    started = _start(client, headers, merged)
     assert started["probe"] == base

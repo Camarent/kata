@@ -19,14 +19,13 @@ from pydantic import BaseModel, Field
 from kata_core.api.deps import Conn, current_user, get_cfg
 from kata_core.auth.service import UserContext
 from kata_core.config import Config
-from kata_core.graph.concepts import canonical_concept_id
+from kata_core.graph import identity
 from kata_core.graph.reads import concept_detail
 from kata_core.study.calibration import (
     CalibrationRefused,
     ProbeState,
     StoredRun,
     chain_for,
-    concept_exists,
     create_run,
     finish_probe,
     load_requires,
@@ -69,11 +68,11 @@ class CalibrationOut(BaseModel):
 )
 def start_calibration(body: StartIn, ctx: Caller, conn: Conn, cfg: Cfg) -> CalibrationOut:
     """Start a run over the concept's requires chain; return the run id and the first probe."""
-    if not concept_exists(conn, body.concept_id):
+    if not identity.concept_exists(conn, ctx.user_id, body.concept_id):
         raise HTTPException(status_code=404, detail=f"no concept with id {body.concept_id}")
     now = datetime.now(UTC)
-    canonical = canonical_concept_id(conn, body.concept_id)
-    chain = chain_for(canonical, load_requires(conn, canonical))
+    canonical = identity.canonical_id(conn, ctx.user_id, body.concept_id)
+    chain = chain_for(canonical, load_requires(conn, ctx.user_id, canonical))
     max_questions, max_minutes = _caps(cfg)
     state = start_probe(
         user_id=ctx.user_id,

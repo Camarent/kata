@@ -3,9 +3,11 @@
 The user id always comes from `current_user`; no request field names a user. An unknown id is a
 404. A question that is already answered the other way is a 409. Undo acts on one merge by id.
 
-Match questions and concept merges carry no owner (the schema has no owner column for them), so
-every caller sees and may decide all of them, as with concept names. The user id is only the actor
-recorded by undo; no route scopes its reads or decisions by user.
+A match question is visible to a caller only when both of its concepts are visible to that caller
+(`concept_visible`). The open question list shows only those. Accept and reject of a question with
+a concept the caller cannot see answer 404 and change nothing. A concept merge belongs to one user:
+the merge list of a concept, the merge detail and undo answer 404 for any other user, even on a
+shared concept, and a merge of another user is never listed.
 """
 
 from __future__ import annotations
@@ -18,14 +20,14 @@ from pydantic import BaseModel
 
 from kata_core.api.deps import Conn, current_user
 from kata_core.auth.service import UserContext
-from kata_core.graph.match_apply import accept_question, reject_question
-from kata_core.graph.match_reads import (
-    concept_exists,
-    get_merge,
+from kata_core.graph.merges import (
+    get_concept_merge,
     list_concept_merges,
-    list_open_questions,
+    undo_concept_merge,
 )
-from kata_core.graph.merges import undo_merge
+from kata_core.graph.match_apply import accept_question, reject_question
+from kata_core.graph.match_reads import list_open_questions, question_concepts
+from kata_core.storage.concepts import concept_visible
 
 router = APIRouter(prefix="/v1/graph")
 
@@ -63,8 +65,12 @@ class QuestionDecisionOut(BaseModel):
 
 @router.get("/match/questions", response_model=list[MatchQuestionOut])
 def get_match_questions(ctx: Caller, conn: Conn) -> list[dict[str, Any]]:
-    """The match questions still open, oldest first."""
-    return list_open_questions(conn)
+    """The match questions still open whose two concepts the caller can see, oldest first."""
+    return [
+        question
+        for question in list_open_questions(conn)
+        if _sees_both(conn, ctx.user_id, question["from_concept_id"], question["to_concept_id"])
+    ]
 
 
 @router.post(
@@ -77,7 +83,8 @@ def get_match_questions(ctx: Caller, conn: Conn) -> list[dict[str, Any]]:
 )
 def post_accept_question(question_id: int, ctx: Caller, conn: Conn) -> dict[str, Any]:
     """Apply the answer of an open question and mark it accepted. Accepting twice is a no-op."""
-    _decide(lambda: accept_question(conn, question_id))
+    _require_question_visible(conn, ctx.user_id, question_id)
+    _decide(lambda: accept_question(conn, ctx.user_id, question_id))
     return {"id": question_id, "state": "accepted"}
 
 
@@ -91,8 +98,21 @@ def post_accept_question(question_id: int, ctx: Caller, conn: Conn) -> dict[str,
 )
 def post_reject_question(question_id: int, ctx: Caller, conn: Conn) -> dict[str, Any]:
     """Mark an open question rejected. Nothing is applied. Rejecting twice is a no-op."""
-    _decide(lambda: reject_question(conn, question_id))
+    _require_question_visible(conn, ctx.user_id, question_id)
+    _decide(lambda: reject_question(conn, ctx.user_id, question_id))
     return {"id": question_id, "state": "rejected"}
+
+
+def _sees_both(conn: Conn, user_id: int, from_id: int, to_id: int) -> bool:
+    """True when the user can see both concepts of a match question."""
+    return concept_visible(conn, user_id, from_id) and concept_visible(conn, user_id, to_id)
+
+
+def _require_question_visible(conn: Conn, user_id: int, question_id: int) -> None:
+    """404 for a question that is missing or has a concept the user cannot see."""
+    pair = question_concepts(conn, question_id)
+    if pair is None or not _sees_both(conn, user_id, *pair):
+        raise HTTPException(status_code=404, detail=QUESTION_NOT_FOUND)
 
 
 def _decide(decide: Callable[[], None]) -> None:
@@ -112,9 +132,9 @@ def _decide(decide: Callable[[], None]) -> None:
 )
 def get_concept_merges(concept_id: int, ctx: Caller, conn: Conn) -> list[dict[str, Any]]:
     """Every merge that touches the concept, active or undone, newest first."""
-    if not concept_exists(conn, concept_id):
+    if not concept_visible(conn, ctx.user_id, concept_id):
         raise HTTPException(status_code=404, detail=CONCEPT_NOT_FOUND)
-    return list_concept_merges(conn, concept_id)
+    return list_concept_merges(conn, ctx.user_id, concept_id)
 
 
 @router.get(
@@ -124,10 +144,10 @@ def get_concept_merges(concept_id: int, ctx: Caller, conn: Conn) -> list[dict[st
 )
 def get_merge_detail(merge_id: int, ctx: Caller, conn: Conn) -> dict[str, Any]:
     """One concept merge with the quote, model, prompt version and undone state of its answer."""
-    merge = get_merge(conn, merge_id)
-    if merge is None:
+    merge_row = get_concept_merge(conn, ctx.user_id, merge_id)
+    if merge_row is None:
         raise HTTPException(status_code=404, detail=MERGE_NOT_FOUND)
-    return merge
+    return merge_row
 
 
 @router.post(
@@ -137,10 +157,10 @@ def get_merge_detail(merge_id: int, ctx: Caller, conn: Conn) -> dict[str, Any]:
 )
 def post_undo_merge(merge_id: int, ctx: Caller, conn: Conn) -> dict[str, Any]:
     """Undo one concept merge so the merged concept is its own row again. Undoing twice is a no-op."""
-    if get_merge(conn, merge_id) is None:
+    if get_concept_merge(conn, ctx.user_id, merge_id) is None:
         raise HTTPException(status_code=404, detail=MERGE_NOT_FOUND)
-    undo_merge(conn, "concept", merge_id, ctx.user_id)
-    undone = get_merge(conn, merge_id)
+    undo_concept_merge(conn, ctx.user_id, merge_id)
+    undone = get_concept_merge(conn, ctx.user_id, merge_id)
     if undone is None:
         raise HTTPException(status_code=404, detail=MERGE_NOT_FOUND)
     return undone

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any, Literal
 
 import psycopg
+from psycopg import sql
 from psycopg.types.json import Jsonb
 
 Entity = Literal["concept", "point", "topic"]
@@ -43,3 +44,26 @@ def changed_pair(old: dict[str, Any], new: dict[str, Any]) -> tuple[dict[str, An
     before = {key: old[key] for key in new if old.get(key) != new[key]}
     after = {key: new[key] for key in before}
     return before, after
+
+
+def set_trust_row(
+    conn: psycopg.Connection[Any], table: str, entity: Entity, row_id: int, new_trust: str
+) -> None:
+    """Set `trust` on row `row_id` of `table` and write an update version row when it changed.
+
+    The caller names a table that has a `trust` column and its entity. Raises RuntimeError when no
+    row has `row_id`.
+    """
+    table_name = sql.Identifier(table)
+    row = conn.execute(
+        sql.SQL("SELECT trust FROM {} WHERE id = %s").format(table_name), (row_id,)
+    ).fetchone()
+    if row is None:
+        raise RuntimeError(f"{table} row {row_id} vanished during trust update")
+    before, after = changed_pair({"trust": row[0]}, {"trust": new_trust})
+    if not before:
+        return
+    conn.execute(
+        sql.SQL("UPDATE {} SET trust = %s WHERE id = %s").format(table_name), (new_trust, row_id)
+    )
+    write_version(conn, entity, row_id, "update", before, after)

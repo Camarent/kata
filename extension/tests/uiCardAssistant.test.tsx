@@ -11,23 +11,13 @@ import { assistantApi } from "../src/cardRequests";
 import { mountCardHost, type CardRuntime } from "../src/cardHost";
 import type { StudyConversationOut } from "../src/coreClientStudyFront";
 import { studyMessage } from "../src/ui/userMessage";
-import type { GraphConceptOut, GraphPageOut } from "../src/coreClientGraph";
+import type { GraphConceptOut } from "../src/coreClientGraph";
 import type { StudyQuizOut } from "../src/coreClientStudy";
-import { matchStudyConcept, type StudyConceptId } from "../src/studyConcept";
+import { studyConceptId, type StudyConceptId } from "../src/studyConceptId";
 
-/** A matched study concept id: the one graph concept named "A" has this id, so the page matches it. */
+/** A matched study concept id, as the core returns it. */
 function studyId(id: number): StudyConceptId {
-  const page: GraphPageOut = {
-    concepts: [{ id, name: "A", trust: "stored" }],
-    contexts: [],
-    mentions: [],
-    page_key: "p",
-    points: [],
-  };
-  const match = matchStudyConcept(page, ["A"]);
-  if (match.status !== "match")
-    throw new Error("the test page has one concept named A");
-  return match.conceptId;
+  return studyConceptId(id);
 }
 
 const PAGE: AssistantPageContext = {

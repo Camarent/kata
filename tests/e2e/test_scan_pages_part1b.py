@@ -1,6 +1,6 @@
 """Scan page fixtures, part 1b: pages a-09 (computer science, deadlock) and b-02 (medicine, iron-deficiency anemia).
 
-Each test runs through parse_scan and scan_graph_output_hook on its own scratch database from the e2e conftest.
+Each test runs through parse_extraction_counted and extract_output_hook on its own scratch database from the e2e conftest.
 Nothing here calls a model.
 """
 
@@ -16,7 +16,7 @@ from support.scratch_db import ScratchDatabase
 PAGE_IDS = ("a-09", "b-02")
 SNAPSHOT_QUERIES = {
     "kg_sources": "SELECT id FROM kg_sources ORDER BY id",
-    "kg_concepts": "SELECT id FROM kg_concepts ORDER BY id",
+    "concepts": "SELECT id FROM concepts ORDER BY id",
     "kg_points": "SELECT id FROM kg_points ORDER BY id",
     "kg_contexts": "SELECT id FROM kg_contexts ORDER BY id",
     "kg_mentions": "SELECT id FROM kg_mentions ORDER BY id",
@@ -48,7 +48,7 @@ def test_stored_counts_match_truth(db: ScratchDatabase, page: PageFixture) -> No
     with db.connect() as conn:
         user = _user(conn, "owner")
         run_page(conn, user, page)
-        concepts = _column(conn, "SELECT name FROM kg_concepts ORDER BY id")
+        concepts = _column(conn, "SELECT label FROM concepts ORDER BY id")
         point_count = len(_column(conn, "SELECT id FROM kg_points"))
         claims = _column(conn, "SELECT claim_source FROM kg_points WHERE claim_source IS NOT NULL")
         mentions = _column(conn, "SELECT name FROM kg_mentions ORDER BY id")
@@ -83,5 +83,5 @@ def test_rescan_keeps_every_id(db: ScratchDatabase, page: PageFixture) -> None:
         first = _snapshot(conn)
         run_page(conn, user, page)
         second = _snapshot(conn)
-    assert first["kg_points"] and first["kg_concepts"]
+    assert first["kg_points"] and first["concepts"]
     assert second == first

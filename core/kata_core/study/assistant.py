@@ -16,11 +16,10 @@ from typing import Any
 
 import psycopg
 
-from kata_core.graph.concepts import canonical_concept_id
+from kata_core.graph import identity
 from kata_core.study.calibration import (
     RUN_MODE,
     chain_for,
-    concept_exists,
     create_run,
     load_requires,
     start_probe,
@@ -121,10 +120,10 @@ def _calibrate(
     limits: AssistantLimits,
 ) -> tuple[str, int | None]:
     concept_id = _required_concept(turn)
-    if not concept_exists(conn, concept_id):
+    if not identity.concept_exists(conn, user_id, concept_id):
         raise ButtonTargetMissing(f"no concept with id {concept_id}")
-    canonical = canonical_concept_id(conn, concept_id)
-    chain = chain_for(canonical, load_requires(conn, canonical))
+    canonical = identity.canonical_id(conn, user_id, concept_id)
+    chain = chain_for(canonical, load_requires(conn, user_id, canonical))
     state = start_probe(
         user_id=user_id,
         chain=chain,

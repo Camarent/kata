@@ -153,14 +153,11 @@ function gate(): { opened: Promise<void>; open: () => void } {
   return { opened, open };
 }
 
-/** A graph client for scans whose page read is refused: no graph job is queued, so no method runs. */
+/** A rows client for scans whose page read is refused, so no method runs. */
 function graphClient() {
   return {
-    scanGraph: vi.fn(),
-    jobStatus: vi.fn(),
     graphPage: vi.fn(),
     graphTopics: vi.fn(),
-    cancelJob: vi.fn(),
   };
 }
 
@@ -288,11 +285,13 @@ describe("scan usage totals around a scan", () => {
         },
       };
       let scans = 0;
+      let pageReads = 0;
       const scan = scanHandlers({
         api: {
           runtime: {
             sendMessage: async (message) => {
               if (message.type === "panel:scanPage") {
+                pageReads += 1;
                 await pageRead.opened;
                 return { ok: false as const, error: "no page" };
               }
@@ -308,7 +307,7 @@ describe("scan usage totals around a scan", () => {
         graph: { client: graphClient },
       });
       const first = scan.onScan();
-      await vi.waitFor(() => expect(state.graphLoading).toBe(true));
+      await vi.waitFor(() => expect(pageReads).toBe(1));
       // Act: scan B starts, then A's graph load ends. A held start read also holds A's end read.
       if (holdNewerStart) startRead = newerStart.opened;
       const second = scan.onScan();
@@ -402,15 +401,11 @@ describe("scan usage totals around a scan", () => {
     });
     const first = scan.onScan();
     await graphHeld.opened;
-    // Act: scan B runs to its end while A's graph load is still held; then A's graph load ends.
-    await scan.onScan();
-    expect(state.scanUsage).toEqual({
-      calls: 0,
-      inputTokens: 0,
-      outputTokens: 0,
-    });
+    // Act: scan B starts while A's rows load is still held (B's load waits behind it); then A's load ends.
+    const second = scan.onScan();
     pageRead.open();
     await first;
+    await second;
     // Assert: A's end must not overwrite the line of B.
     expect(state.scanUsage).toEqual({
       calls: 0,

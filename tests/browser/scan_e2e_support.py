@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 
 from kata_core.config import load_config, process_config
+from support.concepts import concept_names
 from support.fake_idp import FakeIdp
 from support.scratch_db import ScratchDatabase
 
@@ -49,7 +50,7 @@ SCAN_WAIT_SECONDS = 120
 QUIET_SECONDS = 6.0
 QUIET_WAIT_SECONDS = 60
 THREAD_JOIN_TIMEOUT_SECONDS = 30.0
-SCAN_KINDS = ("scan.classify", "scan.extract", "scan.graph")
+SCAN_KINDS = ("scan.classify", "scan.extract", "scan.match")
 PLAN = LinePlan(
     classify_area="Biology",
     classify_topic="Plant energy",
@@ -73,8 +74,19 @@ STRIP_STATE_SCRIPT = "return document.querySelector('.scan-strip-state')?.textCo
 
 
 def cloud_setups(base_url):
-    setup = {"id": "setup-main", "name": "Main", "kind": CLOUD_KEY["kind"], "baseUrl": base_url, "apiKey": CLOUD_KEY["apiKey"]}
-    entry = {"setupId": "setup-main", "model": CLOUD_KEY["model"], "limitField": "max_tokens", "readsImages": None}
+    setup = {
+        "id": "setup-main",
+        "name": "Main",
+        "kind": CLOUD_KEY["kind"],
+        "baseUrl": base_url,
+        "apiKey": CLOUD_KEY["apiKey"],
+    }
+    entry = {
+        "setupId": "setup-main",
+        "model": CLOUD_KEY["model"],
+        "limitField": "max_tokens",
+        "readsImages": None,
+    }
     return {"setups": [setup], "levels": {"quick": [entry], "strong": [entry]}}
 
 
@@ -133,6 +145,12 @@ def jobs_rows(db: ScratchDatabase) -> list[tuple[int, str, str]]:
             "SELECT id, kind, status FROM jobs WHERE kind NOT LIKE 'relay.%' ORDER BY id"
         ).fetchall()
     return [(int(row[0]), str(row[1]), str(row[2])) for row in rows]
+
+
+def stored_concept_names(db: ScratchDatabase) -> set[str]:
+    """The concept names the graph store has written to concepts."""
+    with db.connect() as conn:
+        return set(concept_names(conn))
 
 
 def quiet_condition(db: ScratchDatabase, ignore: tuple[str, ...] = ()) -> Any:

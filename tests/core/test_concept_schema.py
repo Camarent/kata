@@ -23,6 +23,7 @@ from kata_core.storage.taxonomy import ensure_category, ensure_topic
 from support.scratch_db import CREATED_DB_NAMES, ScratchDatabase
 
 MIGRATION_0015 = MIGRATIONS_DIR / "0015_concept_model.sql"
+MIGRATION_0041_NAME = "0041_one_concept_store.sql"
 
 
 @pytest.fixture
@@ -179,7 +180,11 @@ def test_migration_keeps_existing_concept_rows(unmigrated: ScratchDatabase) -> N
             migrate(conn, partial)
             topic = _topic(conn, "Python")
             concept = _concept(conn, topic, "Generators")
-            migrate(conn, MIGRATIONS_DIR)
+            # Stop before 0041, which empties concepts by design.
+            for path in sorted(MIGRATIONS_DIR.glob(MIGRATION_GLOB)):
+                if MIGRATION_0015.name <= path.name < MIGRATION_0041_NAME:
+                    shutil.copy(path, partial / path.name)
+            migrate(conn, partial)
             row = conn.execute(
                 "SELECT label, topic_id, definition, last_viewed_at FROM concepts WHERE id = %s",
                 (concept,),

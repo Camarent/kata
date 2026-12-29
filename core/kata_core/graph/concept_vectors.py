@@ -11,27 +11,26 @@ from typing import Any
 
 import psycopg
 
-from kata_core.graph.merges import canonical_of
+from kata_core.graph.identity import canonical_id, concept_name, nearest_live
 from kata_core.retrieval.embedder import Embedder
 
 VECTOR_DIMENSIONS = 384
 
 
-def concept_text(conn: psycopg.Connection[Any], concept_id: int) -> str:
-    """Return the canonical name, then each core point as its question and answer, in id order.
+def concept_text(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> str:
+    """Return the concept name, then each core point as its question and answer, in id order.
 
-    Raises LookupError when no concept has `concept_id`.
+    Only shared points and the points `user_id` owns are used. Raises LookupError when no concept
+    has `concept_id`.
     """
-    name_row = conn.execute("SELECT name FROM kg_concepts WHERE id = %s", (concept_id,)).fetchone()
-    if name_row is None:
-        raise LookupError(f"no concept with id {concept_id}")
+    name = concept_name(conn, user_id, concept_id)
     points = conn.execute(
         "SELECT question, answer FROM kg_points "
         "WHERE concept_id = %s AND priority = 'core' AND merged_into IS NULL "
-        "AND owner_user_id IS NULL ORDER BY id",
-        (concept_id,),
+        "AND (owner_user_id IS NULL OR owner_user_id = %s) ORDER BY id",
+        (concept_id, user_id),
     ).fetchall()
-    blocks = [str(name_row[0])] + [f"{question}\n{answer}" for question, answer in points]
+    blocks = [name] + [f"{question}\n{answer}" for question, answer in points]
     return "\n\n".join(blocks)
 
 
@@ -40,13 +39,15 @@ def text_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def refresh_vector(conn: psycopg.Connection[Any], embedder: Embedder, concept_id: int) -> None:
+def refresh_vector(
+    conn: psycopg.Connection[Any], user_id: int, embedder: Embedder, concept_id: int
+) -> None:
     """Embed the concept text and store it, unless the stored hash for this embedder already matches.
 
     Raises LookupError when no concept has `concept_id` and ValueError when the embedding does not
     have VECTOR_DIMENSIONS values.
     """
-    text = concept_text(conn, concept_id)
+    text = concept_text(conn, user_id, concept_id)
     digest = text_hash(text)
     stored = conn.execute(
         "SELECT text_hash FROM kg_concept_vectors WHERE concept_id = %s AND embedder = %s",
@@ -70,7 +71,7 @@ def refresh_vector(conn: psycopg.Connection[Any], embedder: Embedder, concept_id
 
 
 def nearest(
-    conn: psycopg.Connection[Any], embedder: Embedder, concept_id: int, k: int
+    conn: psycopg.Connection[Any], user_id: int, embedder: Embedder, concept_id: int, k: int
 ) -> list[int]:
     """Return up to `k` concept ids most similar to the concept, most similar first.
 
@@ -82,7 +83,7 @@ def nearest(
     """
     if k < 1:
         raise ValueError(f"k must be at least 1, got {k}")
-    canonical = canonical_of(conn, "concept", concept_id)
+    canonical = canonical_id(conn, user_id, concept_id)
     stored = conn.execute(
         "SELECT embedding FROM kg_concept_vectors WHERE concept_id = %s AND embedder = %s",
         (canonical, embedder.name),
@@ -92,11 +93,4 @@ def nearest(
             f"no stored vector for concept {canonical} from embedder {embedder.name}; "
             "call refresh_vector first"
         )
-    rows = conn.execute(
-        "SELECT v.concept_id FROM kg_concept_vectors v "
-        "JOIN kg_concepts c ON c.id = v.concept_id "
-        "WHERE v.embedder = %s AND c.merged_into IS NULL AND v.concept_id <> %s "
-        "ORDER BY v.embedding <=> %s::vector, v.concept_id LIMIT %s",
-        (embedder.name, canonical, stored[0], k),
-    ).fetchall()
-    return [int(row[0]) for row in rows]
+    return nearest_live(conn, user_id, embedder.name, stored[0], canonical, k)

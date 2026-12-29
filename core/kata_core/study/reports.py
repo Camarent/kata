@@ -12,14 +12,13 @@ from datetime import datetime
 from typing import Any, Literal
 
 import psycopg
-from psycopg import sql
 
+from kata_core.graph import identity
 from kata_core.graph.points import set_row_trust
 
 Entity = Literal["concept", "point"]
 Status = Literal["open", "accepted", "rejected"]
 
-_ENTITY_TABLES: dict[str, str] = {"concept": "kg_concepts", "point": "kg_points"}
 _REPORT_COLUMNS = (
     "id, user_id, entity, entity_id, note, status, prior_trust, created_at, reviewed_at"
 )
@@ -52,10 +51,9 @@ class StudyReport:
     reviewed_at: datetime | None
 
 
-def _table_for(entity: str) -> str:
-    if entity not in _ENTITY_TABLES:
+def _check_entity(entity: str) -> None:
+    if entity not in ("concept", "point"):
         raise ValueError(f"report entity must be concept or point, got {entity!r}")
-    return _ENTITY_TABLES[entity]
 
 
 def _report_from_row(row: tuple[Any, ...]) -> StudyReport:
@@ -78,19 +76,28 @@ def _trust_of(conn: psycopg.Connection[Any], user_id: int, entity: str, entity_i
     A point is visible when shared or owned by the caller. A concept has no owner column, so it is
     visible when the caller can see at least one of its points.
     """
-    _table_for(entity)
-    if entity == "point":
-        query = "SELECT trust FROM kg_points WHERE id = %s AND (owner_user_id IS NULL OR owner_user_id = %s)"
+    _check_entity(entity)
+    if entity == "concept":
+        trust = identity.visible_trust(conn, user_id, entity_id)
     else:
-        query = (
-            "SELECT c.trust FROM kg_concepts c WHERE c.id = %s AND EXISTS ("
-            "SELECT 1 FROM kg_points p WHERE p.concept_id = c.id "
-            "AND (p.owner_user_id IS NULL OR p.owner_user_id = %s))"
-        )
-    row = conn.execute(query, (entity_id, user_id)).fetchone()
-    if row is None:
+        row = conn.execute(
+            "SELECT trust FROM kg_points WHERE id = %s AND (owner_user_id IS NULL OR owner_user_id = %s)",
+            (entity_id, user_id),
+        ).fetchone()
+        trust = None if row is None else str(row[0])
+    if trust is None:
         raise ReportTargetNotFound(f"{entity} {entity_id} not found for the caller")
-    return str(row[0])
+    return trust
+
+
+def _set_trust(
+    conn: psycopg.Connection[Any], user_id: int, entity: str, entity_id: int, trust: str
+) -> None:
+    """Write the trust of a report target: concept rows through identity, point rows here."""
+    if entity == "concept":
+        identity.set_trust(conn, user_id, entity_id, trust)
+    else:
+        set_row_trust(conn, "kg_points", entity_id, trust)
 
 
 def _prior_trust_for(
@@ -113,14 +120,13 @@ def _prior_trust_for(
     return current
 
 
-def _lock_target(conn: psycopg.Connection[Any], entity: str, entity_id: int) -> None:
+def _lock_target(conn: psycopg.Connection[Any], user_id: int, entity: str, entity_id: int) -> None:
     """Lock the target row so concurrent reviews of one target run one after the other."""
-    conn.execute(
-        sql.SQL("SELECT 1 FROM {} WHERE id = %s FOR UPDATE").format(
-            sql.Identifier(_table_for(entity))
-        ),
-        (entity_id,),
-    ).fetchone()
+    _check_entity(entity)
+    if entity == "concept":
+        identity.lock_concept(conn, user_id, entity_id)
+    else:
+        conn.execute("SELECT 1 FROM kg_points WHERE id = %s FOR UPDATE", (entity_id,)).fetchone()
 
 
 def create_report(
@@ -134,9 +140,9 @@ def create_report(
 
     Raises ReportTargetNotFound when the target is not visible to the caller.
     """
-    _lock_target(conn, entity, entity_id)
+    _lock_target(conn, user_id, entity, entity_id)
     prior = _prior_trust_for(conn, user_id, entity, entity_id)
-    set_row_trust(conn, _table_for(entity), entity_id, "provisional")
+    _set_trust(conn, user_id, entity, entity_id, "provisional")
     row = conn.execute(
         "INSERT INTO study_reports (user_id, entity, entity_id, note, prior_trust) "
         f"VALUES (%s, %s, %s, %s, %s) RETURNING {_REPORT_COLUMNS}",
@@ -193,7 +199,7 @@ def reject_report(conn: psycopg.Connection[Any], user_id: int, report_id: int) -
     While another open or accepted report (any user) remains on the target, trust stays provisional.
     """
     report = _open_report(conn, user_id, report_id)
-    _lock_target(conn, report.entity, report.entity_id)
+    _lock_target(conn, user_id, report.entity, report.entity_id)
     finished = _finish(conn, report_id, "rejected")
     held = conn.execute(
         "SELECT 1 FROM study_reports WHERE entity = %s AND entity_id = %s "
@@ -201,7 +207,7 @@ def reject_report(conn: psycopg.Connection[Any], user_id: int, report_id: int) -
         (report.entity, report.entity_id),
     ).fetchone()
     if held is None and report.prior_trust is not None:
-        set_row_trust(conn, _table_for(report.entity), report.entity_id, report.prior_trust)
+        _set_trust(conn, user_id, report.entity, report.entity_id, report.prior_trust)
     return finished
 
 

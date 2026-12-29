@@ -75,7 +75,7 @@ export interface ScanResponse {
   refusal?: PageRefusal;
 }
 
-/** The active page's fields for a `scan.graph` job: its key (URL without fragment), full URL, title and capped text. */
+/** The active page's fields for a scan: its key (URL without fragment), full URL, title and capped text. */
 export interface ScanPageInfo {
   pageKey: string;
   url: string;
@@ -303,7 +303,6 @@ export type PanelMessage =
   | { type: "panel:studyExplainResult"; jobId: number }
   | { type: "panel:graphConcept"; conceptId: number }
   | { type: "panel:studyCalibrationStart"; input: StudyCalibrationStartIn }
-  | { type: "panel:studyConcept"; url: string; names: string[] }
   | { type: "panel:studyCalibrationAnswer"; runId: number; input: StudyCalibrationAnswerIn }
   | { type: "panel:importExamResult"; payload: string }
   | { type: "panel:confirmExamResult"; resultId: number; conceptIds: number[] }

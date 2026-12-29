@@ -36,6 +36,16 @@ function chunk(id: number, state: ScanStripChunk["state"], extra: Partial<ScanSt
   return { chunkId: id, state, position: id + 1, total: 3, ...extra };
 }
 
+/** The panel's progress listener over `state`: applyScanProgress, then the scan handler, then its queued work. */
+function panelProgress(state: PanelState): (message) => Promise<void> {
+  const scan = scanHandlers({ api: { runtime: { sendMessage: async () => ({ ok: true as const }) } }, state, draw: () => {} });
+  return async (message) => {
+    applyScanProgress(state, message);
+    scan.onScanProgress(message);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+}
+
 describe("scan strip", () => {
   let root: HTMLElement;
 
@@ -298,22 +308,24 @@ describe("scan strip", () => {
     expect(root.querySelector(".scan-failed-reason")?.textContent).toBe(failureMessage("relay_timeout").message);
   });
 
-  it("a skipped chunk is not counted in the total: the scan ends when every planned chunk is final", () => {
+  it("a skipped chunk is not counted in the total: the scan ends when every planned chunk is final", async () => {
     const state: PanelState = { session, status: { kind: "scanning" }, scan: { running: true, chunks: [] } };
-    applyScanProgress(state, { type: "scan:progress", chunkId: 0, state: "waiting", index: 0, position: 1, total: 1 });
-    applyScanProgress(state, { type: "scan:progress", chunkId: 1, state: "skipped", index: 1, total: 1 });
-    applyScanProgress(state, { type: "scan:progress", chunkId: 0, state: "running", index: 0, position: 1, total: 1 });
+    const progress = panelProgress(state);
+    await progress({ type: "scan:progress", chunkId: 0, state: "waiting", index: 0, position: 1, total: 1 });
+    await progress({ type: "scan:progress", chunkId: 1, state: "skipped", index: 1, total: 1 });
+    await progress({ type: "scan:progress", chunkId: 0, state: "running", index: 0, position: 1, total: 1 });
     expect(state.scan?.running).toBe(true);
-    applyScanProgress(state, { type: "scan:progress", chunkId: 0, state: "done", index: 0, position: 1, total: 1 });
+    await progress({ type: "scan:progress", chunkId: 0, state: "done", index: 0, position: 1, total: 1 });
     expect(state.scan?.running).toBe(false);
   });
 
-  it("progress from a scan the panel did not start still drives the strip until the scan ends", () => {
+  it("progress from a scan the panel did not start still drives the strip until the scan ends", async () => {
     const state: PanelState = { session, status: { kind: "idle" } };
-    applyScanProgress(state, { type: "scan:progress", chunkId: 0, state: "waiting", index: 0, position: 1, total: 2 });
-    applyScanProgress(state, { type: "scan:progress", chunkId: 1, state: "waiting", index: 1, position: 2, total: 2 });
-    applyScanProgress(state, { type: "scan:progress", chunkId: 0, state: "done", index: 0, position: 1, total: 2, provider: "ollama", model: "qwen" });
-    applyScanProgress(state, { type: "scan:progress", chunkId: 1, state: "running", index: 1, position: 2, total: 2 });
+    const progress = panelProgress(state);
+    await progress({ type: "scan:progress", chunkId: 0, state: "waiting", index: 0, position: 1, total: 2 });
+    await progress({ type: "scan:progress", chunkId: 1, state: "waiting", index: 1, position: 2, total: 2 });
+    await progress({ type: "scan:progress", chunkId: 0, state: "done", index: 0, position: 1, total: 2, provider: "ollama", model: "qwen" });
+    await progress({ type: "scan:progress", chunkId: 1, state: "running", index: 1, position: 2, total: 2 });
     expect(state.scan?.running).toBe(true);
     renderPanel(root, state, handlers());
     const strip = root.querySelector(".scan-strip");
@@ -322,24 +334,25 @@ describe("scan strip", () => {
     expect(strip!.querySelector(".scan-strip-model")?.textContent).toContain("ollama");
     expect(strip!.querySelector(".scan-strip-state")?.textContent).toBe(SCAN_STATUS_COPY.state.scanning);
     // The scan ends once every chunk is final; a stale event after that changes nothing.
-    applyScanProgress(state, { type: "scan:progress", chunkId: 1, state: "done", index: 1, position: 2, total: 2 });
+    await progress({ type: "scan:progress", chunkId: 1, state: "done", index: 1, position: 2, total: 2 });
     expect(state.scan?.running).toBe(false);
-    applyScanProgress(state, { type: "scan:progress", chunkId: 1, state: "running", index: 1, position: 2, total: 2 });
+    await progress({ type: "scan:progress", chunkId: 1, state: "running", index: 1, position: 2, total: 2 });
     expect(state.scan?.chunks.find((chunk) => chunk.chunkId === 1)?.state).toBe("done");
   });
 
-  it("a scan whose planned chunks skip chunk 0 still opens the strip on its first waiting event", () => {
+  it("a scan whose planned chunks skip chunk 0 still opens the strip on its first waiting event", async () => {
     const state: PanelState = { session, status: { kind: "idle" } };
-    applyScanProgress(state, { type: "scan:progress", chunkId: 5, state: "waiting", index: 5, position: 1, total: 2 });
-    applyScanProgress(state, { type: "scan:progress", chunkId: 9, state: "waiting", index: 9, position: 2, total: 2 });
+    const progress = panelProgress(state);
+    await progress({ type: "scan:progress", chunkId: 5, state: "waiting", index: 5, position: 1, total: 2 });
+    await progress({ type: "scan:progress", chunkId: 9, state: "waiting", index: 9, position: 2, total: 2 });
     expect(state.scan?.running).toBe(true);
-    applyScanProgress(state, { type: "scan:progress", chunkId: 5, state: "running", index: 5, position: 1, total: 2 });
+    await progress({ type: "scan:progress", chunkId: 5, state: "running", index: 5, position: 1, total: 2 });
     expect(state.scan?.chunks.find((chunk) => chunk.chunkId === 5)?.state).toBe("running");
-    applyScanProgress(state, { type: "scan:progress", chunkId: 5, state: "done", index: 5, position: 1, total: 2 });
-    applyScanProgress(state, { type: "scan:progress", chunkId: 9, state: "failed", index: 9, position: 2, total: 2 });
+    await progress({ type: "scan:progress", chunkId: 5, state: "done", index: 5, position: 1, total: 2 });
+    await progress({ type: "scan:progress", chunkId: 9, state: "failed", index: 9, position: 2, total: 2 });
     expect(state.scan?.running).toBe(false);
     // A second scan of the same page, starting again at chunk 5, opens a new strip instead of being dropped.
-    applyScanProgress(state, { type: "scan:progress", chunkId: 5, state: "waiting", index: 5, position: 1, total: 2 });
+    await progress({ type: "scan:progress", chunkId: 5, state: "waiting", index: 5, position: 1, total: 2 });
     expect(state.scan?.running).toBe(true);
     expect(state.scan?.chunks.map((chunk) => chunk.chunkId)).toEqual([5]);
   });

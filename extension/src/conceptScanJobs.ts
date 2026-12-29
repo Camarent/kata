@@ -100,3 +100,13 @@ async function cancelQuietly(client: ConceptScanClient, jobId: number): Promise<
 export async function cancelOpenJobs(client: ConceptScanClient, openJobs: Set<number>): Promise<void> {
   await Promise.allSettled([...openJobs].map((jobId) => cancelQuietly(client, jobId)));
 }
+
+/**
+ * Cancel the match jobs a scan kept from its finished extracts, once each: the set is emptied first, so a
+ * later Stop or fatal end cancels nothing twice. Best effort, like `cancelOpenJobs`.
+ */
+export async function cancelMatchJobs(client: ConceptScanClient, matchJobs: Set<number>): Promise<void> {
+  const ids = [...matchJobs];
+  matchJobs.clear();
+  await Promise.allSettled(ids.map((jobId) => cancelQuietly(client, jobId)));
+}

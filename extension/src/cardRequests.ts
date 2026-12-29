@@ -13,8 +13,8 @@ import type { DailyApi } from "./ui/card/cardDaily";
 import type { CalibrationApi } from "./ui/card/cardCalibrate";
 import type { StudyCalibrationOut } from "./coreClientStudy";
 import type { GraphConceptOut } from "./coreClientGraph";
-import type { StudyConceptMatch } from "./studyConcept";
 import { isPageRefusal } from "./ui/failureMessages";
+import { scanStudyMatch, type StudyConceptMatch } from "./studyConceptId";
 
 /** The part of the card runtime the requests need: send one message to the background script. */
 export interface RequestRuntime {
@@ -51,7 +51,7 @@ export interface ScanStopped {
 /** Runs the concept scan through the background script and maps its reply to a card status. */
 export async function requestScan(
   runtime: RequestRuntime,
-): Promise<(ScanStatus & { counts?: PageCounts; topGaps?: string[]; conceptNames?: string[] }) | ScanStopped> {
+): Promise<(ScanStatus & { counts?: PageCounts; topGaps?: string[]; studyMatch?: StudyConceptMatch }) | ScanStopped> {
   let reply: PanelReply;
   try {
     reply = (await runtime.sendMessage({ type: "panel:scanConcepts" })) as PanelReply;
@@ -71,7 +71,7 @@ export async function requestScan(
   if (states.includes("failed") && !states.includes("done")) return { kind: "error" };
   const counts = countConcepts(data);
   if (counts.new + counts.learning + counts.known === 0) return { kind: "empty" };
-  return { kind: "done", counts, topGaps: newConceptLabels(data), conceptNames: pageConceptNames(data) };
+  return { kind: "done", counts, topGaps: newConceptLabels(data), studyMatch: scanStudyMatch(data) };
 }
 
 /**
@@ -164,46 +164,6 @@ export function calibrationApi(runtime: RequestRuntime): CalibrationApi {
     startStudyCalibration: (input) => send({ type: "panel:studyCalibrationStart", input }),
     answerStudyCalibration: (runId, input) => send({ type: "panel:studyCalibrationAnswer", runId, input }),
   };
-}
-
-/**
- * Names of the page concept a scan result's study buttons act on: the label of the first new concept with a
- * core id, else of the first concept with an id, then the labels of its also-known-as merges. Empty when the
- * scan has no such concept. The core matches
- * these names against the page's stored graph (requestStudyConcept), so no page concept id is sent.
- */
-export function pageConceptNames(result: ConceptScanResult): string[] {
-  const found = result.blocks
-    .filter((block) => !block.skipped)
-    .flatMap((block) => block.concepts)
-    .filter((concept) => concept.conceptId !== null);
-  const pick = found.find((concept) => concept.state === "new") ?? found[0];
-  return pick === undefined
-    ? []
-    : [pick.label, ...(pick.alsoKnownAs ?? []).map((merge) => merge.label)];
-}
-
-/**
- * Asks the background script which study concept of the page the names match (`panel:studyConcept`). A
- * refused, failed or missing reply counts as no match, so the study buttons stay off.
- */
-export async function requestStudyConcept(
-  runtime: RequestRuntime,
-  pageUrl: string,
-  names: readonly string[],
-): Promise<StudyConceptMatch> {
-  let reply: PanelReply | undefined;
-  try {
-    reply = (await runtime.sendMessage({
-      type: "panel:studyConcept",
-      url: pageUrl,
-      names: [...names],
-    })) as PanelReply | undefined;
-  } catch {
-    return { status: "none" };
-  }
-  if (reply?.ok !== true) return { status: "none" };
-  return reply.data as StudyConceptMatch;
 }
 
 /**

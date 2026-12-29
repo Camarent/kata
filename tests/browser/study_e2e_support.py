@@ -210,7 +210,9 @@ def open_study_card(stack: Stack, anthropic: str) -> None:
     wait_until(
         stack.driver,
         SCAN_WAIT_SECONDS,
-        lambda _d: any(kind == "scan.graph" for _, kind, _ in jobs_rows(stack.db)),
+        lambda _d: any(
+            kind == "scan.extract" and status == "done" for _, kind, status in jobs_rows(stack.db)
+        ),
     )
     wait_quiet(stack)
     stack.driver.switch_to.window(page)

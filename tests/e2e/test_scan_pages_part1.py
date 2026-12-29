@@ -6,11 +6,12 @@ Each test runs against its own scratch database from the e2e conftest. The live-
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import psycopg
 import pytest
-from kata_worker.handlers.scan_graph import _parts
+from kata_worker.handlers.scan_extract import _payloads
 from e2e.scan_pages_support import PageFixture, load_page, run_page
 from support.scratch_db import ScratchDatabase
 
@@ -19,7 +20,7 @@ PAGE_ID = "a-07"
 LIVE_PROMPT_CAP_BYTES = 64 * 1024
 SNAPSHOT_QUERIES = {
     "kg_sources": "SELECT id FROM kg_sources ORDER BY id",
-    "kg_concepts": "SELECT id FROM kg_concepts ORDER BY id",
+    "concepts": "SELECT id FROM concepts ORDER BY id",
     "kg_points": "SELECT id FROM kg_points ORDER BY id",
     "kg_contexts": "SELECT id FROM kg_contexts ORDER BY id",
     "kg_mentions": "SELECT id FROM kg_mentions ORDER BY id",
@@ -50,7 +51,7 @@ def test_a07_stored_counts_match_truth(db: ScratchDatabase, page: PageFixture) -
     with db.connect() as conn:
         user = _user(conn, "owner")
         run_page(conn, user, page)
-        concepts = _column(conn, "SELECT name FROM kg_concepts ORDER BY id")
+        concepts = _column(conn, "SELECT label FROM concepts ORDER BY id")
         point_count = len(_column(conn, "SELECT id FROM kg_points"))
         claims = _column(conn, "SELECT claim_source FROM kg_points WHERE claim_source IS NOT NULL")
         mentions = _column(conn, "SELECT name FROM kg_mentions ORDER BY id")
@@ -85,11 +86,15 @@ def test_a07_rescan_keeps_every_id(db: ScratchDatabase, page: PageFixture) -> No
         first = _snapshot(conn)
         run_page(conn, user, page)
         second = _snapshot(conn)
-    assert first["kg_points"] and first["kg_concepts"]
+    assert first["kg_points"] and first["concepts"]
     assert second == first
 
 
 @pytest.mark.live_model
 def test_a07_live_model_prompt_carries_whole_page(page: PageFixture) -> None:
-    """Build the scan prompt request for a-07 at the live relay cap. No model is called here."""
-    assert _parts(page.page_text, cap=LIVE_PROMPT_CAP_BYTES) == [page.page_text]
+    """Build the scan_extract request for a-07 at the live relay cap. No model is called here."""
+    payload = json.dumps(
+        {"area_id": 1, "topic_id": 1, "blocks": [{"id": 1, "text": page.page_text}]}
+    )
+    requests = _payloads(payload, cap=LIVE_PROMPT_CAP_BYTES)
+    assert [json.loads(request)["blocks"][0]["text"] for request in requests] == [page.page_text]

@@ -9,13 +9,14 @@ from typing import Any, cast
 import pytest
 from fakes.fake_provider import FakeProvider, fake_router
 from kata_core.config import EXAMPLE_PATH, Config, load_config
+from kata_core.model_routing import load_routing, resolve_chain
 from kata_worker import model_retry
 from kata_worker.chunk import request_bytes
 from kata_worker.core_client import CoreClient, CoreError, Job
 from kata_worker.handlers import load_handlers
 from kata_worker.handlers import scan_extract as scan_handler
 from kata_worker.providers.base import ProviderError
-from kata_worker.providers.router import Router
+from kata_worker.providers.router import Router, build_router
 
 PAYLOAD = json.dumps(
     {
@@ -25,7 +26,7 @@ PAYLOAD = json.dumps(
         "known": ["Three-way handshake"],
     }
 )
-OUTPUT_META = {"engine": "local", "bad_lines": 0}
+OUTPUT_META = {"engine": "local", "bad_lines": 0, "prompt_version": "scan-extract-1"}
 BLOCKS = [
     {
         "id": 1,
@@ -37,6 +38,7 @@ BLOCKS = [
                 "candidates": [],
             }
         ],
+        "rows": [],
     }
 ]
 
@@ -105,6 +107,29 @@ def _concept(**overrides: Any) -> dict[str, Any]:
 
 def test_registry_discovers_scan_extract_handler() -> None:
     assert load_handlers()[scan_handler.KIND] is scan_handler.handle
+
+
+class _RelayAbsent:
+    """Stands in for the relay: build_router only passes it to the client providers, never calls it."""
+
+
+def _config_with_local_enabled(local_enabled: bool) -> Config:
+    cfg = load_config(EXAMPLE_PATH, env={})
+    models = {**cfg.sections["models"], "local_enabled": local_enabled}
+    return Config(sections={**cfg.sections, "models": models})
+
+
+def _build(cfg: Config) -> Router:
+    return build_router(cfg, cast(CoreClient, _RelayAbsent()))
+
+
+def test_scan_class_routes_local_first_and_mid_cloud_second() -> None:
+    cfg = _config_with_local_enabled(True)
+    chain = resolve_chain(load_routing(cfg), scan_handler.SCAN_CLASS)
+
+    assert [tier.name for tier in chain] == ["kata-m", "mid"]
+    assert [tier.engine for tier in chain] == ["local", "cloud"]
+    assert _build(cfg).target_of(scan_handler.SCAN_CLASS) == "local"
 
 
 def test_success_posts_blocks_with_engine_and_sends_scan_prompt() -> None:
@@ -186,7 +211,11 @@ def test_concept_before_any_block_is_dropped_and_counted(caplog: pytest.LogCaptu
         blocks, _ = scan_handler.parse_extraction_counted(reply)
 
     assert blocks == [
-        {"id": 1, "concepts": [{"word": "x", "name": "y", "definition": "z", "candidates": []}]}
+        {
+            "id": 1,
+            "concepts": [{"word": "x", "name": "y", "definition": "z", "candidates": []}],
+            "rows": [],
+        }
     ]
     assert "1 line(s) dropped" in caplog.text
 
@@ -241,7 +270,7 @@ def test_concept_line_with_two_fields_raises_type_error() -> None:
 def test_block_without_concept_line_returns_empty_concepts() -> None:
     blocks, _ = scan_handler.parse_extraction_counted("BLOCK: 1")
 
-    assert blocks == [{"id": 1, "concepts": []}]
+    assert blocks == [{"id": 1, "concepts": [], "rows": []}]
 
 
 def test_non_integer_block_id_drops_its_concepts() -> None:
@@ -286,6 +315,7 @@ def test_alias_reply_keeps_word_and_canonical_name_apart() -> None:
             "concepts": [
                 _concept(word="SYN-ACK", name="Three-way handshake"),
             ],
+            "rows": [],
         }
     ]
     local = FakeProvider(name="local", script=[_reply(alias)])
@@ -310,6 +340,7 @@ def test_candidates_reply_keeps_candidate_names() -> None:
                     candidates=["Network bridge", "Bridge pattern"],
                 ),
             ],
+            "rows": [],
         }
     ]
     local = FakeProvider(name="local", script=[_reply(ambiguous)])
@@ -322,12 +353,14 @@ def test_candidates_reply_keeps_candidate_names() -> None:
 
 
 def test_block_without_concepts_posts_an_empty_concept_list() -> None:
-    local = FakeProvider(name="local", script=[_reply([{"id": 1, "concepts": []}])])
+    local = FakeProvider(name="local", script=[_reply([{"id": 1, "concepts": [], "rows": []}])])
     client = FakeClient()
 
     scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
 
-    assert client.outputs == [(12, {"blocks": [{"id": 1, "concepts": []}], **OUTPUT_META})]
+    assert client.outputs == [
+        (12, {"blocks": [{"id": 1, "concepts": [], "rows": []}], **OUTPUT_META})
+    ]
 
 
 @pytest.mark.parametrize(
@@ -408,10 +441,10 @@ GOLDEN_REPLY = "\n".join(
 GOLDEN_OUTPUT = (
     '{"bad_lines": 0, "blocks": [{"concepts": [{"candidates": ["Bridge pattern"], '
     '"definition": "Connection setup in three steps.", "name": "Three-way handshake", '
-    '"same_as": {"confidence": 0.9, "name": "Three-way handshake"}, "word": "SYN-ACK"}], "id": 1}, '
+    '"same_as": {"confidence": 0.9, "name": "Three-way handshake"}, "word": "SYN-ACK"}], "id": 1, "rows": []}, '
     '{"concepts": [{"candidates": ["Network bridge", "Bridge pattern"], '
-    '"definition": "Joins two network segments.", "name": "Network bridge", "word": "Bridge"}], "id": 2}, '
-    '{"concepts": [], "id": 3}], "engine": "local"}'
+    '"definition": "Joins two network segments.", "name": "Network bridge", "word": "Bridge"}], "id": 2, "rows": []}, '
+    '{"concepts": [], "id": 3, "rows": []}], "engine": "local", "prompt_version": "scan-extract-1"}'
 )
 
 
@@ -475,7 +508,17 @@ def test_garbage_first_reply_then_valid_retries_with_hint() -> None:
     scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
 
     # The retry after a bad local reply goes to the cloud, so the output names the cloud engine.
-    assert client.outputs == [(12, {"blocks": BLOCKS, "engine": "cloud", "bad_lines": 0})]
+    assert client.outputs == [
+        (
+            12,
+            {
+                "blocks": BLOCKS,
+                "engine": "cloud",
+                "bad_lines": 0,
+                "prompt_version": "scan-extract-1",
+            },
+        )
+    ]
     assert client.failed == []
     assert model_retry.LINE_RETRY_HINT in local.calls[1][0]
 
@@ -508,8 +551,8 @@ def test_two_block_job_with_invalid_first_attempt_answers_both_blocks() -> None:
         name="local",
         script=[
             "not json",
-            _reply([{"id": 1, "concepts": []}]),
-            _reply([{"id": 2, "concepts": []}]),
+            _reply([{"id": 1, "concepts": [], "rows": []}]),
+            _reply([{"id": 2, "concepts": [], "rows": []}]),
         ],
     )
     client = FakeClient()
@@ -522,7 +565,7 @@ def test_two_block_job_with_invalid_first_attempt_answers_both_blocks() -> None:
 
     assert len(local.calls) == 3
     assert local.calls[1][1] != local.calls[0][1]
-    merged = [{"id": 1, "concepts": []}, {"id": 2, "concepts": []}]
+    merged = [{"id": 1, "concepts": [], "rows": []}, {"id": 2, "concepts": [], "rows": []}]
     assert client.outputs == [(12, {"blocks": merged, **OUTPUT_META})]
     assert client.failed == []
 
@@ -542,9 +585,13 @@ def test_blocks_come_back_in_input_order_after_three_shrinks(
         script=[
             "not json",
             "not json",
-            _reply([{"id": 1, "concepts": []}]),
+            _reply([{"id": 1, "concepts": [], "rows": []}]),
             _reply(
-                [{"id": 3, "concepts": []}, {"id": 4, "concepts": []}, {"id": 2, "concepts": []}]
+                [
+                    {"id": 3, "concepts": [], "rows": []},
+                    {"id": 4, "concepts": [], "rows": []},
+                    {"id": 2, "concepts": [], "rows": []},
+                ]
             ),
         ],
     )
@@ -556,7 +603,7 @@ def test_blocks_come_back_in_input_order_after_three_shrinks(
         cast(CoreClient, client),
     )
 
-    expected = [{"id": block_id, "concepts": []} for block_id in (1, 2, 3, 4)]
+    expected = [{"id": block_id, "concepts": [], "rows": []} for block_id in (1, 2, 3, 4)]
     assert client.outputs == [(12, {"blocks": expected, **OUTPUT_META})]
     assert client.failed == []
 
@@ -581,9 +628,9 @@ def test_bad_line_in_rest_reply_after_shrink_is_summed_into_bad_lines(
             _reply([{"id": 1, "concepts": [_concept()]}]) + bad,
             _reply(
                 [
-                    {"id": 3, "concepts": [_concept()]},
-                    {"id": 4, "concepts": [_concept()]},
-                    {"id": 2, "concepts": [_concept()]},
+                    {"id": 3, "concepts": [_concept()], "rows": []},
+                    {"id": 4, "concepts": [_concept()], "rows": []},
+                    {"id": 2, "concepts": [_concept()], "rows": []},
                 ]
             )
             + bad,
@@ -622,7 +669,7 @@ class EchoProvider(FakeProvider):
         blocks = json.loads(user)["blocks"]
         if any(block["id"] == self.bad_block for block in blocks):
             return "not json"
-        return _reply([{"id": block["id"], "concepts": []} for block in blocks])
+        return _reply([{"id": block["id"], "concepts": [], "rows": []} for block in blocks])
 
 
 class BadLineEcho(EchoProvider):
@@ -638,7 +685,7 @@ class BadLineEcho(EchoProvider):
 def test_bad_lines_are_summed_over_every_request_of_the_job(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _cap_relay_chunks(monkeypatch, 2048)
+    _cap_relay_chunks(monkeypatch, 4096)
     local = BadLineEcho(name="local")
     client = FakeClient()
 
@@ -664,7 +711,7 @@ def _blocks(count: int, size: int) -> list[dict[str, Any]]:
 
 
 def test_long_payload_splits_into_requests_under_the_cap(monkeypatch: pytest.MonkeyPatch) -> None:
-    cap = 2048
+    cap = 4096
     _cap_relay_chunks(monkeypatch, cap)
     blocks = _blocks(6, 500)
     local = EchoProvider(name="local")
@@ -678,24 +725,26 @@ def test_long_payload_splits_into_requests_under_the_cap(monkeypatch: pytest.Mon
 
     assert len(local.calls) > 1
     assert all(request_bytes(system, user) <= cap for system, user in local.calls)
-    merged = [{"id": block["id"], "concepts": []} for block in blocks]
+    merged = [{"id": block["id"], "concepts": [], "rows": []} for block in blocks]
     assert client.outputs == [(12, {"blocks": merged, **OUTPUT_META})]
     assert client.failed == []
 
 
 def test_short_payload_is_one_request(monkeypatch: pytest.MonkeyPatch) -> None:
-    _cap_relay_chunks(monkeypatch, 2048)
+    _cap_relay_chunks(monkeypatch, 4096)
     local = EchoProvider(name="local")
     client = FakeClient()
 
     scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
 
     assert local.calls == [(scan_handler.SCAN_SYSTEM_PROMPT, PAYLOAD)]
-    assert client.outputs == [(12, {"blocks": [{"id": 1, "concepts": []}], **OUTPUT_META})]
+    assert client.outputs == [
+        (12, {"blocks": [{"id": 1, "concepts": [], "rows": []}], **OUTPUT_META})
+    ]
 
 
 def test_one_failed_request_fails_the_whole_job(monkeypatch: pytest.MonkeyPatch) -> None:
-    _cap_relay_chunks(monkeypatch, 2048)
+    _cap_relay_chunks(monkeypatch, 4096)
     local = EchoProvider(name="local", bad_block=6)
     client = FakeClient()
 
@@ -713,7 +762,7 @@ def test_one_failed_request_fails_the_whole_job(monkeypatch: pytest.MonkeyPatch)
 def test_block_longer_than_the_cap_fails_job_without_a_request(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _cap_relay_chunks(monkeypatch, 2048)
+    _cap_relay_chunks(monkeypatch, 4096)
     local = EchoProvider(name="local")
     client = FakeClient()
 
@@ -753,7 +802,7 @@ def test_many_small_blocks_pack_greedily_under_the_cap(monkeypatch: pytest.Monke
     for group, following in zip(groups, groups[1:]):
         grown = _payload([by_id[block_id] for block_id in [*group, following[0]]])
         assert request_bytes(scan_handler.SCAN_SYSTEM_PROMPT, grown) > cap
-    merged = [{"id": block["id"], "concepts": []} for block in blocks]
+    merged = [{"id": block["id"], "concepts": [], "rows": []} for block in blocks]
     assert client.outputs == [(12, {"blocks": merged, **OUTPUT_META})]
 
 
@@ -777,7 +826,7 @@ def test_block_that_exactly_fills_the_cap_stays_in_its_group(
 
     assert _request_block_ids(local) == [[1, 2], [3]]
     assert all(request_bytes(system, user) <= cap for system, user in local.calls)
-    merged = [{"id": block_id, "concepts": []} for block_id in (1, 2, 3)]
+    merged = [{"id": block_id, "concepts": [], "rows": []} for block_id in (1, 2, 3)]
     assert client.outputs == [(12, {"blocks": merged, **OUTPUT_META})]
 
 
@@ -796,5 +845,170 @@ def test_group_one_byte_over_the_cap_is_split(monkeypatch: pytest.MonkeyPatch) -
 
     assert _request_block_ids(local) == [[1, 2], [3]]
     assert all(request_bytes(system, user) <= cap for system, user in local.calls)
-    merged = [{"id": block_id, "concepts": []} for block_id in (1, 2, 3)]
+    merged = [{"id": block_id, "concepts": [], "rows": []} for block_id in (1, 2, 3)]
     assert client.outputs == [(12, {"blocks": merged, **OUTPUT_META})]
+
+
+POINT_LINE = "POINT: What is it? | Its answer | quote text | core"
+POINT_ROW = {
+    "kind": "point",
+    "concept": "A",
+    "question": "What is it?",
+    "answer": "Its answer",
+    "quote": "quote text",
+    "level": "core",
+    "type": "recall",
+    "claim_source": None,
+    "scope": "private",
+}
+
+
+def test_point_after_dropped_concept_is_bad_and_never_attaches_to_an_earlier_concept() -> None:
+    reply = f"BLOCK: 1\nCONCEPT: a | A | def\nBLOCK: 2\nCONCEPT: | | \n{POINT_LINE}"
+
+    blocks, dropped = scan_handler.parse_extraction_counted(reply)
+
+    assert blocks[1]["rows"] == []
+    assert dropped == 2
+
+
+def test_point_after_dropped_concept_in_the_same_block_is_bad_and_never_attaches() -> None:
+    reply = f"BLOCK: 1\nCONCEPT: a | A | def\nCONCEPT: | | \n{POINT_LINE}"
+
+    blocks, dropped = scan_handler.parse_extraction_counted(reply)
+
+    assert [concept["name"] for concept in blocks[0]["concepts"]] == ["A"]
+    assert blocks[0]["rows"] == []
+    assert dropped == 2
+
+
+def test_point_first_in_block_is_bad_and_counted() -> None:
+    reply = f"BLOCK: 1\nCONCEPT: a | A | def\nBLOCK: 2\n{POINT_LINE}"
+
+    blocks, dropped = scan_handler.parse_extraction_counted(reply)
+
+    assert blocks[1]["rows"] == []
+    assert dropped == 1
+
+
+def test_bad_row_line_is_counted_and_concepts_stay_without_retry() -> None:
+    reply = "BLOCK: 1\nCONCEPT: a | A | def\nPOINT: only two | fields\nMENTIONED: Code review"
+
+    blocks, dropped = scan_handler.parse_extraction_counted(reply)
+
+    assert [concept["name"] for concept in blocks[0]["concepts"]] == ["A"]
+    assert blocks[0]["rows"] == [{"kind": "mentioned", "name": "Code review"}]
+    assert dropped == 1
+
+
+def test_point_row_takes_the_concept_name_and_context_has_no_topic() -> None:
+    reply = f"BLOCK: 1\nCONCEPT: a | A | def\n{POINT_LINE}\nCONTEXT: Used since 1990"
+
+    blocks, dropped = scan_handler.parse_extraction_counted(reply)
+
+    assert blocks[0]["rows"] == [
+        POINT_ROW,
+        {
+            "kind": "context",
+            "text": "Used since 1990",
+            "concept": "A",
+            "topic": None,
+            "scope": "private",
+        },
+    ]
+    assert dropped == 0
+
+
+def test_edge_row_keeps_its_relation_and_alias_is_mapped() -> None:
+    reply = "BLOCK: 1\nCONCEPT: a | A | def\nEDGE: A | related to | B"
+
+    blocks, _ = scan_handler.parse_extraction_counted(reply)
+
+    assert blocks[0]["rows"] == [{"kind": "edge", "from": "A", "relation": "related", "to": "B"}]
+
+
+def test_scan_prompt_states_the_row_line_rules() -> None:
+    prompt = scan_handler.SCAN_SYSTEM_PROMPT
+    assert "POINT: <question> | <answer> | <quote> | <core or detail>" in prompt
+    assert "CONTEXT: <text>" in prompt
+    assert "MENTIONED: <name>" in prompt
+    assert "EDGE: <from> | <part of, requires, example of or related> | <to>" in prompt
+    assert "TOPIC" not in prompt
+    assert scan_handler.PROMPT_VERSION == "scan-extract-1"
+
+
+class RowsEcho(EchoProvider):
+    """Answers each request with one concept and one POINT row per block."""
+
+    def complete(self, system: str, user: str) -> str:
+        self.calls.append((system, user))
+        lines: list[str] = []
+        for block in json.loads(user)["blocks"]:
+            lines.append(f"BLOCK: {block['id']}")
+            lines.append("CONCEPT: a | A | def")
+            lines.append(POINT_LINE)
+        return "\n".join(lines)
+
+
+def _row_concept() -> dict[str, Any]:
+    return _concept(word="a", name="A", definition="def")
+
+
+def test_rows_survive_split_payloads(monkeypatch: pytest.MonkeyPatch) -> None:
+    _cap_relay_chunks(monkeypatch, 4096)
+    blocks = _blocks(6, 500)
+    local = RowsEcho(name="local")
+    client = FakeClient()
+
+    scan_handler.handle(
+        Job(id=12, payload=_payload(blocks), kind=scan_handler.KIND),
+        fake_router({"local": local}),
+        cast(CoreClient, client),
+    )
+
+    assert len(local.calls) > 1
+    merged = [
+        {"id": block["id"], "concepts": [_row_concept()], "rows": [POINT_ROW]} for block in blocks
+    ]
+    assert client.outputs == [(12, {"blocks": merged, **OUTPUT_META})]
+    assert client.failed == []
+
+
+def test_rows_survive_shrink_retry_and_a_repeated_block_id(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Same shrinks as test_blocks_come_back_in_input_order_after_three_shrinks: the rest request holds
+    # 3,4,2 and repeats BLOCK 3, so block 3 keeps the rows of both of its BLOCK lines.
+    cfg = load_config(EXAMPLE_PATH, env={})
+    worker = {**cfg.sections["worker"], "model_attempts": 3}
+    monkeypatch.setattr(
+        model_retry, "worker_config", lambda: Config(sections={**cfg.sections, "worker": worker})
+    )
+
+    def reply(block_ids: list[int], extra: str = "") -> str:
+        lines: list[str] = []
+        for block_id in block_ids:
+            lines.append(f"BLOCK: {block_id}")
+            lines.append("CONCEPT: a | A | def")
+            lines.append(POINT_LINE)
+        return "\n".join(lines) + extra
+
+    rest = reply([3, 4, 2], extra="\nBLOCK: 3\nMENTIONED: Code review")
+    local = FakeProvider(name="local", script=["not json", "not json", reply([1]), rest])
+    client = FakeClient()
+
+    scan_handler.handle(
+        Job(id=12, payload=_payload(_blocks(4, 10)), kind=scan_handler.KIND),
+        fake_router({"local": local}),
+        cast(CoreClient, client),
+    )
+
+    mentioned = {"kind": "mentioned", "name": "Code review"}
+    expected = [
+        {"id": 1, "concepts": [_row_concept()], "rows": [POINT_ROW]},
+        {"id": 2, "concepts": [_row_concept()], "rows": [POINT_ROW]},
+        {"id": 3, "concepts": [_row_concept()], "rows": [POINT_ROW, mentioned]},
+        {"id": 4, "concepts": [_row_concept()], "rows": [POINT_ROW]},
+    ]
+    assert client.outputs == [(12, {"blocks": expected, **OUTPUT_META})]
+    assert client.failed == []

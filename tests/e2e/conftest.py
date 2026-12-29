@@ -49,6 +49,10 @@ RELAY_TARGET = "local"
 RELAY_NEXT_PATH = "/relay/next"
 RELAY_POLL_SECONDS = 0.05
 RELAY_FAILURE_REASON = "model_error"
+# The scan.match judge's task class (kata_worker.handlers.scan_match MATCH_CLASS) and the one reply every
+# judge call gets: the pair is new, so no merge or match question is applied and the job still ends done.
+MATCH_TASK_CLASS = "scan_match"
+MATCH_JUDGE_REPLY = "ANSWER: new | confidence: high | reason: two different concepts."
 
 for _path in (str(WORKER_DIR), str(TESTS_DIR)):
     if _path not in sys.path:
@@ -59,6 +63,7 @@ from fakes.fake_model import FakeModel  # noqa: E402 - sys.path set above
 from browser import live_server  # noqa: E402 - sys.path set above
 from browser.timing import record_phase_seconds  # noqa: E402 - sys.path set above
 from kata_core.learn import credentials  # noqa: E402 - sys.path set above
+from kata_worker.config import worker_config  # noqa: E402 - sys.path set above
 from kata_worker.loop import run_forever  # noqa: E402 - sys.path set above
 from support.oidc import FakeOidcValidator, bearer_and_user, worker_headers  # noqa: E402 - sys.path set above
 
@@ -210,6 +215,7 @@ def _answer_relay_calls(
                 stop_event.wait(RELAY_POLL_SECONDS)
                 continue
             call = lease.json()
+            body = json.loads(call["request"])
             # Only calls of this add-on's own target are the model calls the fake model stands for. Safety check:
             # the lease above already asks for RELAY_TARGET only.
             if call["target"] == RELAY_TARGET:
@@ -217,11 +223,18 @@ def _answer_relay_calls(
                     fake_model_module.RecordedModelRequest(
                         path=RELAY_NEXT_PATH,
                         authorization=headers["Authorization"],
-                        body=json.loads(call["request"]),
+                        body=body,
                     )
                 )
             lease_query = {"lease_expires_at": call["lease_expires_at"]}
-            entry = fake_model.next_entry()
+            # scan.match judge calls are answered with one fixed reply, not from the script: how many
+            # candidates each match job judges depends on the scan, so judge calls must never consume
+            # the scripted replies queued for the jobs in order.
+            entry = (
+                MATCH_JUDGE_REPLY
+                if body.get("task_class") == MATCH_TASK_CLASS
+                else fake_model.next_entry()
+            )
             if isinstance(entry, int):
                 answered = client.post(
                     f"/relay/{call['id']}/fail",
@@ -278,6 +291,7 @@ def relay_addon(
 def running_worker(
     live_core: str,
     cfg: Config,
+    db: _core_conftest.ScratchDatabase,
     fake_model: FakeModel,
     monkeypatch: pytest.MonkeyPatch,
     request: pytest.FixtureRequest,
@@ -288,6 +302,10 @@ def running_worker(
     token = worker_headers(cfg)["Authorization"].removeprefix("Bearer ")
     stop_event = threading.Event()
     thread: threading.Thread | None = None
+    # The worker's scan.match handler opens its own connection from the cached `worker_config()`, read from
+    # the environment: point its [database] name at the scratch database the live core uses.
+    monkeypatch.setenv("KATA_DATABASE_NAME", db.name)
+    worker_config.cache_clear()
     try:
         # The worker authenticates with its client-credentials token source, built for real from the
         # [worker] keys. No OIDC server runs in e2e: the token endpoint answers with the worker user's fake
@@ -318,6 +336,8 @@ def running_worker(
         if thread is not None:
             thread.join(THREAD_JOIN_TIMEOUT_SECONDS)
             assert not thread.is_alive(), "worker thread did not stop"
+        # Drop the cached config so no later test in this process sees the scratch database name.
+        worker_config.cache_clear()
 
 
 @pytest.fixture

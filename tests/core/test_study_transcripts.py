@@ -9,11 +9,11 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from fakes.study_replies import TRANSCRIPT_REPLY
+from support.concepts import kg_row_counts, seed_concept
 from support.oidc import bearer_and_user
 from support.scratch_db import ScratchDatabase
 
 from kata_core.config import STUDY_SECTION, Config
-from kata_core.graph.normalise import norm
 from kata_core.jobs.queue import get_job
 from kata_core.study.asks import TRANSCRIPT, TUTOR, Ask, ask_from_job
 from kata_core.study.known import get_known, set_known
@@ -44,16 +44,6 @@ def _user(conn: psycopg.Connection[Any], name: str) -> int:
     return user_id
 
 
-def _concept(conn: psycopg.Connection[Any], name: str) -> int:
-    row = conn.execute(
-        "INSERT INTO kg_concepts (name, norm_name) VALUES (%s, %s) RETURNING id",
-        (name, norm(name)),
-    ).fetchone()
-    assert row is not None
-    concept_id: int = row[0]
-    return concept_id
-
-
 def _limit(limit: int) -> Config:
     return Config(sections={STUDY_SECTION: {TRANSCRIPT_MAX_CHARS_KEY: limit}})
 
@@ -71,8 +61,8 @@ def _reply(conn: psycopg.Connection[Any], ask: Ask, reply: str) -> None:
 
 
 def _kg_count(conn: psycopg.Connection[Any]) -> int:
-    total = 0
-    for table in ("kg_concepts", "kg_points", "kg_edges", "kg_aliases"):
+    total = sum(kg_row_counts(conn).values())
+    for table in ("kg_points", "kg_edges"):
         row = conn.execute(f"SELECT count(*) FROM {table}").fetchone()
         assert row is not None
         total += int(row[0])
@@ -123,7 +113,7 @@ def test_offer_lines_are_parsed_a_bad_line_dropped_and_names_matched_or_kept(
 ) -> None:
     with db.connect() as conn:
         alice = _user(conn, "alice")
-        concept = _concept(conn, "Lease Expiry")
+        concept = seed_concept(conn, "Lease Expiry", alice)
         ask = _queue(conn, alice)
         _reply(conn, ask, TRANSCRIPT_REPLY)
         offers = list_offers(conn, alice, ask.ref_ids["transcript"])
@@ -156,7 +146,7 @@ def test_a_repeated_reply_adds_no_offers(db: ScratchDatabase) -> None:
 def test_the_whole_flow_writes_no_kg_rows(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         alice = _user(conn, "alice")
-        _concept(conn, "Lease Expiry")
+        seed_concept(conn, "Lease Expiry", alice)
         before = _kg_count(conn)
         ask = _queue(conn, alice)
         _reply(conn, ask, TRANSCRIPT_REPLY)
@@ -172,7 +162,7 @@ def test_accept_sets_a_matched_concept_to_learning_and_dismiss_leaves_known_alon
 ) -> None:
     with db.connect() as conn:
         alice = _user(conn, "alice")
-        concept = _concept(conn, "Lease Expiry")
+        concept = seed_concept(conn, "Lease Expiry", alice)
         ask = _queue(conn, alice)
         _reply(conn, ask, TRANSCRIPT_REPLY)
         matched, unmatched = list_offers(conn, alice, ask.ref_ids["transcript"])
@@ -242,7 +232,7 @@ def test_route_maps_a_bad_configured_cap_to_422(db: ScratchDatabase, client: Tes
 def test_accept_never_lowers_a_higher_stored_state(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         alice = _user(conn, "alice")
-        concept = _concept(conn, "Lease Expiry")
+        concept = seed_concept(conn, "Lease Expiry", alice)
         set_known(conn, alice, concept, "known", "confirmed", None, "test_seed")
         ask = _queue(conn, alice)
         _reply(conn, ask, TRANSCRIPT_REPLY)

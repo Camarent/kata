@@ -85,7 +85,7 @@ def record_project_check(
     check = parse_project_check(payload)
     if check is None:
         return None
-    resolution = resolve_concept_names(conn, check.concepts)
+    resolution = resolve_concept_names(conn, user_id, check.concepts)
     verdict: Verdict = "correct" if check.passed else "wrong"
     for concept_id in resolution.concept_ids:
         attempt_id = write_attempt(

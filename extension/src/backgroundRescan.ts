@@ -9,7 +9,7 @@ import {
   type ScanChunkEvent,
 } from "./conceptScan";
 import { SCAN_CANCELLED } from "./config";
-import { jobFailureFields } from "./conceptScanJobs";
+import { cancelMatchJobs, jobFailureFields } from "./conceptScanJobs";
 import { readPage, type PageRead } from "./pageRead";
 import { userTab } from "./panelFallback";
 import { createRescanner, mergeMarks, type Rescanner } from "./rescan";
@@ -217,9 +217,19 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     result: current.last,
   });
 
+  /** Match jobs the retries of the watched scan kept, and the client that cancels them; a Stop cancels each once. */
+  const retryMatchJobs = new Set<number>();
+  let retryClient: CoreClient | undefined;
+  const cancelRetryMatchJobs = (): void => {
+    const client = retryClient;
+    retryClient = undefined;
+    if (client !== undefined) cancelMatchJobs(client, retryMatchJobs).catch(() => undefined);
+  };
+
   const stopRescan = (): void => {
     watched?.rescanner.stop();
     watched = undefined;
+    cancelRetryMatchJobs();
   };
 
   /** Runs the concept scan over the blocks of a page read from `tabId` and remembers their block ids and text hash. */
@@ -237,7 +247,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
       blocks.map((block) => block.id),
     );
     textHashByTab.set(tabId, textHashOf(blocks.map((block) => block.text)));
-    return runConceptScan(clientFor(session), { pageKey, blocks }, { pollMs, maxWaitMs, signal, onChunk, pages }).then(
+    return runConceptScan(clientFor(session), { pageKey, url: page.url, title: page.title, blocks }, { pollMs, maxWaitMs, signal, onChunk, pages }).then(
       (result) => ("error" in result ? result : { ...result, secretBlocks: page.secretBlocks }));
   };
 
@@ -272,11 +282,23 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     let event: ScanChunkEvent;
     let cancelled = false;
     try {
-      const extract = await extractConceptChunk(clientFor(session), target, current.pageKey, chunkId, block, {
-        pollMs,
-        maxWaitMs,
-        signal,
-      });
+      const client = clientFor(session);
+      // The retry sends its own place among the scan's extracted chunks: the 0-based index and the same total.
+      const extract = await extractConceptChunk(
+        client,
+        target,
+        current.pageKey,
+        chunkId,
+        block,
+        { pollMs, maxWaitMs, signal },
+        undefined,
+        { url: page.url, title: page.title, part: { index: position - 1, total } },
+      );
+      // The retry's match jobs are kept like the scan's: a Stop cancels them once.
+      retryClient = client;
+      for (const jobId of extract.matchJobIds) retryMatchJobs.add(jobId);
+      // A Stop that ended the watched scan during this retry cancels the match jobs it just kept.
+      if (watched !== current || signal?.aborted === true) cancelRetryMatchJobs();
       // The lines the extract could not read have no reader in the panel: the retry event carries no badLines.
       event = {
         chunkId,

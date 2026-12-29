@@ -13,10 +13,9 @@ from fastapi.testclient import TestClient
 from kata_core.api.app import create_app
 from kata_core.api.deps import get_conn, get_registry, get_validator, require_feature
 from kata_core.config import Config
-from kata_core.jobs.queue import cancel, enqueue
+from kata_core.jobs.queue import enqueue
 from kata_core.jobs.runner import Registry
 from kata_core.storage.marks import set_mark
-from psycopg.types.json import Jsonb
 from support.oidc import FakeOidcValidator, bearer_for
 from support.scratch_db import ScratchDatabase
 
@@ -49,56 +48,26 @@ def _result(client: TestClient, headers: dict[str, str], job_id: int) -> int:
     return resp.status_code
 
 
-def test_repeat_scan_graph_payload_reuses_the_job_until_it_fails(
+def test_repeat_scan_graph_payload_queues_a_fresh_job_each_time(
     client: TestClient, db: ScratchDatabase, cfg: Config
 ) -> None:
-    """An unchanged page part queues no second graph job; a failed one, another user or new text does."""
+    """A scan.graph enqueue with an identical payload queues a new job, even while the first is still queued."""
     ana = _user_token(client, db, cfg, "ana")
-    bob = _user_token(client, db, cfg, "bob")
 
-    def queue(headers: dict[str, str], payload: str, kind: str = "scan.graph") -> int:
-        resp = client.post("/jobs", json={"payload": payload, "kind": kind}, headers=headers)
+    def queue(payload: str) -> int:
+        resp = client.post("/jobs", json={"payload": payload, "kind": "scan.graph"}, headers=ana)
         assert resp.status_code == 200
         job_id: int = resp.json()["id"]
         return job_id
 
-    first = queue(ana, "page one")
-    assert queue(ana, "page one") == first
-    assert queue(ana, "page one, edited") != first
-    assert queue(bob, "page one") != first
-    assert queue(ana, "page one", kind="tag") != queue(ana, "page one", kind="tag")
+    first = queue("page one")
+    second = queue("page one")
+    assert second != first
     with db.connect() as conn:
-        conn.execute("UPDATE jobs SET status = 'done' WHERE id = %s", (first,))
-    assert queue(ana, "page one") == first
-    with db.connect() as conn:
-        conn.execute("UPDATE jobs SET status = 'failed' WHERE id = %s", (first,))
-    assert queue(ana, "page one") != first
-
-
-def test_rescan_of_a_done_graph_job_with_a_cancelled_match_job_queues_a_fresh_one(
-    client: TestClient, db: ScratchDatabase, cfg: Config
-) -> None:
-    """Stop cancels the match jobs a graph job queued; a rescan of the same page must queue them again."""
-    ana = _user_token(client, db, cfg, "ana")
-    uid = _user_id(client, ana)
-
-    def queue(headers: dict[str, str], payload: str) -> int:
-        resp = client.post(
-            "/jobs", json={"payload": payload, "kind": "scan.graph"}, headers=headers
-        )
-        assert resp.status_code == 200
-        job_id: int = resp.json()["id"]
-        return job_id
-
-    first = queue(ana, "page one")
-    with db.connect() as conn:
-        match_id = enqueue(conn, uid, "{}", kind="scan.match")
-        assert cancel(conn, match_id, uid)
-        conn.execute(
-            "UPDATE jobs SET status = 'done', output = %s WHERE id = %s",
-            (Jsonb({"match_job_ids": [match_id]}), first),
-        )
-    assert queue(ana, "page one") != first
+        rows = conn.execute(
+            "SELECT id, status FROM jobs WHERE id = ANY(%s) ORDER BY id", ([first, second],)
+        ).fetchall()
+    assert [(int(r[0]), r[1]) for r in rows] == [(first, "queued"), (second, "queued")]
 
 
 def test_enqueue_claim_result_then_status_shows_unknown(

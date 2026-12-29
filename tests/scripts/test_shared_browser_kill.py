@@ -154,7 +154,7 @@ def test_subprocess_env_home_sigterm_closes_shared_browsers(tmp_path: Path) -> N
     # whose close writes a marker file, then waits for a signal
     marker = tmp_path / "closed.marker"
     code = (
-        "import signal, sys\n"
+        "import select, signal, sys\n"
         "from contextlib import ExitStack\n"
         "from pathlib import Path\n"
         "from types import SimpleNamespace\n"
@@ -166,7 +166,9 @@ def test_subprocess_env_home_sigterm_closes_shared_browsers(tmp_path: Path) -> N
         "shared.by_key[('firefox', 'dark')] = _SharedBrowser(stack, None, (800, 600))\n"
         "print('warming', flush=True)\n"
         "print('ready', flush=True)\n"
-        "signal.pause()\n"
+        "# signal.pause() blocks forever when the signal lands before the call, so poll with a timeout instead\n"
+        "while True:\n"
+        "    select.select([], [], [], 0.5)\n"
     )
     # The child gets its own HOME inside tmp_path, so nothing it does reaches the real home directory.
     env = {**os.environ, "HOME": str(tmp_path), "PYTHONPATH": str(TESTS_DIR)}

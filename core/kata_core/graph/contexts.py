@@ -76,7 +76,7 @@ def upsert_mention(
     """Return the id of the mention `name` on `source_id`, creating it once.
 
     A mention is a name only referred to in passing. It is stored with `concept_id` (None by
-    default) and never creates a row in kg_concepts. Raises ValueError when `name` has nothing
+    default) and never creates a concept row. Raises ValueError when `name` has nothing
     to compare.
     """
     norm_name = norm(name)

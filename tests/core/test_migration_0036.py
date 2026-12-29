@@ -2,17 +2,26 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from kata_core.config import Config
 from kata_core.storage.provision import migrate, rollback
-from support.migration_versions import versions_from
-from support.scratch_db import ScratchDatabase
+from support.scratch_db import ScratchDatabase, close_scratch_database, open_scratch_database_at
 
 TABLE = "kg_concept_vectors"
 VERSION = "0036_concept_vectors"
-# This migration and every later one, oldest first.
-CHAIN = versions_from(VERSION)
+# The database stops at VERSION, so the only migration to roll back and reapply is VERSION.
+CHAIN = [VERSION]
+
+
+@pytest.fixture
+def db(cfg: Config) -> Iterator[ScratchDatabase]:
+    """A scratch database migrated up to VERSION only; later migrations cannot change its schema."""
+    database = open_scratch_database_at(cfg, VERSION)
+    yield database
+    close_scratch_database(database)
 
 
 def _tables(db: ScratchDatabase) -> set[str]:
@@ -86,7 +95,7 @@ def test_migration_0036_embedding_column_is_vector_384(db: ScratchDatabase) -> N
 
 def test_migration_0036_reapply_is_a_no_op(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        assert migrate(conn) == []
+        assert migrate(conn, db.migrations_dir) == []
     assert TABLE in _tables(db)
 
 
@@ -94,14 +103,14 @@ def test_migration_0036_rollback_drops_table_and_reapply_restores_it(
     db: ScratchDatabase,
 ) -> None:
     with db.connect() as conn:
-        # The migrations applied on top of 0036: revert them first, newest first.
+        # Revert VERSION, the only migration this database has on top of 0035.
         for version in reversed(CHAIN):
-            assert rollback(conn) == version
+            assert rollback(conn, db.migrations_dir) == version
 
     assert TABLE not in _tables(db)
 
     with db.connect() as conn:
-        assert migrate(conn) == CHAIN
+        assert migrate(conn, db.migrations_dir) == CHAIN
 
     assert TABLE in _tables(db)
     assert "kg_concept_vectors_hnsw_idx" in _index_names(db)

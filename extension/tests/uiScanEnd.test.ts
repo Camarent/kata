@@ -86,20 +86,11 @@ describe("scan end outcome", () => {
   });
 });
 
-/** A graph client whose calls the tests count; the calls answer nothing, so a graph read that reaches one waits. */
-function graphSpy(): {
-  scanGraph: Mock;
-  jobStatus: Mock;
-  graphPage: Mock;
-  graphTopics: Mock;
-  cancelJob: Mock;
-} {
+/** A rows client whose page read and topic tree answer the stored rows. */
+function rowsClient(): { graphPage: Mock; graphTopics: Mock } {
   return {
-    scanGraph: vi.fn(),
-    jobStatus: vi.fn(),
-    graphPage: vi.fn(),
-    graphTopics: vi.fn(),
-    cancelJob: vi.fn(),
+    graphPage: vi.fn().mockResolvedValue(STORED_GRAPH),
+    graphTopics: vi.fn().mockResolvedValue([]),
   };
 }
 
@@ -111,28 +102,17 @@ const PAGE_REPLY = {
 
 const STORED_GRAPH = { nodes: [] };
 
-/** A graph client whose job ends with `status` and whose page read answers STORED_GRAPH. */
-function graphEnding(status: "done" | "failed"): ReturnType<typeof graphSpy> {
-  return {
-    scanGraph: vi.fn().mockResolvedValue(42),
-    jobStatus: vi.fn().mockResolvedValue({ status, known: null, topic: null }),
-    graphPage: vi.fn().mockResolvedValue(STORED_GRAPH),
-    graphTopics: vi.fn().mockResolvedValue([]),
-    cancelJob: vi.fn(),
-  };
-}
-
-describe("a panel scan ends after its graph read", () => {
-  it("no graph job is queued after Stop, although a chunk ended done", async () => {
+describe("a panel scan ends after its rows load", () => {
+  it("Stop loads what is stored and records no jobs line", async () => {
     // Arrange: a chunk ends done, then the scan reply waits.
     const state: PanelState = { session, status: { kind: "idle" } };
-    const sent: string[] = [];
+    const client = rowsClient();
     let answerScan: () => void = () => undefined;
     const scan = scanHandlers({
       api: {
         runtime: {
           sendMessage: async (message) => {
-            sent.push(message.type);
+            if (message.type === "panel:scanPage") return PAGE_REPLY;
             if (message.type !== "panel:scanConcepts") return { ok: true as const, data: {} };
             applyScanProgress(state, { type: "scan:progress", chunkId: 0, state: "done", index: 0, total: 2 });
             await new Promise<void>((resolve) => {
@@ -144,7 +124,7 @@ describe("a panel scan ends after its graph read", () => {
       },
       state,
       draw: () => {},
-      graph: { client: () => graphSpy() },
+      graph: { client: () => client },
     });
     // Act: Stop while the reply waits, then the cancelled reply lands.
     const running = scan.onScan();
@@ -152,20 +132,20 @@ describe("a panel scan ends after its graph read", () => {
     scan.onScanStop();
     answerScan();
     await running;
-    // Assert: no page was read for a graph job.
-    expect(sent).not.toContain("panel:scanPage");
+    // Assert: the stored rows loaded, the strip is stopped and no outcome is recorded.
+    await vi.waitFor(() => expect(state.graph).toEqual(STORED_GRAPH));
     expect(state.scan?.running).toBe(false);
+    expect(state.lastJob).toBeNull();
   });
 
   it.each([
-    { end: "a refused page read", page: { ok: false as const, error: "no page" }, client: () => graphSpy(), outcome: "failed" },
+    { end: "a refused page read", page: { ok: false as const, error: "no page" }, client: () => rowsClient(), outcome: "failed" },
     {
-      end: "a refused scan.graph job",
+      end: "a failed rows read",
       page: PAGE_REPLY,
-      client: () => ({ ...graphSpy(), scanGraph: vi.fn().mockRejectedValue(new Error("refused")) }),
+      client: () => ({ ...rowsClient(), graphPage: vi.fn().mockRejectedValue(new Error("refused")) }),
       outcome: "failed",
     },
-    { end: "a failed scan.graph job", page: PAGE_REPLY, client: () => graphEnding("failed"), outcome: "failed" },
     { end: "a signed-out client", page: PAGE_REPLY, client: () => null, outcome: "done" },
   ])("$end ends the strip", async ({ page, client, outcome }) => {
     const state: PanelState = { session, status: { kind: "idle" } };
@@ -181,58 +161,57 @@ describe("a panel scan ends after its graph read", () => {
       },
       state,
       draw: () => {},
-      graph: { client, pollMs: 0 },
+      graph: { client },
     });
     await scan.onScan();
     expect(state.scan?.running).toBe(false);
     expect(state.lastJob).toEqual({ kind: "scan", outcome });
   });
 
-  it("the strip runs and the jobs line stays empty until the graph read ends, even when the last chunk event came first", async () => {
+  it("the strip runs and the jobs line stays empty until the rows load ends, even when the last chunk event came first", async () => {
     // Arrange: the last chunk event lands before the reply; the page read waits.
     const state: PanelState = { session, status: { kind: "idle" } };
     let finishRead: () => void = () => undefined;
     const readHeld = new Promise<void>((resolve) => {
       finishRead = resolve;
     });
+    let reading = false;
     const scan = scanHandlers({
       api: {
         runtime: {
           sendMessage: async (message) => {
             if (message.type === "panel:scanPage") {
+              reading = true;
               await readHeld;
               return { ok: false as const, error: "no page" };
             }
-            applyScanProgress(state, {
-              type: "scan:progress",
-              chunkId: 0,
-              state: "done",
-              index: 0,
-              total: 1,
-            });
+            applyScanProgress(state, { type: "scan:progress", chunkId: 0, state: "done", index: 0, total: 1 });
             return { ok: true as const, data: resultWith("done") };
           },
         },
       },
       state,
       draw: () => {},
-      graph: { client: () => graphSpy() },
+      graph: { client: () => rowsClient() },
     });
-    // Act: the scan runs while its graph read waits.
+    // Act: the scan runs while its rows load waits.
     const running = scan.onScan();
-    await vi.waitFor(() => expect(state.graphLoading).toBe(true));
+    await vi.waitFor(() => expect(reading).toBe(true));
     // Assert: the strip still runs and the jobs line shows no outcome.
     expect(state.scan?.running).toBe(true);
     expect(state.lastJob).toBeFalsy();
     // Act: the read ends.
     finishRead();
     await running;
-    // Assert: the scan ends, and a graph page read the background refused reads failed.
+    // Assert: the scan ends, and a page read the background refused reads failed.
     expect(state.scan?.running).toBe(false);
     expect(state.lastJob).toEqual({ kind: "scan", outcome: "failed" });
   });
 
-  it("no graph job is queued after a scan error", async () => {
+  it.each([
+    { end: "a scan error", reply: { ok: false as const, error: "refused" } },
+    { end: "a scan whose only chunk failed", reply: { ok: true as const, data: resultWith("failed") } },
+  ])("no rows are read after $end", async ({ reply }) => {
     const state: PanelState = { session, status: { kind: "idle" } };
     const sent: string[] = [];
     const scan = scanHandlers({
@@ -240,43 +219,21 @@ describe("a panel scan ends after its graph read", () => {
         runtime: {
           sendMessage: async (message) => {
             sent.push(message.type);
-            return { ok: false as const, error: "refused" };
+            return reply;
           },
         },
       },
       state,
       draw: () => {},
-      graph: { client: () => graphSpy() },
+      graph: { client: () => rowsClient() },
     });
     await scan.onScan();
     expect(sent).toEqual(["panel:scanConcepts"]);
     expect(state.lastJob).toEqual({ kind: "scan", outcome: "failed" });
   });
 
-  it("no graph job is queued when no chunk ended done", async () => {
+  it("with one done and one failed chunk the rows load and the scan ends failed", async () => {
     const state: PanelState = { session, status: { kind: "idle" } };
-    const sent: string[] = [];
-    const scan = scanHandlers({
-      api: {
-        runtime: {
-          sendMessage: async (message) => {
-            sent.push(message.type);
-            return { ok: true as const, data: resultWith("failed") };
-          },
-        },
-      },
-      state,
-      draw: () => {},
-      graph: { client: () => graphSpy() },
-    });
-    await scan.onScan();
-    expect(sent).toEqual(["panel:scanConcepts"]);
-    expect(state.lastJob).toEqual({ kind: "scan", outcome: "failed" });
-  });
-
-  it("with one done and one failed chunk the graph job still runs and the scan ends failed", async () => {
-    const state: PanelState = { session, status: { kind: "idle" } };
-    const sent: string[] = [];
     const mixed: ConceptScanResult = {
       ...resultWith("failed"),
       chunks: [
@@ -284,162 +241,62 @@ describe("a panel scan ends after its graph read", () => {
         { chunkId: 1, state: "failed" },
       ],
     };
-    const graph = graphEnding("done");
+    const client = rowsClient();
     const scan = scanHandlers({
       api: {
         runtime: {
-          sendMessage: async (message) => {
-            sent.push(message.type);
-            return message.type === "panel:scanConcepts" ? { ok: true as const, data: mixed } : PAGE_REPLY;
-          },
+          sendMessage: async (message) =>
+            message.type === "panel:scanConcepts" ? { ok: true as const, data: mixed } : PAGE_REPLY,
         },
       },
       state,
       draw: () => {},
-      graph: { client: () => graph, pollMs: 0 },
+      graph: { client: () => client },
     });
     await scan.onScan();
-    expect(sent).toEqual(["panel:scanConcepts", "panel:scanPage"]);
-    expect(graph.scanGraph).toHaveBeenCalledWith({ ...PAGE_REPLY.data, partIndex: 0, partTotal: 1 });
-    expect(state.lastJob).toEqual({ kind: "scan", outcome: "failed" });
-  });
-
-  it("a scan the card started closes its strip at the last chunk, with no graph job", () => {
-    const state: PanelState = { session, status: { kind: "idle" } };
-    applyScanProgress(state, {
-      type: "scan:progress",
-      chunkId: 0,
-      state: "waiting",
-      index: 0,
-      total: 1,
-    });
-    expect(state.scan?.running).toBe(true);
-    applyScanProgress(state, {
-      type: "scan:progress",
-      chunkId: 0,
-      state: "done",
-      index: 0,
-      total: 1,
-    });
-    expect(state.scan?.running).toBe(false);
-    expect(state.lastJob).toEqual({ kind: "scan", outcome: "done" });
-  });
-
-  it("the first done retry of a scan with no done chunk queues its graph read, a later retry queues none", async () => {
-    // Arrange: the panel's scan ended with its only chunk failed, so it queued no graph read.
-    const state: PanelState = {
-      session,
-      status: { kind: "idle" },
-      scan: {
-        running: false,
-        chunks: [{ chunkId: 0, state: "failed", total: 1 }],
-        panelOwned: true,
-      },
-    };
-    const sent: string[] = [];
-    const scan = scanHandlers({
-      api: {
-        runtime: {
-          sendMessage: async (message) => {
-            sent.push(message.type);
-            if (message.type === "panel:scanRetryChunk")
-              return { ok: true as const, data: { chunkId: 0, state: "done" } };
-            return PAGE_REPLY;
-          },
-        },
-      },
-      state,
-      draw: () => {},
-      graph: { client: () => graphEnding("done"), pollMs: 0 },
-    });
-    // Act: the first retry makes the chunk done.
-    await scan.onScanRetryChunk(0);
-    // Assert: the graph read ran once and its results are shown.
+    expect(client.graphPage).toHaveBeenCalledWith("page-1");
     expect(state.graph).toEqual(STORED_GRAPH);
-    expect(sent.filter((type) => type === "panel:scanPage")).toHaveLength(1);
-    // Act: a second retry.
-    await scan.onScanRetryChunk(0);
-    // Assert: no further graph read.
-    expect(sent.filter((type) => type === "panel:scanPage")).toHaveLength(1);
+    expect(state.lastJob).toEqual({ kind: "scan", outcome: "failed" });
   });
 
-  it("a failed graph read keeps its failure through a later chunk retry", async () => {
-    // Arrange: one chunk done, one failed; the graph job is refused, so the graph read fails.
+  it("a scan the card started closes its strip at the last chunk", () => {
     const state: PanelState = { session, status: { kind: "idle" } };
-    const mixed: ConceptScanResult = {
-      ...resultWith("failed"),
-      chunks: [
-        { chunkId: 0, state: "done" },
-        { chunkId: 1, state: "failed" },
-      ],
+    const scan = scanHandlers({ api: { runtime: { sendMessage: async () => PAGE_REPLY } }, state, draw: () => {} });
+    const send = (chunkState: ScanChunkState): void => {
+      const message = { type: "scan:progress" as const, chunkId: 0, state: chunkState, index: 0, total: 1 };
+      applyScanProgress(state, message);
+      scan.onScanProgress(message);
     };
-    const graph = {
-      ...graphSpy(),
-      scanGraph: vi.fn().mockRejectedValue(new Error("refused")),
-    };
-    const scan = scanHandlers({
-      api: {
-        runtime: {
-          sendMessage: async (message) => {
-            if (message.type === "panel:scanConcepts")
-              return { ok: true as const, data: mixed };
-            if (message.type === "panel:scanPage")
-              return {
-                ok: true as const,
-                data: {
-                  pageKey: "page-1",
-                  url: "https://example.test/a",
-                  title: "A",
-                  text: "text",
-                },
-              };
-            return { ok: true as const, data: { chunkId: 1, state: "done" } };
-          },
-        },
-      },
-      state,
-      draw: () => {},
-      graph: { client: () => graph },
-    });
-    // Act: the scan ends with its graph read failed.
-    await scan.onScan();
-    expect(state.lastJob).toEqual({ kind: "scan", outcome: "failed" });
-    // Act: the failed chunk retries and ends done.
-    await scan.onScanRetryChunk(1);
-    // Assert: the graph failure stays on the jobs line.
+    send("waiting");
+    expect(state.scan?.running).toBe(true);
+    send("failed");
+    expect(state.scan?.running).toBe(false);
     expect(state.lastJob).toEqual({ kind: "scan", outcome: "failed" });
   });
 
-  it("a card-started scan queues no graph read on a chunk retry", async () => {
+  it("a card-started scan's chunk retry records no jobs line", async () => {
     // Arrange: the card scan ended with its only chunk failed; the panel did not start it.
     const state: PanelState = {
       session,
       status: { kind: "idle" },
-      scan: {
-        running: false,
-        chunks: [{ chunkId: 0, state: "failed", total: 1 }],
-      },
+      scan: { running: false, chunks: [{ chunkId: 0, state: "failed", total: 1 }] },
     };
-    const sent: string[] = [];
     const scan = scanHandlers({
       api: {
         runtime: {
-          sendMessage: async (message) => {
-            sent.push(message.type);
-            if (message.type === "panel:scanRetryChunk")
-              return { ok: true as const, data: { chunkId: 0, state: "done" } };
-            return { ok: false as const, error: "no page" };
-          },
+          sendMessage: async (message) =>
+            message.type === "panel:scanRetryChunk" ? { ok: true as const, data: { chunkId: 0, state: "done" } } : PAGE_REPLY,
         },
       },
       state,
       draw: () => {},
-      graph: { client: () => graphSpy() },
+      graph: { client: () => rowsClient() },
     });
     // Act: the retry makes the chunk done.
     await scan.onScanRetryChunk(0);
-    // Assert: no graph read ran, so the card scan owes no graph job.
-    expect(sent).toEqual(["panel:scanRetryChunk"]);
+    // Assert: the rows loaded and the jobs line stays as it was.
+    expect(state.graph).toEqual(STORED_GRAPH);
+    expect(state.lastJob).toBeUndefined();
   });
 });
 

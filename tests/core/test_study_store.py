@@ -8,6 +8,7 @@ from typing import Any, cast
 
 import psycopg
 import pytest
+from kata_core.storage.users import create_user
 from kata_core.study import attempts as attempts_module
 from kata_core.study.attempts import NewAttempt, attempts_for_point, write_attempt
 from kata_core.study.known import (
@@ -19,6 +20,7 @@ from kata_core.study.known import (
     set_known,
 )
 from kata_core.study.scheduler import Verdict, replay
+from support.concepts import mark_merged, seed_concept
 from support.scratch_db import ScratchDatabase
 
 START = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
@@ -26,22 +28,25 @@ USER_A = 1
 USER_B = 2
 
 
+@pytest.fixture(autouse=True)
+def _two_users(db: ScratchDatabase) -> None:
+    """Create the two users the tests name by USER_A and USER_B, so the concept helper finds them."""
+    with db.connect() as conn:
+        assert create_user(conn, "alice") == USER_A
+        assert create_user(conn, "bob") == USER_B
+
+
 def _seed(conn: psycopg.Connection[Any]) -> dict[str, int]:
-    """Insert two concepts and a point on the first; return their ids by name."""
-    concept = conn.execute(
-        "INSERT INTO kg_concepts (name, norm_name) VALUES ('Cell', 'cell') RETURNING id"
-    ).fetchone()
-    other = conn.execute(
-        "INSERT INTO kg_concepts (name, norm_name) VALUES ('Membrane', 'membrane') RETURNING id"
-    ).fetchone()
-    assert concept is not None and other is not None
+    """Seed two concepts and a point on the first; return their ids by name."""
+    concept_id = seed_concept(conn, "Cell", USER_A)
+    other_id = seed_concept(conn, "Membrane", USER_A)
     point = conn.execute(
         "INSERT INTO kg_points (concept_id, question, answer, priority, qtype, identity_key) "
         "VALUES (%s, 'q1', 'a', 'core', 'recall', 'k1') RETURNING id",
-        (concept[0],),
+        (concept_id,),
     ).fetchone()
     assert point is not None
-    return {"concept": int(concept[0]), "other": int(other[0]), "point": int(point[0])}
+    return {"concept": concept_id, "other": other_id, "point": int(point[0])}
 
 
 def _attempt(ids: dict[str, int], verdict: Verdict, minutes: int, user: int = USER_A) -> NewAttempt:
@@ -235,10 +240,7 @@ def test_cold_test_after_merge_lowers_row_written_under_merged_id(db: ScratchDat
     with db.connect() as conn:
         ids = _seed(conn)
         set_known(conn, USER_A, ids["other"], "known", "confirmed", "quiz", "quiz")
-        conn.execute(
-            "UPDATE kg_concepts SET merged_into = %s WHERE id = %s",
-            (ids["concept"], ids["other"]),
-        )
+        mark_merged(conn, USER_A, ids["other"], ids["concept"])
         changed = set_known(
             conn, USER_A, ids["concept"], "learning", "provisional", "cold_test", COLD_TEST_REASON
         )
@@ -259,10 +261,7 @@ def test_cold_test_after_merge_records_history_for_deleted_merged_row(
     with db.connect() as conn:
         ids = _seed(conn)
         set_known(conn, USER_A, ids["other"], "known", "confirmed", "quiz", "quiz")
-        conn.execute(
-            "UPDATE kg_concepts SET merged_into = %s WHERE id = %s",
-            (ids["concept"], ids["other"]),
-        )
+        mark_merged(conn, USER_A, ids["other"], ids["concept"])
         set_known(
             conn, USER_A, ids["concept"], "learning", "provisional", "cold_test", COLD_TEST_REASON
         )
@@ -278,10 +277,7 @@ def test_failed_answer_after_merge_lowers_stale_row_under_merged_id(db: ScratchD
     with db.connect() as conn:
         ids = _seed(conn)
         set_known(conn, USER_A, ids["other"], "known", "confirmed", "quiz", "quiz")
-        conn.execute(
-            "UPDATE kg_concepts SET merged_into = %s WHERE id = %s",
-            (ids["concept"], ids["other"]),
-        )
+        mark_merged(conn, USER_A, ids["other"], ids["concept"])
         changed = lower_after_failed_answer(
             conn, USER_A, ids["concept"], FAILED_ANSWER_REASON, None
         )
@@ -341,10 +337,7 @@ def test_set_known_takes_per_user_advisory_lock_before_first_insert(db: ScratchD
 def test_merged_concept_resolves_on_write_and_read(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         ids = _seed(conn)
-        conn.execute(
-            "UPDATE kg_concepts SET merged_into = %s WHERE id = %s",
-            (ids["concept"], ids["other"]),
-        )
+        mark_merged(conn, USER_A, ids["other"], ids["concept"])
         set_known(conn, USER_A, ids["other"], "learning", "provisional", "quiz", "quiz")
         rows = known_for_user(conn, USER_A)
         assert [row.concept_id for row in rows] == [ids["concept"]]
@@ -356,10 +349,7 @@ def test_known_row_written_before_merge_resolves_in_known_for_user(db: ScratchDa
     with db.connect() as conn:
         ids = _seed(conn)
         set_known(conn, USER_A, ids["concept"], "learning", "provisional", "quiz", "quiz")
-        conn.execute(
-            "UPDATE kg_concepts SET merged_into = %s WHERE id = %s",
-            (ids["other"], ids["concept"]),
-        )
+        mark_merged(conn, USER_A, ids["concept"], ids["other"])
         rows = known_for_user(conn, USER_A)
         assert [row.concept_id for row in rows] == [ids["other"]]
         via_merged = get_known(conn, USER_A, ids["concept"])
@@ -373,10 +363,7 @@ def test_lower_request_after_merge_is_ignored_for_row_under_merged_id(
     with db.connect() as conn:
         ids = _seed(conn)
         set_known(conn, USER_A, ids["other"], "known", "confirmed", "quiz", "quiz")
-        conn.execute(
-            "UPDATE kg_concepts SET merged_into = %s WHERE id = %s",
-            (ids["concept"], ids["other"]),
-        )
+        mark_merged(conn, USER_A, ids["other"], ids["concept"])
         changed = set_known(conn, USER_A, ids["concept"], "learning", "provisional", "q", "quiz")
         assert not changed
         assert _count(conn, "study_known_history") == 1

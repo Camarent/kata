@@ -1,4 +1,4 @@
-import type { ModelhostRequest, ModelhostResult, ReviewState } from "./messages";
+import type { ModelhostRequest, ModelhostResult, ReviewState, ScanProgressMessage } from "./messages";
 import type { ReviewSortChoice } from "./coreClientTypes";
 import type { BearerSource } from "./coreClient";
 import type {
@@ -105,8 +105,8 @@ export interface PanelHandlers {
   onScanStop?: () => void | Promise<void>;
   /** Re-run one failed chunk (panel:scanRetryChunk); the Retry button of a failed-chunk row. */
   onScanRetryChunk?: (chunkId: number) => void | Promise<void>;
-  /** Queues the failed graph part again (same text, index and total), then reloads the graph; unset when no client is open. */
-  onGraphPartRetry?: (partIndex: number) => void | Promise<void>;
+  /** One `scan:progress` event of the active tab: after a done chunk it reloads the stored page rows and ends the strip at the last part. */
+  onScanProgress?: (message: ScanProgressMessage) => void | Promise<void>;
   onReview: () => Promise<void>;
   onSetConcept: (conceptId: number, state: ReviewState) => Promise<void>;
   /** The owner changed the review sort (panel:review with the new choice). */

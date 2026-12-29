@@ -64,7 +64,7 @@ tests/core/test_goals_store.py | keep | itself: track goals, sources and goal co
 tests/core/test_api_track_goals.py | keep | itself: track goals create, list with progress, delete
 tests/core/test_api_courses.py | keep | itself: courses queue, paging, read, delete, feature gate
 tests/core/test_concept_merges_schema.py | keep | itself: migration 0031 concept_merges and concept_merge_rejected
-tests/core/test_api_concept_merges.py | keep | itself: API undo of a concept merge (test_graph_merges covers the merge rules)
+tests/core/test_api_concept_merges.py | keep | itself: API undo of a concept merge (test_identity covers the merge rules)
 tests/core/test_api_quiz_sources.py | keep | itself: allowed-source list, trust and revoke by row id
 tests/core/test_exam_mode_rules.py | keep | itself: answer-detection rules file checks and the rules route
 tests/core/test_api_exam_analysis_machine.py | keep | itself: exam analysis worker routes accept a machine token only where listed
@@ -98,7 +98,7 @@ tests/core/test_api_quiz.py | keep | itself: quiz source request, mini quiz serv
 tests/core/test_config_defaults.py | keep | itself: defaulted keys may be left out of host files
 tests/core/test_exam_import_drop.py | keep | itself: dropped exam import frees its preview store entry
 tests/core/test_events_store.py | keep | itself: event envelope validation and idempotent ingest
-tests/core/test_graph_merges.py | keep | itself: graph merge and undo round trips, refusals
+tests/core/test_graph_merges.py | drop | tests/core/test_identity.py: concept merge and undo round trips, answer fields, refusals, insert race
 tests/core/test_graph_reads.py | keep | itself: graph reads visibility per user, merged_into follow
 tests/core/test_embedder_real.py | keep | itself: real embedder defaults and model wrapper with a stub model
 tests/core/test_graph_concept_vectors.py | keep | itself: concept vectors, refresh skip and rewrite, nearest candidates

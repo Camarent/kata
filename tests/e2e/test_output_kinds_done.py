@@ -19,6 +19,8 @@ from kata_core.quiz.service import generate_payload
 from kata_core.storage.quiz import put_source
 from kata_core.storage.reader_documents import insert_document
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
+from kata_core.study.asks import ASSISTANT, TUTOR
+from kata_core.study.assistant import start_conversation
 from kata_core.trainer.store import create_course
 from support.scratch_db import ScratchDatabase
 
@@ -28,7 +30,6 @@ USER = "worker"
 LAPTOP_LABEL = "e2e-laptop"
 WORKER_LABEL = "e2e-output-kinds-worker"
 PAGE_KEY = "e2e-page-1"
-PAGE_URL = "https://example.test/fractions"
 ITEM_TEXT = "A fraction names a part of a whole number, written with a top and a bottom."
 CONCEPT_ID = 7
 QUOTE = "names a part of a whole number"
@@ -99,14 +100,22 @@ def _course_payload(conn: Any, uid: int) -> str:
     return json.dumps({"course_id": course.id, "concepts": concepts})
 
 
-def _graph_payload(_conn: Any, _uid: int) -> str:
-    return json.dumps(
-        {"page_key": PAGE_KEY, "url": PAGE_URL, "title": "Fractions", "text": ITEM_TEXT}
-    )
-
-
 def _modelhost_payload(_conn: Any, _uid: int) -> str:
     return json.dumps({})
+
+
+def _study_ask_payload(conn: Any, uid: int) -> str:
+    conversation = start_conversation(
+        conn, uid, "assistant", "https://example.test/fractions", "Fractions"
+    )
+    return json.dumps(
+        {
+            "task_class": TUTOR,
+            "purpose": ASSISTANT,
+            "prompt": "Explain fractions.",
+            "ref_ids": {"conversation": conversation},
+        }
+    )
 
 
 OUTPUT_CASES: list[OutputCase] = [
@@ -122,34 +131,24 @@ OUTPUT_CASES: list[OutputCase] = [
     ("quiz.generate", _quiz_payload, {"raw": json.dumps({"questions": [QUESTION]})}),
     ("course.generate", _course_payload, {"items": [COURSE_ITEM]}),
     (
-        "scan.graph",
-        _graph_payload,
+        "scan.match",
+        lambda _conn, _uid: json.dumps({"concept_id": CONCEPT_ID}),
         {
-            "rows": [
-                {"kind": "topic", "path": ["Maths", "Fractions"]},
-                {
-                    "kind": "concept",
-                    "name": "Fraction",
-                    "topic": ["Maths", "Fractions"],
-                },
-                {
-                    "kind": "point",
-                    "concept": "Fraction",
-                    "question": "What does a fraction name?",
-                    "answer": "A part of a whole number.",
-                    "quote": QUOTE,
-                    "level": "core",
-                    "type": "recall",
-                    "claim_source": None,
-                    "scope": "public",
-                },
-            ],
-            "bad_lines": 0,
-            "prompt_version": "scan-graph-1",
-            "engine": "fake-model",
+            "concept_id": CONCEPT_ID,
+            "candidates": [],
+            "counts": {"pairs": 0, "name_hit": False},
+            "prompt_version": "scan-match-1",
         },
     ),
     ("modelhost.use", _modelhost_payload, {"ok": True, "text": "loaded"}),
+    ("modelhost.up", _modelhost_payload, {"ok": True, "text": "up"}),
+    ("modelhost.status", _modelhost_payload, {"ok": True, "text": "ready"}),
+    ("modelhost.measure", _modelhost_payload, {"ok": True, "text": "1.2 s"}),
+    (
+        "study.ask",
+        _study_ask_payload,
+        {"raw": "REPLY|A fraction is a part of a whole."},
+    ),
 ]
 
 # Kinds that are not output jobs in this repo's registry, with the reason. Each is checked against the registry.
@@ -218,7 +217,7 @@ def test_output_kind_job_reaches_done(
 
 def test_output_cases_name_registry_output_kinds() -> None:
     registered = set(load_registry().output_hooks)
-    assert {kind for kind, _make, _out in OUTPUT_CASES} <= registered
+    assert {kind for kind, _make, _out in OUTPUT_CASES} == registered
 
 
 @pytest.mark.parametrize("kind", sorted(NOT_OUTPUT_KINDS), ids=sorted(NOT_OUTPUT_KINDS))

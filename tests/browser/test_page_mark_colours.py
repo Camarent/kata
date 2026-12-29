@@ -96,7 +96,7 @@ def test_scanned_marks_have_a_background_and_known_differs_from_new(
         wait_until(
             driver,
             SCAN_WAIT_SECONDS,
-            lambda _d: any(kind == "scan.graph" for _, kind, _ in jobs_rows(db)),
+            lambda _d: any(kind == "scan.extract" and status == "done" for _, kind, status in jobs_rows(db)),
         )
 
         driver.switch_to.window(page)

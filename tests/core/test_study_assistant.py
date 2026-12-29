@@ -8,20 +8,16 @@ from fastapi.testclient import TestClient
 from kata_core.config import Config
 from kata_core.jobs.queue import get_job
 from kata_core.study.asks import STUDY_ASK_KIND, ask_from_job
+from support.concepts import seed_concept
 from support.oidc import bearer_and_user
 from support.scratch_db import ScratchDatabase
 
 CONVERSATIONS = "/v1/study/assistant/conversations"
 
 
-def _concept(db: ScratchDatabase, name: str) -> int:
+def _concept(db: ScratchDatabase, name: str, user_id: int) -> int:
     with db.connect() as conn:
-        row = conn.execute(
-            "INSERT INTO kg_concepts (name, norm_name) VALUES (%s, %s) RETURNING id",
-            (name, name.lower()),
-        ).fetchone()
-        assert row is not None
-        return int(row[0])
+        return seed_concept(conn, name, user_id)
 
 
 def _point(db: ScratchDatabase, concept_id: int) -> None:
@@ -163,7 +159,7 @@ def test_daily_button_records_daily_ref_without_id(client: TestClient, db: Scrat
 
 def test_report_button_creates_report_on_concept(client: TestClient, db: ScratchDatabase) -> None:
     user_id, headers = bearer_and_user(db, "alice")
-    concept = _concept(db, "Cell")
+    concept = _concept(db, "Cell", user_id)
     _point(db, concept)
     conversation = _start(client, headers, "assistant")
     response = _turn(
@@ -186,8 +182,8 @@ def test_report_button_creates_report_on_concept(client: TestClient, db: Scratch
 
 
 def test_explain_back_button_creates_job_ref(client: TestClient, db: ScratchDatabase) -> None:
-    _, headers = bearer_and_user(db, "alice")
-    concept = _concept(db, "Cell")
+    user_id, headers = bearer_and_user(db, "alice")
+    concept = _concept(db, "Cell", user_id)
     _point(db, concept)
     conversation = _start(client, headers, "assistant")
     response = _turn(
@@ -203,8 +199,8 @@ def test_explain_back_button_creates_job_ref(client: TestClient, db: ScratchData
 
 
 def test_calibrate_button_starts_run_ref(client: TestClient, db: ScratchDatabase) -> None:
-    _, headers = bearer_and_user(db, "alice")
-    concept = _concept(db, "Cell")
+    user_id, headers = bearer_and_user(db, "alice")
+    concept = _concept(db, "Cell", user_id)
     conversation = _start(client, headers, "assistant")
     response = _turn(
         client, headers, conversation["id"], {"button": "calibrate", "concept_id": concept}
@@ -242,7 +238,7 @@ def test_explain_back_on_invisible_concept_answers_404_and_stores_nothing(
 ) -> None:
     bob_id, _ = bearer_and_user(db, "bob")
     _, headers_a = bearer_and_user(db, "alice")
-    concept = _concept(db, "Secret")
+    concept = _concept(db, "Secret", bob_id)
     with db.connect() as conn:
         conn.execute(
             "INSERT INTO kg_points (concept_id, question, answer, priority, qtype, "
@@ -264,8 +260,8 @@ def test_explain_back_on_invisible_concept_answers_404_and_stores_nothing(
 
 
 def test_mode_buttons_write_no_kg_rows(client: TestClient, db: ScratchDatabase) -> None:
-    _, headers = bearer_and_user(db, "alice")
-    concept = _concept(db, "Cell")
+    user_id, headers = bearer_and_user(db, "alice")
+    concept = _concept(db, "Cell", user_id)
     _point(db, concept)
     before = _count(db, "SELECT count(*) FROM kg_points", ())
     conversation = _start(client, headers, "assistant")

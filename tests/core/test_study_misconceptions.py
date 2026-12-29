@@ -6,10 +6,12 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import psycopg
+from kata_core.storage.users import create_user
 from kata_core.study.attempts import NewAttempt, write_attempt
 from kata_core.study.misconceptions import due_retests
 from kata_core.study.scheduler import Verdict
 from kata_core.study.session import CandidatePoint, StudyProfile, plan_session
+from support.concepts import seed_concept
 from support.scratch_db import ScratchDatabase
 
 START = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
@@ -19,18 +21,16 @@ RETEST_DAYS = 7
 
 
 def _seed(conn: psycopg.Connection[Any]) -> dict[str, int]:
-    """Insert one concept and one point on it; return their ids by name."""
-    concept = conn.execute(
-        "INSERT INTO kg_concepts (name, norm_name) VALUES ('Cell', 'cell') RETURNING id"
-    ).fetchone()
-    assert concept is not None
+    """Insert one user, one concept for that user and one point on it; return their ids by name."""
+    user = create_user(conn, "alice")
+    concept = seed_concept(conn, "Cell", user)
     point = conn.execute(
         "INSERT INTO kg_points (concept_id, question, answer, priority, qtype, identity_key) "
         "VALUES (%s, 'q1', 'a', 'core', 'recall', 'k1') RETURNING id",
-        (concept[0],),
+        (concept,),
     ).fetchone()
     assert point is not None
-    return {"concept": int(concept[0]), "point": int(point[0])}
+    return {"concept": concept, "point": int(point[0])}
 
 
 def _attempt(

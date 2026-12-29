@@ -107,7 +107,7 @@ def apply_reply(
         name, why = line.fields[0].strip(), line.fields[1][:OFFER_WHY_MAX_CHARS]
         if not name:
             continue
-        resolution = resolve_concept_names(conn, [name])
+        resolution = resolve_concept_names(conn, ask.user_id, [name])
         concept_id = resolution.concept_ids[0] if resolution.concept_ids else None
         conn.execute(
             "INSERT INTO study_offers (user_id, transcript_id, concept_id, concept_name, why) "

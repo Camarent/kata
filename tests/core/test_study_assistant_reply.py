@@ -30,6 +30,7 @@ from kata_core.study.prompts import (
     build_assistant_prompt,
 )
 from kata_core.text_fit import json_bytes
+from support.concepts import seed_concept
 from support.oidc import bearer_and_user
 from support.scratch_db import ScratchDatabase
 from fakes.study_replies import ASSISTANT_REPLY
@@ -50,16 +51,11 @@ def _user(conn: psycopg.Connection[Any], name: str) -> int:
     return int(row[0])
 
 
-def _seed(conn: psycopg.Connection[Any]) -> dict[str, int]:
+def _seed(conn: psycopg.Connection[Any], user_id: int) -> dict[str, int]:
     """Cell requires Membrane; each has one visible point so both are listed."""
     ids: dict[str, int] = {}
     for name in ("Cell", "Membrane"):
-        row = conn.execute(
-            "INSERT INTO kg_concepts (name, norm_name) VALUES (%s, %s) RETURNING id",
-            (name, name.lower()),
-        ).fetchone()
-        assert row is not None
-        ids[name.lower()] = int(row[0])
+        ids[name.lower()] = seed_concept(conn, name, user_id)
         conn.execute(
             "INSERT INTO kg_points (concept_id, question, answer, priority, qtype, identity_key) "
             "VALUES (%s, 'q', 'a', 'core', 'recall', %s)",
@@ -102,7 +98,7 @@ def _kata_turns(conn: psycopg.Connection[Any], user: int, conversation: int) -> 
 def test_prompt_holds_title_capped_selection_and_known_anchor(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         alice = _user(conn, "alice")
-        ids = _seed(conn)
+        ids = _seed(conn, alice)
         set_known(conn, alice, ids["membrane"], "known", "confirmed", None, "seed")
         conversation = start_conversation(conn, alice, "assistant", "https://e.test/a", "Cells")
         ask = _queue_turn(conn, alice, conversation, "s" * (SELECTION_CHAR_CAP + 40), ids["cell"])

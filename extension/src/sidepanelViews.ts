@@ -165,7 +165,7 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
   if (state.scanUsage !== undefined) screenNodes.push(el("p", scanUsageText(state.scanUsage), "scan-usage"));
   if (failure !== null && !stripShowsError) {
     screenNodes.push(el("p", failure.message, failure.status === "offline" ? "banner warn" : "banner err"));
-  } else if (state.graph == null && !scanning && state.status.kind === "idle") {
+  } else if (state.graph == null && !scanning && state.scan?.running !== true && state.status.kind === "idle") {
     screenNodes.push(el("p", state.graphLoading === true ? SCAN_STATE_STRINGS.loadingConcepts : TEXT_SCAN_RESULTS[27], "empty"));
   }
   syncChildren(screen, screenNodes);
@@ -176,7 +176,7 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
     slotNodes.push(renderScanStrip({
       running: state.scan.running,
       stopped: state.scan.stopped === true,
-      failed: failure !== null || fatalCopy !== null,
+      failed: failure !== null || fatalCopy !== null || state.rowsLoadFailed === true,
       chunks: state.scan.chunks,
       onStop: () => void handlers.onScanStop?.(),
       onRetryChunk: (chunkId) => void handlers.onScanRetryChunk?.(chunkId),
@@ -200,8 +200,6 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
       onOpenSettings: (page) => void handlers.onOpenSettingsPage?.(page),
       ...(state.engineMissing === undefined ? {} : { engineMissing: state.engineMissing }),
       ...(state.scanLeftOut === undefined ? {} : { leftOut: state.scanLeftOut }),
-      ...(state.graphPartFailures === undefined ? {} : { graphPartFailures: state.graphPartFailures }),
-      onGraphPartRetry: (partIndex) => void handlers.onGraphPartRetry?.(partIndex),
     }));
   }
   if (serverDown) slotNodes.push(errorBanner(SCAN_STATUS_COPY.serverUnreachable));

@@ -7,11 +7,10 @@ import { JokeCloud } from "./ui/card/jokeCloud";
 import {
   requestScan,
   requestStoredScan,
-  requestStudyConcept,
   requestSummary,
   type RequestRuntime,
 } from "./cardRequests";
-import type { StudyConceptMatch } from "./studyConcept";
+import type { StudyConceptMatch } from "./studyConceptId";
 import type { Joke } from "./coreClientTypes";
 import type { PanelReply } from "./messages";
 import { scanBlocks } from "./scanner";
@@ -36,6 +35,8 @@ export interface ScanRunDeps {
   onScanned?(): void;
   onScanStatus?(status: ScanStatus): void;
   jokeAllowed?(): boolean;
+  /** Exam mode is on: a done scan then matches no study concept. Absent: exam mode is off. */
+  examOn?(): boolean;
   jokeSchedule?: JokeSchedule;
 }
 
@@ -188,14 +189,8 @@ export function createScanRun(deps: ScanRunDeps): ScanRun {
     serverDown = status.kind === "serverDown";
     pinNewCount = status.kind === "done" ? status.counts.new : null;
     if (status.kind === "done") {
-      const match = await requestStudyConcept(
-        deps.runtime,
-        deps.doc.location.href,
-        status.conceptNames ?? [],
-      );
-      // Stopped or replaced while matching: the late match changes nothing.
-      if (run !== scanRun) return;
-      studyMatch = match;
+      studyMatch =
+        deps.examOn?.() === true ? { status: "none" } : (status.studyMatch ?? null);
       counts = status.counts;
       topGaps = status.topGaps ?? [];
       deps.onScanned?.();

@@ -18,6 +18,7 @@ from kata_core.study.questions import (
     choose_type,
     question_for,
 )
+from support.concepts import seed_concept
 from support.scratch_db import ScratchDatabase
 
 
@@ -28,15 +29,14 @@ def _user(conn: psycopg.Connection[Any], name: str) -> int:
     return user_id
 
 
-def _point(conn: psycopg.Connection[Any], owner: int | None, qtype: str = "why") -> int:
-    concept = conn.execute(
-        "INSERT INTO kg_concepts (name, norm_name) VALUES ('Lease', 'lease') RETURNING id"
-    ).fetchone()
-    assert concept is not None
+def _point(
+    conn: psycopg.Connection[Any], concept_user: int, owner: int | None, qtype: str = "why"
+) -> int:
+    concept = seed_concept(conn, "Lease", concept_user)
     point = conn.execute(
         "INSERT INTO kg_points (concept_id, question, answer, priority, qtype, identity_key, "
         "owner_user_id) VALUES (%s, 'Why a lease?', 'a', 'core', %s, %s, %s) RETURNING id",
-        (concept[0], qtype, f"k-{owner}-{qtype}", owner),
+        (concept, qtype, f"k-{owner}-{qtype}", owner),
     ).fetchone()
     assert point is not None
     point_id: int = point[0]
@@ -105,7 +105,7 @@ def test_retest_with_no_other_type_falls_back_to_why() -> None:
 def test_unknown_question_type_is_refused(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         user = _user(conn, "alice")
-        point = _point(conn, None)
+        point = _point(conn, user, None)
         with pytest.raises(ValueError, match="question type"):
             question_for(conn, user, point, "guess")
 
@@ -113,7 +113,7 @@ def test_unknown_question_type_is_refused(db: ScratchDatabase) -> None:
 def test_stored_type_returns_stored_question_without_ask(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         user = _user(conn, "alice")
-        point = _point(conn, None, qtype="why")
+        point = _point(conn, user, None, qtype="why")
         result = question_for(conn, user, point, "why")
         assert result == StoredQuestion(text="Why a lease?")
         assert _study_ask_jobs(conn) == 0
@@ -122,7 +122,7 @@ def test_stored_type_returns_stored_question_without_ask(db: ScratchDatabase) ->
 def test_missing_rewrite_queues_one_ask(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         user = _user(conn, "alice")
-        point = _point(conn, None, qtype="why")
+        point = _point(conn, user, None, qtype="why")
         result = question_for(conn, user, point, "recall")
         assert isinstance(result, RewriteQueued)
         assert _study_ask_jobs(conn) == 1
@@ -131,7 +131,7 @@ def test_missing_rewrite_queues_one_ask(db: ScratchDatabase) -> None:
 def test_cache_hit_returns_rewrite_and_makes_no_new_ask(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         user = _user(conn, "alice")
-        point = _point(conn, None, qtype="why")
+        point = _point(conn, user, None, qtype="why")
         apply_reply(
             conn,
             _ask(point, user, "recall"),
@@ -148,7 +148,7 @@ def test_cache_hit_returns_rewrite_and_makes_no_new_ask(db: ScratchDatabase) -> 
 def test_cache_row_from_another_prompt_version_is_a_miss(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         user = _user(conn, "alice")
-        point = _point(conn, None, qtype="why")
+        point = _point(conn, user, None, qtype="why")
         conn.execute(
             "INSERT INTO study_question_cache (point_id, qtype, owner_user_id, text, prompt_version) "
             "VALUES (%s, 'recall', NULL, 'old', 'study.rewrite.v0')",
@@ -161,7 +161,7 @@ def test_cache_row_from_another_prompt_version_is_a_miss(db: ScratchDatabase) ->
 def test_public_point_rewrite_is_stored_with_null_owner(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         user = _user(conn, "alice")
-        point = _point(conn, None, qtype="why")
+        point = _point(conn, user, None, qtype="why")
         lines = parse_reply("QUESTION|What is a lease?|a timed lock", LINE_FIELDS[REWRITE]).lines
         apply_reply(conn, _ask(point, user, "recall"), lines)
         assert _cache_rows(conn) == [
@@ -172,7 +172,7 @@ def test_public_point_rewrite_is_stored_with_null_owner(db: ScratchDatabase) -> 
 def test_private_point_rewrite_carries_its_owner(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         owner = _user(conn, "alice")
-        point = _point(conn, owner, qtype="why")
+        point = _point(conn, owner, owner, qtype="why")
         lines = parse_reply("QUESTION|What is a lease?|a timed lock", LINE_FIELDS[REWRITE]).lines
         apply_reply(conn, _ask(point, owner, "recall"), lines)
         assert _cache_rows(conn) == [
@@ -184,7 +184,7 @@ def test_private_point_is_invisible_to_another_user(db: ScratchDatabase) -> None
     with db.connect() as conn:
         owner = _user(conn, "alice")
         other = _user(conn, "bob")
-        point = _point(conn, owner, qtype="why")
+        point = _point(conn, owner, owner, qtype="why")
         with pytest.raises(ValueError, match="not visible"):
             question_for(conn, other, point, "recall")
 
@@ -192,7 +192,7 @@ def test_private_point_is_invisible_to_another_user(db: ScratchDatabase) -> None
 def test_bad_reply_lines_are_dropped_and_first_good_line_is_stored(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         user = _user(conn, "alice")
-        point = _point(conn, None, qtype="why")
+        point = _point(conn, user, None, qtype="why")
         raw = "no pipe here\nQUESTION||empty question\nquestion|lower case|x\nQUESTION|Why?|because"
         lines = parse_reply(raw, LINE_FIELDS[REWRITE]).lines
         apply_reply(conn, _ask(point, user, "recall"), lines)
@@ -202,7 +202,7 @@ def test_bad_reply_lines_are_dropped_and_first_good_line_is_stored(db: ScratchDa
 def test_reply_with_only_bad_lines_stores_nothing(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         user = _user(conn, "alice")
-        point = _point(conn, None, qtype="why")
+        point = _point(conn, user, None, qtype="why")
         lines = parse_reply("garbage\nQUESTION||only an answer", LINE_FIELDS[REWRITE]).lines
         apply_reply(conn, _ask(point, user, "recall"), lines)
         assert _cache_rows(conn) == []

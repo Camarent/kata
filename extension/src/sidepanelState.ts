@@ -7,7 +7,6 @@ import type { CourseLink, ReviewRow } from "./messages";
 import type { CourseConcept } from "./coreClientCourses";
 import type { MiniQuizScope } from "./coreClientTracks";
 import type { GraphPageOut, GraphTopicOut } from "./coreClient";
-import type { ScanGraphInput } from "./coreClientGraph";
 import type { AllowedSource, ExamResult, ListItem, MatchQuestion, MergeReason, NamedList, ReviewSortChoice } from "./coreClientTypes";
 import type { PanelTab, Session } from "./types";
 import type { ConnectionDetailProps } from "./ui/panel/connection";
@@ -185,21 +184,21 @@ export interface PanelState {
   status: PanelStatus;
   /** Chunk progress of the scan in flight or the last one; unset before the first scan. */
   scan?: ScanProgress;
-  /** Graph view of the last scanned page, loaded after its scan.graph job; unset before the first graph. */
+  /** Count of opened strips: a row load or strip end of an earlier count is stale. Unset before the first strip. */
+  stripRun?: number;
+  /** True when the rows load that ended the scan failed: the strip reads Failed. */
+  rowsLoadFailed?: boolean;
+  /** Stored page rows (graph view) of the last scanned page, reloaded after each done part; unset before the first load. */
   graph?: GraphPageOut | null;
   /** Topic tree of the knowledge graph, loaded with the graph; the graph view keeps its concepts. Unset until the graph loads. */
   graphTopics?: GraphTopicOut[] | null;
-  /** True while the finished scan's scan.graph job is queued or polled; the Scan tab shows the loading line. */
+  /** True while the stored page rows are read on panel open; the Scan tab shows the loading line. */
   graphLoading?: boolean;
-  /** Graph parts whose scan.graph job failed, in part order; the scan reads failed while any is left. Unset when none. */
-  graphPartFailures?: ScanGraphInput[] | undefined;
   /**
-   * The fatal failure (a code the repeat call fails with again) a chunk or graph part of the scan stored: the
-   * graph read is skipped while it is set, and the scan shows its failure. Unset when none.
+   * The fatal failure (a code the repeat call fails with again) a chunk of the scan stored: the scan shows
+   * its failure while it is set. Unset when none.
    */
   scanFatal?: ScanFailure | undefined;
-  /** Indexes of the failed graph parts whose stored code is a fatal reason. Unset before a graph read ends. */
-  fatalGraphParts?: number[] | undefined;
   /** Parts the last finished scan left out (secret-filtered, unreadable lines, unseen and unpicked chunks); unset before one ends. */
   scanLeftOut?: ScanLeftOut | undefined;
   /** Open match questions and merge details the scan tab shows; unset until a load fills them. */
@@ -213,7 +212,7 @@ export interface PanelState {
   answeredBy?: AnsweredByLevels;
   /** The last background job that ended, done or failed; the jobs line shows it on every tab until the next job starts. */
   lastJob?: JobEnd | null;
-  /** Model calls and tokens of the last scan, the difference of the totals before the scan and after its graph load; unset until that load ends. */
+  /** Model calls and tokens of the last scan, the difference of the totals before the scan and after its rows load; unset until that load ends. */
   scanUsage?: ScanUsage;
   changing?: boolean;
   /** The server URL the owner typed in the last sign-in try; re-filled on failure. */

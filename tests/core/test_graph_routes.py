@@ -10,8 +10,9 @@ from typing import Any
 
 import psycopg
 from fastapi.testclient import TestClient
-from kata_core.graph.concepts import upsert_concept, upsert_source, upsert_topic_path
+from kata_core.graph.concepts import upsert_source
 from kata_core.graph.points import upsert_point
+from support.concepts import seed_concept
 from support.oidc import bearer_and_user
 from support.scratch_db import ScratchDatabase
 
@@ -42,8 +43,7 @@ def _seed_ana_private_claim(conn: psycopg.Connection[Any], ana_id: int) -> tuple
 
     Return (concept_id, ana's source id).
     """
-    topic = upsert_topic_path(conn, ["Biology"])
-    concept = upsert_concept(conn, "Mitosis", topic, MODEL, PROMPT)
+    concept = seed_concept(conn, "Mitosis", ana_id, topic_path=["Biology"])
     source = upsert_source(conn, ana_id, PAGE, URL, "A")
     upsert_point(
         conn,
@@ -66,7 +66,8 @@ def test_three_routes_return_seeded_data_to_owner(db: ScratchDatabase, client: T
     assert topics.status_code == 200
     roots = topics.json()
     assert [root["name"] for root in roots] == ["Biology"]
-    assert [c["name"] for c in roots[0]["concepts"]] == ["Mitosis"]
+    # The category node holds the topic node, which lists the concept.
+    assert [c["name"] for c in roots[0]["children"][0]["concepts"]] == ["Mitosis"]
 
     detail = client.get(f"/v1/graph/concepts/{concept}", headers=ana)
     assert detail.status_code == 200

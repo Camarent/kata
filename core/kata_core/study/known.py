@@ -13,7 +13,7 @@ from typing import Any
 
 import psycopg
 
-from kata_core.graph.concepts import canonical_concept_id
+from kata_core.graph import identity
 
 COLD_TEST_REASON = "cold_test"
 FAILED_ANSWER_REASON = "failed_answer"
@@ -66,7 +66,7 @@ def set_known(
             "SELECT pg_advisory_xact_lock(hashtextextended(%s, %s))",
             (f"{LOCK_KEY_PREFIX}{user_id}", LOCK_KEY_SEED),
         )
-        canonical = canonical_concept_id(conn, concept_id)
+        canonical = identity.canonical_id(conn, user_id, concept_id)
         row, stale = _stored_strongest(conn, user_id, canonical)
         from_state: str | None = None
         from_confidence: str | None = None
@@ -123,23 +123,17 @@ def _user_rows(
 ) -> list[tuple[int, int, str, str, str | None]]:
     """Return (concept_id, canonical id, state, confidence, basis) per row of the user.
 
-    The canonical id comes from one recursive query on kg_concepts.merged_into. A row whose
-    chain has no end (a merge cycle) keeps its own id.
+    The canonical id is the live row at the end of the merge chain (identity.live_ids). A row
+    whose chain has no end (a merge cycle) keeps its own id.
     """
     rows = conn.execute(
-        "WITH RECURSIVE chain(start_id, id, merged_into) AS ("
-        " SELECT k.concept_id, c.id, c.merged_into FROM study_known k"
-        " JOIN kg_concepts c ON c.id = k.concept_id WHERE k.user_id = %(u)s"
-        " UNION"
-        " SELECT ch.start_id, c.id, c.merged_into FROM chain ch"
-        " JOIN kg_concepts c ON c.id = ch.merged_into)"
-        " SELECT k.concept_id, COALESCE(e.id, k.concept_id), k.state, k.confidence, k.basis"
-        " FROM study_known k LEFT JOIN chain e"
-        " ON e.start_id = k.concept_id AND e.merged_into IS NULL"
-        " WHERE k.user_id = %(u)s ORDER BY k.concept_id",
+        "SELECT concept_id, state, confidence, basis FROM study_known"
+        " WHERE user_id = %(u)s ORDER BY concept_id",
         {"u": user_id},
     ).fetchall()
-    return [(int(r[0]), int(r[1]), str(r[2]), str(r[3]), r[4]) for r in rows]
+    concept_ids = [int(r[0]) for r in rows]
+    live = identity.live_ids(conn, user_id, concept_ids)
+    return [(cid, live[cid], str(r[1]), str(r[2]), r[3]) for cid, r in zip(concept_ids, rows)]
 
 
 def _stored_strongest(
@@ -220,7 +214,7 @@ def get_known(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> K
     Rows written before a merge keep the merged-away id, so the answer comes from the same
     resolved list as `known_for_user`.
     """
-    canonical = canonical_concept_id(conn, concept_id)
+    canonical = identity.canonical_id(conn, user_id, concept_id)
     for known in known_for_user(conn, user_id):
         if known.concept_id == canonical:
             return known

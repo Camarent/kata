@@ -11,6 +11,7 @@ from typing import Any
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
+from kata_core.storage.users import create_user
 from kata_core.study.reports import (
     ReportTargetNotFound,
     accept_report,
@@ -21,6 +22,7 @@ from kata_core.study.reports import (
 )
 from kata_core.study.quizzes import create_quiz
 from kata_core.study.session import CandidatePoint, StudyProfile, plan_session
+from support.concepts import concept_trust, count_concepts, seed_concept
 from support.oidc import bearer_and_user
 from support.scratch_db import ScratchDatabase
 
@@ -36,21 +38,26 @@ PROFILE = StudyProfile(
 )
 
 
+@pytest.fixture(autouse=True)
+def _two_users(db: ScratchDatabase) -> None:
+    """Create the two users the tests name by USER_A and USER_B, so the concept helper finds them."""
+    with db.connect() as conn:
+        assert create_user(conn, "alice") == USER_A
+        assert create_user(conn, "bob") == USER_B
+
+
 def _seed_point(
     conn: psycopg.Connection[Any], owner: int | None = None, trust: str = "solid"
 ) -> tuple[int, int]:
-    """Insert a concept and one point on it with the given trust; return (concept id, point id)."""
-    concept = conn.execute(
-        "INSERT INTO kg_concepts (name, norm_name) VALUES ('Cell', 'cell') RETURNING id"
-    ).fetchone()
-    assert concept is not None
+    """Seed a concept and one point on it with the given trust; return (concept id, point id)."""
+    concept_id = seed_concept(conn, "Cell", USER_A)
     point = conn.execute(
         "INSERT INTO kg_points (concept_id, question, answer, priority, qtype, identity_key, "
         "owner_user_id, trust) VALUES (%s, 'q1', 'a', 'core', 'recall', 'k1', %s, %s) RETURNING id",
-        (concept[0], owner, trust),
+        (concept_id, owner, trust),
     ).fetchone()
     assert point is not None
-    return int(concept[0]), int(point[0])
+    return concept_id, int(point[0])
 
 
 def _count(conn: psycopg.Connection[Any], sql_text: str) -> int:
@@ -224,7 +231,7 @@ def test_no_report_row_or_graph_row_is_deleted(db: ScratchDatabase) -> None:
         reject_report(conn, USER_A, second.id)
         assert _count(conn, "SELECT count(*) FROM study_reports") == 2
         assert _count(conn, "SELECT count(*) FROM kg_points") == 1
-        assert _count(conn, "SELECT count(*) FROM kg_concepts") == 1
+        assert count_concepts(conn) == 1
 
 
 def test_user_b_cannot_review_user_a_report_over_the_api(
@@ -267,19 +274,14 @@ def test_second_user_cannot_report_private_point_already_reported_by_its_owner(
 def test_concept_report_needs_a_point_the_caller_can_see(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         concept_id, _ = _seed_point(conn, owner=USER_B)
-        before = conn.execute(
-            "SELECT trust FROM kg_concepts WHERE id = %s", (concept_id,)
-        ).fetchone()
+        before = concept_trust(conn, concept_id)
         assert before is not None
         with pytest.raises(ReportTargetNotFound):
             create_report(conn, USER_A, "concept", concept_id, "not mine")
         with pytest.raises(ReportTargetNotFound):
             create_report(conn, USER_A, "concept", concept_id + 1000, "no such concept")
         assert _count(conn, "SELECT count(*) FROM study_reports") == 0
-        after = conn.execute(
-            "SELECT trust FROM kg_concepts WHERE id = %s", (concept_id,)
-        ).fetchone()
-        assert after == before
+        assert concept_trust(conn, concept_id) == before
 
 
 def test_concept_with_a_shared_point_can_be_reported(db: ScratchDatabase) -> None:
@@ -288,9 +290,7 @@ def test_concept_with_a_shared_point_can_be_reported(db: ScratchDatabase) -> Non
         report = create_report(conn, USER_A, "concept", concept_id, "wrong concept")
         assert report.prior_trust is not None
         reject_report(conn, USER_A, report.id)
-        row = conn.execute("SELECT trust FROM kg_concepts WHERE id = %s", (concept_id,)).fetchone()
-        assert row is not None
-        assert str(row[0]) == report.prior_trust
+        assert concept_trust(conn, concept_id) == report.prior_trust
 
 
 def test_api_cannot_report_a_point_the_caller_cannot_see(

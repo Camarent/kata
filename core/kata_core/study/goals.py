@@ -143,7 +143,7 @@ def import_track_concepts(
     track = get_track(conn, user_id, int(row[0]))
     if track is None:
         raise GoalHasNoTrack(f"goal {goal_id} has no track to import from")
-    resolution = resolve_concept_names(conn, [item.label for item in track.items])
+    resolution = resolve_concept_names(conn, user_id, [item.label for item in track.items])
     for concept_id in resolution.concept_ids:
         conn.execute(
             "INSERT INTO study_goal_concepts (goal_id, concept_id) VALUES (%s, %s) "
