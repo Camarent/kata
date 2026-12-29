@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from kata_core.study.asks import GRADE, REWRITE, STUDY_QUICK, queue_ask
 from kata_core.study.known import set_known
 from kata_core.study.profile import DEFAULT_PROFILE
+from support.concepts import seed_concept
 from support.oidc import bearer_and_user
 from support.scratch_db import ScratchDatabase
 
@@ -16,20 +17,17 @@ STUDY_PREFIX = "/v1/study"
 POINT_QUOTE = "A cell is the smallest unit of life."
 
 
-def _seed_point(db: ScratchDatabase) -> dict[str, int]:
-    """Insert one concept and one point on it; return their ids."""
+def _seed_point(db: ScratchDatabase, user_id: int) -> dict[str, int]:
+    """Seed one concept for `user_id` and one point on it; return their ids."""
     with db.connect() as conn:
-        concept = conn.execute(
-            "INSERT INTO kg_concepts (name, norm_name) VALUES ('Cell', 'cell') RETURNING id"
-        ).fetchone()
-        assert concept is not None
+        concept_id = seed_concept(conn, "Cell", user_id)
         point = conn.execute(
             "INSERT INTO kg_points (concept_id, question, answer, priority, qtype, identity_key) "
             "VALUES (%s, 'q1', 'a', 'core', 'recall', 'k1') RETURNING id",
-            (concept[0],),
+            (concept_id,),
         ).fetchone()
         assert point is not None
-        return {"concept": int(concept[0]), "point": int(point[0])}
+        return {"concept": concept_id, "point": int(point[0])}
 
 
 def _attempt_body(ids: dict[str, int], **extra: Any) -> dict[str, Any]:
@@ -53,8 +51,8 @@ def test_attempts_have_only_post_and_get(client: TestClient) -> None:
 
 
 def test_post_then_list_own_attempt(client: TestClient, db: ScratchDatabase) -> None:
-    _, headers = bearer_and_user(db, "alice")
-    ids = _seed_point(db)
+    user_a, headers = bearer_and_user(db, "alice")
+    ids = _seed_point(db, user_a)
     created = client.post(f"{STUDY_PREFIX}/attempts", json=_attempt_body(ids), headers=headers)
     assert created.status_code == 201
     listed = client.get(f"{STUDY_PREFIX}/attempts", headers=headers)
@@ -70,7 +68,7 @@ def test_attempt_body_user_id_is_ignored_and_b_sees_none_of_a(
 ) -> None:
     user_a, headers_a = bearer_and_user(db, "alice")
     user_b, headers_b = bearer_and_user(db, "bob")
-    ids = _seed_point(db)
+    ids = _seed_point(db, user_a)
     body = _attempt_body(ids, user_id=user_b)
     assert client.post(f"{STUDY_PREFIX}/attempts", json=body, headers=headers_a).status_code == 201
     assert client.get(f"{STUDY_PREFIX}/attempts", headers=headers_a).json() != []
@@ -172,7 +170,7 @@ def test_profile_put_rejects_nan_target_retention(client: TestClient, db: Scratc
 def test_known_lists_only_own_states(client: TestClient, db: ScratchDatabase) -> None:
     user_a, headers_a = bearer_and_user(db, "alice")
     _, headers_b = bearer_and_user(db, "bob")
-    ids = _seed_point(db)
+    ids = _seed_point(db, user_a)
     with db.connect() as conn:
         set_known(conn, user_a, ids["concept"], "known", "provisional", "quiz", "first answer")
     listed = client.get(f"{STUDY_PREFIX}/known", headers=headers_a).json()
@@ -205,7 +203,7 @@ def test_grade_read_is_pending_for_own_grade_ask_only(
 ) -> None:
     user_a, headers_a = bearer_and_user(db, "alice")
     _, headers_b = bearer_and_user(db, "bob")
-    ids = _seed_point(db)
+    ids = _seed_point(db, user_a)
     with db.connect() as conn:
         conn.execute("UPDATE kg_points SET quote = %s WHERE id = %s", (POINT_QUOTE, ids["point"]))
         grade_job = queue_ask(
@@ -231,7 +229,7 @@ def test_grade_read_is_graded_with_verdict_and_quote(
     client: TestClient, db: ScratchDatabase
 ) -> None:
     user_a, headers_a = bearer_and_user(db, "alice")
-    ids = _seed_point(db)
+    ids = _seed_point(db, user_a)
     with db.connect() as conn:
         conn.execute("UPDATE kg_points SET quote = %s WHERE id = %s", (POINT_QUOTE, ids["point"]))
         grade_job = queue_ask(
@@ -253,7 +251,7 @@ def test_grade_read_of_foreign_private_point_is_404_without_quote(
 ) -> None:
     user_a, headers_a = bearer_and_user(db, "alice")
     user_b, _ = bearer_and_user(db, "bob")
-    ids = _seed_point(db)
+    ids = _seed_point(db, user_a)
     private_quote = "Bob's private quote, never shown to alice."
     with db.connect() as conn:
         conn.execute(
@@ -272,7 +270,7 @@ def test_wrong_attempt_on_point_lowers_known_to_learning(
     client: TestClient, db: ScratchDatabase
 ) -> None:
     user, headers = bearer_and_user(db, "alice")
-    ids = _seed_point(db)
+    ids = _seed_point(db, user)
     with db.connect() as conn:
         set_known(conn, user, ids["concept"], "known", "provisional", "quiz", "seed")
     wrong = client.post(
@@ -287,7 +285,7 @@ def test_wrong_attempt_on_concept_lowers_known_to_learning(
     client: TestClient, db: ScratchDatabase
 ) -> None:
     user, headers = bearer_and_user(db, "alice")
-    ids = _seed_point(db)
+    ids = _seed_point(db, user)
     with db.connect() as conn:
         set_known(conn, user, ids["concept"], "known", "provisional", "quiz", "seed")
     body = {
