@@ -73,7 +73,7 @@ def test_reject_marks_question_and_applies_nothing(db: ScratchDatabase, client: 
         assert concept_merged_into(conn, ana_id, other) is None
 
 
-def test_accepting_a_refused_merge_gives_409_and_keeps_the_question_open(
+def test_accepting_an_undone_merge_pair_closes_the_question_without_a_write(
     db: ScratchDatabase, client: TestClient
 ) -> None:
     ana_id, ana = bearer_and_user(db, "ana")
@@ -84,9 +84,12 @@ def test_accepting_a_refused_merge_gives_409_and_keeps_the_question_open(
         question = _open_question(conn, other, canonical)
 
     accept = client.post(f"/v1/graph/match/questions/{question}/accept", headers=ana)
-    assert accept.status_code == 409
+    assert accept.status_code == 200
+    assert accept.json() == {"id": question, "state": "accepted"}
     listed = client.get("/v1/graph/match/questions", headers=ana)
-    assert [q["id"] for q in listed.json()] == [question]
+    assert listed.json() == []
+    with db.connect() as conn:
+        assert concept_merged_into(conn, ana_id, other) is None
 
 
 def test_unknown_question_gives_404(db: ScratchDatabase, client: TestClient) -> None:

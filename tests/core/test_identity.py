@@ -464,15 +464,14 @@ def test_same_answer_swaps_the_pair_when_only_the_loser_is_canonical(db: Scratch
     assert canonical == organelle
 
 
-def test_refused_merge_writes_nothing_and_raises(db: ScratchDatabase) -> None:
+def test_undone_merge_pair_is_decided_and_writes_nothing(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         user_id = _user(conn)
         cell = _owned_concept(conn, user_id, ["Biology"], "Cell")
         organelle = _owned_concept(conn, user_id, ["Biology"], "Organelle")
         merge_id = identity.merge_concepts(conn, user_id, cell, organelle)
         identity.undo_concept_merge(conn, user_id, merge_id)
-        with pytest.raises(ValueError, match="was undone and is rejected"):
-            _same_answer(conn, user_id, cell, organelle)
+        _same_answer(conn, user_id, cell, organelle)
         merge_rows = conn.execute(
             "SELECT count(*) FROM concept_merges WHERE user_id = %s", (user_id,)
         ).fetchone()
