@@ -6,6 +6,7 @@ import json
 from typing import Any
 
 from fastapi.testclient import TestClient
+from support.concepts import seed_concept
 from support.oidc import bearer_and_user
 from support.scratch_db import ScratchDatabase
 
@@ -18,14 +19,9 @@ KNOWN = "known"
 DUE_KEYS = ("due-1", "due-2", "due-3")
 
 
-def _concept(db: ScratchDatabase, name: str) -> int:
+def _concept(db: ScratchDatabase, user_id: int, name: str) -> int:
     with db.connect() as conn:
-        row = conn.execute(
-            "INSERT INTO kg_concepts (name, norm_name) VALUES (%s, %s) RETURNING id",
-            (name, name.lower()),
-        ).fetchone()
-        assert row is not None
-        return int(row[0])
+        return seed_concept(conn, name, user_id)
 
 
 def _point(db: ScratchDatabase, concept_id: int, key: str, priority: str = "core") -> int:
@@ -71,8 +67,8 @@ def _known(db: ScratchDatabase, user_id: int, concept_id: int) -> None:
 
 def _seed(db: ScratchDatabase, user_id: int) -> dict[str, int]:
     """Three due review points on one concept, and one core point of a known concept (the cold one)."""
-    due_concept = _concept(db, "Cells")
-    known_concept = _concept(db, "Atoms")
+    due_concept = _concept(db, user_id, "Cells")
+    known_concept = _concept(db, user_id, "Atoms")
     points = {key: _point(db, due_concept, key) for key in DUE_KEYS}
     for point_id in points.values():
         _source(db, user_id, point_id)
@@ -121,14 +117,14 @@ def test_point_from_other_users_page_is_not_a_daily_item(
 ) -> None:
     _, headers_a = bearer_and_user(db, "alice")
     user_b, _ = bearer_and_user(db, "bob")
-    point = _point(db, _concept(db, "Cells"), "theirs")
+    point = _point(db, _concept(db, user_b, "Cells"), "theirs")
     _source(db, user_b, point)
     assert _get(client, headers_a) == []
 
 
 def test_person_who_met_nothing_gets_an_empty_day(client: TestClient, db: ScratchDatabase) -> None:
-    _, headers_a = bearer_and_user(db, "alice")
-    _point(db, _concept(db, "Cells"), "unmet")
+    user_a, headers_a = bearer_and_user(db, "alice")
+    _point(db, _concept(db, user_a, "Cells"), "unmet")
     assert _get(client, headers_a) == []
 
 
@@ -136,7 +132,7 @@ def test_cold_test_on_concept_without_met_point_adds_no_cold_item(
     client: TestClient, db: ScratchDatabase
 ) -> None:
     user_a, headers_a = bearer_and_user(db, "alice")
-    known_concept = _concept(db, "Atoms")
+    known_concept = _concept(db, user_a, "Atoms")
     _point(db, known_concept, "cold-unmet")
     _known(db, user_a, known_concept)
     items = _get(client, headers_a)
@@ -300,7 +296,7 @@ def test_daily_answer_on_another_users_private_point_is_404_without_quote(
 ) -> None:
     _, headers_a = bearer_and_user(db, "alice")
     user_b, _ = bearer_and_user(db, "bob")
-    private = _private_point(db, user_b, _concept(db, "Secrets"), "b-private")
+    private = _private_point(db, user_b, _concept(db, user_b, "Secrets"), "b-private")
     response = _answer(client, headers_a, private, "a guess")
     assert response.status_code == 404
     assert "secret" not in response.text
@@ -311,13 +307,13 @@ def test_attempt_on_another_users_private_point_is_422(
 ) -> None:
     _, headers_a = bearer_and_user(db, "alice")
     user_b, _ = bearer_and_user(db, "bob")
-    private = _private_point(db, user_b, _concept(db, "Secrets"), "b-private-attempt")
+    private = _private_point(db, user_b, _concept(db, user_b, "Secrets"), "b-private-attempt")
     response = client.post("/v1/study/attempts", json=_attempt_body(private), headers=headers_a)
     assert response.status_code == 422
 
 
 def test_attempt_on_own_private_point_is_201(client: TestClient, db: ScratchDatabase) -> None:
     user_b, headers_b = bearer_and_user(db, "bob")
-    private = _private_point(db, user_b, _concept(db, "Own"), "b-own-attempt")
+    private = _private_point(db, user_b, _concept(db, user_b, "Own"), "b-own-attempt")
     response = client.post("/v1/study/attempts", json=_attempt_body(private), headers=headers_b)
     assert response.status_code == 201

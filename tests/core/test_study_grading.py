@@ -30,6 +30,7 @@ from kata_core.study.known import get_known, set_known
 from kata_core.study.lines import parse_reply
 from kata_core.study.prompts import GRADE_PROMPT_VERSION, LINE_FIELDS
 from fakes.study_replies import GRADE_REPLY
+from support.concepts import seed_concept
 from support.scratch_db import ScratchDatabase
 
 T0 = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
@@ -43,17 +44,15 @@ STORED_FIVE_WORDS = "Job becomes claimable again soon"
 def _seed(conn: psycopg.Connection[Any], answer: str) -> dict[str, int]:
     """Insert one user, one concept and one recall point with a quote; return their ids."""
     user = conn.execute("INSERT INTO users (name) VALUES ('alice') RETURNING id").fetchone()
-    concept = conn.execute(
-        "INSERT INTO kg_concepts (name, norm_name) VALUES ('Lease', 'lease') RETURNING id"
-    ).fetchone()
-    assert user is not None and concept is not None
+    assert user is not None
+    concept = seed_concept(conn, "Lease", int(user[0]))
     point = conn.execute(
         "INSERT INTO kg_points (concept_id, question, answer, quote, priority, qtype, identity_key) "
         "VALUES (%s, %s, %s, %s, 'core', 'recall', 'k1') RETURNING id",
-        (concept[0], QUESTION, answer, QUOTE),
+        (concept, QUESTION, answer, QUOTE),
     ).fetchone()
     assert point is not None
-    return {"user": int(user[0]), "concept": int(concept[0]), "point": int(point[0])}
+    return {"user": int(user[0]), "concept": concept, "point": int(point[0])}
 
 
 def _attempts(conn: psycopg.Connection[Any]) -> list[tuple[Any, ...]]:

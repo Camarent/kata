@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from support.concepts import seed_concept
 from support.oidc import bearer_and_user
 from support.scratch_db import ScratchDatabase
 
@@ -185,17 +186,13 @@ def test_reported_merged_and_private_points_are_excluded() -> None:
     assert plan(candidates) == ["due"]
 
 
-def _store_point(db: ScratchDatabase, key: str, owner_id: int | None) -> int:
+def _store_point(db: ScratchDatabase, key: str, owner_id: int | None, concept_user: int) -> int:
     with db.connect() as conn:
-        concept = conn.execute(
-            "INSERT INTO kg_concepts (name, norm_name) VALUES (%s, %s) RETURNING id",
-            (f"Concept {key}", f"concept {key}"),
-        ).fetchone()
-        assert concept is not None
+        concept_id = seed_concept(conn, f"Concept {key}", concept_user)
         row = conn.execute(
             "INSERT INTO kg_points (concept_id, question, answer, priority, qtype, identity_key, "
             "owner_user_id) VALUES (%s, %s, 'a', 'core', 'recall', %s, %s) RETURNING id",
-            (concept[0], f"question {key}", key, owner_id),
+            (concept_id, f"question {key}", key, owner_id),
         ).fetchone()
         assert row is not None
         return int(row[0])
@@ -204,7 +201,7 @@ def _store_point(db: ScratchDatabase, key: str, owner_id: int | None) -> int:
 def test_answer_on_another_users_private_point_is_not_found(db: ScratchDatabase) -> None:
     alice, _ = bearer_and_user(db, "alice")
     bob, _ = bearer_and_user(db, "bob")
-    private = _store_point(db, "bob-private-answer", bob)
+    private = _store_point(db, "bob-private-answer", bob, bob)
     with db.connect() as conn:
         with pytest.raises(DailyItemNotFound):
             answer_daily_item(conn, alice, private, "a guess", now=datetime.now(UTC))
@@ -215,7 +212,7 @@ def test_answer_recorded_today_is_not_replayed_once_point_becomes_private(
 ) -> None:
     alice, _ = bearer_and_user(db, "alice")
     bob, _ = bearer_and_user(db, "bob")
-    point = _store_point(db, "turned-private", None)
+    point = _store_point(db, "turned-private", None, alice)
     now = datetime.now(UTC)
     with db.connect() as conn:
         conn.execute(

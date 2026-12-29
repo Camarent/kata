@@ -15,13 +15,14 @@ from fastapi.testclient import TestClient
 from kata_core.config import Config
 from kata_core.events.envelope import Envelope, validate
 from kata_core.events.store import ingest
-from kata_core.graph.identity import ensure_concept, ensure_topic_path
 from kata_core.study.known import get_known
 from kata_core.study.project_check import record_project_check
+from support.concepts import count_concepts, seed_concept
 from support.oidc import FAKE_PREFIX, bearer_and_user
 from support.scratch_db import ScratchDatabase
 
 NOW = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
+BUILD_TOPIC = ("Build",)
 
 
 def _user(conn: psycopg.Connection[Any], name: str) -> int:
@@ -30,9 +31,8 @@ def _user(conn: psycopg.Connection[Any], name: str) -> int:
     return int(row[0])
 
 
-def _concept(conn: psycopg.Connection[Any], name: str) -> int:
-    topic = ensure_topic_path(conn, ["Build"])
-    return ensure_concept(conn, name, topic, "m1", "p1")
+def _concept(conn: psycopg.Connection[Any], user_id: int, name: str) -> int:
+    return seed_concept(conn, name, user_id, topic_path=BUILD_TOPIC)
 
 
 def _payload(concepts: Any, **overrides: Any) -> dict[str, Any]:
@@ -76,7 +76,7 @@ def conn(db: ScratchDatabase) -> Iterator[psycopg.Connection[Any]]:
 
 def test_passed_check_sets_known_built_with_history_row(conn: psycopg.Connection[Any]) -> None:
     alice = _user(conn, "alice")
-    cell = _concept(conn, "Cell")
+    cell = _concept(conn, alice, "Cell")
     assert ingest(conn, alice, _envelope(_payload(["Cell"])), NOW) == "accepted"
     known = get_known(conn, alice, cell)
     assert known is not None
@@ -87,7 +87,7 @@ def test_passed_check_sets_known_built_with_history_row(conn: psycopg.Connection
 
 def test_failed_check_writes_attempt_and_never_lowers_known(conn: psycopg.Connection[Any]) -> None:
     alice = _user(conn, "alice")
-    cell = _concept(conn, "Cell")
+    cell = _concept(conn, alice, "Cell")
     ingest(conn, alice, _envelope(_payload(["Cell"])), NOW)
     assert (
         ingest(conn, alice, _envelope(_payload(["Cell"], passed=False, exit_code=1), "evt-2"), NOW)
@@ -109,19 +109,19 @@ def test_unknown_concept_name_is_counted_and_creates_no_kg_row(
     conn: psycopg.Connection[Any],
 ) -> None:
     alice = _user(conn, "alice")
-    _concept(conn, "Cell")
-    before = _count(conn, "SELECT count(*) FROM kg_concepts", ())
+    _concept(conn, alice, "Cell")
+    before = count_concepts(conn)
     resolution = record_project_check(conn, alice, _payload(["Cell", "Nonexistent thing"]), NOW)
     assert resolution is not None
     assert resolution.unmatched == 1
     assert len(resolution.concept_ids) == 1
-    assert _count(conn, "SELECT count(*) FROM kg_concepts", ()) == before
+    assert count_concepts(conn) == before
 
 
 def test_user_b_rows_are_untouched(conn: psycopg.Connection[Any]) -> None:
     alice = _user(conn, "alice")
     bob = _user(conn, "bob")
-    cell = _concept(conn, "Cell")
+    cell = _concept(conn, alice, "Cell")
     ingest(conn, alice, _envelope(_payload(["Cell"])), NOW)
     assert get_known(conn, bob, cell) is None
     assert _count(conn, "SELECT count(*) FROM study_attempts WHERE user_id = %s", (bob,)) == 0
@@ -129,7 +129,7 @@ def test_user_b_rows_are_untouched(conn: psycopg.Connection[Any]) -> None:
 
 def test_duplicate_event_id_writes_nothing_twice(conn: psycopg.Connection[Any]) -> None:
     alice = _user(conn, "alice")
-    _concept(conn, "Cell")
+    _concept(conn, alice, "Cell")
     assert ingest(conn, alice, _envelope(_payload(["Cell"])), NOW) == "accepted"
     assert ingest(conn, alice, _envelope(_payload(["Cell"])), NOW) == "duplicate"
     assert _count(conn, "SELECT count(*) FROM study_attempts WHERE user_id = %s", (alice,)) == 1
@@ -159,7 +159,7 @@ def test_malformed_payload_is_skipped_and_batch_goes_on(
     conn: psycopg.Connection[Any], bad_payload: dict[str, Any]
 ) -> None:
     alice = _user(conn, "alice")
-    _concept(conn, "Cell")
+    _concept(conn, alice, "Cell")
     assert ingest(conn, alice, _envelope(bad_payload), NOW) == "accepted"
     assert _count(conn, "SELECT count(*) FROM study_attempts WHERE user_id = %s", (alice,)) == 0
 
@@ -170,7 +170,7 @@ def test_machine_batch_writes_for_user_sub_and_leaves_other_users(
     ana_id, _ = bearer_and_user(db, "ana")
     bob_id, _ = bearer_and_user(db, "bob")
     with db.connect() as conn:
-        _concept(conn, "Cell")
+        _concept(conn, ana_id, "Cell")
     prefix = cfg.get("oidc", "machine_sub_prefix")
     machine = {"Authorization": f"Bearer {FAKE_PREFIX}{prefix}worker"}
     event = {

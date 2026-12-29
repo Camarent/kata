@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi.testclient import TestClient
-from kata_core.graph.normalise import norm
+from support.concepts import count_concepts, seed_concept
 from support.oidc import bearer_and_user
 from support.scratch_db import ScratchDatabase
 
@@ -14,14 +14,9 @@ GOALS = "/v1/study/goals"
 TRACKS = "/v1/tracks"
 
 
-def _concept(db: ScratchDatabase, name: str) -> int:
+def _concept(db: ScratchDatabase, user_id: int, name: str) -> int:
     with db.connect() as conn:
-        row = conn.execute(
-            "INSERT INTO kg_concepts (name, norm_name) VALUES (%s, %s) RETURNING id",
-            (name, norm(name)),
-        ).fetchone()
-        assert row is not None
-        return int(row[0])
+        return seed_concept(conn, name, user_id)
 
 
 def _count(db: ScratchDatabase, sql: str, params: tuple[Any, ...] = ()) -> int:
@@ -79,15 +74,17 @@ def test_archive_hides_goal_from_default_list_and_keeps_the_row(
 def test_import_matches_known_labels_and_creates_no_concept(
     client: TestClient, db: ScratchDatabase
 ) -> None:
-    _, headers = bearer_and_user(db, "alice")
-    cell_id = _concept(db, "Cell")
+    user_id, headers = bearer_and_user(db, "alice")
+    cell_id = _concept(db, user_id, "Cell")
     track_id = _track(client, headers, ["Cell", "Mitosis"])
     goal_id = _goal(client, headers, "Biology", track_id)
-    concepts_before = _count(db, "SELECT count(*) FROM kg_concepts")
+    with db.connect() as conn:
+        concepts_before = count_concepts(conn)
     response = client.post(f"{GOALS}/{goal_id}/import", headers=headers)
     assert response.status_code == 200
     assert response.json() == {"matched": 1, "unmatched": 1}
-    assert _count(db, "SELECT count(*) FROM kg_concepts") == concepts_before
+    with db.connect() as conn:
+        assert count_concepts(conn) == concepts_before
     linked = _count(
         db,
         "SELECT count(*) FROM study_goal_concepts WHERE goal_id = %s AND concept_id = %s",

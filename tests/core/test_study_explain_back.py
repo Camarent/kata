@@ -22,6 +22,7 @@ from kata_core.study.explain_back import (
 from kata_core.study.known import get_known, set_known
 from kata_core.study.lines import parse_reply
 from kata_core.study.prompts import LINE_FIELDS
+from support.concepts import seed_concept
 from support.scratch_db import ScratchDatabase
 from fakes.study_replies import EXPLAIN_BACK_REPLY
 
@@ -37,23 +38,18 @@ def _user(conn: psycopg.Connection[Any], name: str) -> int:
     return user_id
 
 
-def _seed(conn: psycopg.Connection[Any]) -> dict[str, int]:
+def _seed(conn: psycopg.Connection[Any], user_id: int) -> dict[str, int]:
     """Cell requires Membrane. Cell has two core points and one detail point; Membrane has one.
 
     An edge is listed only when the other concept has a visible point, so Membrane needs one.
     """
-    cell = conn.execute(
-        "INSERT INTO kg_concepts (name, norm_name) VALUES ('Cell', 'cell') RETURNING id"
-    ).fetchone()
-    membrane = conn.execute(
-        "INSERT INTO kg_concepts (name, norm_name) VALUES ('Membrane', 'membrane') RETURNING id"
-    ).fetchone()
-    assert cell is not None and membrane is not None
+    cell = seed_concept(conn, "Cell", user_id)
+    membrane = seed_concept(conn, "Membrane", user_id)
     conn.execute(
         "INSERT INTO kg_edges (from_concept_id, to_concept_id, kind) VALUES (%s, %s, 'requires')",
-        (cell[0], membrane[0]),
+        (cell, membrane),
     )
-    ids = {"cell": int(cell[0]), "membrane": int(membrane[0])}
+    ids = {"cell": cell, "membrane": membrane}
     points = [
         ("core", "What is a cell?", "the unit of life", "k1"),
         ("core", "What does the membrane do?", "guards entry", "k2"),
@@ -102,7 +98,7 @@ def _attempts(conn: psycopg.Connection[Any], user: int) -> list[tuple[Any, ...]]
 def test_prompt_labels_core_points_first_and_names_known_anchor(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         alice = _user(conn, "alice")
-        ids = _seed(conn)
+        ids = _seed(conn, alice)
         set_known(conn, alice, ids["membrane"], "known", "confirmed", None, "seed")
         ask = _queue(conn, alice, ids["cell"])
     assert ask.purpose == EXPLAIN_BACK
@@ -123,7 +119,7 @@ def test_prompt_labels_core_points_first_and_names_known_anchor(db: ScratchDatab
 def test_reply_writes_one_concept_attempt_then_point_attempts(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         alice = _user(conn, "alice")
-        ids = _seed(conn)
+        ids = _seed(conn, alice)
         ask = _queue(conn, alice, ids["cell"])
         _reply(conn, ask, EXPLAIN_BACK_REPLY)
         rows = _attempts(conn, alice)
@@ -159,7 +155,7 @@ def test_concept_verdict_follows_core_coverage(
 ) -> None:
     with db.connect() as conn:
         alice = _user(conn, "alice")
-        ids = _seed(conn)
+        ids = _seed(conn, alice)
         ask = _queue(conn, alice, ids["cell"])
         _reply(conn, ask, reply)
         rows = _attempts(conn, alice)
@@ -170,7 +166,7 @@ def test_concept_verdict_follows_core_coverage(
 def test_unknown_label_is_dropped(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         alice = _user(conn, "alice")
-        ids = _seed(conn)
+        ids = _seed(conn, alice)
         ask = _queue(conn, alice, ids["cell"])
         _reply(conn, ask, "COVERED|9\nMISSED|2\n")
         rows = _attempts(conn, alice)
@@ -180,7 +176,7 @@ def test_unknown_label_is_dropped(db: ScratchDatabase) -> None:
 def test_reply_with_only_unknown_labels_writes_nothing(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         alice = _user(conn, "alice")
-        ids = _seed(conn)
+        ids = _seed(conn, alice)
         ask = _queue(conn, alice, ids["cell"])
         _reply(conn, ask, "COVERED|9\n")
         rows = _attempts(conn, alice)
@@ -192,7 +188,7 @@ def test_reply_with_only_unknown_labels_writes_nothing(db: ScratchDatabase) -> N
 def test_wrong_explanation_lowers_a_known_concept_to_learning(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         alice = _user(conn, "alice")
-        ids = _seed(conn)
+        ids = _seed(conn, alice)
         set_known(conn, alice, ids["cell"], "known", "confirmed", None, "seed")
         ask = _queue(conn, alice, ids["cell"])
         _reply(conn, ask, "MISSED|1\nMISSED|2\nWRONG|3|off\n")
@@ -204,7 +200,7 @@ def test_wrong_explanation_lowers_a_known_concept_to_learning(db: ScratchDatabas
 def test_partial_explanation_keeps_a_known_concept_known(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         alice = _user(conn, "alice")
-        ids = _seed(conn)
+        ids = _seed(conn, alice)
         set_known(conn, alice, ids["cell"], "known", "confirmed", None, "seed")
         ask = _queue(conn, alice, ids["cell"])
         _reply(conn, ask, "COVERED|1\nMISSED|2\n")
@@ -216,7 +212,7 @@ def test_partial_explanation_keeps_a_known_concept_known(db: ScratchDatabase) ->
 def test_explanation_moves_an_unknown_concept_to_learning(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         alice = _user(conn, "alice")
-        ids = _seed(conn)
+        ids = _seed(conn, alice)
         ask = _queue(conn, alice, ids["cell"])
         _reply(conn, ask, "COVERED|1\n")
         state = get_known(conn, alice, ids["cell"])
@@ -228,19 +224,16 @@ def test_other_users_cannot_queue_or_read_an_explain_back(db: ScratchDatabase) -
     with db.connect() as conn:
         alice = _user(conn, "alice")
         bob = _user(conn, "bob")
-        _seed(conn)
-        nucleus = conn.execute(
-            "INSERT INTO kg_concepts (name, norm_name) VALUES ('Nucleus', 'nucleus') RETURNING id"
-        ).fetchone()
-        assert nucleus is not None
+        _seed(conn, alice)
+        nucleus = seed_concept(conn, "Nucleus", alice)
         conn.execute(
             "INSERT INTO kg_points (concept_id, question, answer, priority, qtype, identity_key, "
             "owner_user_id) VALUES (%s, 'Private?', 'yes', 'core', 'recall', 'kp', %s)",
-            (nucleus[0], alice),
+            (nucleus, alice),
         )
         with pytest.raises(LookupError, match="not visible"):
-            queue_explain_back(conn, bob, nucleus[0], EXPLANATION)
-        job_id = queue_explain_back(conn, alice, nucleus[0], EXPLANATION)
+            queue_explain_back(conn, bob, nucleus, EXPLANATION)
+        job_id = queue_explain_back(conn, alice, nucleus, EXPLANATION)
         assert read_outcome(conn, job_id, bob) is None
         assert read_outcome(conn, job_id, alice) is not None
 
@@ -248,12 +241,9 @@ def test_other_users_cannot_queue_or_read_an_explain_back(db: ScratchDatabase) -
 def test_concept_without_any_points_is_refused(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         alice = _user(conn, "alice")
-        bare = conn.execute(
-            "INSERT INTO kg_concepts (name, norm_name) VALUES ('Bare', 'bare') RETURNING id"
-        ).fetchone()
-        assert bare is not None
+        bare = seed_concept(conn, "Bare", alice)
         with pytest.raises(ValueError, match="no visible points"):
-            queue_explain_back(conn, alice, bare[0], EXPLANATION)
+            queue_explain_back(conn, alice, bare, EXPLANATION)
 
 
 def test_follow_up_asks_about_the_first_missed_core_point(db: ScratchDatabase) -> None:
@@ -263,7 +253,7 @@ def test_follow_up_asks_about_the_first_missed_core_point(db: ScratchDatabase) -
     )
     with db.connect() as conn:
         alice = _user(conn, "alice")
-        ids = _seed(conn)
+        ids = _seed(conn, alice)
         ask = _queue(conn, alice, ids["cell"])
         pending = read_outcome(conn, ask.job_id, alice)
         claim_next(conn, alice, T0, LEASE_SECONDS, kinds=(STUDY_ASK_KIND,))
@@ -282,7 +272,7 @@ def test_retest_gap_comes_from_the_config(db: ScratchDatabase) -> None:
     with patch("kata_core.study.settings.process_config", return_value=config):
         with db.connect() as conn:
             alice = _user(conn, "alice")
-            ids = _seed(conn)
+            ids = _seed(conn, alice)
             ask = _queue(conn, alice, ids["cell"])
             _reply(conn, ask, EXPLAIN_BACK_REPLY)
             rows = conn.execute(
@@ -296,7 +286,7 @@ def test_retest_gap_falls_back_to_the_default_when_the_key_is_missing(db: Scratc
     with patch("kata_core.study.settings.process_config", return_value=config):
         with db.connect() as conn:
             alice = _user(conn, "alice")
-            ids = _seed(conn)
+            ids = _seed(conn, alice)
             ask = _queue(conn, alice, ids["cell"])
             _reply(conn, ask, EXPLAIN_BACK_REPLY)
             rows = conn.execute(
@@ -314,7 +304,7 @@ def test_invalid_retest_days_in_config_raises_and_writes_no_row(db: ScratchDatab
     ):
         with db.connect() as conn:
             alice = _user(conn, "alice")
-            ids = _seed(conn)
+            ids = _seed(conn, alice)
             ask = _queue(conn, alice, ids["cell"])
             with pytest.raises(ConfigError, match="misconception_retest_days"):
                 _reply(conn, ask, EXPLAIN_BACK_REPLY)
