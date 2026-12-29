@@ -6,7 +6,7 @@ one moves it down. The run stops when the bracket closes (the lost point is foun
 question cap, or at the minute cap.
 
 The probe functions are pure: the caller passes `now` (timezone-aware UTC). The database functions
-are `concept_exists`, `load_requires`, the run store (`create_run`, `read_run`, `save_run`) and
+are `load_requires`, the run store (`create_run`, `read_run`, `save_run`) and
 `finish_probe`; they go through the graph read, the run rows and the known store. The run lives in
 the store so that a client cannot reset its question count or its start time.
 """
@@ -21,7 +21,7 @@ from typing import Any
 
 import psycopg
 
-from kata_core.graph.concepts import canonical_concept_id
+from kata_core.graph import identity
 from kata_core.study.known import known_for_user, set_known
 
 CALIBRATION_REASON = "calibration"
@@ -166,12 +166,6 @@ class StoredRun:
     ended: bool
 
 
-def concept_exists(conn: psycopg.Connection[Any], concept_id: int) -> bool:
-    """Return True when `concept_id` is a concept row."""
-    row = conn.execute("SELECT 1 FROM kg_concepts WHERE id = %s", (concept_id,)).fetchone()
-    return row is not None
-
-
 def create_run(conn: psycopg.Connection[Any], state: ProbeState) -> int:
     """Store a new open run from `state` and return its id."""
     row = conn.execute(
@@ -244,13 +238,13 @@ def _load_state(text: str, user_id: int, max_questions: int, max_minutes: int) -
     )
 
 
-def load_requires(conn: psycopg.Connection[Any], target: int) -> dict[int, list[int]]:
+def load_requires(conn: psycopg.Connection[Any], user_id: int, target: int) -> dict[int, list[int]]:
     """Return the requires edges reachable from `target` as a map: concept to the concepts it requires.
 
     The target is resolved through `merged_into` first. UNION (not UNION ALL) ends the recursion on
     a cycle.
     """
-    canonical = canonical_concept_id(conn, target)
+    canonical = identity.canonical_id(conn, user_id, target)
     rows = conn.execute(
         "WITH RECURSIVE reach(concept_id) AS ("
         "  SELECT %s::bigint "

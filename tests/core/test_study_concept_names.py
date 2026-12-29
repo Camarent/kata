@@ -12,6 +12,7 @@ from kata_core.graph.concepts import add_name, upsert_concept, upsert_topic_path
 from kata_core.study.concept_names import resolve_concept_names
 from support.scratch_db import ScratchDatabase
 
+USER_ID = 1
 KG_COUNT_TABLES = ("kg_topics", "kg_concepts", "kg_aliases", "kg_concept_topics", "kg_versions")
 
 
@@ -28,7 +29,7 @@ def test_exact_norm_match_resolves_to_concept_id(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         topic = upsert_topic_path(conn, ["Biology"])
         cell = upsert_concept(conn, "Cell", topic, "m1", "p1")
-        result = resolve_concept_names(conn, ["  CELL, "])
+        result = resolve_concept_names(conn, USER_ID, ["  CELL, "])
     assert result.concept_ids == [cell]
     assert result.unmatched == 0
 
@@ -38,7 +39,7 @@ def test_alias_match_resolves_to_concept_id(db: ScratchDatabase) -> None:
         topic = upsert_topic_path(conn, ["Biology"])
         cell = upsert_concept(conn, "Cell", topic, "m1", "p1")
         add_name(conn, cell, "Cyte", None, "match")
-        result = resolve_concept_names(conn, ["cyte"])
+        result = resolve_concept_names(conn, USER_ID, ["cyte"])
     assert result.concept_ids == [cell]
     assert result.unmatched == 0
 
@@ -49,7 +50,7 @@ def test_merged_concept_resolves_to_canonical_id(db: ScratchDatabase) -> None:
         canonical = upsert_concept(conn, "Cell", topic, "m1", "p1")
         loser = upsert_concept(conn, "Cytoplasm sac", topic, "m1", "p1")
         conn.execute("UPDATE kg_concepts SET merged_into = %s WHERE id = %s", (canonical, loser))
-        result = resolve_concept_names(conn, ["Cytoplasm sac"])
+        result = resolve_concept_names(conn, USER_ID, ["Cytoplasm sac"])
     assert result.concept_ids == [canonical]
     assert result.unmatched == 0
 
@@ -59,7 +60,7 @@ def test_unknown_name_is_counted_and_not_created(db: ScratchDatabase) -> None:
         topic = upsert_topic_path(conn, ["Biology"])
         cell = upsert_concept(conn, "Cell", topic, "m1", "p1")
         before = _kg_counts(conn)
-        result = resolve_concept_names(conn, ["Cell", "Mitochondrion"])
+        result = resolve_concept_names(conn, USER_ID, ["Cell", "Mitochondrion"])
         after = _kg_counts(conn)
     assert result.concept_ids == [cell]
     assert result.unmatched == 1
@@ -72,7 +73,7 @@ def test_duplicates_collapse(db: ScratchDatabase) -> None:
         cell = upsert_concept(conn, "Cell", topic, "m1", "p1")
         add_name(conn, cell, "Cyte", None, "match")
         result = resolve_concept_names(
-            conn, ["Cell", "cell", "Cyte", "Mitochondrion", "mitochondrion"]
+            conn, USER_ID, ["Cell", "cell", "Cyte", "Mitochondrion", "mitochondrion"]
         )
     assert result.concept_ids == [cell]
     assert result.unmatched == 1
@@ -83,6 +84,6 @@ def test_kg_row_counts_unchanged_after_resolve(db: ScratchDatabase) -> None:
         topic = upsert_topic_path(conn, ["Biology"])
         upsert_concept(conn, "Cell", topic, "m1", "p1")
         before = _kg_counts(conn)
-        resolve_concept_names(conn, ["Cell", "Cyte", "Unknown thing", ""])
+        resolve_concept_names(conn, USER_ID, ["Cell", "Cyte", "Unknown thing", ""])
         after = _kg_counts(conn)
     assert before == after

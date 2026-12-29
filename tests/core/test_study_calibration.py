@@ -120,7 +120,7 @@ def test_load_requires_follows_transitive_chain(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         ids = _seed_concepts(conn, 4)
         _seed_requires(conn, ids)
-        requires = load_requires(conn, ids[3])
+        requires = load_requires(conn, USER_A, ids[3])
     assert chain_for(ids[3], requires) == tuple(ids)
 
 
