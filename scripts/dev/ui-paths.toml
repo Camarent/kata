@@ -8,9 +8,64 @@ base_ref = "origin/master"
 # Where screenshots are saved; "~" expands to the home folder.
 shots_dir = "~/.local/state/kata/shots"
 
-# Every input of the extension build, the screen inventory fixture, the browser tests and the
-# browser requirements, plus this selector and its settings.
+# What can change a screen: the extension build inputs, the UI folder and the TSX sources of src,
+# the sidepanel and overlay modules, the other src modules that write the DOM, the panel page,
+# the manifests and the screen inventory fixture, and the browser test modules the screenshot
+# tests import (each helper by name), plus the browser requirements, this selector and its settings.
+# The local gates select the screenshot tests with this list.
 ui_paths = [
+    "extension/build/",
+    "extension/src/ui/",
+    "extension/src/*.tsx",
+    "extension/src/sidepanel*.ts",
+    "extension/src/overlay*.ts",
+    "extension/src/sourcePickers.ts",
+    "extension/src/cardPlacement.ts",
+    "extension/src/highlight.ts",
+    "extension/src/bridge.ts",
+    "extension/sidepanel.html",
+    "extension/manifest.base.json",
+    "extension/package.json",
+    "extension/package-lock.json",
+    "extension/tsconfig.json",
+    "extension/tests/fixtures/screen-inventory.json",
+    "extension/chrome-key.pub",
+    "tests/browser/test_shots*.py",
+    "tests/browser/shots.py",
+    "tests/browser/shot_screens.json",
+    "tests/browser/pages/",
+    "tests/browser/harness/",
+    "tests/browser/conftest.py",
+    "tests/browser/proto_shots.py",
+    "tests/browser/proto_seed.py",
+    "tests/browser/float_card_steps.py",
+    "tests/browser/test_assistant_e2e.py",
+    "tests/browser/test_float_quiz_on_page.py",
+    "tests/browser/test_study_modes_e2e.py",
+    "tests/browser/chrome_extension.py",
+    "tests/browser/failure_artifacts.py",
+    "tests/browser/profile_root.py",
+    "tests/browser/serving.py",
+    "tests/browser/shared_browser.py",
+    "tests/browser/timing.py",
+    "tests/browser/panel_page.py",
+    "tests/browser/signed_in.py",
+    "tests/browser/stub_core.py",
+    "tests/browser/study_e2e_support.py",
+    "tests/browser/fake_local_model.py",
+    "tests/browser/waits.py",
+    "tests/browser/fake_anthropic.py",
+    "tests/browser/scan_e2e_support.py",
+    "tests/browser/oidc_harness.py",
+    "tests/browser/live_server.py",
+    "requirements-browser.txt",
+    "scripts/dev/ui-paths.toml",
+    "scripts/dev/ui_changed.py",
+]
+
+# The wide list the CI run uses (ui_changed.py --ci): every browser test and every src module
+# stays selected. Kept as it was before the local list was narrowed.
+ci_ui_paths = [
     "extension/build/",
     "extension/src/",
     "extension/chrome-key.pub",

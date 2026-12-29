@@ -45,7 +45,7 @@ The screenshot tests run in `final`, `full`, `--browser` and the CI job `browser
 
 ### Output of the full run
 
-No coverage floor is enforced. `--unit` (task gate) and `--merge` (merge gate) run without coverage; the modes below report it.
+`--unit` (task gate) and `--merge` (merge gate) run without coverage. `--py`, `final` and `full` report Python coverage. The Python minimum is enforced only by `final`, `full` and CI. The JS minimums apply wherever the extension and editor tests run `test:cov`: `final`, `full`, `--ext`, `--editor` and CI; see [Line minimums](#line-minimums).
 
 - pytest runs with coverage (`--cov=core --cov=worker`): a term table per package is printed into
   the log, with a `TOTAL` line at the end.
@@ -63,9 +63,9 @@ CI is [.github/workflows/ci.yml](../.github/workflows/ci.yml). Its jobs:
 
 - `browser-chrome`: the Chrome browser tier only, on the runner image's Chrome; Firefox is not installed there. It runs `-m 'browser and chrome and not shots'` when no UI file changed and `-m 'browser and chrome'` otherwise (the screenshot tests run only on a UI change, see [docs/decisions.md](decisions.md)). On failure it uploads `tests/browser-failures/` (screenshot, page source and console log per failed case, see [docs/modules/tests.md](modules/tests.md)) as the `browser-failures` artifact; it always uploads `tests/browser-shots/` as the `browser-shots` artifact when the screenshot tests ran.
 - `checks`: installs [pyproject.toml](../pyproject.toml) with uv, then runs ruff (`ruff check .`), mypy (`core` and the
-  remaining model smoke scripts in `scripts/smoke/`), pytest (`pytest tests -m 'not flaky and not browser'`, no coverage), the extension build and
-  `npm test`, then the editor steps (`npm --prefix editor ci`, `npm --prefix editor run build`,
-  `npm --prefix editor test`; `[.github/workflows/ci.yml](../.github/workflows/ci.yml)`, inside `checks`, not a separate job). It has no separate smoke step; the smoke tests run inside the pytest step, which
+  remaining model smoke scripts in `scripts/smoke/`), pytest (`pytest tests -m 'not flaky and not browser'` with coverage and the Python minimum of [Line minimums](#line-minimums)), the extension build and
+  `npm --prefix extension test -- --coverage`, then the editor steps (`npm --prefix editor ci`, `npm --prefix editor run build`,
+  `npm --prefix editor test -- --coverage`; `[.github/workflows/ci.yml](../.github/workflows/ci.yml)`, inside `checks`, not a separate job). It has no separate smoke step; the smoke tests run inside the pytest step, which
   does not deselect them.
 - `secrets`: gitleaks over the full history.
 - `privacy`: the personal-address blocklist check (skipped when the `PRIVACY_BLOCKLIST` secret
@@ -132,6 +132,25 @@ extension's typescript 7). Each check goes through [extension/tools-js/baseline-
   every knip baseline entry is an existing file, and that the madge
   baseline is empty with `skipTypeImports` on.
 
+## Line minimums
+
+Three line-coverage minimums are enforced. A run below its minimum fails.
+
+| Package | Minimum | Where it is set | Enforced by |
+|---|---|---|---|
+| `core` and `worker` (Python, measured together as one total) | 90% | `--cov-fail-under=90` in `run_tests` of [scripts/dev/check-all.sh](../scripts/dev/check-all.sh) and in the `checks` job of [.github/workflows/ci.yml](../.github/workflows/ci.yml) | `final`, `full`, CI |
+| extension (`extension/src/**`) | 90% lines | `coverage.thresholds` in [extension/vitest.config.mts](../extension/vitest.config.mts) | `final`, `full`, `--ext`, CI (`npm --prefix extension test -- --coverage`) |
+| editor (`src/**`) | 85% lines | `coverage.thresholds` in [editor/vitest.config.ts](../editor/vitest.config.ts) | `final`, `full`, `--ext`, `--editor`, CI (`npm --prefix editor test -- --coverage`) |
+
+The Python minimum is one number for `core` and `worker` together, not one per package. `--py` reports Python coverage without a Python minimum. `--ext` and `--editor` run no Python tests; they enforce the JS minimums only. `--unit`, `--merge`, `--browser` and `--relay` run no minimum.
+
+The pytest selections differ:
+
+- `final` runs pytest with `-m 'not e2e and not browser'`. It leaves out the end-to-end and browser tests. The browser tests run in their own jobs and are not counted in the Python total.
+- `full` and CI run pytest with `-m 'not flaky and not browser'`. They leave out the flaky and browser tests and keep the end-to-end tests. The `flaky` quarantine is empty today (see the tier table above), so the flaky selection excludes nothing.
+
+Both selections can meet the 90% minimum: each keeps the in-process unit and integration tests, such as the `tests/core` tests that call the API through a test client. The minimum is checked on each run's own selection, so a run passes only when its own tests reach it; neither depends on the other's extra tests.
+
 ## Coverage baseline
 
 
@@ -142,7 +161,7 @@ extension's typescript 7). Each check goes through [extension/tools-js/baseline-
 | Extension (vitest coverage, statements) | 90% (351 of 390) |
 | Duplicate code (jscpd, all formats, duplicated lines) | 0.41% (11 of 2715 lines) |
 
-No coverage floor is enforced yet: the numbers above are a record, not a threshold.
+The numbers above are a record of one measured run. The minimums that gates enforce are in [Line minimums](#line-minimums); the duplication figure has no threshold.
 
 ## Running the core
 
@@ -243,6 +262,8 @@ The server listens on `127.0.0.1` only, with trust authentication, role and data
 `full_page_writes`. The role is allowed to create databases because the tests copy a scratch one from a
 migrated template for each test. Configuration comes from [config/kata.example.toml](../config/kata.example.toml) plus `KATA_*` environment
 overrides, which `pg.sh env` prints; no config file is copied or generated. The `[exam_mode]` section (five limits) is in the same two files.
+
+The test config [config/kata.test.toml](../config/kata.test.toml) is committed. It is the example config with the database on port 54329 and synthetic values. The database password variable (`KATA_DATABASE_PASSWORD`, named by `password_env`) has its value in the environment only, and per-machine settings are `KATA_<SECTION>_<KEY>` environment overrides; neither goes into a committed config file.
 
 | Variable | Default | Meaning |
 |---|---|---|

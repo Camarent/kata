@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import copy
+import functools
 import http.client
 import json
 from pathlib import Path
@@ -20,8 +22,14 @@ REGENERATE = "`python -m kata_core.api.openapi_export`"
 STUB_GUIDE = f"# Guide\n\n## Route reference (generated)\n\n{BEGIN_MARKER}\n{END_MARKER}\n"
 
 
-def _schema() -> dict:
+@functools.cache
+def _cached_schema() -> dict:
     return json.loads(openapi_export.schema_text())
+
+
+def _schema() -> dict:
+    # Built once per process; a deep copy per call so no test changes what another reads.
+    return copy.deepcopy(_cached_schema())
 
 
 def test_schema_text_is_deterministic() -> None:

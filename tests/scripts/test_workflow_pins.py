@@ -38,7 +38,10 @@ def _run_steps(job_name: str) -> list[str]:
 
 def test_checks_pytest_step_runs_in_parallel_with_auto_workers():
     runs = [r for r in _run_steps("checks") if "pytest tests -m" in r]
-    assert runs == [".venv/bin/python -m pytest tests -m 'not flaky and not browser' -n auto"]
+    assert runs == [
+        ".venv/bin/python -m pytest tests -m 'not flaky and not browser' -n auto"
+        " --cov=core --cov=worker --cov-report=term --cov-fail-under=90"
+    ]
 
 
 def test_browser_chrome_pytest_step_keeps_its_own_command():

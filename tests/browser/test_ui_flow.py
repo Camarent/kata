@@ -14,7 +14,6 @@ import json
 import shutil
 import subprocess
 import tempfile
-import threading
 from collections.abc import Iterator
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -23,6 +22,7 @@ from typing import Any
 import pytest
 
 from browser.conftest import PAGES_DIR, REPO, TESTS_BROWSER, _QuietHandler
+from browser.serving import serving
 from browser.waits import wait_until
 from browser.panel_page import deep_find
 
@@ -65,14 +65,8 @@ def sample_site() -> Iterator[str]:
         )
         handler = functools.partial(_QuietHandler, directory=str(site))
         server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
-        thread = threading.Thread(target=server.serve_forever, name="ui-flow-server", daemon=True)
-        thread.start()
-        try:
+        with serving(server):
             yield f"http://127.0.0.1:{server.server_address[1]}"
-        finally:
-            server.shutdown()
-            server.server_close()
-            thread.join()
 
 
 def _wait(driver: Any, condition: str, seconds: float = WAIT_SECONDS) -> None:

@@ -6,7 +6,8 @@
 #   scripts/dev/check-all.sh          full chain: ruff, mypy, smoke tests (-m smoke), extension build,
 #                                     then the concurrent jobs (pytest with coverage, -m 'not flaky and
 #                                     not browser'; extension test and js audit; editor test; browser
-#                                     tests), then the jscpd duplication report
+#                                     tests), then the jscpd duplication report. The pytest job fails
+#                                     below 90 percent line coverage of core and worker (final and full only)
 #   scripts/dev/check-all.sh --unit   ruff, mypy, pytest -m 'not integration and not e2e and not smoke'
 #   scripts/dev/check-all.sh --py     ruff, mypy, pytest (with coverage) only: the Python part of the
 #                                     full run, without the -m filter
@@ -106,10 +107,18 @@ fi
 MODE="${MODE_FLAG#--}"
 MODE="${MODE:-full}"
 
-# No coverage in the task gate (--unit) and the merge gate (--merge): no floor is enforced and nobody
-# reads the number there. The other modes report it.
+# Python coverage (PY_COV_ARGS) is reported only by py, final and full. Only final and full enforce its
+# 90 percent minimum (--cov-fail-under) for core and worker; py reports it without a minimum, so a
+# partial run is never held to it. unit and merge run no coverage: nobody reads the number there.
+# The extension and editor test:cov scripts (JS_TEST_SCRIPT) run only where coverage is wanted: the
+# extension in final, full and ext; the editor in final, full, ext and editor. Merge runs the plain
+# test scripts. The extension's vitest minimum applies wherever its test:cov runs. The editor's vitest
+# minimum (85 percent lines) applies wherever the editor test:cov runs (final, full, ext, editor).
+# CI (ci.yml) does not use this script. It enforces the same pytest 90 percent minimum, and its
+# `npm test -- --coverage` runs apply both the extension and the editor vitest minimums.
 case "$MODE" in
   unit|merge) PY_COV_ARGS=(); JS_TEST_SCRIPT=test ;;
+  final|full) PY_COV_ARGS=(--cov=core --cov=worker --cov-report=term --cov-fail-under=90); JS_TEST_SCRIPT=test:cov ;;
   *) PY_COV_ARGS=(--cov=core --cov=worker --cov-report=term); JS_TEST_SCRIPT=test:cov ;;
 esac
 

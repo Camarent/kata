@@ -75,6 +75,7 @@ def _run_mode(
         os.environ, KATA_QRUN=str(root / "qrun.py"), TMPDIR=str(root), HOME=str(root / "home")
     )
     env.pop(TIMING_ENV, None)
+    env.pop("PYTEST_ADDOPTS", None)
     if timing_dir is not None:
         env[TIMING_ENV] = str(timing_dir)
     if cores is not None:

@@ -41,7 +41,11 @@ import os
 import sys
 
 with open(os.environ["STUB_LOG"], "a", encoding="utf-8") as log:
-    step = {"argv": sys.argv[2:], "shots": os.environ.get("KATA_BROWSER_SHOTS_DIR", "")}
+    step = {
+        "argv": sys.argv[2:],
+        "shots": os.environ.get("KATA_BROWSER_SHOTS_DIR", ""),
+        "pytest_addopts": os.environ.get("PYTEST_ADDOPTS", ""),
+    }
     log.write(json.dumps(step) + "\\n")
 """
 STUB_PG = "#!/usr/bin/env bash\nexit 0\n"
@@ -57,6 +61,8 @@ def _env(root: Path) -> dict[str, str]:
     env = dict(os.environ, HOME=str(root / "home"), XDG_STATE_HOME=str(root / "state"))
     env["TMPDIR"] = str(root)
     env.pop("KATA_BROWSER_SHOTS_DIR", None)
+    env.pop("KATA_BROWSER_TIMING_DIR", None)
+    env.pop("PYTEST_ADDOPTS", None)
     env.pop("STUB_FAIL", None)
     return env
 
@@ -258,6 +264,27 @@ def test_other_modes_do_not_select_shots(mode: str) -> None:
     assert result.returncode == 0, result.stdout + result.stderr
     assert "screenshot tests" not in result.stdout
     assert not selector_ran
+
+
+def test_caller_pytest_and_timing_env_do_not_change_final_steps(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with tempfile.TemporaryDirectory() as clean_tmp:
+        clean_root = Path(clean_tmp)
+        _sandbox(clean_root)
+        _, clean_steps = _run(clean_root, "--final", selector_exit=10)
+    clean_exprs = sorted(_browser_exprs(clean_steps))
+    assert clean_exprs
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        _sandbox(root)
+        monkeypatch.setenv("PYTEST_ADDOPTS", "-p no:cacheprovider")
+        monkeypatch.setenv("KATA_BROWSER_TIMING_DIR", str(root / "timing"))
+        result, steps = _run(root, "--final", selector_exit=10)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert sorted(_browser_exprs(steps)) == clean_exprs
+    assert {step["pytest_addopts"] for step in steps} == {""}
+    assert not [step for step in steps if "KATA_BROWSER_TIMING_DIR=" in " ".join(step["argv"])]
 
 
 def test_header_states_the_shots_rule() -> None:

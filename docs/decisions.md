@@ -391,6 +391,10 @@ Every other mode excludes the marker with `-m 'not browser'`: `--py`, `--unit`, 
 
 The screenshot cases carry the `shots` marker: [tests/conftest.py](../tests/conftest.py) sets it on the `tests/browser/test_shots_*.py` files, except the helper and plan-union files. The `final`, `full`, `--browser` runs and the CI job `browser-chrome` select them only when a UI file changed (CI applies the rule `and not shots` when none changed, as above), as decided by [scripts/dev/ui_changed.py](../scripts/dev/ui_changed.py) with the settings in [scripts/dev/ui-paths.toml](../scripts/dev/ui-paths.toml). When the change cannot be decided, they run anyway. The merge gate runs none of them: it runs only the browser smoke, and no shots file carries the smoke marker. Reason: the merge gate keeps one fixed rule, as the entry above says; the screenshots are the audit pictures for the review, and the non-merge gates produce them.
 
+## Two screenshot path lists: a narrow local list and a wide CI list
+
+[scripts/dev/ui-paths.toml](../scripts/dev/ui-paths.toml) holds two lists for the same selector. `ui_paths` is the local list: the extension build inputs, the UI sources and sidepanel and overlay modules, the browser test modules the screenshot tests import, and the selector's own files. The local gates (`final`, `full`, `--browser`) select the screenshot tests with it. `ci_ui_paths` is the wide list: the whole `extension/src/` folder and all of `tests/browser/`. The CI job runs the selector with `--ci`, which picks it. Reason: the CI run keeps every browser test and every src module selected, as it did before the local list was narrowed, so a CI change to any of them still runs the screenshots. The local list stays narrow so a local run selects the screenshots only for the files that can change a screen.
+
 ## Browser tests skip with a message when a browser is missing
 
 With no Firefox or geckodriver from the install, `check-all.sh --browser` prints `check-all: browser tests skipped: ...` and exits 0. Each browser case also skips with a reason from [tests/browser/conftest.py](../tests/browser/conftest.py) (`pytest.skip`) when its binary is missing. A missing built extension is a failure, not a skip: the case says to run `npm run build`. Reason: a developer without browsers keeps a green run, and a broken build still shows red.
@@ -1153,6 +1157,8 @@ Concept vectors live in `kg_concept_vectors` (`0036_concept_vectors.sql`): one r
 ## concept-matching: name table reuses kg_aliases
 
 Names that match resolve through `kg_aliases` (`0037_concept_matching.sql`), which gains `source_id` and `kind` (`scan` or `match`). No new name table. Reason: one lookup for every name, with its source kept.
+
+Note (later): migration `0041_one_concept_store.sql` drops `kg_aliases`. Names now live in `concept_aliases`; `lookup_name` and `add_name` in core/kata_core/graph/identity.py read and write them. The decision above is kept as written.
 
 ## concept-matching: same is a merge with undo, other answers are edges
 

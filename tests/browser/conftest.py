@@ -15,7 +15,6 @@ import shutil
 import signal
 import subprocess
 import tempfile
-import threading
 from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -28,6 +27,7 @@ import pytest
 from browser.chrome_extension import _extension_with_loopback_grant, _load_chrome_extension
 from browser.failure_artifacts import record_if_failed
 from browser.profile_root import install_sigterm_cleanup, make_run_root, sweep_dead_roots
+from browser.serving import serving
 from browser.shared_browser import (
     LOOPBACK_HOST_PATTERN,
     _discard_shared,
@@ -122,15 +122,9 @@ def page_server() -> Iterator[str]:
     """Serve tests/browser/pages on 127.0.0.1 port 0. Yields the base URL; stops it at teardown."""
     handler = functools.partial(_QuietHandler, directory=str(PAGES_DIR))
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
-    thread = threading.Thread(target=server.serve_forever, name="browser-page-server", daemon=True)
-    thread.start()
-    try:
+    with serving(server):
         port = server.server_address[1]
         yield f"http://127.0.0.1:{port}"
-    finally:
-        server.shutdown()
-        server.server_close()
-        thread.join()
 
 
 def _install_dir() -> Path:

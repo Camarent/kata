@@ -1,5 +1,7 @@
 # kata
 
+[![ci.yml](https://github.com/Camarent/kata/actions/workflows/ci.yml/badge.svg)](https://github.com/Camarent/kata/actions/workflows/ci.yml) [![release-extension.yml](https://github.com/Camarent/kata/actions/workflows/release-extension.yml/badge.svg)](https://github.com/Camarent/kata/actions/workflows/release-extension.yml)
+
 kata is a self-hosted learning companion for people who already know a lot and need to learn adjacent material fast.
 
 Status: early release (0.x). Interfaces may change between releases.
