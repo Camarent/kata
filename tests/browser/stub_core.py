@@ -16,10 +16,11 @@ from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
+from browser.serving import serving
+
 STUB_HOST = "127.0.0.1"
 NOT_FOUND = 404
 JSON_TYPE = "application/json"
-SHUTDOWN_JOIN_SECONDS = 10
 # A route that returns NO_CONTENT answers 204 with no body: the core's "no relay call waits" answer.
 NO_CONTENT = object()
 NO_CONTENT_STATUS = 204
@@ -89,7 +90,6 @@ SCAN_JOBS_PATH = "/jobs"
 JOB_PATH_PREFIX = "/jobs/"
 SCAN_CLASSIFY_KIND = "scan.classify"
 SCAN_EXTRACT_KIND = "scan.extract"
-SCAN_GRAPH_KIND = "scan.graph"
 # Job ids the scan routes answer: 1..MAX_SCAN_JOBS, a route per id (the stub matches exact paths).
 MAX_SCAN_JOBS = 32
 
@@ -116,9 +116,6 @@ def scan_job_routes(
         job_id = len(jobs) + 1
         if body["kind"] == SCAN_CLASSIFY_KIND:
             jobs[job_id] = {"output": dict(classify_output)}
-        elif body["kind"] == SCAN_GRAPH_KIND:
-            # A graph job is done at once: its view comes from graph_routes.
-            jobs[job_id] = {"output": {}}
         else:
             chunk = json.loads(body["payload"])["blocks"][0]["id"]
             attempt = attempts.get(chunk, 0) + 1
@@ -517,11 +514,5 @@ def stub_core(
     server = ThreadingHTTPServer(
         (STUB_HOST, 0), _handler_for(routes, received, bodies, queries, headers)
     )
-    thread = threading.Thread(target=server.serve_forever, name="stub-core", daemon=True)
-    thread.start()
-    try:
+    with serving(server):
         yield f"http://{STUB_HOST}:{server.server_address[1]}"
-    finally:
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=SHUTDOWN_JOIN_SECONDS)
