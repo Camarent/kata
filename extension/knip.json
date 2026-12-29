@@ -17,6 +17,7 @@
     "tests/helpers/nodeFs.ts",
     "tests/helpers/scanPageOf.ts",
     "tests/routeSetups.ts",
-    "src/generated/coreApi.ts"
+    "src/generated/coreApi.ts",
+    "src/prices.ts"
   ]
 }
