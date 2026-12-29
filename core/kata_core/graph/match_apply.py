@@ -13,7 +13,7 @@ from typing import Any
 import psycopg
 from kata_core.graph.concepts import upsert_edge
 from kata_core.graph.identity import add_name, canonical_id, concept_name, merge_concepts
-from kata_core.storage.concept_merges import active_merges_of
+from kata_core.storage.concept_merges import active_merges_of, is_rejected
 from kata_core.storage.concepts import concept_topic_id
 
 ANSWERS: frozenset[str] = frozenset({"same", "example_of", "part_of", "requires", "related"})
@@ -42,8 +42,8 @@ def apply_answer(
     At or above HIGH_CONFIDENCE the answer is applied now. Below it, one open question row is
     stored for the pair, unless the pair already has one. Nothing is stored when the reverse pair
     has a rejected question, whatever its answer. A `same` answer across topics is stored as a
-    related edge. Raises ValueError for an unknown answer, when `a_id` equals `b_id`, or when a
-    merge is refused; a refused merge writes nothing.
+    related edge. A `same` answer for a pair the owner undid is decided: nothing is written and no
+    error is raised. Raises ValueError for an unknown answer or when `a_id` equals `b_id`.
     """
     _check_pair(a_id, b_id, answer)
     if confidence >= HIGH_CONFIDENCE:
@@ -124,6 +124,9 @@ def _apply(
         )
         return
     if a_canonical == b_canonical:
+        return
+    if is_rejected(conn, user_id, a_canonical, b_canonical):
+        # The owner undid this merge: the pair counts as decided, so nothing is written.
         return
     winner, loser = a_canonical, b_canonical
     if _is_canonical_of_merge(conn, user_id, b_canonical) and not _is_canonical_of_merge(

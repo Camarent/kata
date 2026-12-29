@@ -22,6 +22,7 @@ from kata_core.graph.identity import canonical_id, concept_name, lookup_name
 from kata_core.graph.match_apply import HIGH_CONFIDENCE, apply_answer
 from kata_core.graph.normalise import norm
 from kata_core.retrieval.embedder import Embedder, load_embedder, revision_setting
+from kata_core.storage.concept_merges import is_rejected
 from kata_core.storage.provision import connect
 
 from kata_worker.config import worker_config
@@ -273,8 +274,10 @@ def _side(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> Match
 
 
 def _already_decided(conn: psycopg.Connection[Any], user_id: int, a_id: int, b_id: int) -> bool:
-    """True when the pair is already merged or has a match question in either direction."""
-    if canonical_id(conn, user_id, a_id) == canonical_id(conn, user_id, b_id):
+    """True when the pair is already merged, undone, or has a match question in either direction."""
+    a_canonical = canonical_id(conn, user_id, a_id)
+    b_canonical = canonical_id(conn, user_id, b_id)
+    if a_canonical == b_canonical or is_rejected(conn, user_id, a_canonical, b_canonical):
         return True
     row = conn.execute(
         "SELECT 1 FROM kg_match_questions "

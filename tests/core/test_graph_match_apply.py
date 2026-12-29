@@ -23,6 +23,7 @@ from kata_core.graph.match_apply import (
     reject_question,
 )
 from kata_core.graph.normalise import norm
+from kata_core.storage.concept_merges import undo_merge
 from kata_core.storage.users import create_user
 from support.concepts import seed_concept
 from support.scratch_db import ScratchDatabase
@@ -172,6 +173,46 @@ def test_rejected_pair_is_never_asked_again(db: ScratchDatabase) -> None:
         questions = _rows(conn, "SELECT answer, state FROM kg_match_questions")
 
     assert questions == [("same", "rejected")]
+
+
+def test_undone_merge_pair_is_refused_without_failing_the_match(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        _, user_id = _setup(conn)
+        mitosis = _concept(conn, "Mitosis", user_id)
+        division = _concept(conn, "Cell division", user_id)
+        apply_answer(conn, user_id, mitosis, division, "same", SURE, "q", MODEL, PROMPT)
+        merge_id = _rows(conn, "SELECT id FROM concept_merges")[0][0]
+        undo_merge(conn, user_id, merge_id)
+
+        apply_answer(conn, user_id, mitosis, division, "same", SURE, "q again", MODEL, PROMPT)
+        merges = _rows(conn, "SELECT id, undone_at IS NULL FROM concept_merges")
+        edges = _rows(conn, "SELECT id FROM kg_edges")
+
+    assert merges == [(merge_id, False)]
+    assert edges == []
+
+
+def test_accepting_question_for_undone_merge_pair_closes_it_without_a_write(
+    db: ScratchDatabase,
+) -> None:
+    with db.connect() as conn:
+        _, user_id = _setup(conn)
+        mitosis = _concept(conn, "Mitosis", user_id)
+        division = _concept(conn, "Cell division", user_id)
+        apply_answer(conn, user_id, mitosis, division, "same", SURE, "q", MODEL, PROMPT)
+        merge_id = _rows(conn, "SELECT id FROM concept_merges")[0][0]
+        undo_merge(conn, user_id, merge_id)
+        apply_answer(conn, user_id, mitosis, division, "same", UNSURE, "q again", MODEL, PROMPT)
+        question_id = _rows(conn, "SELECT id FROM kg_match_questions")[0][0]
+
+        accept_question(conn, user_id, question_id)
+        state = _rows(conn, "SELECT state FROM kg_match_questions WHERE id = %s", (question_id,))
+        merges = _rows(conn, "SELECT id FROM concept_merges WHERE undone_at IS NULL")
+        edges = _rows(conn, "SELECT id FROM kg_edges")
+
+    assert state == [("accepted",)]
+    assert merges == []
+    assert edges == []
 
 
 def test_reverse_pair_of_rejected_same_is_never_asked_again(db: ScratchDatabase) -> None:
