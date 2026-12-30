@@ -133,6 +133,11 @@ describe("panel views keep their nodes, typed text and focus across redraws", ()
   it("keeps the report-wrong note field, its typed text and focus across a scan progress redraw", async () => {
     const state = scanState();
     renderPanel(root, state, handlers());
+    // A concept row shows its More disclosure, and Report wrong, only once the row is expanded.
+    const toggle = root.querySelector<HTMLButtonElement>("button.graph-toggle");
+    if (toggle === null) throw new Error("concept row toggle missing");
+    toggle.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
     const button = root.querySelector<HTMLButtonElement>(
       "button.report-wrong-button",
     );
