@@ -76,11 +76,33 @@ jobs:
     # GitHub asset itself (no publisher digest), so that download is not yet proven stable. Firefox stays local.
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # The end-to-end browser cases run a real core and worker against this database.
+    services:
+      postgres:
+        image: pgvector/pgvector:pg19
+        env:
+          POSTGRES_USER: kata_dev
+          POSTGRES_DB: kata_dev
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 54329:5432
+        options: >-
+          --health-cmd "pg_isready -U kata_dev -d kata_dev"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      KATA_CONFIG: config/kata.example.toml
+      KATA_DATABASE_PORT: "54329"
+      KATA_DATABASE_USER: kata_dev
+      KATA_DATABASE_NAME: kata_dev
+      KATA_DATABASE_PASSWORD: unused-with-trust-auth
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      # Throwaway test server: skip durability work (same file pg.sh applies locally).
+      - name: Apply fast test PostgreSQL settings
+        run: psql -h 127.0.0.1 -p 54329 -U kata_dev -d kata_dev -v ON_ERROR_STOP=1 -f scripts/dev/pg_fast.sql
       - name: Python environment
         run: |
           uv venv --python 3.14 .venv

@@ -21,6 +21,8 @@ PINHANDLE_SELECTOR = ".pinhandle"
 IMAGE_SELECTOR = "#pic"
 IMAGE_PIN_SELECTOR = ".kata-image-pin"
 IMAGE_MENU_SELECTOR = ".kata-image-pin-menu"
+# A viewport point left of the block (body margin): outside every block and menu of hover.html.
+OFF_BLOCK_POINT = (2, 400)
 LONG_DEFINITION = ("practised form " * 21).strip()
 # The scan stores the page URL as the concept source (conceptScan.ts), so a long query makes the source URL long.
 LONG_PAGE_QUERY = "?source=" + "segment-" * 25
@@ -112,6 +114,12 @@ def test_block_menu_pin_and_word_menu_draw_their_styles(
         block_menu = deep_find(driver, BLOCK_MENU_SELECTOR)
         assert block_menu is not None
         assert _computed(driver, block_menu, "background-color") not in TRANSPARENT
+
+        # The open block menu would cover the added image: leave the block first, on the body margin.
+        leave = ActionChains(driver)
+        leave.w3c_actions.pointer_action.move_to_location(*OFF_BLOCK_POINT)
+        leave.perform()
+        WebDriverWait(driver, WAIT_SECONDS).until_not(lambda d: deep_exists(d, BLOCK_MENU_SELECTOR))
 
         # hover.html has no image: add one (a 1x1 GIF scaled to 200x120); attachImageMenus watches new images.
         driver.execute_script(ADD_IMAGE_SCRIPT)

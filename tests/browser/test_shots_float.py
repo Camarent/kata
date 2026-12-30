@@ -85,6 +85,7 @@ COLLAPSE_BUTTON_SELECTOR = ".kata-float .x"
 DRAG_HANDLE_SELECTOR = ".kata-float .drag"
 STOP_BUTTON_SELECTOR = ".card-scan .stop"
 RUNNING_STATUS_SELECTOR = ".card-scan .status.scanning"
+DONE_STATUS_SELECTOR = ".card-scan .status.done"
 PAGE_CHANGED_SELECTOR = ".page-changed"
 # Appends a paragraph to the lesson page so the scanned page reads as changed.
 PAGE_CHANGE_SCRIPT = (
@@ -312,8 +313,10 @@ def test_page_changed_prompt_shot(
         wait = WebDriverWait(driver, WAIT_SECONDS)
         wait_for_pin(driver, wait, PIN_EXPANDED_SELECTOR)
         start_scan_from_pin(driver, wait)
-        # The page is watched once its scan is done: change it once, then wait for the prompt.
+        # The page is watched once its scan is done: change it once, then wait for the prompt. A change made
+        # before the done card shows can precede the watch and is then never reported.
         wait.until(lambda d: any(request.endswith("/jobs/1") for request in received))
+        wait.until(lambda d: deep_exists(d, DONE_STATUS_SELECTOR))
         driver.execute_script(PAGE_CHANGE_SCRIPT)
         wait.until(lambda d: deep_exists(d, PAGE_CHANGED_SELECTOR))
         assert deep_exists(driver, PAGE_CHANGED_SELECTOR) is True

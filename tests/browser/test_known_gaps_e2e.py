@@ -85,6 +85,7 @@ SETTINGS_PAGE_CLASSES = frozenset(
         "open-models",
         "open-cloudKey",
         "open-transcripts",
+        "open-usage",
     }
 )
 
