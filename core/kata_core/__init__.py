@@ -1,3 +1,3 @@
 """kata core package."""
 
-__version__ = "0.6.24"
+__version__ = "0.6.25"
