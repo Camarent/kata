@@ -423,7 +423,7 @@ describe("renderPanel", () => {
       },
       handlers(),
     );
-    expect(root.querySelector("div.panel-head .connind")?.textContent).toBe(
+    expect(root.querySelector("div.panel-head .connind")?.getAttribute("aria-label")).toBe(
       TEXT_CONN_DETAIL[0],
     );
   });
@@ -438,7 +438,7 @@ describe("renderPanel", () => {
       },
       handlers(),
     );
-    expect(root.querySelector("div.panel-head .connind")?.textContent).toBe(
+    expect(root.querySelector("div.panel-head .connind")?.getAttribute("aria-label")).toBe(
       INLINE_PENDING_COPY.serverDownUnsynced.replace("{n}", "3"),
     );
   });

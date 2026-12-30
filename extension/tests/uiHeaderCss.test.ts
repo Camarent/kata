@@ -72,6 +72,11 @@ describe("HEADER_CSS", () => {
     expect(header).toMatch(/padding-inline:\s*var\(--space-1\)/);
   });
 
+  it("sets no fixed width above 360 px, so the header row fits the narrow panel", () => {
+    const fixed = [...HEADER_CSS.matchAll(/(?<![-\w])width:\s*(\d+(?:\.\d+)?)px/g)].map((m) => Number(m[1]));
+    expect(fixed.filter((px) => px > 360)).toEqual([]);
+  });
+
   it("uses no hex colour", () => {
     expect(HEADER_CSS).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   });

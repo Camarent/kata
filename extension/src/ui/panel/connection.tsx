@@ -1,11 +1,22 @@
 import type { JSX } from "preact";
+import { useState } from "preact/hooks";
 import type { PanelHandlers } from "../../types";
 import { mountPreact } from "../jsx/mount";
-import { INLINE_PENDING_COPY, SCAN_RESULTS_TEXT, TEXT_CONN_CHECKING, TEXT_CONN_DETAIL, TEXT_FOCUS_CONFIRM } from "../strings";
+import {
+  EXAM_MODE_TEXT,
+  INLINE_PENDING_COPY,
+  SCAN_RESULTS_TEXT,
+  TEXT_CONN_CHECKING,
+  TEXT_CONN_DETAIL,
+  TEXT_FOCUS_CONFIRM,
+} from "../strings";
 import type { MonthUse } from "../../monthUse";
 import { ExamModeSwitch } from "./examModeSwitch";
 
 const [CONNECTED, SERVER_DOWN, RETRY_NOW, SHOW_UNSYNCED, SCAN_OFF] = TEXT_CONN_DETAIL;
+
+/** The header menu's name in words; not in the screen inventory yet, so it is kept here. */
+const MENU_LABEL = "Menu";
 
 /** Link state of the connection screen: whether the server answers and how many marks wait to sync. */
 export interface ConnectionDetailProps {
@@ -46,7 +57,64 @@ interface ExamToggle {
   onToggle: (next: boolean) => void;
 }
 
-/** Header block: the one connection status, the month use, the Focus mode button, the exam mode switch and the Settings button. */
+/** The dot's shape class: up is a filled dot, down a ring, checking a dashed ring, so colour is not the only sign. */
+type IndicatorShape = "up" | "down" | "checking";
+
+function indicatorShape(link: ConnectionDetailProps | undefined): IndicatorShape {
+  if (link === undefined) return "checking";
+  return link.serverUp ? "up" : "down";
+}
+
+/** Open state of the header menu. Module state: each draw mounts a new host, so the open menu must survive a redraw. */
+let menuOpen = false;
+
+/**
+ * The one menu button of the header: its name says whether Focus mode or Exam mode is on, and the menu holds
+ * both toggles. The items stay in the DOM when closed (hidden), so a redraw or a test finds the same controls.
+ */
+function HeaderMenu({ focus, exam }: { focus: FocusToggle | undefined; exam: ExamToggle | undefined }): JSX.Element {
+  const [open, setOpen] = useState(menuOpen);
+  const setMenu = (next: boolean): void => {
+    menuOpen = next;
+    setOpen(next);
+  };
+  const onWords = [
+    ...(focus?.on === true ? [`${TEXT_FOCUS_CONFIRM[0]} on`] : []),
+    ...(exam?.on === true ? [`${EXAM_MODE_TEXT.switchLabel} on`] : []),
+  ];
+  return (
+    <div
+      class="header-menu"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") setMenu(false);
+      }}
+    >
+      <wa-button
+        type="button"
+        class="header-menu-toggle"
+        aria-expanded={open ? "true" : "false"}
+        onClick={() => setMenu(!open)}
+      >
+        {[MENU_LABEL, ...onWords].join(", ")}
+      </wa-button>
+      <div class="header-menu-items" hidden={!open}>
+        {focus !== undefined && (
+          <wa-button
+            type="button"
+            class="focus-toggle"
+            aria-pressed={focus.on ? "true" : "false"}
+            onClick={() => focus.onToggle()}
+          >
+            {TEXT_FOCUS_CONFIRM[0]}
+          </wa-button>
+        )}
+        {exam !== undefined && <ExamModeSwitch on={exam.on} onToggle={exam.onToggle} />}
+      </div>
+    </div>
+  );
+}
+
+/** Header block: the connection dot, the month use, the one menu for Focus mode and exam mode, and the Settings button. */
 function ConnectionHead({
   link,
   monthUse,
@@ -62,21 +130,14 @@ function ConnectionHead({
   exam: ExamToggle | undefined;
   onSettingsHome: boolean;
 }): JSX.Element {
+  const label = indicatorText(link);
   return (
     <div class="panel-head connection">
-      <span class="connind">{indicatorText(link)}</span>
+      <span class="connind" role="img" aria-label={label} title={label}>
+        <span class={`dot ${indicatorShape(link)}`} />
+      </span>
       {monthUse !== undefined && <MonthUseLine use={monthUse} />}
-      {focus !== undefined && (
-        <wa-button
-          type="button"
-          class="focus-toggle"
-          aria-pressed={focus.on ? "true" : "false"}
-          onClick={() => focus.onToggle()}
-        >
-          {TEXT_FOCUS_CONFIRM[0]}
-        </wa-button>
-      )}
-      {exam !== undefined && <ExamModeSwitch on={exam.on} onToggle={exam.onToggle} />}
+      {(focus !== undefined || exam !== undefined) && <HeaderMenu focus={focus} exam={exam} />}
       <wa-button
         type="button"
         class="open-settings"
@@ -90,8 +151,8 @@ function ConnectionHead({
 }
 
 /**
- * Compact panel header: the connection indicator, the Focus mode button (when focus is given), the exam mode
- * switch (when exam is given) and the Settings button. The server URL,
+ * Compact panel header: the connection dot, the one header menu holding the Focus mode toggle (when focus is given)
+ * and the exam mode switch (when exam is given), and the Settings button. The server URL,
  * Change server and Disconnect live on the Settings connection page.
  * onSettingsHome marks the Settings button as the current page: the settings home is what it opens.
  */

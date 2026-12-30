@@ -228,19 +228,19 @@ describe("panel shell screens, one test per inventory state", () => {
 
     it("header chip with no link state shows the neutral Checking label, not Connected", () => {
       renderPanel(root, { session, status: { kind: "idle" } }, handlers());
-      const chip = root.querySelector("div.panel-head .connind")?.textContent;
+      const chip = root.querySelector("div.panel-head .connind")?.getAttribute("aria-label");
       expect(chip).toBe(TEXT_CONN_CHECKING);
       expect(chip).not.toBe(TEXT_CONN_DETAIL[0]);
     });
 
     it("header chip with serverUp false shows Server down, not Connected", () => {
       renderPanel(root, connected({ serverUp: false, unsynced: 0 }), handlers());
-      expect(root.querySelector("div.panel-head .connind")?.textContent).toBe(TEXT_CONN_DETAIL[1]);
+      expect(root.querySelector("div.panel-head .connind")?.getAttribute("aria-label")).toBe(TEXT_CONN_DETAIL[1]);
     });
 
     it("header chip with serverUp true shows Connected", () => {
       renderPanel(root, connected({ serverUp: true, unsynced: 0 }), handlers());
-      expect(root.querySelector("div.panel-head .connind")?.textContent).toBe(TEXT_CONN_DETAIL[0]);
+      expect(root.querySelector("div.panel-head .connind")?.getAttribute("aria-label")).toBe(TEXT_CONN_DETAIL[0]);
     });
 
     it("header Focus mode button: aria-pressed follows focus state and a click calls onFocusToggle", () => {
@@ -283,7 +283,7 @@ describe("panel shell screens, one test per inventory state", () => {
 
     it("connected: shows Connected with no retry button", () => {
       renderPanel(root, connected({ serverUp: true, unsynced: 0 }), handlers());
-      expect(root.querySelector("div.panel-head .connind")?.textContent).toBe(TEXT_CONN_DETAIL[0]);
+      expect(root.querySelector("div.panel-head .connind")?.getAttribute("aria-label")).toBe(TEXT_CONN_DETAIL[0]);
       expect(root.querySelector("div.conn-detail p.conn-state")).toBeNull();
       expect(root.querySelector("wa-button.retry-now")).toBeNull();
     });
@@ -291,7 +291,7 @@ describe("panel shell screens, one test per inventory state", () => {
     it("offline: shows Server down with the unsynced count, the scan note, Retry now and Show unsynced marks", () => {
       const h = handlers();
       renderPanel(root, connected({ serverUp: false, unsynced: 3 }), h);
-      expect(root.querySelector("div.panel-head .connind")?.textContent).toBe(
+      expect(root.querySelector("div.panel-head .connind")?.getAttribute("aria-label")).toBe(
         INLINE_PENDING_COPY.serverDownUnsynced.replace("{n}", "3"),
       );
       expect(root.querySelector("div.conn-detail p.conn-note")?.textContent).toBe(TEXT_CONN_DETAIL[4]);
@@ -303,7 +303,7 @@ describe("panel shell screens, one test per inventory state", () => {
 
     it("error: shows plain Server down when no marks wait", () => {
       renderPanel(root, connected({ serverUp: false, unsynced: 0 }), handlers());
-      expect(root.querySelector("div.panel-head .connind")?.textContent).toBe(TEXT_CONN_DETAIL[1]);
+      expect(root.querySelector("div.panel-head .connind")?.getAttribute("aria-label")).toBe(TEXT_CONN_DETAIL[1]);
       expect(root.querySelector("wa-button.show-queue")).toBeNull();
     });
   });

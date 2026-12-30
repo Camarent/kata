@@ -101,7 +101,7 @@ describe("panel server link probe", () => {
   const scan = (): HTMLButtonElement | null =>
     root.querySelector<HTMLButtonElement>("button.scan-page");
   const indicator = (): string | undefined =>
-    root.querySelector(".connind")?.textContent ?? undefined;
+    root.querySelector(".connind")?.getAttribute("aria-label") ?? undefined;
   const clickTab = async (name: string): Promise<void> => {
     root.querySelector(`.tab-${name}`)!.dispatchEvent(new MouseEvent("click"));
     await vi.advanceTimersByTimeAsync(0);
