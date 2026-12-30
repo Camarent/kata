@@ -76,10 +76,13 @@ function mapLabels(section: string): string[] {
 const MAPPED_SCREENS: ReadonlyArray<
   readonly [string, string, InventoryScreenId]
 > = [
-  ["concept tree", "Panel screens", "review"],
+  ["Today", "Panel screens", "today"],
+  ["This page", "Panel screens", "scan-tab"],
+  ["Goals", "Panel screens", "tracks-tab"],
   ["courses", "Panel screens", "courses-tab"],
-  ["tracks", "Panel screens", "tracks-tab"],
+  ["Library", "Panel screens", "review"],
   ["lists", "Panel screens", "list-detail"],
+  ["concept tree", "Panel screens", "review"],
   ["Course preview", "Panel screens", "course-page"],
   ["Generate course", "Panel screens", "course-generate"],
   ["Track progress", "Panel screens", "track-detail"],
@@ -93,17 +96,6 @@ const MAPPED_SCREENS: ReadonlyArray<
 ];
 
 /**
- * Panel tab names and the daily session: sidepanel.ts draws them itself, so no SCREENS key names them.
- */
-const TAB_LABELS: ReadonlySet<string> = new Set([
-  "Today suggestion",
-  "daily session",
-  "This page results",
-  "Goals",
-  "Library",
-]);
-
-/**
  * Screens the panel does not open yet: no PanelHandlers key opens them. A screen is listed here
  * until its opener exists; the test below fails when an entry gets an opener, so the list stays exact.
  * Every mapped screen is mounted now, so the set is empty.
@@ -114,12 +106,14 @@ const NOT_MOUNTED: ReadonlySet<InventoryScreenId> = new Set<InventoryScreenId>(
 
 /**
  * The PanelHandlers key that opens each mounted screen. Typed as keyof PanelHandlers, so a key
- * removed from PanelHandlers fails to compile here.
+ * removed from PanelHandlers fails the "opens every mounted screen" test below.
  */
 const OPENER: Partial<Record<InventoryScreenId, keyof PanelHandlers>> = {
-  review: "onReview",
-  "courses-tab": "onTab",
+  today: "onTab",
+  "scan-tab": "onTab",
   "tracks-tab": "onTab",
+  "courses-tab": "onTab",
+  review: "onReview",
   "list-detail": "onOpenList",
   "course-page": "onOpenCourse",
   "course-generate": "onOpenGenerate",
@@ -145,7 +139,6 @@ describe("navigation map", () => {
   it("gives every label on a map bullet a MAPPED_SCREENS row with a SCREENS key", () => {
     for (const section of ["Panel screens", "Settings pages"]) {
       for (const label of mapLabels(section)) {
-        if (TAB_LABELS.has(label)) continue;
         const row = MAPPED_SCREENS.find(
           ([rowLabel, rowSection]) =>
             rowLabel === label && rowSection === section,

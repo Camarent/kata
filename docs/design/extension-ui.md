@@ -145,9 +145,9 @@ Screens: settings page, floating card, panel header.
 
 ## Navigation map
 
-The panel has four tabs: Today (one suggestion), This page (the scan results of the open page), Goals (tracks and courses) and Library (lists and the concept tree). Settings opens from the panel header. Focus mode is reached from the floating card and the panel.
+The panel has four tabs: Today (one suggestion, replaced by the daily session while it runs), This page (the scan results of the open page), Goals (tracks and courses) and Library (lists and the concept tree). Settings opens from the panel header. Focus mode is reached from the floating card and the panel.
 
-- Panel screens: Today suggestion and daily session, This page results, Goals (tracks, courses), Library (lists, concept tree), Course preview, Generate course, Track progress, Settings.
+- Panel screens: Today, This page, Goals (with courses), Library (with lists, concept tree), Course preview, Generate course, Track progress, Settings.
 - Settings pages: connection and sign-out, auto-scan sites, jokes, appearance, ignore list.
 - Floating card: Scan page, Summary, Quiz this page, Open panel, Focus mode toggle.
 - From the floating card, Open panel opens the matching panel screen. Edits happen only in the panel.

@@ -6,7 +6,7 @@ import { isFocusOn } from "./ui/card/focus";
 import { renderJobsLine } from "./ui/panel/jobsLine";
 import { routeScreen } from "./ui/panel/router";
 import { TabBar } from "./ui/panel/TabBar";
-import { TodayTab, todaySuggestion } from "./ui/panel/todayTab";
+import { todaySuggestion } from "./ui/panel/todayTab";
 import { CardDaily } from "./ui/card/cardDaily";
 import { mountPreact } from "./ui/jsx/mount";
 import { drawInScope, syncChildren } from "./ui/jsx/keptHosts";
@@ -15,7 +15,6 @@ import type { PanelHandlers, PanelTab } from "./types";
 import type { PanelState } from "./sidepanelState";
 import { renderGoalsCourses, renderLibraryLists } from "./sidepanelCoursesView";
 import { renderReviewQuiz } from "./sidepanelReviewView";
-import { renderScanTab } from "./sidepanelViews";
 import { statusText } from "./ui/panel/statusText";
 import { isExamModeError, renderSettingsView } from "./sidepanelSettingsView";
 import { renderTracksView } from "./trackViews";
@@ -135,12 +134,12 @@ function drawPanel(state: PanelState, handlers: PanelHandlers): HTMLElement[] {
     // The daily session replaces the suggestion; its kept host keeps the typed answer across redraws.
     out.push(mountPreact(CardDaily, { api: handlers.dailyApi, onBack: () => void handlers.onEndDaily?.() }));
   } else if (tab === "today") {
-    out.push(mountPreact(TodayTab, { suggestion: todaySuggestion(state), error: state.today?.dailyError, onOpen: handlers.onTab, onStartDaily: handlers.onStartDaily }));
+    out.push(routeScreen("today", { suggestion: todaySuggestion(state), error: state.today?.dailyError }, { onOpen: handlers.onTab, onStartDaily: handlers.onStartDaily }));
   }
   else if (tab === "review") out.push(...renderLibraryTab(state, handlers));
   else if (tab === "tracks") out.push(...renderGoalsTab(state, handlers));
   else if (tab === "settings") out.push(renderSettingsView(state, handlers));
-  else out.push(renderScanTab(state, handlers));
+  else out.push(routeScreen("scan-tab", state, handlers));
   return out;
 }
 
