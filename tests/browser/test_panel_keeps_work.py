@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from browser.panel_page import PANEL_WAIT_SECONDS, open_panel, panel_url
+from browser.panel_page import PANEL_WAIT_SECONDS, open_header_menu, open_panel, panel_url
 from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import stub_core
 
@@ -87,22 +87,25 @@ def _click(driver: Any, selector: str) -> None:
     driver.execute_script(f"document.querySelector('{selector}').click()")
 
 
-def _click_button_text(driver: Any, section: str, text: str) -> None:
-    driver.execute_script(
-        "const b = [...document.querySelectorAll(arguments[0] + ' button')]"
-        ".find((x) => x.textContent.trim() === arguments[1]);"
-        "b.click();",
-        section,
-        text,
-    )
-
-
 def _type(driver: Any, selector: str, text: str) -> None:
     """Focus the element with script, then type with the browser's keyboard into the focused element."""
     from selenium.webdriver.common.action_chains import ActionChains
 
     driver.execute_script("document.querySelector(arguments[0]).focus()", selector)
     ActionChains(driver).send_keys(text).perform()
+
+
+# Clicks the New list button of the Library tab when it is drawn, then reports whether the list form is open.
+CLICK_NEW_LIST_SCRIPT = """
+const b = [...document.querySelectorAll('section.lists-tab button')]
+  .find((x) => x.textContent.trim() === 'New list');
+if (b) b.click();
+return !!document.querySelector('section.list-edit');
+"""
+
+
+def _new_list_form_opened(driver: Any) -> bool:
+    return bool(driver.execute_script(CLICK_NEW_LIST_SCRIPT))
 
 
 def _state(driver: Any, selector: str) -> dict[str, Any]:
@@ -164,6 +167,7 @@ def _open_signed_in_panel(driver: Any, browser_name: str, core_base: str) -> Non
     webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
     wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
     wait.until(_present(TABS_SELECTOR))
+    open_header_menu(driver)
 
 
 def test_sign_in_server_field_keeps_text_and_focus_across_redraw(
@@ -185,6 +189,11 @@ def test_panel_keeps_track_create_and_list_edit_forms(browser_name: str, driver:
         "/v1/tracks": STUB_TRACKS,
         "/v1/courses": STUB_COURSES,
         "/v1/lists": STUB_LISTS,
+        # The Library tab's load starts with GET /concepts/marks (backend.review in backgroundBackend.ts);
+        # a 404 there fails the whole review load and the tab never switches. Empty marks and concepts
+        # make it load an empty review list.
+        "/concepts/marks": [],
+        "/v1/review/concepts": [],
     }
     with stub_core(routes, received) as base_url:
         _open_signed_in_panel(driver, browser_name, base_url)
@@ -196,10 +205,10 @@ def test_panel_keeps_track_create_and_list_edit_forms(browser_name: str, driver:
         wait.until(_present("form.track-create"))
         _check_kept(driver, wait, TRACK_NAME_INPUT, "Beta", FOCUS_ON_MS, "true")
 
-        _click(driver, "nav.tabs wa-tab.tab-courses")
-        wait.until(_present("section.courses-tab"))
-        _click_button_text(driver, "section.courses-tab", "New list")
-        wait.until(_present("section.list-edit"))
+        _click(driver, "nav.tabs wa-tab.tab-review")
+        wait.until(_present("section.lists-tab"))
+        # The Library tab redraws once its lists load, which replaces the button: click again until the form opens.
+        wait.until(lambda d: _new_list_form_opened(d))
         _check_kept(driver, wait, LIST_NAME_INPUT, "Reading", FOCUS_OFF_MS, "false")
     assert "GET /v1/tracks" in received
 

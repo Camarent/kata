@@ -1,6 +1,6 @@
 """Browser proof: the exam controls show on the Scan tab only, so other tabs keep the space above the tab bar.
 
-The exam mode switch (wa-switch.exam-mode-switch) sits in the panel header. On the Courses tab it must be absent,
+The exam mode switch (wa-switch.exam-mode-switch) sits in the panel header. On the Tracks tab it must be absent,
 and the tab bar must start no lower than on the Scan tab. On the Scan tab the switch must exist. Runs once per
 browser (browser_name param, see conftest.py). A missing browser, driver or selenium skips that case; nothing here
 reaches beyond 127.0.0.1.
@@ -23,7 +23,7 @@ NARROW_HEIGHT = 844
 ACTIVE_TAB_SELECTOR = "nav.tabs wa-tab[aria-current]"
 EXAM_SWITCH_SELECTOR = "wa-switch.exam-mode-switch"
 SCAN_TAB_SELECTOR = "nav.tabs wa-tab.tab-scan"
-COURSES_TAB_SELECTOR = "nav.tabs wa-tab.tab-courses"
+TRACKS_TAB_SELECTOR = "nav.tabs wa-tab.tab-tracks"
 TAB_BAR_SELECTOR = "nav.tabs"
 # Scripts: the count of exam switches on the page, and the top of the tab bar in px.
 EXAM_SWITCH_COUNT_SCRIPT = "return document.querySelectorAll(arguments[0]).length;"
@@ -64,17 +64,15 @@ def _select_tab(driver: Any, tab_selector: str) -> None:
     )
 
 
-def test_exam_controls_only_on_scan_tab(
-    browser_name: str, driver: Any, page_server: str
-) -> None:
+def test_exam_controls_only_on_scan_tab(browser_name: str, driver: Any, page_server: str) -> None:
     _open_connected_panel(driver, browser_name, page_server)
     _select_tab(driver, SCAN_TAB_SELECTOR)
     scan_top = driver.execute_script(TAB_BAR_TOP_SCRIPT, TAB_BAR_SELECTOR)
     scan_switches = driver.execute_script(EXAM_SWITCH_COUNT_SCRIPT, EXAM_SWITCH_SELECTOR)
     assert scan_switches == 1, scan_switches
 
-    _select_tab(driver, COURSES_TAB_SELECTOR)
-    courses_top = driver.execute_script(TAB_BAR_TOP_SCRIPT, TAB_BAR_SELECTOR)
-    courses_switches = driver.execute_script(EXAM_SWITCH_COUNT_SCRIPT, EXAM_SWITCH_SELECTOR)
-    assert courses_switches == 0, courses_switches
-    assert courses_top <= scan_top, (courses_top, scan_top)
+    _select_tab(driver, TRACKS_TAB_SELECTOR)
+    tracks_top = driver.execute_script(TAB_BAR_TOP_SCRIPT, TAB_BAR_SELECTOR)
+    tracks_switches = driver.execute_script(EXAM_SWITCH_COUNT_SCRIPT, EXAM_SWITCH_SELECTOR)
+    assert tracks_switches == 0, tracks_switches
+    assert tracks_top <= scan_top, (tracks_top, scan_top)

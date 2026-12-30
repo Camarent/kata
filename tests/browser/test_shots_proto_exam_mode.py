@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-from browser.panel_page import deep_exists, panel_url
+from browser.panel_page import deep_exists, open_header_menu, panel_url
 from browser.signed_in import seed_session
 from tests.browser.proto_seed import CONCEPT_BY_ID
 from tests.browser.proto_shots import assert_group_ids_covered, shoot_widths, signed_in_panel
@@ -176,6 +176,7 @@ def _wait_present(ctx: ShotContext, selector: str) -> None:
 def _open_panel(ctx: ShotContext) -> None:
     ctx.driver.get(panel_url(ctx.browser_name))
     _wait_present(ctx, SWITCH_SELECTOR)
+    open_header_menu(ctx.driver)
 
 
 def _set_exam_mode(ctx: ShotContext, on: bool) -> None:
