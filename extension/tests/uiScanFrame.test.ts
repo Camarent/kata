@@ -51,12 +51,12 @@ describe("scan tab frame and tab order", () => {
     root.remove();
   });
 
-  it("tab bar lists scan, tracks, review in that order", () => {
+  it("tab bar lists today, scan, tracks, review in that order", () => {
     render(createElement(TabBar, { current: "scan", onTab: vi.fn() }), root);
     const order = Array.from(root.querySelectorAll(".tab"), (tab) =>
       Array.from(tab.classList).find((name) => name.startsWith("tab-")),
     );
-    expect(order).toEqual(["tab-scan", "tab-tracks", "tab-review"]);
+    expect(order).toEqual(["tab-today", "tab-scan", "tab-tracks", "tab-review"]);
   });
 
   it("scan tab holds the Scan page button in the scan-results frame, with the empty copy before any scan", () => {

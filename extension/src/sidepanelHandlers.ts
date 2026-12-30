@@ -26,6 +26,7 @@ import type { SortKey, SortOrder } from "./ui/sortControl";
 import { CoreClient, createStudyReport, type BearerSource, type GraphConceptOut } from "./coreClient";
 export { panelSend } from "./panelSend";
 import { REQUEST_TIMEOUT_MS } from "./config";
+import { dailyApi } from "./cardRequests";
 import { ignoredClientHandlers } from "./ui/panel/ignoredList";
 import { studyMessage, userMessage } from "./ui/userMessage";
 import { ignoredClient, openIgnoredPage, refreshIgnored } from "./sidepanelIgnored";
@@ -105,6 +106,27 @@ export function clearPanelSession(state: PanelState): void {
 /** One queue row: a queued mark keeps no name, so its kind and id label it; it is not synced yet. */
 function queuedMarkView(mark: QueuedMark): QueuedMarkView {
   return { label: `${mark.kind} ${mark.id}`, state: mark.state, time: "", synced: false };
+}
+
+/**
+ * Today tab read: the daily item count through the daily API, plus the tracks so the no-goals rule fires
+ * on a fresh open, before Goals ever opened in the session. Exam mode on, or its read failed, sends no daily read;
+ * a failed daily read keeps its error text for the tab.
+ */
+async function loadToday(api: PanelChromeLike, state: PanelState, loadTracks: () => Promise<void>): Promise<void> {
+  if (state.examMode === true || state.examReadFailed === true) {
+    state.today = {};
+    return;
+  }
+  // Unset while the reads run, so the tab claims nothing from an earlier or skipped read.
+  state.today = undefined;
+  await loadTracks();
+  try {
+    const daily = await dailyApi(api.runtime).getStudyDaily();
+    state.today = { dailyDue: daily.items.length };
+  } catch (err) {
+    state.today = { dailyError: studyMessage(err) };
+  }
 }
 
 /**
@@ -343,6 +365,11 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       state.tab = tab;
       state.settingsPage = null;
       state.examScreen = null;
+      if (tab === "today") {
+        await loadToday(api, state, reloadTracks);
+        draw();
+        return;
+      }
       if (tab === "tracks") {
         // Goals shows the courses too: the counts come from the core, so the courses and lists reload, and the course poll starts.
         await loadPanelCourses(api, state);

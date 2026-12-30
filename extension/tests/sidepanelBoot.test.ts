@@ -667,7 +667,7 @@ describe("bootPanel", () => {
         [...root.querySelectorAll("nav.tabs wa-tab")].map((b) =>
           [...b.classList].find((c) => c.startsWith("tab-")),
         ),
-      ).toEqual(["tab-scan", "tab-tracks", "tab-review"]);
+      ).toEqual(["tab-today", "tab-scan", "tab-tracks", "tab-review"]);
     });
   });
 

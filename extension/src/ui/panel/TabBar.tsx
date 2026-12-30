@@ -1,6 +1,6 @@
 import type { HTMLAttributes, JSX } from "preact";
 import type { PanelTab } from "../../types";
-import { SCAN_RESULTS_TEXT } from "../strings";
+import { SCAN_RESULTS_TEXT, TODAY_COPY } from "../strings";
 
 // Web Awesome tab elements are custom elements: Preact types them here, the library itself is loaded by ui/jsx/webAwesome.
 declare module "preact" {
@@ -14,6 +14,7 @@ declare module "preact" {
 
 /** Tabs in bar order, with the label each shows (labels come from the Scan results inventory text). Settings opens from the panel header. */
 const TABS: ReadonlyArray<readonly [PanelTab, string]> = [
+  ["today", TODAY_COPY.tab],
   ["scan", SCAN_RESULTS_TEXT.scan],
   ["tracks", SCAN_RESULTS_TEXT.tracks],
   ["review", SCAN_RESULTS_TEXT.review],

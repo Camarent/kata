@@ -6,6 +6,7 @@ import { isFocusOn } from "./ui/card/focus";
 import { renderJobsLine } from "./ui/panel/jobsLine";
 import { routeScreen } from "./ui/panel/router";
 import { TabBar } from "./ui/panel/TabBar";
+import { TodayTab, todaySuggestion } from "./ui/panel/todayTab";
 import { mountPreact } from "./ui/jsx/mount";
 import { drawInScope, syncChildren } from "./ui/jsx/keptHosts";
 import { EXAM_MODE_TEXT, REVIEW_TEXT } from "./ui/strings";
@@ -128,7 +129,8 @@ function drawPanel(state: PanelState, handlers: PanelHandlers): HTMLElement[] {
   // The jobs line sits under the tab bar on every other tab, so a running job stays visible and reachable.
   const jobs = renderJobsLine(state, handlers, tab);
   if (jobs !== null) out.push(jobs);
-  if (tab === "review") out.push(...renderLibraryTab(state, handlers));
+  if (tab === "today") out.push(mountPreact(TodayTab, { suggestion: todaySuggestion(state), error: state.today?.dailyError, onOpen: handlers.onTab }));
+  else if (tab === "review") out.push(...renderLibraryTab(state, handlers));
   else if (tab === "tracks") out.push(...renderGoalsTab(state, handlers));
   else if (tab === "settings") out.push(renderSettingsView(state, handlers));
   else out.push(renderScanTab(state, handlers));

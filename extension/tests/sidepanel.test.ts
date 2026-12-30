@@ -609,6 +609,7 @@ describe("renderPanel", () => {
       [...root.querySelectorAll("nav.tabs wa-tab")].map((b) => b.textContent),
     ).toEqual([
       // Literal labels: a reorder of the inventory must fail here, not rename a tab silently.
+      "Today",
       "This page",
       "Goals",
       "Library",

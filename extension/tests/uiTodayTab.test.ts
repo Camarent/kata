@@ -1,0 +1,216 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderPanel, type PanelHandlers, type PanelState } from "../src/sidepanel";
+import { buildPanelHandlers, panelSend } from "../src/sidepanelHandlers";
+import type { PanelChromeLike } from "../src/sidepanelBoot";
+import type { ExamModeWiring } from "../src/sidepanelExamMode";
+import type { TokenStore } from "../src/tokenStore";
+import type { PanelMessage, PanelReply } from "../src/messages";
+import type { GraphPageOut } from "../src/coreClientGraph";
+import type { TracksTabProps } from "../src/ui/panel/tracksTab";
+import { studyMessage } from "../src/ui/userMessage";
+import { SCAN_RESULTS_TEXT, TODAY_COPY } from "../src/ui/strings";
+
+const session = { baseUrl: "http://localhost:8000" };
+const DUE_ITEMS = { items: [{}, {}, {}] };
+
+/** Every panel handler as a spy; the Today tests read onTab and onReview only. */
+function panelHandlers(): PanelHandlers {
+  return {
+    onTab: vi.fn(),
+    onSignIn: vi.fn(),
+    onDisconnect: vi.fn(),
+    onChangeServer: vi.fn(),
+    onCancelChange: vi.fn(),
+    onKnown: vi.fn(async () => "saved" as const),
+    onScan: vi.fn(async () => {}),
+    onReview: vi.fn(async () => {}),
+    onSetConcept: vi.fn(async () => {}),
+    onCloseReview: vi.fn(),
+    onOpenCourse: vi.fn(async () => {}),
+    onOpenCoursePreview: vi.fn(async () => {}),
+    onDeleteCourse: vi.fn(async () => {}),
+    onCreateCourse: vi.fn(async () => {}),
+    onRegenerateCourse: vi.fn(async () => {}),
+    onModelhost: vi.fn(async () => ({ ok: true, text: "done" })),
+    onRetry: vi.fn(async () => {}),
+    onShowQueue: vi.fn(),
+    onCloseQueue: vi.fn(),
+  };
+}
+
+/** A signed-in panel on the Today tab; extra fields are merged in. */
+function today(extra: Partial<PanelState>): PanelState {
+  return {
+    session,
+    status: { kind: "idle" },
+    link: { serverUp: true, unsynced: 0 },
+    tab: "today",
+    ...extra,
+  };
+}
+
+/** Draws the panel, then waits until the Preact-mounted tab bar is in place. */
+async function drawPanel(root: HTMLElement, state: PanelState, handlers: PanelHandlers): Promise<void> {
+  renderPanel(root, state, handlers);
+  await vi.waitFor(() => expect(root.querySelector("wa-tab")).not.toBeNull());
+}
+
+/** Waits for the suggestion block of the Today tab, then returns its text and its button label (or null). */
+async function suggestionOf(root: HTMLElement): Promise<{ text: string | null | undefined; button: string | null }> {
+  await vi.waitFor(() => expect(root.querySelector(".today-suggestion")).not.toBeNull());
+  const block = root.querySelector(".today-suggestion");
+  return { text: block?.querySelector("p")?.textContent, button: block?.querySelector("button")?.textContent ?? null };
+}
+
+/** Panel handlers over a fake runtime that replies with reply; the state is the one the handlers change. */
+function tabHarness(state: PanelState, reply: PanelReply) {
+  const sendMessage = vi.fn((_message: PanelMessage) => Promise.resolve(reply));
+  const api = { runtime: { sendMessage } } as unknown as PanelChromeLike;
+  const handlers = buildPanelHandlers({
+    api,
+    state,
+    tokens: {} as unknown as TokenStore,
+    draw: vi.fn(),
+    send: <T>(message: PanelMessage) => panelSend<T>(api, message),
+    examMode: {
+      handlers: {},
+      loadExamMode: () => Promise.resolve(),
+      endInFlight: () => false,
+    } as unknown as ExamModeWiring,
+  });
+  return { sendMessage, handlers };
+}
+
+describe("Today tab: first tab, one suggestion", () => {
+  let root: HTMLElement;
+
+  beforeEach(() => {
+    root = document.createElement("main");
+    document.body.append(root);
+  });
+
+  afterEach(() => {
+    root.remove();
+  });
+
+  it("Today is the first tab and the panel still opens on This page", async () => {
+    await drawPanel(root, today({ tab: undefined }), panelHandlers());
+    const labels = [...root.querySelectorAll("wa-tab")].map((tab) => tab.textContent);
+    expect(labels).toEqual([TODAY_COPY.tab, "This page", "Goals", "Library"]);
+    expect(TODAY_COPY.tab).toBe("Today");
+    const current = root.querySelector('wa-tab[aria-current="page"]');
+    expect(current?.textContent).toBe(SCAN_RESULTS_TEXT.scan);
+  });
+
+  it("daily items due above 0 win: the count line shows and no button", async () => {
+    await drawPanel(root, today({ today: { dailyDue: 3 } }), panelHandlers());
+    const shown = await suggestionOf(root);
+    expect(shown.text).toBe("Five minutes: 3 due.");
+    expect(shown.button).toBeNull();
+  });
+
+  it("with nothing due, a new concept on the open page shows and its button opens This page", async () => {
+    const handlers = panelHandlers();
+    const graph: GraphPageOut = { concepts: [{ id: 1, name: "Eigenvalue", trust: "core" }], contexts: [], mentions: [], page_key: "p", points: [] };
+    await drawPanel(root, today({ today: { dailyDue: 0 }, graph, conceptStates: new Map() }), handlers);
+    const shown = await suggestionOf(root);
+    expect(shown.text).toBe("1 new concept on this page.");
+    expect(shown.button).toBe(SCAN_RESULTS_TEXT.scan);
+    root.querySelector<HTMLElement>(".today-action")?.click();
+    expect(handlers.onTab).toHaveBeenCalledWith("scan");
+  });
+
+  it("with nothing due and no new concept, loaded empty tracks show and their button opens Goals", async () => {
+    const handlers = panelHandlers();
+    const tracks: TracksTabProps = { state: "empty", rows: [], sort: "name" };
+    await drawPanel(root, today({ today: {}, tracks }), handlers);
+    const shown = await suggestionOf(root);
+    expect(shown.text).toBe(TODAY_COPY.noGoals);
+    expect(shown.button).toBe(SCAN_RESULTS_TEXT.tracks);
+    root.querySelector<HTMLElement>(".today-action")?.click();
+    expect(handlers.onTab).toHaveBeenCalledWith("tracks");
+  });
+
+  it("when no rule applies the rest line shows with no button", async () => {
+    const tracks: TracksTabProps = {
+      state: "ready",
+      rows: [{ id: 1, name: "Track", progress: "0/1", progressPercent: 0, velocity: "-", tooSlow: false }],
+      sort: "name",
+    };
+    await drawPanel(root, today({ today: {}, tracks }), panelHandlers());
+    const shown = await suggestionOf(root);
+    expect(shown.text).toBe("Nothing is due today. Rest.");
+    expect(shown.button).toBeNull();
+  });
+
+  it("a failed daily read shows its error text and the next rule still applies", async () => {
+    const tracks: TracksTabProps = { state: "empty", rows: [], sort: "name" };
+    await drawPanel(root, today({ today: { dailyError: "Daily is down" }, tracks }), panelHandlers());
+    const shown = await suggestionOf(root);
+    expect(root.querySelector(".status")?.textContent).toBe("Daily is down");
+    expect(shown.text).toBe(TODAY_COPY.noGoals);
+  });
+
+  it("exam mode on shows no suggestion", async () => {
+    await drawPanel(root, today({ examMode: true, today: { dailyDue: 3 } }), panelHandlers());
+    await vi.waitFor(() => expect(root.querySelector("wa-tab")).not.toBeNull());
+    expect(root.querySelector(".today-suggestion")).toBeNull();
+  });
+
+  it("a failed exam-mode read shows no suggestion", async () => {
+    await drawPanel(root, today({ examReadFailed: true, today: { dailyDue: 3 } }), panelHandlers());
+    await vi.waitFor(() => expect(root.querySelector("wa-tab")).not.toBeNull());
+    expect(root.querySelector(".today-suggestion")).toBeNull();
+  });
+
+  it("opening Today with exam mode on sends no panel:studyDaily", async () => {
+    const state = today({ tab: "scan", examMode: true });
+    const { sendMessage, handlers } = tabHarness(state, { ok: true, data: DUE_ITEMS });
+    await handlers.onTab("today");
+    expect(sendMessage.mock.calls.some((call) => call[0].type === "panel:studyDaily")).toBe(false);
+    expect(state.today).toEqual({});
+  });
+
+  it("opening Today with a failed exam-mode read sends no panel:studyDaily", async () => {
+    const state = today({ tab: "scan", examReadFailed: true });
+    const { sendMessage, handlers } = tabHarness(state, { ok: true, data: DUE_ITEMS });
+    await handlers.onTab("today");
+    expect(sendMessage.mock.calls.some((call) => call[0].type === "panel:studyDaily")).toBe(false);
+    expect(state.today).toEqual({});
+  });
+
+  it("opening Today with exam mode off reads the daily items and counts them", async () => {
+    const state = today({ tab: "scan", examMode: false });
+    const { sendMessage, handlers } = tabHarness(state, { ok: true, data: DUE_ITEMS });
+    await handlers.onTab("today");
+    expect(sendMessage).toHaveBeenCalledWith({ type: "panel:studyDaily" });
+    expect(state.today).toEqual({ dailyDue: 3 });
+  });
+
+  it("shows no suggestion while the daily read is still in flight", async () => {
+    const tracks: TracksTabProps = { state: "loading", rows: [], sort: "name" };
+    await drawPanel(root, today({ tracks }), panelHandlers());
+    expect(root.querySelector(".today")).not.toBeNull();
+    expect(root.querySelector(".today-suggestion")).toBeNull();
+  });
+
+  it("reopening Today drops the earlier daily result until the new read lands", async () => {
+    const state = today({ tab: "scan", today: {} });
+    const { sendMessage, handlers } = tabHarness(state, { ok: true, data: DUE_ITEMS });
+    let duringRead: PanelState["today"] = {};
+    sendMessage.mockImplementation((message) => {
+      if (message.type === "panel:studyDaily") duringRead = state.today;
+      return Promise.resolve({ ok: true, data: DUE_ITEMS });
+    });
+    await handlers.onTab("today");
+    expect(duringRead).toBeUndefined();
+    expect(state.today).toEqual({ dailyDue: 3 });
+  });
+
+  it("a failed daily read keeps its error text in the tab state", async () => {
+    const state = today({ tab: "scan" });
+    const { handlers } = tabHarness(state, { ok: false, error: "Daily is down" });
+    await handlers.onTab("today");
+    expect(state.today).toEqual({ dailyError: studyMessage(new Error("Daily is down")) });
+  });
+});

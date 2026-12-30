@@ -76,8 +76,8 @@ export interface SignInInput {
 /** Sign-in form values with the typed server URL. */
 export type ServerFormInput = SignInInput;
 
-/** Tabs of the signed-in panel: This page (scan), Goals (tracks and courses), Library (lists and concept tree). Lists is a section of Library (design note D10). */
-export type PanelTab = "scan" | "review" | "tracks" | "settings";
+/** Tabs of the signed-in panel: Today (one suggestion), This page (scan), Goals (tracks and courses), Library (lists and concept tree). Lists is a section of Library (design note D10). */
+export type PanelTab = "today" | "scan" | "review" | "tracks" | "settings";
 
 /** User actions the panel reports back to the caller. */
 export interface PanelHandlers {

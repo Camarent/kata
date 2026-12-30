@@ -398,18 +398,18 @@ describe("panel shell screens, one test per inventory state", () => {
     const root = document.createElement("div");
     renderPanel(root, { session, status: { kind: "idle" }, tab: "tracks" }, handlers());
     const selected = [...root.querySelectorAll("nav.tabs wa-tab")].map((tab) => tab.getAttribute("aria-selected"));
-    expect(selected).toEqual(["false", "true", "false"]);
+    expect(selected).toEqual(["false", "false", "true", "false"]);
     expect(root.querySelector("nav.tabs wa-tab[aria-current]")?.classList.contains("tab-tracks")).toBe(true);
     expect(root.querySelector("nav.tabs wa-tab.tab-tracks")?.getAttribute("aria-selected")).toBe("true");
   });
 
-  it("tab index: the tab bar lists scan, tracks, review in that order", () => {
+  it("tab index: the tab bar lists today, scan, tracks, review in that order", () => {
     const root = document.createElement("div");
     renderPanel(root, { session, status: { kind: "idle" }, tab: "scan" }, handlers());
     const order = [...root.querySelectorAll("nav.tabs wa-tab")].map((tab) =>
       tab.className.split(" ").find((c) => c.startsWith("tab-")),
     );
-    expect(order).toEqual(["tab-scan", "tab-tracks", "tab-review"]);
+    expect(order).toEqual(["tab-today", "tab-scan", "tab-tracks", "tab-review"]);
   });
 
   it("header: the Settings button opens the settings tab and is not a tab", () => {

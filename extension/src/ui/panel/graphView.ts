@@ -75,7 +75,7 @@ function byNameInOrder<T extends { name: string }>(items: readonly T[], order?: 
 }
 
 /** Mark state of a concept: learning or known when marked so, New otherwise. */
-function stateOf(states: ReadonlyMap<number, string> | undefined, conceptId: number): ReviewState {
+export function stateOf(states: ReadonlyMap<number, string> | undefined, conceptId: number): ReviewState {
   const state = states?.get(conceptId);
   return state === "learning" || state === "known" ? state : "new";
 }

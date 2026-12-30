@@ -167,6 +167,12 @@ export type TrackScreen =
     }
   | { kind: "quiz"; trackId: number };
 
+/** Today tab state: the daily item count, or the text of a failed daily read; both unset when exam mode skipped the read. */
+export interface TodayState {
+  dailyDue?: number;
+  dailyError?: string;
+}
+
 /** Review tab Quiz me run: its status and the choice run with its picks, answers and marks. */
 export interface ReviewQuizRun {
   status: "loading" | "ready" | "empty" | "error";
@@ -302,6 +308,8 @@ export interface PanelState {
     | null;
   /** Ignored concepts for the ignored list page. */
   ignored?: IgnoredRowView[];
+  /** Today tab: the daily item count or its error text, read when the tab opens; unset until then. */
+  today?: TodayState;
   /** Exam mode is on; the settings tab draws its switch in this state. */
   examMode?: boolean;
   /** True while the last exam-mode state read was refused or threw; the stored graph stays hidden until a read succeeds. */

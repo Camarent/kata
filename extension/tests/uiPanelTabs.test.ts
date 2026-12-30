@@ -64,9 +64,9 @@ describe("panel tabs: This page, Goals, Library", () => {
     root.remove();
   });
 
-  it("tab bar shows This page, Goals and Library in that order, with no Courses tab", async () => {
+  it("tab bar shows Today, This page, Goals and Library in that order, with no Courses tab", async () => {
     await drawPanel(root, signedIn({}));
-    expect(tabLabels(root)).toEqual(["This page", "Goals", "Library"]);
+    expect(tabLabels(root)).toEqual(["Today", "This page", "Goals", "Library"]);
     expect(SCAN_RESULTS_TEXT.tracks).toBe("Goals");
     expect(SCAN_RESULTS_TEXT.review).toBe("Library");
   });
