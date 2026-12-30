@@ -6,7 +6,8 @@ import { NOT_PICKED_SKIP_REASON, planChunks, UNSEEN_SKIP_REASON } from "../src/c
 import { readPage } from "../src/pageRead";
 import type { ChromeLike, ScanResponse } from "../src/messages";
 import type { ScanStateEntry, ScanStateStore } from "../src/scanStateStore";
-import type { TokenStore } from "../src/tokenStore";
+import { SETTINGS_KEYS } from "../src/settingsStore";
+import type { StorageArea, TokenStore } from "../src/tokenStore";
 import type { Session } from "../src/types";
 
 const TAB = 7;
@@ -39,7 +40,7 @@ function paragraphs(count: number): string[] {
  * An extract whose block text is `state.failText` fails. `events` collects the chunk events of the rescans.
  * `state.onRunning` runs on each `running` chunk event; `scanState` is the store the scanner persists to.
  */
-function editablePage(initialTexts: readonly string[], scanState?: ScanStateStore) {
+function editablePage(initialTexts: readonly string[], scanState?: ScanStateStore, area?: StorageArea) {
   const page = { texts: [...initialTexts] };
   const state = { extractJobs: 0, failText: undefined as string | undefined, onRunning: undefined as (() => void) | undefined };
   const runningCancels = new Set<() => void>();
@@ -99,6 +100,7 @@ function editablePage(initialTexts: readonly string[], scanState?: ScanStateStor
       maxWaitMs: 1000,
       runningCancels,
       scanState: store,
+      area,
       reportRescan: (_tabId, shown) => {
         shownOnRescan.push(shown);
         return {
@@ -254,7 +256,10 @@ describe("a rescan sends only the changed blocks", () => {
 
   it("a failed changed block is sent again after a restart", async () => {
     const scanState = memoryScanState();
-    const pageUnderTest = editablePage(["Alpha intro.", "Beta body."], scanState);
+    // The site is on the auto-scan list: a restored page of another site waits for a yes.
+    const listed: Record<string, unknown> = { [SETTINGS_KEYS.autoScanSites]: [new URL(PAGE_URL).origin] };
+    const area = { get: (key: string) => Promise.resolve({ [key]: listed[key] }) } as unknown as StorageArea;
+    const pageUnderTest = editablePage(["Alpha intro.", "Beta body."], scanState, area);
     await scanFirst(pageUnderTest);
     pageUnderTest.state.failText = "Beta body v2.";
     pageUnderTest.page.texts = ["Alpha intro.", "Beta body v2."];

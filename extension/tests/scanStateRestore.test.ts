@@ -242,7 +242,7 @@ describe("scan state across a restart", () => {
   });
 
   it("a page change after a restart restores the page and sends the changed block", async () => {
-    const { tab, core, open } = await scannedThenStopped();
+    const { tab, core, open } = await scannedThenStopped(5, true);
     tab.page.texts[1] = "Changed text.";
     const backend = open();
 
@@ -264,7 +264,7 @@ describe("scan state across a restart", () => {
   });
 
   it("one changed block after a restart sends one job and shows its marks", async () => {
-    const { tab, core, open } = await scannedThenStopped();
+    const { tab, core, open } = await scannedThenStopped(5, true);
     tab.page.texts[1] = "Changed text.";
     const backend = open();
 
@@ -276,7 +276,7 @@ describe("scan state across a restart", () => {
   });
 
   it("a large change after a restart waits for a yes", async () => {
-    const { tab, core, open } = await scannedThenStopped(1);
+    const { tab, core, open } = await scannedThenStopped(1, true);
     tab.page.texts[0] = "Changed first.";
     tab.page.texts[1] = "Changed second.";
     const backend = open();
@@ -381,6 +381,60 @@ describe("the automatic scan of a listed site", () => {
 
     expect(core.sent).toEqual([["Changed text."]]);
     expect((await stored(area))?.sentWithoutAsking).toEqual([1]);
+    backend.tabNavigated(TAB);
+  });
+});
+
+describe("a restored page outside the auto-scan sites", () => {
+  it("a restart on an unlisted origin restores the page, sends nothing and reports the waiting count", async () => {
+    const { tab, core, open } = await scannedThenStopped();
+    tab.page.texts[1] = "Changed text.";
+    const backend = open();
+
+    await done(backend.pageReady(TAB, PAGE_URL));
+
+    expect(tab.messages.map((message) => message.type)).toContain("watch");
+    expect(core.sent).toEqual([]);
+    expect(tab.messages.filter((message) => message.type === "rescan:waiting").map((message) => message.count)).toEqual([1]);
+    backend.tabNavigated(TAB);
+  });
+
+  it("a page change on an unlisted origin after a restart sends nothing", async () => {
+    const { tab, core, open } = await scannedThenStopped();
+    tab.page.texts[1] = "Changed text.";
+    const backend = open();
+
+    backend.pageMutated(TAB);
+    await settle();
+
+    expect(core.sent).toEqual([]);
+    backend.tabNavigated(TAB);
+  });
+
+  it("a yes on an unlisted origin after a restart scans the waiting parts", async () => {
+    const { tab, core, open } = await scannedThenStopped();
+    tab.page.texts[1] = "Changed text.";
+    const backend = open();
+    await done(backend.pageReady(TAB, PAGE_URL));
+
+    await done(backend.scanChangedParts());
+
+    expect(core.sent).toEqual([["Changed text."]]);
+    backend.tabNavigated(TAB);
+  });
+
+  it("a change after a cold yes on an unlisted origin waits for another yes", async () => {
+    const { tab, core, open } = await scannedThenStopped();
+    tab.page.texts[1] = "Changed text.";
+    const backend = open();
+    await done(backend.scanChangedParts());
+    core.sent.length = 0;
+    tab.page.texts[2] = "Later change.";
+
+    backend.pageMutated(TAB);
+    await settle();
+
+    expect(core.sent).toEqual([]);
     backend.tabNavigated(TAB);
   });
 });

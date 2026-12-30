@@ -25,6 +25,7 @@ import type { ScannedPageStore } from "./scannedPages";
 import type { ScanStateEntry, ScanStatePart, ScanStateStore } from "./scanStateStore";
 import { RESCAN_AUTO_PARTS_DEFAULT, SettingsStore } from "./settingsStore";
 import type { ScanUseReport } from "./scanUsage";
+import { webOriginOf } from "./webOrigin";
 import type { StorageArea, TokenStore } from "./tokenStore";
 import type { Session } from "./types";
 
@@ -332,6 +333,12 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
         sentChunkIds: number[];
         /** Changed parts waiting for approval; reported through `onChangedPartsWaiting` when it changes. */
         waitingParts: number;
+        /**
+         * A stored page restored on an origin outside the auto-scan sites: its changed parts wait, none is sent by
+         * the automatic check. A yes in sendWaiting sends the waiting parts only; this flag stays set for the watch,
+         * so later changes wait for a yes too, until a new watch starts.
+         */
+        sendsHeld: boolean;
       }
     | undefined;
   type WatchedRescan = NonNullable<typeof watched>;
@@ -642,7 +649,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     const changed = changedBlockIds(current, read.page.blocks);
     const changedCount = changed.size;
     const limit = area ? await new SettingsStore(area).rescanAutoParts() : RESCAN_AUTO_PARTS_DEFAULT;
-    if (current.sentSinceApproval + changedCount > limit) {
+    if (current.sendsHeld || current.sentSinceApproval + changedCount > limit) {
       setWaitingParts(current, changedCount);
       return undefined;
     }
@@ -745,6 +752,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     textHash: string | undefined,
     sentSinceApproval: number,
     sentChunkIds: number[],
+    sendsHeld: boolean,
   ): void => {
     const rescanner = createRescanner({
       observe(onMutation) {
@@ -775,6 +783,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
       sentSinceApproval,
       sentChunkIds,
       waitingParts: 0,
+      sendsHeld,
     };
   };
 
@@ -793,6 +802,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
       textHashByTab.get(tabId),
       keepsCount ? previous.sentSinceApproval : 0,
       keepsCount ? [...previous.sentChunkIds] : [],
+      false,
     );
     void persistState(tabId, pageKey).catch(() => undefined);
   };
@@ -835,7 +845,8 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
    * A part stored as waiting or running comes back failed with the reason `interrupted`. The marks of the
    * other blocks come from the core's page marks, so a later retry or rescan keeps them. With `takeOver` the
    * watch of another tab or page gives way. A page whose scan runs now is never restored. Single-flight per
-   * tab and page: a second caller joins the running restore. False when nothing was restored.
+   * tab and page: a second caller joins the running restore. The restored watch starts held when its origin is
+   * not on the auto-scan site list; the flag is read before the watch is armed. False when nothing was restored.
    */
   const restoreWatched = async (tabId: number, pageKey: string, takeOver = false): Promise<boolean> => {
     const key = `${tabId}|${pageKey}`;
@@ -849,15 +860,18 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
       const entry = await scanState.read(pageKey);
       if (entry === null) return false;
       const restored = await restoredPage(clientFor(session), tabId, entry);
+      if (restored === null) return false;
+      // Read before the watch is armed, so no mutation can reach the restored watch before its hold is set.
+      const sendsHeld = !(await isAutoScanSite(pageKey));
       // A scan that started meanwhile owns the page: its stored state belongs to that scan.
-      if (restored === null || !mayRestore(tabId, pageKey, takeOver)) return false;
+      if (!mayRestore(tabId, pageKey, takeOver)) return false;
       const { target, last, textHash } = restored;
       watched?.rescanner.stop();
       blockIdsByTab.set(tabId, [...entry.blockIds]);
       partsByTab.set(tabId, entry.parts.map((part) => ({ ...part })));
       targetByTab.set(tabId, target);
       explicitByTab.set(tabId, entry.startedByPerson);
-      armWatch(tabId, pageKey, last, entry.startedByPerson, [...entry.blockIds], textHash, entry.sentWithoutAsking.length, [...entry.sentWithoutAsking]);
+      armWatch(tabId, pageKey, last, entry.startedByPerson, [...entry.blockIds], textHash, entry.sentWithoutAsking.length, [...entry.sentWithoutAsking], sendsHeld);
       return true;
     })();
     restoresInFlight.set(key, promise);
@@ -901,6 +915,13 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
       // A storage error must not reject the caller's page read: no part states, but the page still comes back.
       return watchedParts;
     }
+  };
+
+  /** True when the origin of `pageKey` is on the auto-scan site list; without storage no site is listed. */
+  const isAutoScanSite = async (pageKey: string): Promise<boolean> => {
+    const origin = webOriginOf(pageKey);
+    if (origin === null || area === undefined) return false;
+    return (await new SettingsStore(area).autoScanSites()).includes(origin);
   };
 
   const restoreAndCheck = async (tabId: number, pageKey: string, takeOver = false): Promise<ScanPageResult | ConceptScanError | undefined> => {
