@@ -301,6 +301,18 @@ def test_final_green_run_passes_the_core_engine_jobs() -> None:
     assert "CHECK-ALL OK (final)" in result.stdout
 
 
+def test_final_engine_jobs_start_only_after_the_merge_jobs_pass() -> None:
+    # The engine jobs beside the merge jobs went over the run memory limit: a red merge job ends
+    # the run before any engine job starts.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        _sandbox(root)
+        result = _run_merge_sandbox(root, fail_arg=None, mode="--final", editor_exit=1)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "CHECK-ALL FAILED at editor" in result.stdout
+    assert "step browser_chrome" not in result.stdout, result.stdout
+
+
 def test_final_cannot_combine_with_another_mode() -> None:
     result = subprocess.run(
         ["bash", str(SCRIPT), "--final", "--merge"],

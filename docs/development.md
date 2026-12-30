@@ -35,7 +35,7 @@ Each mode of `check-all.sh` runs one part of the chain:
 - `--unit`: ruff, mypy and the pytest tests that need no database, end-to-end or browser setup.
 - `--py`: ruff, mypy and pytest with coverage, the Python part of the full run.
 - `--merge`: the merge gate: ruff, mypy, the extension and editor build, then the parallel pytest, the browser smoke (the `browser_smoke` job), extension and editor jobs.
-- `--final`: the final gate: the `--merge` jobs, plus one browser job per engine (`browser_firefox` with `-m 'browser and firefox and core'`, `browser_chrome` with `-m 'browser and chrome and core'`).
+- `--final`: the final gate: the `--merge` jobs, plus one browser job per engine (`browser_firefox` with `-m 'browser and firefox and core'`, `browser_chrome` with `-m 'browser and chrome and core'`). The two engine jobs run concurrently with each other and start only after the merge jobs pass, which keeps the run under its memory limit.
 - `--ext`: the extension build and tests, then the editor build and tests.
 - `--editor`: the editor build and tests only.
 - `--browser`: the browser tests (`tests/browser`) through selenium, as their own job.
@@ -90,7 +90,7 @@ Which [scripts/dev/check-all.sh](../scripts/dev/check-all.sh) flag runs which ti
 - `--merge`: ruff and mypy, extension build, then pytest `-m 'not e2e and not browser'`, extension and editor tests, and the `browser_smoke` job (`-m 'browser and smoke'`, one case per engine) as concurrent jobs.
 - `--ext`: extension build and tests, then editor build and tests.
 - `--editor`: editor build and tests only.
-- `--browser`: the `browser` tier only, through selenium, as two jobs: `browser_firefox` (`-m 'browser and firefox'`) then `browser_chrome` (`-m 'browser and chrome'`); in full they run beside the other jobs; `--merge` runs the `browser_smoke` job, `--final` both engine jobs with `core`. It needs [scripts/dev/install-browsers.sh](../scripts/dev/install-browsers.sh);
+- `--browser`: the `browser` tier only, through selenium, as two jobs: `browser_firefox` (`-m 'browser and firefox'`) then `browser_chrome` (`-m 'browser and chrome'`); in full they run beside the other jobs; `--merge` runs the `browser_smoke` job, `--final` both engine jobs with `core`, after its merge jobs pass. It needs [scripts/dev/install-browsers.sh](../scripts/dev/install-browsers.sh);
   without it the step prints a skip line and exits 0. See "Browser tests" in [docs/modules/tests.md](modules/tests.md) (a11y, contrast and layout checks; the layout test probes the page body, no `.panel` host). The tier runs under pytest-xdist: `-n auto`, capped by `BROWSER_MAX_WORKERS` in [scripts/dev/check-all.sh](../scripts/dev/check-all.sh).
 
 [tools/gates.json](../tools/gates.json) lists the same gates as the full chain (ruff, mypy, smoke, pytest with
