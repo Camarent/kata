@@ -21,7 +21,7 @@ import type { PanelChromeLike } from "./sidepanelBoot";
 import type { TokenStore } from "./tokenStore";
 import type { SettingsPage } from "./ui/panel/settingsHome";
 import type { SortKey, SortOrder } from "./ui/sortControl";
-import { CoreClient, createStudyReport, type BearerSource } from "./coreClient";
+import { CoreClient, createStudyReport, type BearerSource, type GraphConceptOut } from "./coreClient";
 export { panelSend } from "./panelSend";
 import { REQUEST_TIMEOUT_MS } from "./config";
 import { ignoredClientHandlers } from "./ui/panel/ignoredList";
@@ -364,6 +364,10 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       state.graphSort = sort;
       state.graphSortOrder = order;
       draw();
+    },
+
+    onGraphConcept(conceptId: number): Promise<GraphConceptOut> {
+      return deps.send<GraphConceptOut>({ type: "panel:graphConcept", conceptId });
     },
 
     async onOpenSettingsPage(page: SettingsPage) {

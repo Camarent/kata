@@ -158,6 +158,7 @@ describe("panel scan rows", () => {
     await scan.onScan();
     expect(client.graphPage).toHaveBeenCalledWith(PAGE.pageKey);
     expect(state.graph).toEqual(GRAPH_PAGE);
+    state.graphSort = "topic";
     const tab = renderScanTab(state, handlers);
     expect(tab.textContent).toContain("Pregel");
     const topics = tab.querySelectorAll(".graph-topic");

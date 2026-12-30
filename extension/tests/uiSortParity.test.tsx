@@ -101,7 +101,7 @@ describe("one sort control everywhere, same markup as renderSortControl", () => 
     if (toolbar === null) throw new Error("no .scan-toolbar");
     expect(toolbar.firstElementChild?.classList.contains("scan-page")).toBe(true);
     expect(toolbar.lastElementChild?.classList.contains("sort-row")).toBe(true);
-    expectParity(root, { sort: "relevance", order: "direct", hidden: ["name", "topic", "added", "viewed"] });
+    expectParity(root, { sort: "relevance", order: "direct", hidden: ["added", "viewed"] });
     const orderSelect = root.querySelector<HTMLSelectElement>(".sort-row .sort-order");
     if (orderSelect === null) throw new Error("no sort order select");
     orderSelect.value = "inverse";
@@ -120,7 +120,7 @@ describe("one sort control everywhere, same markup as renderSortControl", () => 
     };
     root.append(renderScanTab(state, handlers()));
     expect(root.querySelector<HTMLSelectElement>(".sort-row .sort-order")?.value).toBe("inverse");
-    expectParity(root, { sort: "relevance", order: "inverse", hidden: ["name", "topic", "added", "viewed"] });
+    expectParity(root, { sort: "relevance", order: "inverse", hidden: ["added", "viewed"] });
   });
 
   it("review tab mounts the same control in the shared sort row", () => {

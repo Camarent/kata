@@ -1,6 +1,6 @@
 import type { ModelhostRequest, ModelhostResult, ReviewState, ScanProgressMessage } from "./messages";
 import type { ReviewSortChoice } from "./coreClientTypes";
-import type { BearerSource } from "./coreClient";
+import type { BearerSource, GraphConceptOut } from "./coreClient";
 import type {
   ConceptAlias,
   DecisionPoint,
@@ -189,6 +189,8 @@ export interface PanelHandlers {
   onSortCourses?: (sort: SortKey, order: SortOrder) => void;
   /** Scan tab: the user changed the sort of the graph points; the panel keeps it and redraws the graph. */
   onGraphSort?: (sort: SortKey, order: SortOrder) => void;
+  /** Scan tab: the user expanded a concept row the first time; reads the concept's points and contexts from the core. */
+  onGraphConcept?: (conceptId: number) => Promise<GraphConceptOut>;
   /** Panel open: reads the stored graph of the active page into the Scan tab. Queues no job. */
   loadStoredGraph?: () => Promise<void>;
   /** Courses tab Lists section: the user opened one list; the panel draws its list-detail screen. */
