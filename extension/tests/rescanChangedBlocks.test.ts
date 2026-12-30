@@ -5,6 +5,7 @@ import type { ConceptScanResult, ScanChunkEvent } from "../src/conceptScan";
 import { NOT_PICKED_SKIP_REASON, planChunks, UNSEEN_SKIP_REASON } from "../src/conceptScanPlan";
 import { readPage } from "../src/pageRead";
 import type { ChromeLike, ScanResponse } from "../src/messages";
+import type { ScanStateEntry, ScanStateStore } from "../src/scanStateStore";
 import type { TokenStore } from "../src/tokenStore";
 import type { Session } from "../src/types";
 
@@ -36,10 +37,12 @@ function paragraphs(count: number): string[] {
 /**
  * A tab whose page blocks the test edits by hand, with a core client that counts the extract jobs it is sent.
  * An extract whose block text is `state.failText` fails. `events` collects the chunk events of the rescans.
+ * `state.onRunning` runs on each `running` chunk event; `scanState` is the store the scanner persists to.
  */
-function editablePage(initialTexts: readonly string[]) {
+function editablePage(initialTexts: readonly string[], scanState?: ScanStateStore) {
   const page = { texts: [...initialTexts] };
-  const state = { extractJobs: 0, failText: undefined as string | undefined };
+  const state = { extractJobs: 0, failText: undefined as string | undefined, onRunning: undefined as (() => void) | undefined };
+  const runningCancels = new Set<() => void>();
   const events: ScanChunkEvent[] = [];
   /** The `shown` result each rescan was started with: the marks on the page before it. */
   const shownOnRescan: ConceptScanResult[] = [];
@@ -59,6 +62,7 @@ function editablePage(initialTexts: readonly string[]) {
   } as unknown as ChromeLike;
   const client = fakeCoreClient({
     getClassification: () => Promise.resolve(CLASSIFICATION),
+    getPageMarks: () => Promise.resolve(null),
     scanExtract(input: { blocks: { id: number; text: string }[] }) {
       if (input.blocks.some((block) => block.text === state.failText)) {
         return Promise.reject(new Error("extract failed"));
@@ -84,23 +88,51 @@ function editablePage(initialTexts: readonly string[]) {
       });
     },
   });
-  const scanner = createConceptScanner({
-    api,
-    tokens: {
-      loadSession: () => Promise.resolve(SESSION),
-    } as unknown as TokenStore,
-    clientFor: () => client,
-    pollMs: 0,
-    maxWaitMs: 1000,
-    reportRescan: (_tabId, shown) => {
-      shownOnRescan.push(shown);
-      return { onChunk: (event) => events.push(event), end: () => undefined };
-    },
-  });
-  return { api, page, state, events, shownOnRescan, scanner };
+  const makeScanner = (store: ScanStateStore | undefined) =>
+    createConceptScanner({
+      api,
+      tokens: {
+        loadSession: () => Promise.resolve(SESSION),
+      } as unknown as TokenStore,
+      clientFor: () => client,
+      pollMs: 0,
+      maxWaitMs: 1000,
+      runningCancels,
+      scanState: store,
+      reportRescan: (_tabId, shown) => {
+        shownOnRescan.push(shown);
+        return {
+          onChunk: (event) => {
+            events.push(event);
+            if (event.state === "running") state.onRunning?.();
+          },
+          end: () => undefined,
+        };
+      },
+    });
+  const scanner = makeScanner(scanState);
+  /** A scanner built anew over the same storage: what a restarted background process has. */
+  const restartScanner = () => makeScanner(scanState);
+  return { api, page, state, events, shownOnRescan, scanner, restartScanner, runningCancels };
 }
 
 type EditablePage = ReturnType<typeof editablePage>;
+
+/** A scan state store in memory: one entry per page key, as the storage area keeps it. */
+function memoryScanState(): ScanStateStore {
+  const entries = new Map<string, ScanStateEntry>();
+  return {
+    read: (pageKey) => Promise.resolve(entries.get(pageKey) ?? null),
+    write: (entry) => {
+      entries.set(entry.pageKey, entry);
+      return Promise.resolve();
+    },
+    clear: () => {
+      entries.clear();
+      return Promise.resolve();
+    },
+  };
+}
 
 /** The first scan of the editable page; the scan's result starts the rescan watch. */
 async function scanFirst(pageUnderTest: EditablePage) {
@@ -218,6 +250,38 @@ describe("a rescan sends only the changed blocks", () => {
 
     expect(event).toMatchObject({ state: "done", chunkId: 2 });
     expect(pageUnderTest.scanner.current()?.result.chunks[2]?.state).toBe("done");
+  });
+
+  it("a failed changed block is sent again after a restart", async () => {
+    const scanState = memoryScanState();
+    const pageUnderTest = editablePage(["Alpha intro.", "Beta body."], scanState);
+    await scanFirst(pageUnderTest);
+    pageUnderTest.state.failText = "Beta body v2.";
+    pageUnderTest.page.texts = ["Alpha intro.", "Beta body v2."];
+    await mutateAndDebounce(pageUnderTest.scanner);
+    expect(pageUnderTest.scanner.current()?.result.chunks[1]?.state).toBe("failed");
+    pageUnderTest.state.failText = undefined;
+    const jobsBefore = pageUnderTest.state.extractJobs;
+
+    await pageUnderTest.restartScanner().restoreAndCheck(TAB, PAGE_URL);
+
+    expect(pageUnderTest.state.extractJobs - jobsBefore).toBe(1);
+  });
+
+  it("a rescan stopped halfway keeps the stored states of its earlier parts", async () => {
+    const scanState = memoryScanState();
+    const pageUnderTest = editablePage(["Alpha intro.", "Beta body.", "Gamma end."], scanState);
+    await scanFirst(pageUnderTest);
+    pageUnderTest.page.texts = ["Alpha intro.", "Beta body v2.", "Gamma end."];
+    // Stop as soon as the changed part runs: the send aborts before it lands.
+    pageUnderTest.state.onRunning = () => {
+      for (const cancel of pageUnderTest.runningCancels) cancel();
+    };
+
+    await mutateAndDebounce(pageUnderTest.scanner);
+
+    const stored = await scanState.read(PAGE_URL);
+    expect(stored?.parts.map((part) => part.state)).toEqual(["done", "done", "done"]);
   });
 
   it("a changed block within the limit shows new marks and keeps the old ones", async () => {

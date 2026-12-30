@@ -371,7 +371,8 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
       pageKey,
       target: target === undefined ? null : { ...target },
       startedByPerson: explicitByTab.get(tabId) ?? current?.explicit === true,
-      blockIds: [...(blockIdsByTab.get(tabId) ?? [])],
+      // A watched page keeps its own block ids: a failed changed chunk keeps the id it was stored under.
+      blockIds: [...(current?.blockIds ?? blockIdsByTab.get(tabId) ?? [])],
       parts: (partsByTab.get(tabId) ?? []).filter((part) => part !== undefined),
       sentWithoutAsking: current === undefined ? [] : [...current.sentChunkIds],
     };
@@ -417,9 +418,12 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     targetByTab.delete(tabId);
     explicitByTab.set(tabId, explicit);
     // Written only once the plan is known (a scan that failed before keeps the older state) and only while this
-    // is the newest scan of the tab, so it never writes the parts of another page.
+    // is the newest scan of the tab, so it never writes the parts of another page. A rescan (`only`) writes
+    // nothing here: sendChanged writes its merged parts, so a stopped rescan keeps the stored done and failed parts.
     const persistScan = (): Promise<void> =>
-      parts.length > 0 && partsByTab.get(tabId) === parts ? persistState(tabId, pageKey).catch(() => undefined) : Promise.resolve();
+      only === undefined && parts.length > 0 && partsByTab.get(tabId) === parts
+        ? persistState(tabId, pageKey).catch(() => undefined)
+        : Promise.resolve();
     const record = (event: ScanChunkEvent): void => {
       parts[event.chunkId] = partOf(event);
       if (event.target !== undefined) targetByTab.set(tabId, event.target);
