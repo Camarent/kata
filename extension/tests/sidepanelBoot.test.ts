@@ -1141,6 +1141,12 @@ describe("bootPanel", () => {
         .mockResolvedValue([
           { id: 1, name: "Systems", concepts: [concept], children: [] },
         ]);
+      const listConceptMarks = vi
+        .spyOn(CoreClient.prototype, "listConceptMarks")
+        .mockResolvedValue([]);
+      const getPageMarks = vi
+        .spyOn(CoreClient.prototype, "getPageMarks")
+        .mockResolvedValue(null);
       try {
         const { api } = fakeChrome({ ok: true }, connected);
         const sendMessage = vi.fn(async (message: PanelMessage) =>
@@ -1163,6 +1169,8 @@ describe("bootPanel", () => {
       } finally {
         graphPage.mockRestore();
         graphTopics.mockRestore();
+        listConceptMarks.mockRestore();
+        getPageMarks.mockRestore();
       }
     });
 

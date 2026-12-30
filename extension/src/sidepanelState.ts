@@ -194,6 +194,10 @@ export interface PanelState {
   graph?: GraphPageOut | null;
   /** Topic tree of the knowledge graph, loaded with the graph; the graph view keeps its concepts. Unset until the graph loads. */
   graphTopics?: GraphTopicOut[] | null;
+  /** Concept mark state by concept id, loaded with the page rows; a concept with no entry is New. Unset until a load. */
+  conceptStates?: ReadonlyMap<number, string>;
+  /** Definition by concept id, loaded with the page rows. Unset until a load. */
+  definitions?: ReadonlyMap<number, string>;
   /** True while the stored page rows are read on panel open; the Scan tab shows the loading line. */
   graphLoading?: boolean;
   /**

@@ -77,7 +77,12 @@ const GRAPH_TOPICS: GraphTopicOut[] = [
 
 type GraphClient = Pick<
   CoreClient,
-  "jobStatus" | "cancelJob" | "graphPage" | "graphTopics"
+  | "jobStatus"
+  | "cancelJob"
+  | "graphPage"
+  | "graphTopics"
+  | "listConceptMarks"
+  | "getPageMarks"
 >;
 
 /** A fake graph client whose calls are recorded; jobStatus answers "done" unless a test replaces it. */
@@ -92,6 +97,8 @@ function graphClient(): GraphClient & {
     })),
     graphPage: vi.fn(async (_pageKey: string) => GRAPH_PAGE),
     graphTopics: vi.fn(async () => GRAPH_TOPICS),
+    listConceptMarks: vi.fn(async () => []),
+    getPageMarks: vi.fn(async () => null),
     cancelJob: vi.fn(),
   };
 }

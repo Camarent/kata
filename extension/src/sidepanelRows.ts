@@ -4,10 +4,30 @@ import type { PanelChromeLike } from "./sidepanelBoot";
 import type { PanelState } from "./sidepanelState";
 
 /** The core calls the stored page rows are read through. */
-export type RowsClient = Pick<CoreClient, "graphPage" | "graphTopics">;
+export type RowsClient = Pick<CoreClient, "graphPage" | "graphTopics" | "listConceptMarks" | "getPageMarks">;
 
 /** Outcome of one stored-rows load: rows loaded, the load failed (the rows shown stay), or nothing was read. */
 export type RowLoadResult = "loaded" | "failed" | "skipped";
+
+/** The concept marks and definitions the page rows show, keyed by concept id. */
+export interface PageStates {
+  /** Mark state by concept id; a concept with no entry is New. */
+  conceptStates: ReadonlyMap<number, string>;
+  /** Definition by concept id, from the page's stored blocks; empty when the page has none. */
+  definitions: ReadonlyMap<number, string>;
+}
+
+/** Reads the caller's concept marks and the page's definitions. A failed read throws, so the caller keeps what it shows. */
+export async function readPageStates(client: RowsClient, pageKey: string): Promise<PageStates> {
+  const [marks, page] = await Promise.all([client.listConceptMarks(), client.getPageMarks(pageKey)]);
+  const definitions = (page?.blocks ?? []).flatMap((block) =>
+    block.concepts.map((concept): [number, string] => [concept.concept_id, concept.definition]),
+  );
+  return {
+    conceptStates: new Map(marks.map((mark): [number, string] => [mark.concept_id, mark.state])),
+    definitions: new Map(definitions),
+  };
+}
 
 /** The coalescing row loader of one panel: at most one load in flight and one more waiting. */
 export interface RowLoader {
@@ -82,6 +102,8 @@ export function createRowLoader(deps: {
         throw err;
       });
       const graphTopics = await topics;
+      // A failed marks read throws here: the rows and states already shown stay.
+      const states = await readPageStates(client, pageKey);
       if (strip !== state.stripRun || examOn()) return "skipped";
       if (graphPage === null) {
         state.graph = null;
@@ -90,6 +112,8 @@ export function createRowLoader(deps: {
         state.graph = graphPage;
         state.graphTopics = graphTopics;
       }
+      state.conceptStates = states.conceptStates;
+      state.definitions = states.definitions;
       draw();
       return "loaded";
     } catch {

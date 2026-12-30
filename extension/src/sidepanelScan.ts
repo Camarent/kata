@@ -9,7 +9,14 @@ import {
 import type { GraphPageOut, GraphTopicOut } from "./coreClient";
 import { scanEnded, startsScan, type PanelReply, type ScanPageInfo, type ScanProgressMessage } from "./messages";
 import { isScanStatePart } from "./scanStateStore";
-import { createRowLoader, isScanPageInfo, type RowLoadResult, type RowsClient } from "./sidepanelRows";
+import {
+  createRowLoader,
+  isScanPageInfo,
+  readPageStates,
+  type PageStates,
+  type RowLoadResult,
+  type RowsClient,
+} from "./sidepanelRows";
 import type { PanelHandlers } from "./types";
 import { loadEngineMissing } from "./engineStatus";
 import { clearResolvedFatal, scanFatalOf } from "./scanFatal";
@@ -399,6 +406,8 @@ export function scanHandlers(deps: {
     if (stored !== null) {
       state.graph = stored.graphPage;
       state.graphTopics = stored.graphTopics;
+      state.conceptStates = stored.conceptStates;
+      state.definitions = stored.definitions;
     }
     const restored = restoredStrip(state, page?.parts);
     // A late read with nothing to show or to clear must not redraw an open screen.
@@ -409,11 +418,12 @@ export function scanHandlers(deps: {
   const readStoredGraph = async (
     client: RowsClient,
     pageKey: string,
-  ): Promise<{ graphPage: GraphPageOut; graphTopics: GraphTopicOut[] } | null> => {
+  ): Promise<({ graphPage: GraphPageOut; graphTopics: GraphTopicOut[] } & PageStates) | null> => {
     try {
       const topics = client.graphTopics().catch(() => []);
       const graphPage = await client.graphPage(pageKey);
-      return { graphPage, graphTopics: await topics };
+      const states = await readPageStates(client, pageKey);
+      return { graphPage, graphTopics: await topics, ...states };
     } catch {
       // A page with no stored graph answers 404 and reads as no concepts; the empty copy shows.
       return null;
@@ -435,6 +445,8 @@ export function scanHandlers(deps: {
       // The rows of an earlier scan go too: this scan loads its own.
       state.graph = undefined;
       state.graphTopics = undefined;
+      state.conceptStates = undefined;
+      state.definitions = undefined;
       // The left-out lines and fatal failure of an earlier scan go too: this scan's reply sets their own.
       clearScanReadState(state);
       // The loading line of an earlier read goes too.

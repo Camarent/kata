@@ -72,13 +72,15 @@ const GRAPH_TOPICS: GraphTopicOut[] = [
   },
 ];
 
-type RowsClient = Pick<CoreClient, "graphPage" | "graphTopics">;
+type RowsClient = Pick<CoreClient, "graphPage" | "graphTopics" | "listConceptMarks" | "getPageMarks">;
 
 /** A fake rows client: the page read and the topic tree answer the constants above. */
 function rowsClient() {
   return {
     graphPage: vi.fn(async (_pageKey: string) => GRAPH_PAGE),
     graphTopics: vi.fn(async () => GRAPH_TOPICS),
+    listConceptMarks: vi.fn(async () => []),
+    getPageMarks: vi.fn(async () => null),
   };
 }
 
