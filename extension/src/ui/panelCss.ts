@@ -17,6 +17,21 @@ import { REVIEW_CSS } from "./panel/reviewCss";
 import { SETTINGS_CSS } from "./panel/settingsCss";
 import { TRACKS_CSS } from "./panel/tracksCss";
 
+/**
+ * The daily session in the Today tab: the CardDaily screen (its classes come from the card screen, not the floating card).
+ * Its items, status lines, result line and Check again / Next controls keep the panel's touch sizes.
+ */
+const TODAY_SESSION_CSS = `
+.card-daily { display: flex; flex-direction: column; gap: var(--space-2); }
+.card-daily .card-head { display: flex; justify-content: flex-start; }
+.daily-line { width: 100%; text-align: left; }
+.daily-status, .daily-rest, .daily-done { margin: 0; color: var(--color-text-muted); }
+.daily-error { margin: 0; color: var(--color-error); }
+.daily-finished, .daily-session, .daily-limit { display: flex; flex-direction: column; gap: var(--space-2); }
+.daily-results { margin: 0; color: var(--color-text-muted); }
+.daily-limit .daily-check, .daily-limit .daily-next { align-self: flex-start; min-height: 36px; min-width: 36px; }
+`;
+
 /** Panel shell, fields, tree, rows, review bars and banners; the shared base comes from sharedCss. */
 export const PANEL_RULES_CSS = `
 body { margin: 0; background: var(--color-surface); color: var(--color-text); font-family: var(--font-body); font-size: var(--font-size); line-height: 1.45; }
@@ -167,4 +182,5 @@ export const PANEL_CSS =
   TRACKS_CSS +
   COURSE_CSS +
   EM_CSS +
-  GRAPH_VIEW_CSS;
+  GRAPH_VIEW_CSS +
+  TODAY_SESSION_CSS;

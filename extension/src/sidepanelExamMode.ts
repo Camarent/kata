@@ -192,6 +192,8 @@ export function examModeWiring(deps: ExamModeDeps): ExamModeWiring {
       state.graph = null;
       state.graphTopics = null;
     }
+    // Exam mode on ends a daily session shown in the Today tab, whichever path turned it on.
+    if (state.examMode === true) state.todaySession = false;
     if (expired && !userEnded) state.status = { kind: "notice", text: EXAM_MODE_TEXT.errorIdle };
   };
 

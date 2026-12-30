@@ -7,6 +7,7 @@ import { renderJobsLine } from "./ui/panel/jobsLine";
 import { routeScreen } from "./ui/panel/router";
 import { TabBar } from "./ui/panel/TabBar";
 import { TodayTab, todaySuggestion } from "./ui/panel/todayTab";
+import { CardDaily } from "./ui/card/cardDaily";
 import { mountPreact } from "./ui/jsx/mount";
 import { drawInScope, syncChildren } from "./ui/jsx/keptHosts";
 import { EXAM_MODE_TEXT, REVIEW_TEXT } from "./ui/strings";
@@ -80,6 +81,7 @@ function screenKey(state: PanelState): string {
     state.listScreen?.name ?? null,
     state.coursePage != null,
     state.queue != null,
+    state.todaySession === true,
   ]);
 }
 
@@ -129,7 +131,12 @@ function drawPanel(state: PanelState, handlers: PanelHandlers): HTMLElement[] {
   // The jobs line sits under the tab bar on every other tab, so a running job stays visible and reachable.
   const jobs = renderJobsLine(state, handlers, tab);
   if (jobs !== null) out.push(jobs);
-  if (tab === "today") out.push(mountPreact(TodayTab, { suggestion: todaySuggestion(state), error: state.today?.dailyError, onOpen: handlers.onTab }));
+  if (tab === "today" && state.todaySession === true && handlers.dailyApi !== undefined) {
+    // The daily session replaces the suggestion; its kept host keeps the typed answer across redraws.
+    out.push(mountPreact(CardDaily, { api: handlers.dailyApi, onBack: () => void handlers.onEndDaily?.() }));
+  } else if (tab === "today") {
+    out.push(mountPreact(TodayTab, { suggestion: todaySuggestion(state), error: state.today?.dailyError, onOpen: handlers.onTab, onStartDaily: handlers.onStartDaily }));
+  }
   else if (tab === "review") out.push(...renderLibraryTab(state, handlers));
   else if (tab === "tracks") out.push(...renderGoalsTab(state, handlers));
   else if (tab === "settings") out.push(renderSettingsView(state, handlers));

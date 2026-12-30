@@ -32,6 +32,7 @@ import type { TrackSortKey } from "./ui/panel/tracksTab";
 import type { SortKey, SortOrder } from "./ui/sortControl";
 import type { TrackDetailHandlers } from "./ui/panel/trackDetail";
 import type { TrackCreateHandlers } from "./ui/panel/trackCreate";
+import type { DailyApi } from "./ui/card/cardDaily";
 import type { SourceAddHandlers } from "./ui/panel/sourceAdd";
 import type { SourceConfirmHandlers } from "./ui/panel/sourceConfirm";
 import type { QuizRunActions } from "./ui/panel/quizRun";
@@ -83,6 +84,12 @@ export type PanelTab = "today" | "scan" | "review" | "tracks" | "settings";
 export interface PanelHandlers {
   /** The user chose a tab. */
   onTab: (tab: PanelTab) => void | Promise<void>;
+  /** Today tab: the daily suggestion's button starts the daily session in the tab. */
+  onStartDaily?: () => void | Promise<void>;
+  /** Today tab: Back from the daily session; the count is read again and the suggestion returns. */
+  onEndDaily?: () => void | Promise<void>;
+  /** The daily client the Today tab session runs over; unset when no client is open. */
+  dailyApi?: DailyApi;
   /** The header's Focus mode button: turns focus on for the default hours, or off when it is on. */
   onFocusToggle?: () => void | Promise<void>;
   /** Sends a Report wrong from the panel graph view to the core; unset when no client is open. */

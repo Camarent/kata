@@ -310,6 +310,8 @@ export interface PanelState {
   ignored?: IgnoredRowView[];
   /** Today tab: the daily item count or its error text, read when the tab opens; unset until then. */
   today?: TodayState;
+  /** Today tab: the daily session is open in the tab in place of the suggestion. Ends on another tab, Back, or exam mode on. */
+  todaySession?: boolean;
   /** Exam mode is on; the settings tab draws its switch in this state. */
   examMode?: boolean;
   /** True while the last exam-mode state read was refused or threw; the stored graph stays hidden until a read succeeds. */

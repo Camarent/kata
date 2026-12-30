@@ -102,11 +102,11 @@ describe("Today tab: first tab, one suggestion", () => {
     expect(current?.textContent).toBe(SCAN_RESULTS_TEXT.scan);
   });
 
-  it("daily items due above 0 win: the count line shows and no button", async () => {
+  it("daily items due above 0 win: the count line shows and the Start button", async () => {
     await drawPanel(root, today({ today: { dailyDue: 3 } }), panelHandlers());
     const shown = await suggestionOf(root);
     expect(shown.text).toBe("Five minutes: 3 due.");
-    expect(shown.button).toBeNull();
+    expect(shown.button).toBe("Start");
   });
 
   it("with nothing due, a new concept on the open page shows and its button opens This page", async () => {

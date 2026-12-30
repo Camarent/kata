@@ -286,6 +286,17 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     localModel,
     cloudKey,
     settingsPages,
+    dailyApi: dailyApi(api.runtime),
+    async onStartDaily() {
+      state.todaySession = true;
+      draw();
+    },
+    async onEndDaily() {
+      // Back ends the session and reads the count again, so the suggestion shows the current number.
+      state.todaySession = false;
+      await loadToday(api, state, reloadTracks);
+      draw();
+    },
     ...(bearer === undefined ? {} : { bearer }),
     ...(onRetry === undefined ? {} : { onRetry }),
     ...examMode.handlers,
@@ -349,6 +360,8 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     },
 
     async onTab(tab: PanelTab) {
+      // A daily session belongs to the Today tab: any tab change ends it.
+      state.todaySession = false;
       // A track quiz run keeps no state once the tab changes (reviewQuiz is cleared below): its screen goes back to the track detail, so returning to Tracks never shows the loading line.
       if (state.trackScreen?.kind === "quiz") {
         state.trackScreen = { kind: "detail", trackId: state.trackScreen.trackId };
