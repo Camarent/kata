@@ -102,6 +102,11 @@ export async function loadLastScanUse(area: StorageArea): Promise<LastScanUse | 
   return { pageKey: value.pageKey, kind: value.kind, rows };
 }
 
+/** Removes the last scan's use record with the session it belongs to; queued behind the writes before it, so an earlier save cannot put it back. */
+export function clearLastScanUse(area: StorageArea): Promise<void> {
+  return serialised(() => area.remove(LAST_SCAN_USE_STORAGE_KEY));
+}
+
 /**
  * Saves the use of one scan or rescan as the last scan. A part retry adds its rows to the stored record of its
  * page; with no record of that page, the retry is not saved, since a partial count would replace another page's record.

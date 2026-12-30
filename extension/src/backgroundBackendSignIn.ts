@@ -7,6 +7,7 @@ import type { ChromeLike } from "./messages";
 import { OfflineQueue } from "./offlineQueue";
 import type { ExamModeFlag } from "./examMode";
 import { validateServerUrl } from "./serverUrl";
+import { clearLastScanUse } from "./scanUsage";
 import type { ScannedPageStore } from "./scannedPages";
 import type { ScanStateStore } from "./scanStateStore";
 import type { StorageArea, TokenStore } from "./tokenStore";
@@ -46,12 +47,13 @@ export function createSignInBackend({
   scannedPages,
   scanState,
 }: SignInDeps): SignInBackend {
-  /** Pending marks, the exam flag, the scanned pages and the scan state are kept per server and account: drop them with the old session. */
+  /** Pending marks, the exam flag, the scanned pages, the scan state and the last scan's use are kept per server and account: drop them with the old session. */
   const clearLocalState = async (): Promise<void> => {
     await OfflineQueue.clear(area);
     await examFlag.clear();
     await scannedPages.clear();
     await scanState.clear();
+    await clearLastScanUse(area);
   };
 
   return {

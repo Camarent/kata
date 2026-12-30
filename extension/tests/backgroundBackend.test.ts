@@ -3,7 +3,14 @@ import { createBackend, endScanReport, reportChunks, shownHighlights } from "../
 import { SCAN_CANCELLED } from "../src/config";
 import type { ChromeLike } from "../src/messages";
 import type { ConceptMark, ReviewConcept } from "../src/coreClientTypes";
-import type { StorageArea } from "../src/tokenStore";
+import { createSignInBackend } from "../src/backgroundBackendSignIn";
+import type { CoreClient } from "../src/coreClient";
+import { ExamModeFlag } from "../src/examMode";
+import type { OidcSession } from "../src/oidcAuth";
+import { createScannedPageStore } from "../src/scannedPages";
+import { createScanStateStore } from "../src/scanStateStore";
+import { LAST_SCAN_USE_STORAGE_KEY } from "../src/scanUsage";
+import { type StorageArea, TokenStore } from "../src/tokenStore";
 
 const BASE_URL = "https://core.test";
 const PAGE_URL = "https://ex.test/lesson";
@@ -1143,7 +1150,52 @@ describe("sign-out of the scanned pages", () => {
     await backend.disconnect();
     expect(await area.get("scannedPages")).toEqual({});
   });
+
+  it("disconnect removes the stored last scan use", async () => {
+    const area = memoryArea({
+      [SESSION_KEY]: { baseUrl: BASE_URL, token: "tok" },
+      [LAST_SCAN_USE_STORAGE_KEY]: { pageKey: PAGE_URL, kind: "scan", rows: [] },
+    });
+    const api = { tabs: { query: () => Promise.resolve([]) }, scripting: scriptingMock() } as unknown as ChromeLike;
+    const backend = createBackend(api, area, vi.fn(async () => new Response("{}", { status: 200 })) as unknown as typeof fetch);
+    await backend.disconnect();
+    expect(await area.get(LAST_SCAN_USE_STORAGE_KEY)).toEqual({});
+  });
+
+  it("a server change removes the stored last scan use", async () => {
+    const NEW_BASE_URL = "https://other.test";
+    const area = memoryArea({
+      [SESSION_KEY]: { baseUrl: BASE_URL },
+      [LAST_SCAN_USE_STORAGE_KEY]: { pageKey: PAGE_URL, kind: "scan", rows: [] },
+    });
+    const api = { scripting: scriptingMock() } as unknown as ChromeLike;
+    const tokens = new TokenStore(area);
+    const backend = createSignInBackend({
+      api,
+      tokens,
+      // The browser sign-in is not part of this test: it only has to return.
+      oidc: { signIn: () => Promise.resolve() } as unknown as OidcSession,
+      clientAt: () => ({ probe: () => Promise.resolve({}) }) as unknown as CoreClient,
+      fetchImpl: vi.fn(async () => new Response(JSON.stringify({ issuer: "https://issuer.test", client_id: "kata" }), { status: 200 })),
+      area,
+      examFlag: new ExamModeFlag(area, { addListener() {} }),
+      stopRescan: () => undefined,
+      scannedPages: createScannedPageStore(area),
+      scanState: createScanStateStore(area),
+    });
+    await backend.signIn({ baseUrl: NEW_BASE_URL });
+    expect(await area.get(LAST_SCAN_USE_STORAGE_KEY)).toEqual({});
+  });
 });
+
+/** The scripting API the session sync and the content script registration call; every call succeeds at once. */
+function scriptingMock() {
+  return {
+    unregisterContentScripts: vi.fn(async () => undefined),
+    registerContentScripts: vi.fn(async () => undefined),
+    getRegisteredContentScripts: vi.fn(async () => []),
+  };
+}
 
 describe("shownHighlights known flag", () => {
   const concept = (state: "new" | "learning" | "known") => ({
