@@ -24,7 +24,7 @@ SCAN_BUTTON_SELECTOR = "section.scan-results button.scan-page"
 STRIP_STATE_SELECTOR = ".scan-strip-state"
 STOP_SELECTOR = ".scan-strip button.scan-stop"
 SCAN_TAB_SELECTOR = "nav.tabs wa-tab.tab-scan"
-COURSES_TAB_SELECTOR = "nav.tabs wa-tab.tab-courses"
+COURSES_TAB_SELECTOR = "nav.tabs wa-tab.tab-tracks"
 SWITCH_ROUNDS = 3
 STUB_CONCEPT = {
     "word": "pan",

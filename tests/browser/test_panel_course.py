@@ -1,4 +1,4 @@
-"""Browser proof: the Courses tab shows a course's version label, Open course shows the course page with its version label.
+"""Browser proof: the Goals tab shows a course's version label, Open course shows the course page with its version label.
 
 Runs once per browser (browser_name param, see conftest.py). A missing browser, driver or selenium
 skips that case; nothing here reaches beyond 127.0.0.1 (the stub core and the extension pages).
@@ -62,7 +62,7 @@ def test_panel_course_page_with_version(browser_name: str, driver: Any) -> None:
             return lambda d: d.execute_script(f"return !!document.querySelector('{selector}')")
 
         wait.until(present("nav.tabs"))
-        _click(driver, "nav.tabs wa-tab.tab-courses")
+        _click(driver, "nav.tabs wa-tab.tab-tracks")
         wait.until(present("section.courses-tab li button"))
         assert _text(driver, "section.courses-tab span.course-version") == "Version 2"
 

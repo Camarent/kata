@@ -35,7 +35,7 @@ def _click(driver: Any, selector: str) -> None:
 
 def _button_texts(driver: Any) -> list[str]:
     return driver.execute_script(
-        "return Array.from(document.querySelectorAll('section.courses-tab button'), (b) => b.textContent.trim());"
+        "return Array.from(document.querySelectorAll('section.lists-tab button'), (b) => b.textContent.trim());"
     )
 
 
@@ -47,6 +47,9 @@ def test_panel_list_remove_item_and_list(browser_name: str, driver: Any) -> None
     routes: dict[str, Any] = {
         "/v1/health/deep": {"status": "ok", "checks": {}},
         "/v1/lists": STUB_LISTS,
+        # The Library tab's load starts with GET /concepts/marks; a 404 there fails the whole review load.
+        "/concepts/marks": [],
+        "/v1/review/concepts": [],
         f"/v1/lists/{LIST_ID}/items": STUB_ITEMS,
         f"/v1/lists/{LIST_ID}/concepts/2": NO_CONTENT,
         f"/v1/lists/{LIST_ID}": NO_CONTENT,
@@ -61,7 +64,7 @@ def test_panel_list_remove_item_and_list(browser_name: str, driver: Any) -> None
             return lambda d: d.execute_script(f"return !!document.querySelector('{selector}')")
 
         wait.until(present("nav.tabs"))
-        _click(driver, "nav.tabs wa-tab.tab-courses")
+        _click(driver, "nav.tabs wa-tab.tab-review")
         wait.until(present("section.lists-section button.list-title"))
         # The list name is the open button; no separate Open list button remains.
         title = driver.execute_script(

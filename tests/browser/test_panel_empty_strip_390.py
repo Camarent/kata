@@ -46,7 +46,7 @@ def _open_courses_tab(driver: Any, browser_name: str, base_url: str) -> None:
     grant_host_permission(driver, base_url)
     driver.get(panel_url(browser_name))
     wait_for_signed_in_panel(driver, WAIT_SECONDS)
-    driver.find_element("css selector", "nav.tabs wa-tab.tab-courses").click()
+    driver.find_element("css selector", "nav.tabs wa-tab.tab-tracks").click()
     wait_until(driver, WAIT_SECONDS, lambda d: deep_find(d, COURSE_CARD_SELECTOR) is not None)
 
 

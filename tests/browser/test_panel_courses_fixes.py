@@ -90,7 +90,7 @@ def test_panel_course_title_and_version_stack(browser_name: str, driver: Any) ->
             return lambda d: d.execute_script(f"return !!document.querySelector('{selector}')")
 
         wait.until(present("nav.tabs"))
-        _click(driver, "nav.tabs wa-tab.tab-courses")
+        _click(driver, "nav.tabs wa-tab.tab-tracks")
         wait.until(present("section.courses-tab span.course-version"))
         assert (
             _text(driver, "section.courses-tab li wa-card > span:not(.course-version)") == "Algebra"
