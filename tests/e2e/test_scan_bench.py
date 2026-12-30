@@ -9,9 +9,15 @@ from __future__ import annotations
 import json
 import os
 import shlex
+import socket
+import struct
 import subprocess
+import threading
+from collections.abc import Generator, Mapping
+from contextlib import contextmanager
 from pathlib import Path
 
+import psycopg
 import pytest
 
 TESTS_DIR = Path(__file__).resolve().parents[1]
@@ -36,22 +42,126 @@ KEY_SENTINEL = "sk-bench-xxxxxxxxxxxx"  # a fake, low in entropy so the secret s
 RUN_TIMEOUT_SECONDS = 600
 
 
-@pytest.fixture(scope="module")
-def bench_env() -> dict[str, str]:
-    """Postgres started by the dev script, and the KATA_* variables that point at it."""
-    subprocess.run(
-        ["bash", "scripts/dev/pg.sh", "start"], cwd=REPO, check=True, capture_output=True, text=True
-    )
+PG_SCRIPT = REPO / "scripts" / "dev" / "pg.sh"
+DEFAULT_DATABASE_PORT = "54329"
+
+
+def _database_answers(base_env: Mapping[str, str]) -> bool:
+    """True when a Postgres server answers on KATA_DATABASE_PORT: a connection, or a server error reply."""
+    try:
+        with psycopg.connect(
+            host="127.0.0.1",
+            port=int(base_env.get("KATA_DATABASE_PORT", DEFAULT_DATABASE_PORT)),
+            user=base_env.get("KATA_DATABASE_USER", "kata_dev"),
+            dbname=base_env.get("KATA_DATABASE_NAME", "kata_dev"),
+            sslmode="disable",
+            connect_timeout=1,
+        ):
+            return True
+    except psycopg.OperationalError:
+        return False
+
+
+def _bench_env(script: Path, base_env: Mapping[str, str]) -> dict[str, str]:
+    """Start Postgres through script only when nothing answers, then take the KATA_* exports from it."""
+    port = base_env.get("KATA_DATABASE_PORT", DEFAULT_DATABASE_PORT)
+    if not _database_answers(base_env):
+        started = subprocess.run(
+            ["bash", str(script), "start"], cwd=REPO, check=False, capture_output=True, text=True
+        )
+        if started.returncode != 0:
+            raise RuntimeError(
+                f"no Postgres answers on 127.0.0.1:{port} and pg.sh start failed: "
+                f"{started.stderr.strip()}"
+            )
     env_out = subprocess.run(
-        ["bash", "scripts/dev/pg.sh", "env"], cwd=REPO, check=True, capture_output=True, text=True
+        ["bash", str(script), "env"], cwd=REPO, check=True, capture_output=True, text=True
     ).stdout
-    env = dict(os.environ)
+    env = dict(base_env)
     for line in env_out.splitlines():
         if line.startswith("export "):
             assignment = shlex.split(line[len("export ") :])[0]
             key, _, value = assignment.partition("=")
             env[key] = value
     return env
+
+
+@pytest.fixture(scope="module")
+def bench_env() -> dict[str, str]:
+    """Postgres started by the dev script, and the KATA_* variables that point at it."""
+    return _bench_env(PG_SCRIPT, os.environ)
+
+
+def _read_exact(conn: socket.socket, size: int) -> bytes:
+    """Read exactly size bytes from conn; a short read means the client went away."""
+    data = b""
+    while len(data) < size:
+        chunk = conn.recv(size - len(data))
+        if not chunk:
+            raise OSError("client closed before the startup packet was complete")
+        data += chunk
+    return data
+
+
+def _reply_once(server: socket.socket) -> None:
+    """Accept one connection, read its startup packet and answer it as a Postgres server does."""
+    try:
+        conn, _ = server.accept()
+    except OSError:
+        return
+    with conn:
+        conn.settimeout(5)
+        length = struct.unpack("!I", _read_exact(conn, 4))[0]
+        _read_exact(conn, length - 4)
+        # AuthenticationOk, then ReadyForQuery: the client connects, and the stub waits for it to close.
+        conn.sendall(b"R" + struct.pack("!II", 8, 0) + b"Z" + struct.pack("!I", 5) + b"I")
+        conn.recv(1024)
+
+
+@contextmanager
+def _postgres_reply_port() -> Generator[int]:
+    """A loopback port with a stub server that answers the first connection, like a Postgres does."""
+    with socket.socket() as server:
+        server.bind(("127.0.0.1", 0))
+        server.listen(1)
+        server.settimeout(5)
+        port = server.getsockname()[1]
+        thread = threading.Thread(target=_reply_once, args=(server,), daemon=True)
+        thread.start()
+        try:
+            yield port
+        finally:
+            thread.join(timeout=10)
+            assert not thread.is_alive(), "stub server thread did not finish"
+
+
+def test_bench_env_reuses_a_server_that_answers(tmp_path: Path) -> None:
+    marker = tmp_path / "start-ran"
+    stub = tmp_path / "pg.sh"
+    stub.write_text(
+        "#!/usr/bin/env bash\n"
+        'case "$1" in\n'
+        f"  start) touch {shlex.quote(str(marker))}; exit 1 ;;\n"
+        "  env) exit 0 ;;\n"
+        "esac\n",
+        encoding="utf-8",
+    )
+    with _postgres_reply_port() as port:
+        base_env = dict(os.environ, KATA_DATABASE_PORT=str(port))
+        env = _bench_env(stub, base_env)
+    assert not marker.exists()
+    assert env["KATA_DATABASE_PORT"] == str(port)
+
+
+def test_bench_env_names_the_port_when_nothing_answers_and_start_fails(tmp_path: Path) -> None:
+    stub = tmp_path / "pg.sh"
+    stub.write_text('#!/usr/bin/env bash\necho "stub start failed" >&2\nexit 1\n', encoding="utf-8")
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        port = free.getsockname()[1]
+    base_env = dict(os.environ, KATA_DATABASE_PORT=str(port))
+    with pytest.raises(RuntimeError, match=f"127.0.0.1:{port}"):
+        _bench_env(stub, base_env)
 
 
 def run_bench(
