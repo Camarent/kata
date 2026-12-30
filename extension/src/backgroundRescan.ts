@@ -261,6 +261,11 @@ interface ConceptScanner {
   /** Stops the rescan in progress, if any. */
   stopRescan(): void;
   /**
+   * Ends the session: stops the rescan, aborts the scans running now, and makes every write of a scan begun
+   * before this call a no-op, so the old session's scan state and scan use never reach storage.
+   */
+  endSession(): void;
+  /**
    * Sends every changed part of the watched page that waits for approval and answers the merged page. Checks the
    * exam mode first (an error with code `exam_mode`). With nothing watched it first restores the stored scan of
    * the active tab's page; an error when there is none. Stop ends it.
@@ -339,6 +344,8 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
          * so later changes wait for a yes too, until a new watch starts.
          */
         sendsHeld: boolean;
+        /** The session generation the watch was armed in; its writes stop once the session ends. */
+        generation: number;
       }
     | undefined;
   type WatchedRescan = NonNullable<typeof watched>;
@@ -358,6 +365,8 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
   const scanningPages: string[] = [];
   /** Tabs whose watch ended in this process: a part retry or a page change there restores nothing. */
   const stoppedTabs = new Set<number>();
+  /** Bumped by endSession: a scan or watch armed under an older generation writes nothing more. */
+  let sessionGeneration = 0;
 
   const snapshotOf = (current: { tabId: number; pageKey: string; last: ConceptScanResult }): WatchedScan => ({
     tabId: current.tabId,
@@ -368,10 +377,10 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
   /**
    * Writes the scan state of one tab's page: the plan and each part's state as the last scan of the tab
    * reported them, and the parts sent without asking while that page is watched. Without a store this
-   * does nothing.
+   * does nothing. A write armed under an older session generation does nothing too.
    */
-  const persistState = async (tabId: number, pageKey: string): Promise<void> => {
-    if (scanState === undefined) return;
+  const persistState = async (tabId: number, pageKey: string, generation: number): Promise<void> => {
+    if (scanState === undefined || generation !== sessionGeneration) return;
     const current = watched?.tabId === tabId && watched.pageKey === pageKey ? watched : undefined;
     const target = targetByTab.get(tabId);
     const entry: ScanStateEntry = {
@@ -402,6 +411,13 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     cancelRetryMatchJobs();
   };
 
+  const endSession = (): void => {
+    sessionGeneration += 1;
+    stopRescan();
+    // Each running scan removes its own cancel from the set when it ends, so a copy is walked.
+    for (const cancel of [...runningCancels]) cancel();
+  };
+
   /** Runs the concept scan over the blocks of a page read from `tabId` and remembers their block ids and text hash. */
   const scanBlocks = async (
     session: Session,
@@ -427,9 +443,10 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     // Written only once the plan is known (a scan that failed before keeps the older state) and only while this
     // is the newest scan of the tab, so it never writes the parts of another page. A rescan (`only`) writes
     // nothing here: sendChanged writes its merged parts, so a stopped rescan keeps the stored done and failed parts.
+    const generation = sessionGeneration;
     const persistScan = (): Promise<void> =>
       only === undefined && parts.length > 0 && partsByTab.get(tabId) === parts
-        ? persistState(tabId, pageKey).catch(() => undefined)
+        ? persistState(tabId, pageKey, generation).catch(() => undefined)
         : Promise.resolve();
     const record = (event: ScanChunkEvent): void => {
       parts[event.chunkId] = partOf(event);
@@ -447,6 +464,8 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
       scanningPages.splice(scanningPages.indexOf(pageKey), 1);
     }
     // A rescan sends only the changed blocks (`only`); every other scan of the page is a first scan.
+    // A scan that ran past endSession is reported as cancelled: its use, parts and target stay out of storage.
+    if (generation !== sessionGeneration) return { error: SCAN_CANCELLED };
     if (result.usage !== undefined) reportScanUse?.({ pageKey, kind: only === undefined ? "scan" : "changes", rows: result.usage });
     if (!("error" in result)) {
       for (const status of result.chunks) parts[status.chunkId] = partOf(status);
@@ -513,7 +532,9 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
         },
         signal,
       );
-      if (extract.usage !== undefined) reportScanUse?.({ pageKey: current.pageKey, kind: "retry", rows: extract.usage });
+      if (extract.usage !== undefined && current.generation === sessionGeneration) {
+        reportScanUse?.({ pageKey: current.pageKey, kind: "retry", rows: extract.usage });
+      }
       // The retry's match jobs are kept like the scan's: a Stop cancels them once.
       retryClient = client;
       for (const jobId of extract.matchJobIds) retryMatchJobs.add(jobId);
@@ -551,7 +572,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
       const parts = partsByTab.get(current.tabId) ?? [];
       parts[chunkId] = partOf(event);
       partsByTab.set(current.tabId, parts);
-      await persistState(current.tabId, current.pageKey).catch(() => undefined);
+      await persistState(current.tabId, current.pageKey, current.generation).catch(() => undefined);
     }
     // The final event reports after the merge: its highlights then hold the new blocks, not the old ones.
     reporterFor(snapshotOf(current))(event);
@@ -598,7 +619,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
       current.tabId,
       current.last.chunks.map(partOf),
     );
-    await persistState(current.tabId, current.pageKey).catch(() => undefined);
+    await persistState(current.tabId, current.pageKey, current.generation).catch(() => undefined);
     return next;
   };
 
@@ -662,7 +683,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     if (!("error" in sent)) {
       current.sentSinceApproval += changedCount;
       current.sentChunkIds.push(...read.page.blocks.flatMap((block, index) => (changed.has(block.id) ? [index] : [])));
-      await persistState(current.tabId, current.pageKey).catch(() => undefined);
+      await persistState(current.tabId, current.pageKey, current.generation).catch(() => undefined);
     }
     return sent;
   };
@@ -704,7 +725,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     // Counted again from zero only once the approval lands, so a failed approval keeps the limit in force.
     current.sentSinceApproval = 0;
     current.sentChunkIds = [];
-    await persistState(current.tabId, current.pageKey).catch(() => undefined);
+    await persistState(current.tabId, current.pageKey, current.generation).catch(() => undefined);
     if (watched !== current) return { error: SCAN_CANCELLED, cancelled: true };
     return current.last;
   };
@@ -771,6 +792,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
       },
     });
     watched = {
+      generation: sessionGeneration,
       tabId,
       pageKey,
       last: first,
@@ -804,7 +826,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
       keepsCount ? [...previous.sentChunkIds] : [],
       false,
     );
-    void persistState(tabId, pageKey).catch(() => undefined);
+    void persistState(tabId, pageKey, sessionGeneration).catch(() => undefined);
   };
 
   /**
@@ -952,6 +974,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     retryChunk,
     startRescan,
     stopRescan,
+    endSession,
     scanChangedParts,
     restoreAndCheck,
     partStatesOf,

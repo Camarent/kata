@@ -23,8 +23,8 @@ export interface SignInDeps {
   area: StorageArea;
   /** The exam-mode flag belongs to the old session too; cleared with the marks. */
   examFlag: ExamModeFlag;
-  /** A rescan armed for the old session must stop when the session ends. */
-  stopRescan(): void;
+  /** Ends the old session: its rescan stops, its running scans abort, and their later writes are dropped. */
+  endScanSession(): void;
   /** The scanned pages belong to the old session too; emptied with the marks. */
   scannedPages: ScannedPageStore;
   /** The stored scan state belongs to the old session too; emptied with the marks. */
@@ -43,7 +43,7 @@ export function createSignInBackend({
   fetchImpl,
   area,
   examFlag,
-  stopRescan,
+  endScanSession,
   scannedPages,
   scanState,
 }: SignInDeps): SignInBackend {
@@ -80,7 +80,7 @@ export function createSignInBackend({
     },
 
     async disconnect() {
-      stopRescan();
+      endScanSession();
       await tokens.clearSession();
       await tokens.clearOidcTokens();
       await clearLocalState();

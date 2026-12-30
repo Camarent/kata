@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createBackend, endScanReport, reportChunks, shownHighlights } from "../src/backgroundBackend";
+import { createBackend, endScanReport, reportChunks, runningScanCancels, shownHighlights } from "../src/backgroundBackend";
+import { pageKeyOf } from "../src/backgroundRescan";
 import { SCAN_CANCELLED } from "../src/config";
 import type { ChromeLike } from "../src/messages";
 import type { ConceptMark, ReviewConcept } from "../src/coreClientTypes";
@@ -669,7 +670,7 @@ describe("review", () => {
 });
 
 /** Fake core for the scan path: the cached classification, and one extract job that runs for `runMs`. */
-function slowExtractFetch(runMs: number) {
+function slowExtractFetch(runMs: number, usage?: unknown) {
   let extractJobs = 0;
   const startedAt = new Map<number, number>();
   const outputs = new Map<number, unknown>();
@@ -686,6 +687,7 @@ function slowExtractFetch(runMs: number) {
         area_id: 3,
         topic_id: 7,
         blocks: payload.blocks.map((block) => ({ blockId: block.id, concepts: [] })),
+        ...(usage === undefined ? {} : { usage }),
       });
       return json({ id: 2 });
     }
@@ -1134,6 +1136,84 @@ describe("every scan entry point over one page read", () => {
   });
 });
 
+describe("sign-out during a scan", () => {
+  const OLD_USAGE = [{ model: "old-model", calls: 1, input_tokens: 10, output_tokens: 5 }];
+
+  /** A backend signed in with a scan one slow extract job long; the tab's page has one block. */
+  function signedInScanBackend(area: StorageArea, core: ReturnType<typeof slowExtractFetch>) {
+    const api = {
+      tabs: {
+        query: () => Promise.resolve([{ id: TAB, url: PAGE_URL }]),
+        sendMessage: (_tabId: number, message: { type: string }) =>
+          Promise.resolve(message.type === "scan" ? { url: PAGE_URL, blocks: PAGE_BLOCKS.slice(0, 1) } : undefined),
+      },
+      runtime: { sendMessage: () => Promise.resolve(undefined) },
+      scripting: scriptingMock(),
+    } as unknown as ChromeLike;
+    return createBackend(api, area, core.fetchImpl as unknown as typeof fetch);
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("a scan running at sign-out writes no last scan use after it ends", async () => {
+    const area = memoryArea({ [SESSION_KEY]: { baseUrl: BASE_URL, token: "tok" } });
+    const backend = signedInScanBackend(area, slowExtractFetch(45_000, OLD_USAGE));
+    try {
+      const scan = backend.scanConcepts();
+      await vi.advanceTimersByTimeAsync(10_000);
+      await backend.disconnect();
+      await vi.advanceTimersByTimeAsync(50_000);
+      await scan;
+      expect(await area.get(LAST_SCAN_USE_STORAGE_KEY)).toEqual({});
+    } finally {
+      backend.tabNavigated(TAB);
+    }
+  });
+
+  it("a scan running at sign-out leaves no scan state for a restore under the new account", async () => {
+    const area = memoryArea({ [SESSION_KEY]: { baseUrl: BASE_URL, token: "tok" } });
+    const backend = signedInScanBackend(area, slowExtractFetch(45_000));
+    try {
+      const scan = backend.scanConcepts();
+      await vi.advanceTimersByTimeAsync(10_000);
+      await backend.disconnect();
+      await vi.advanceTimersByTimeAsync(50_000);
+      await scan;
+      expect(await area.get("scanState")).toEqual({});
+      expect(await createScanStateStore(area).read(pageKeyOf(PAGE_URL))).toBeNull();
+    } finally {
+      backend.tabNavigated(TAB);
+    }
+  });
+
+  it("disconnect aborts the auto scan running in the registered cancels", async () => {
+    const area = memoryArea({ [SESSION_KEY]: { baseUrl: BASE_URL, token: "tok" } });
+    const backend = signedInScanBackend(area, slowExtractFetch(45_000));
+    try {
+      await backend.addCurrentSite(new URL(PAGE_URL).origin);
+      let settled = false;
+      const scan = backend.autoScanPage(TAB, PAGE_URL).finally(() => {
+        settled = true;
+      });
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(runningScanCancels.size).toBe(1);
+      await backend.disconnect();
+      // The extract job would finish at 45 s; the abort must settle the scan well before that.
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(settled).toBe(true);
+      await scan;
+      expect(runningScanCancels.size).toBe(0);
+    } finally {
+      backend.tabNavigated(TAB);
+    }
+  });
+});
+
 describe("sign-out of the scanned pages", () => {
   it("disconnect empties the stored scanned pages", async () => {
     const area = memoryArea({
@@ -1179,7 +1259,7 @@ describe("sign-out of the scanned pages", () => {
       fetchImpl: vi.fn(async () => new Response(JSON.stringify({ issuer: "https://issuer.test", client_id: "kata" }), { status: 200 })),
       area,
       examFlag: new ExamModeFlag(area, { addListener() {} }),
-      stopRescan: () => undefined,
+      endScanSession: () => undefined,
       scannedPages: createScannedPageStore(area),
       scanState: createScanStateStore(area),
     });

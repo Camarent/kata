@@ -309,7 +309,7 @@ export function createBackend(
       fetchImpl,
       area,
       examFlag,
-      stopRescan: () => scanner.stopRescan(),
+      endScanSession: () => scanner.endSession(),
       scannedPages,
       scanState,
     }),
