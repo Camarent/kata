@@ -28,7 +28,7 @@ from support.scratch_db import ScratchDatabase, close_scratch_database, open_scr
 
 from kata_worker.core_client import CoreError, Job
 from kata_worker.handlers import scan_match as scan_match_handler
-from kata_worker.handlers.scan_match import Judged, run_match
+from kata_worker.handlers.scan_match import Judged, MatchSettings, run_match
 from kata_worker.match_prompt import PROMPT_VERSION, MatchSide
 from kata_worker.providers.base import ProviderError, failure_detail
 from kata_worker.providers.client import NO_CLOUD_KEY_CODE
@@ -751,9 +751,8 @@ def test_older_concept_becomes_a_candidate(db: ScratchDatabase) -> None:
             FakeEmbedder(DIMENSIONS),
             judge,
             mitosis,
-            5,
+            MatchSettings(k=5, backfill_limit=32),
             PROMPT_VERSION,
-            backfill_limit=32,
         )
 
         assert run.candidates == (division,)

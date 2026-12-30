@@ -82,18 +82,26 @@ class MatchRun:
     counts: dict[str, Any]
 
 
+@dataclass(frozen=True, slots=True)
+class MatchSettings:
+    """The knobs of one match run: `k` nearest candidates to judge, `backfill_limit` older vectors to embed first."""
+
+    k: int
+    backfill_limit: int = 0
+
+
 def run_match(
     conn: psycopg.Connection[Any],
     user_id: int,
     embedder: Embedder,
     judge: Judge,
     concept_id: int,
-    k: int,
+    settings: int | MatchSettings,
     prompt_version: str,
-    backfill_limit: int = 0,
 ) -> MatchRun:
     """Match `concept_id` against its k nearest candidates; return the candidate ids and the counts.
 
+    `settings` carries `k` and `backfill_limit` as one value; a bare int is `k` with no backfill.
     The canonical concept's vector is refreshed first, because `nearest` reads that stored vector: a
     merged `concept_id` would otherwise read a missing or stale vector of its canonical.
     A name hit (`concept_id` is already merged away) skips the model and returns no candidates. Then
@@ -104,6 +112,8 @@ def run_match(
     same canonical concept is skipped. A judge failure or a reply with no answer line leaves the
     pair undecided.
     """
+    if isinstance(settings, int):
+        settings = MatchSettings(k=settings)
     with conn.transaction():
         canonical = canonical_id(conn, user_id, concept_id)
         # nearest reads the canonical concept's stored vector, so that is the one to refresh.
@@ -125,8 +135,8 @@ def run_match(
         if canonical_id(conn, user_id, concept_id) != concept_id:
             return MatchRun(candidates=(), counts=counts)
         first = _side(conn, user_id, concept_id)
-        fill_missing_vectors(conn, user_id, embedder, backfill_limit)
-        candidate_ids = tuple(nearest(conn, user_id, embedder, concept_id, k))
+        fill_missing_vectors(conn, user_id, embedder, settings.backfill_limit)
+        candidate_ids = tuple(nearest(conn, user_id, embedder, concept_id, settings.k))
     open_pairs: list[tuple[int, MatchSide]] = []
     for candidate_id in candidate_ids:
         counts["candidates"] += 1
@@ -210,9 +220,8 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
                 _embedder_for(cfg),
                 judge,
                 concept_id,
-                k,
+                MatchSettings(k=k, backfill_limit=int(cfg.get("scan", "match_backfill_limit"))),
                 PROMPT_VERSION,
-                backfill_limit=int(cfg.get("scan", "match_backfill_limit")),
             )
     except Exception as exc:  # noqa: BLE001 - a database or embedder failure, or a job with no owner row, fails this job
         log.warning("job %s failed while matching concept %s: %s", job.id, concept_id, exc)

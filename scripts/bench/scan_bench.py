@@ -26,6 +26,7 @@ import sys
 import tempfile
 import threading
 import time
+from collections.abc import Sequence
 from contextlib import ExitStack
 from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -254,7 +255,7 @@ def _total_row(rows: list[dict[str, Any]]) -> dict[str, Any]:
     return total
 
 
-def main() -> int:
+def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Measure the real scan path over fixture pages.")
     parser.add_argument(
         "pages",
@@ -278,146 +279,184 @@ def main() -> int:
     )
     parser.add_argument("--poll-ms", type=int, default=100)
     parser.add_argument("--max-wait-ms", type=int, default=60000)
-    args = parser.parse_args()
-    pages = args.pages or DEFAULT_PAGES
+    return parser.parse_args()
 
-    cfg = load_config()
+
+def _setup_database(stack: ExitStack, cfg: Config) -> tuple[BenchDatabase, str, str]:
+    """Create the scratch database and the bench user; return the database, its name and the user's bearer."""
+    db_name = f"{cfg.get('database', 'name')}_bench{os.getpid()}"
+    create_database(cfg, db_name)
+    stack.callback(drop_database, cfg, db_name)
+    with connect(cfg, db_name) as conn:
+        migrate(conn)
+    db = BenchDatabase(cfg, db_name)
+    stack.callback(db.close)
+
+    # Bench user and its bearer (fake OIDC subject, like the e2e fixtures).
+    with db.connect() as conn:
+        user_id = create_user(conn, "bench")
+        conn.execute("UPDATE users SET oidc_sub = %s WHERE id = %s", (f"sub-{user_id}", user_id))
+    return db, db_name, f"fake-oidc:sub-{user_id}"
+
+
+def _start_token_server(stack: ExitStack, cfg: Config) -> str:
+    """Serve the worker's OAuth token endpoint on loopback; return its URL."""
     machine_prefix = str(cfg.get("oidc", "machine_sub_prefix"))
-    worker_token = f"fake-oidc:{machine_prefix}worker"
+    _TokenHandler.token = f"fake-oidc:{machine_prefix}worker"
+    token_server = ThreadingHTTPServer(("127.0.0.1", 0), _TokenHandler)
+    stack.enter_context(serving(token_server))
+    return f"http://127.0.0.1:{token_server.server_address[1]}/token"
 
+
+def _start_provider(stack: ExitStack, args: argparse.Namespace) -> str:
+    """Return --provider-url, else start the fake Anthropic server and return its URL."""
+    if args.provider_url is not None:
+        return str(args.provider_url)
+    return stack.enter_context(
+        fake_anthropic([], answer_for=lambda body: line_reply(body, PLAN))
+    )
+
+
+def _start_core(stack: ExitStack, cfg: Config, db: BenchDatabase, db_name: str) -> str:
+    """Run the core on the scratch database, like the e2e live_core fixture; return its URL."""
+    app = create_app(cfg)
+
+    def _test_conn() -> Any:
+        with db.connect(autocommit=True) as conn:
+            yield conn
+
+    app.dependency_overrides[get_conn] = _test_conn
+    app.dependency_overrides[get_validator] = FakeOidcValidator
+    scratch_cfg = replace(
+        cfg,
+        sections={**cfg.sections, "database": {**cfg.sections["database"], "name": db_name}},
+    )
+    app.dependency_overrides[get_cfg] = lambda: scratch_cfg
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning"))
+    return stack.enter_context(
+        live_server.serve(server, "bench-core", SERVER_START_TIMEOUT_SECONDS)
+    )
+
+
+def _start_worker(stack: ExitStack, db_name: str, core_url: str, token_url: str) -> None:
+    """Start the worker thread, cloud target only: every model call goes through the relay."""
+    os.environ["KATA_DATABASE_NAME"] = db_name
+    os.environ[WORKER_SECRET_ENV] = WORKER_SECRET
+    os.environ["KATA_LEARN_API_TOKEN_ENDPOINT"] = token_url
+    os.environ["KATA_WORKER_CORE_URL"] = core_url
+    os.environ["KATA_MODELS_LOCAL_ENABLED"] = "false"
+    os.environ["KATA_WORKER_POLL_INTERVAL_SECONDS"] = "1"
+    worker_config.cache_clear()
+    worker_stop = threading.Event()
+    worker_thread = threading.Thread(
+        target=run_forever, args=(load_config(), worker_stop), name="bench-worker", daemon=True
+    )
+    worker_thread.start()
+    stack.callback(_stop_worker, worker_thread, worker_stop)
+
+
+def _start_driver(
+    stack: ExitStack, args: argparse.Namespace, core_url: str, token: str, provider_url: str
+) -> subprocess.Popen[str]:
+    """Bundle scan_driver.ts with esbuild, start it under node and wait for its ready event."""
+    if (
+        not ESBUILD.exists()
+        or subprocess.run(["node", "--version"], capture_output=True).returncode != 0
+    ):
+        raise BenchError("bench needs node on PATH and `npm ci` run in extension/")
+    tmp = stack.enter_context(tempfile.TemporaryDirectory(prefix="kata-bench-"))
+    bundle = Path(tmp) / "scan_driver.mjs"
+    (Path(tmp) / "node_modules").symlink_to(ESBUILD.parents[1], target_is_directory=True)
+    built = subprocess.run(
+        [
+            str(ESBUILD),
+            str(DRIVER_TS),
+            "--bundle",
+            "--platform=node",
+            "--format=esm",
+            # jsdom cannot be bundled as ESM: node resolves it through the symlink above.
+            "--external:jsdom",
+            f"--outfile={bundle}",
+        ],
+        cwd=REPO / "extension",
+        capture_output=True,
+        text=True,
+    )
+    if built.returncode != 0:
+        raise BenchError(f"esbuild failed: {built.stderr.strip()}")
+    driver_config = {
+        "baseUrl": core_url,
+        "token": token,
+        "providerUrl": provider_url,
+        "quickModel": args.quick_model,
+        "strongModel": args.strong_model,
+        "pollMs": args.poll_ms,
+        "maxWaitMs": args.max_wait_ms,
+    }
+    proc = subprocess.Popen(
+        ["node", str(bundle), json.dumps(driver_config)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    stack.callback(_stop_node, proc)
+
+    ready = _read_event(proc)
+    if ready.get("type") != "ready":
+        raise BenchError(f"bench driver did not start: {ready}")
+    return proc
+
+
+def _setup(
+    stack: ExitStack, cfg: Config, args: argparse.Namespace
+) -> tuple[subprocess.Popen[str], BenchDatabase]:
+    """Bring up the database, the servers, the worker and the node driver; return the driver and the database."""
+    db, db_name, token = _setup_database(stack, cfg)
+    token_url = _start_token_server(stack, cfg)
+    provider_url = _start_provider(stack, args)
+    core_url = _start_core(stack, cfg, db, db_name)
+    _start_worker(stack, db_name, core_url, token_url)
+    proc = _start_driver(stack, args, core_url, token, provider_url)
+    return proc, db
+
+
+def _run(
+    stack: ExitStack, db: BenchDatabase, proc: subprocess.Popen[str], pages: Sequence[str]
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Scan and mutate each page through the driver; return the rows and their total."""
+    quiet_conn = db.connect(autocommit=True)
+    stack.callback(quiet_conn.close)
+    rows: list[dict[str, Any]] = []
+    answers: list[dict[str, Any]] = []
+    for page_id in pages:
+        page = _load_page(page_id)
+        rows.append(_run_phase(proc, quiet_conn, dict(page, cmd="scan"), "initial", answers))
+        rows.append(
+            _run_phase(proc, quiet_conn, dict(_mutated(page), cmd="mutate"), "changed", answers)
+        )
+    _send(proc, {"cmd": "stop"})
+    return rows, _total_row(rows)
+
+
+def _report(rows: list[dict[str, Any]], total: dict[str, Any], json_file: str | None) -> None:
+    """Print the rows and the total; write them as JSON when --json is given."""
+    _print_rows(rows, total)
+    if json_file is not None:
+        Path(json_file).write_text(
+            json.dumps({"rows": rows, "total": total}, indent=2) + "\n", encoding="utf-8"
+        )
+
+
+def main() -> int:
+    args = _parse_args()
+    pages = args.pages or DEFAULT_PAGES
+    cfg = load_config()
     stack = ExitStack()
     try:
-        # Scratch database.
-        db_name = f"{cfg.get('database', 'name')}_bench{os.getpid()}"
-        create_database(cfg, db_name)
-        stack.callback(drop_database, cfg, db_name)
-        with connect(cfg, db_name) as conn:
-            migrate(conn)
-        db = BenchDatabase(cfg, db_name)
-        stack.callback(db.close)
-
-        # Bench user and its bearer (fake OIDC subject, like the e2e fixtures).
-        with db.connect() as conn:
-            user_id = create_user(conn, "bench")
-            conn.execute(
-                "UPDATE users SET oidc_sub = %s WHERE id = %s", (f"sub-{user_id}", user_id)
-            )
-        token = f"fake-oidc:sub-{user_id}"
-
-        # The worker's OAuth token endpoint on loopback.
-        _TokenHandler.token = worker_token
-        token_server = ThreadingHTTPServer(("127.0.0.1", 0), _TokenHandler)
-        stack.enter_context(serving(token_server))
-        token_url = f"http://127.0.0.1:{token_server.server_address[1]}/token"
-
-        # The provider: the fake Anthropic server by default, else --provider-url.
-        if args.provider_url is not None:
-            provider_url = args.provider_url
-        else:
-            provider_url = stack.enter_context(
-                fake_anthropic([], answer_for=lambda body: line_reply(body, PLAN))
-            )
-
-        # The core on the scratch database, like the e2e live_core fixture.
-        app = create_app(cfg)
-
-        def _test_conn() -> Any:
-            with db.connect(autocommit=True) as conn:
-                yield conn
-
-        app.dependency_overrides[get_conn] = _test_conn
-        app.dependency_overrides[get_validator] = FakeOidcValidator
-        scratch_cfg = replace(
-            cfg,
-            sections={**cfg.sections, "database": {**cfg.sections["database"], "name": db_name}},
-        )
-        app.dependency_overrides[get_cfg] = lambda: scratch_cfg
-        server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning"))
-        core_url = stack.enter_context(
-            live_server.serve(server, "bench-core", SERVER_START_TIMEOUT_SECONDS)
-        )
-
-        # The worker thread, cloud target only: every model call goes through the relay.
-        os.environ["KATA_DATABASE_NAME"] = db_name
-        os.environ[WORKER_SECRET_ENV] = WORKER_SECRET
-        os.environ["KATA_LEARN_API_TOKEN_ENDPOINT"] = token_url
-        os.environ["KATA_WORKER_CORE_URL"] = core_url
-        os.environ["KATA_MODELS_LOCAL_ENABLED"] = "false"
-        os.environ["KATA_WORKER_POLL_INTERVAL_SECONDS"] = "1"
-        worker_config.cache_clear()
-        worker_stop = threading.Event()
-        worker_thread = threading.Thread(
-            target=run_forever, args=(load_config(), worker_stop), name="bench-worker", daemon=True
-        )
-        worker_thread.start()
-        stack.callback(_stop_worker, worker_thread, worker_stop)
-
-        # The node driver: bundle scan_driver.ts with esbuild like the e2e driver_js fixture.
-        if (
-            not ESBUILD.exists()
-            or subprocess.run(["node", "--version"], capture_output=True).returncode != 0
-        ):
-            raise BenchError("bench needs node on PATH and `npm ci` run in extension/")
-        tmp = stack.enter_context(tempfile.TemporaryDirectory(prefix="kata-bench-"))
-        bundle = Path(tmp) / "scan_driver.mjs"
-        (Path(tmp) / "node_modules").symlink_to(ESBUILD.parents[1], target_is_directory=True)
-        built = subprocess.run(
-            [
-                str(ESBUILD),
-                str(DRIVER_TS),
-                "--bundle",
-                "--platform=node",
-                "--format=esm",
-                # jsdom cannot be bundled as ESM: node resolves it through the symlink above.
-                "--external:jsdom",
-                f"--outfile={bundle}",
-            ],
-            cwd=REPO / "extension",
-            capture_output=True,
-            text=True,
-        )
-        if built.returncode != 0:
-            raise BenchError(f"esbuild failed: {built.stderr.strip()}")
-        driver_config = {
-            "baseUrl": core_url,
-            "token": token,
-            "providerUrl": provider_url,
-            "quickModel": args.quick_model,
-            "strongModel": args.strong_model,
-            "pollMs": args.poll_ms,
-            "maxWaitMs": args.max_wait_ms,
-        }
-        proc = subprocess.Popen(
-            ["node", str(bundle), json.dumps(driver_config)],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
-        stack.callback(_stop_node, proc)
-
-        ready = _read_event(proc)
-        if ready.get("type") != "ready":
-            raise BenchError(f"bench driver did not start: {ready}")
-
-        quiet_conn = db.connect(autocommit=True)
-        stack.callback(quiet_conn.close)
-        rows: list[dict[str, Any]] = []
-        answers: list[dict[str, Any]] = []
-        for page_id in pages:
-            page = _load_page(page_id)
-            rows.append(_run_phase(proc, quiet_conn, dict(page, cmd="scan"), "initial", answers))
-            rows.append(
-                _run_phase(proc, quiet_conn, dict(_mutated(page), cmd="mutate"), "changed", answers)
-            )
-        _send(proc, {"cmd": "stop"})
-
-        total = _total_row(rows)
-        _print_rows(rows, total)
-        if args.json_file is not None:
-            Path(args.json_file).write_text(
-                json.dumps({"rows": rows, "total": total}, indent=2) + "\n", encoding="utf-8"
-            )
+        proc, db = _setup(stack, cfg, args)
+        rows, total = _run(stack, db, proc, pages)
+        _report(rows, total, args.json_file)
         return 0
     except BenchError as exc:
         print(f"scan_bench: {exc}", file=sys.stderr)
