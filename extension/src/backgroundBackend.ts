@@ -12,6 +12,7 @@ import type { HighlightResult } from "./highlight";
 import { createConceptScanner, pageKeyOf, refusalError } from "./backgroundRescan";
 import { createScannedPageStore } from "./scannedPages";
 import { createScanStateStore } from "./scanStateStore";
+import { saveLastScanUse } from "./scanUsage";
 import { readPage } from "./pageRead";
 import { OfflineQueue, type FlushResult } from "./offlineQueue";
 import { userTab } from "./panelFallback";
@@ -267,6 +268,10 @@ export function createBackend(
     },
     onChangedPartsWaiting: ({ tabId, count }) => {
       api.tabs.sendMessage(tabId, { type: "rescan:waiting", count }).catch(() => undefined);
+    },
+    // The record is best effort: a failed write loses the last scan's use shown in the panel, never a scan.
+    reportScanUse: (report) => {
+      saveLastScanUse(area, report).catch(() => undefined);
     },
   });
   const examClient = async (): Promise<CoreClient> => clientFor(await requireSession());

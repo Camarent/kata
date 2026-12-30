@@ -24,6 +24,7 @@ import { createScanSlots } from "./scanSlots";
 import type { ScannedPageStore } from "./scannedPages";
 import type { ScanStateEntry, ScanStatePart, ScanStateStore } from "./scanStateStore";
 import { RESCAN_AUTO_PARTS_DEFAULT, SettingsStore } from "./settingsStore";
+import type { ScanUseReport } from "./scanUsage";
 import type { StorageArea, TokenStore } from "./tokenStore";
 import type { Session } from "./types";
 
@@ -228,6 +229,8 @@ interface ConceptScannerDeps {
   area?: StorageArea;
   /** Reports how many changed parts wait for the person's approval, each time that count changes. Default: none. */
   onChangedPartsWaiting?(report: { tabId: number; pageKey: string; count: number }): void;
+  /** Receives the use of each scan, rescan and part retry that ran a job with usage. Default: none. */
+  reportScanUse?(report: ScanUseReport): void;
   /**
    * The scan-state store the scan writes and a restart reads back. Default: none, so nothing is
    * stored and nothing is restored.
@@ -302,7 +305,7 @@ interface ConceptScanner {
 
 /** Builds the concept scanner over the chrome tabs API, the token store and the core client factory. */
 export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
-  const { api, tokens, clientFor, pollMs, maxWaitMs, blocked, runningCancels = new Set<() => void>(), pages, reportRescan, area, onChangedPartsWaiting, scanState, loadBlocked } = deps;
+  const { api, tokens, clientFor, pollMs, maxWaitMs, blocked, runningCancels = new Set<() => void>(), pages, reportRescan, area, onChangedPartsWaiting, scanState, loadBlocked, reportScanUse } = deps;
   // One slot set over all scans and rescans: the page of the active tab gets the next free slot.
   const slots = createScanSlots(SCAN_EXTRACT_WINDOW, async () => (await userTab(api))?.id);
 
@@ -432,6 +435,8 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
     } finally {
       scanningPages.splice(scanningPages.indexOf(pageKey), 1);
     }
+    // A rescan sends only the changed blocks (`only`); every other scan of the page is a first scan.
+    if (result.usage !== undefined) reportScanUse?.({ pageKey, kind: only === undefined ? "scan" : "changes", rows: result.usage });
     if (!("error" in result)) {
       for (const status of result.chunks) parts[status.chunkId] = partOf(status);
       targetByTab.set(tabId, { areaId: result.areaId, topicId: result.topicId, area: result.area, topic: result.topic });
@@ -497,6 +502,7 @@ export function createConceptScanner(deps: ConceptScannerDeps): ConceptScanner {
         },
         signal,
       );
+      if (extract.usage !== undefined) reportScanUse?.({ pageKey: current.pageKey, kind: "retry", rows: extract.usage });
       // The retry's match jobs are kept like the scan's: a Stop cancels them once.
       retryClient = client;
       for (const jobId of extract.matchJobIds) retryMatchJobs.add(jobId);
