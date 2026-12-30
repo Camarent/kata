@@ -187,7 +187,8 @@ def _panel_flow(driver: Any, browser_name: str, width: int, height: int) -> None
         )
         # The Library tab (review) sorts the concepts first: an open list would hide the sort row, so lists come after.
         _click(driver, PANEL_TAB_SELECTOR)
-        wait.until(_present(".sort-row .sort-key"))
+        # The Goals sort row stays in the DOM until the tab switch draws: wait for the Library toolbar's own row.
+        wait.until(_present(".review-toolbar .sort-row .sort-key"))
         _sort(driver, wait, SORT_NAME, SORT_ORDER)
         state = _sort(driver, wait, SORT_TOPIC, SORT_ORDER)
         assert state == {"key": SORT_TOPIC, "order": SORT_ORDER, "dataOrder": SORT_ORDER}, state
