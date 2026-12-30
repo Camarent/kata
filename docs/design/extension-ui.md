@@ -70,13 +70,13 @@ Screens: page highlights, concept hover menu, block menu, image pin menu, floati
 
 ## Journey 3: Lists and courses
 
-Screens: Courses tab with two sections, Courses first and Lists below; Generate course screen; list detail; scan result row with "Add to list".
+Screens: Goals tab with the Courses section; Library tab with the Lists section; Generate course screen; list detail; scan result row with "Add to list".
 
 - A person adds missing concepts from many pages to a named list (decision 7).
 - Lists can be created, renamed and deleted. A concept can be removed from a list.
 - Sort controls on lists and courses: name, added date, last viewed, relevance (decision 42). Each sort runs direct or inverse.
 - A list stays after a course is generated from it. It is removed only when the owner removes it (decision 34).
-- Lists live inside the Courses tab, below Courses (decision 10). The UI makes list and course unmistakable.
+- Lists live in the Library tab, not in Goals (owner answer 2026-12-28, replacing decision 10). The UI makes list and course unmistakable.
 - Marker on a concept shows which lists contain it (decision 9).
 - Generate course: one setting, "Learning concepts start at", with the default rung from the dojo ladder (decision 49). Known concepts are left out. New concepts are in the course.
 - Regenerate replaces the old course (one row) and shows what carries over (concept states kept) and what is new (decisions 18, 35).
@@ -107,7 +107,7 @@ Screens: track source add (pasted text, file, current page), upload confirm tree
 
 ## Journey 6: Review and quiz
 
-Screens: review tree, quiz card, end-of-quiz list.
+Screens: Library concept tree, quiz card, end-of-quiz list.
 
 - Review is self-rating. The three state buttons set the state directly. "Quiz me" gives up to 5 prefilled questions for one topic (decisions 39, 45).
 - There is no "due" concept and no nagging. Progress and velocity are the signals (decision 39).
@@ -145,9 +145,9 @@ Screens: settings page, floating card, panel header.
 
 ## Navigation map
 
-The panel has its own tabs for Scan, Review, Courses (with the Lists section below Courses), Tracks and Settings. Focus mode is reached from the floating card and the panel.
+The panel has four tabs: Today (one suggestion), This page (the scan results of the open page), Goals (tracks and courses) and Library (lists and the concept tree). Settings opens from the panel header. Focus mode is reached from the floating card and the panel.
 
-- Panel screens: Review tree, Courses (with Lists), Course preview, Generate course, Track progress, Settings.
+- Panel screens: Today suggestion and daily session, This page results, Goals (tracks, courses), Library (lists, concept tree), Course preview, Generate course, Track progress, Settings.
 - Settings pages: connection and sign-out, auto-scan sites, jokes, appearance, ignore list.
 - Floating card: Scan page, Summary, Quiz this page, Open panel, Focus mode toggle.
 - From the floating card, Open panel opens the matching panel screen. Edits happen only in the panel.

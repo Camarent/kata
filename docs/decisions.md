@@ -747,7 +747,7 @@ No "due" concept and no "you missed this" nagging: progress and velocity are the
 
 ## Mark known after a quiz
 
-The result screen of a choice quiz (page, track and Review) offers a "Mark as Known" button for each concept the answers named, so the owner can confirm and the system holds that state with source `user`. Quiz me on the card has no such button. A right answer alone moves only New to Learning.
+The result screen of a choice quiz (page, track and Library) offers a "Mark as Known" button for each concept the answers named, so the owner can confirm and the system holds that state with source `user`. Quiz me on the card has no such button. A right answer alone moves only New to Learning.
 
 ## Quiz questions belong to the user who asked for them
 
@@ -1110,9 +1110,21 @@ The graph model (`IgnoredConceptOut`) carries a concept id and a label only, so 
 
 `examRun.tsx` is deleted, with its knip baseline line. Exams run in the dojo (decision 58), so no code imports the screen. Reason: the screen had no caller.
 
-## Exam controls show on the Scan tab and track detail only
+## Panel tabs: Today, This page, Goals, Library
 
-The exam mode switch, its helper line and the import button show on the Scan tab and on the track detail screen only. The Focus button is unchanged. The exam error line stays on every tab. Reason: about 90 px of exam controls above every tab pushed the content down.
+Owner answer 2026-12-28 replaces rulings 10, 11 and 14 of the UI redesign, which had separate Courses and Tracks tabs with Lists inside Courses. The panel has four tabs: Today, This page, Goals and Library. The tab ids stay `today`, `scan`, `tracks` and `review`; only the labels change (`TABS` in [extension/src/ui/panel/TabBar.tsx](../extension/src/ui/panel/TabBar.tsx)). The panel opens on This page. Goals holds the tracks and the courses. Library holds the lists and the concept tree, so Lists sit inside Library, not inside Courses.
+
+## Today shows one suggestion
+
+The Today tab shows one suggestion, from the first rule that applies: daily items due (its Start button starts the daily session in the tab), new concepts on the open page (its button opens This page), no goal yet (its button opens Goals), else rest. Exam mode on, a failed daily read, or a daily read not yet landed shows no suggestion. Limit: exam mode hides only the suggestion; the tab itself stays. ([todaySuggestion](../extension/src/ui/panel/todayTab.tsx))
+
+## This page: one-line results, Learn the N new and Quiz me
+
+Each scan result is one line; its toggle expands the points of that concept. "Learn the N new" adds the page's new concepts to a list through the list picker, and it is unset in exam mode. "Quiz me" is scoped to the open page. ([graphView](../extension/src/ui/panel/graphView.ts), [sidepanelHandlers](../extension/src/sidepanelHandlers.ts))
+
+## Exam controls show on This page and track detail only
+
+The exam mode switch, its helper line and the import button show on the This page tab (tab id `scan`) and on the track detail screen in Goals only. The Focus button is unchanged. The exam error line stays on every tab. Reason: about 90 px of exam controls above every tab pushed the content down.
 
 ## Floating card stays fixed in the viewport and opens from pin and float
 
