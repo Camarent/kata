@@ -115,6 +115,13 @@ export async function saveModelPrice(area: StorageArea, model: string, price: Mo
   await area.set({ [MODEL_PRICES_KEY]: { ...edits, [model]: { input: price.input, output: price.output } } });
 }
 
+/** Removes one of the person's price edits, so the shipped price of the model shows again. A model with no edit is left as it is. */
+export async function removeModelPrice(area: StorageArea, model: string): Promise<void> {
+  const edits: Record<string, ModelPrice> = { ...(await loadModelPrices(area)) };
+  delete edits[model];
+  await area.set({ [MODEL_PRICES_KEY]: edits });
+}
+
 /** The monthly limit in USD, or null when none is set. A malformed or non-positive stored value reads as none. */
 export async function loadMonthLimit(area: StorageArea): Promise<number | null> {
   const stored = (await area.get(MONTH_LIMIT_KEY))[MONTH_LIMIT_KEY];
