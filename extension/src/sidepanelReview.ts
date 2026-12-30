@@ -38,9 +38,11 @@ export function reviewHandlers(deps: {
     });
     if (!isCurrent()) return reply.ok === true;
     if (!reply.ok) {
+      state.reviewFailed = true;
       state.status = { kind: "error", reason: "failed" };
       return false;
     }
+    state.reviewFailed = false;
     state.review = reply.data as ReviewRow[];
     state.tab = "review";
     return true;

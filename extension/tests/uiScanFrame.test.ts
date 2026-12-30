@@ -51,17 +51,12 @@ describe("scan tab frame and tab order", () => {
     root.remove();
   });
 
-  it("tab bar lists scan, courses, tracks, review in that order", () => {
+  it("tab bar lists scan, tracks, review in that order", () => {
     render(createElement(TabBar, { current: "scan", onTab: vi.fn() }), root);
     const order = Array.from(root.querySelectorAll(".tab"), (tab) =>
       Array.from(tab.classList).find((name) => name.startsWith("tab-")),
     );
-    expect(order).toEqual([
-      "tab-scan",
-      "tab-courses",
-      "tab-tracks",
-      "tab-review",
-    ]);
+    expect(order).toEqual(["tab-scan", "tab-tracks", "tab-review"]);
   });
 
   it("scan tab holds the Scan page button in the scan-results frame, with the empty copy before any scan", () => {
@@ -74,7 +69,7 @@ describe("scan tab frame and tab order", () => {
     const frame = root.querySelector<HTMLElement>(".scan-results");
     expect(frame).not.toBeNull();
     expect(frame?.querySelector("button.scan-page")?.textContent).toBe(TEXT_SCAN_RESULTS[1]);
-    expect(frame?.querySelector("p.empty")?.textContent).toBe(TEXT_SCAN_RESULTS[27]);
+    expect(frame?.querySelector("p.empty")?.textContent).toBe(TEXT_SCAN_RESULTS[26]);
   });
 
   it("scan tab shows the graph view once a page graph is loaded", () => {

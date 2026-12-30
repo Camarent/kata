@@ -333,6 +333,9 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       }
       if (tab === "review") {
         await handlers.onReview();
+        // The Library lists come from the core: a page change may have moved them, so they reload here.
+        await loadPanelLists(api, state);
+        draw();
         return;
       }
       state.review = null;
@@ -341,14 +344,12 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       state.settingsPage = null;
       state.examScreen = null;
       if (tab === "tracks") {
-        await reloadTracks();
-        return;
-      }
-      // The Courses tab counts come from the core: a page change may have moved them, so both lists reload.
-      if (tab === "courses") {
+        // Goals shows the courses too: the counts come from the core, so the courses and lists reload, and the course poll starts.
         await loadPanelCourses(api, state);
         startCoursePoll?.();
         await loadPanelLists(api, state);
+        await reloadTracks();
+        return;
       }
       if (tab === "scan") void matchHandlers.loadMatchQuestions();
       draw();
@@ -463,7 +464,8 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
         courses.onOpenCourse(course.id).then(
           () => {
             if (!stillShown()) return;
-            state.tab = "courses";
+            state.tab = "tracks";
+            state.trackScreen = null;
             state.examScreen = null;
             state.courseGenerate = false;
             state.listScreen = null;

@@ -359,10 +359,10 @@ describe("sub-screens have a way back", () => {
     }
   });
 
-  it("returns to the Courses list from the course page", () => {
+  it("returns to the Goals list from the course page", () => {
     const state: PanelState = {
       ...baseState(),
-      tab: "courses",
+      tab: "tracks",
       coursePage: { title: "Algebra", version: 2 },
     };
     const { handlers } = wire(state);
@@ -370,8 +370,8 @@ describe("sub-screens have a way back", () => {
     expect(state.coursePage).toBeNull();
   });
 
-  it("returns to the Courses tab from the generate-course screen", () => {
-    const state: PanelState = { ...baseState(), tab: "courses", courseGenerate: true };
+  it("returns to the Goals tab from the generate-course screen", () => {
+    const state: PanelState = { ...baseState(), tab: "tracks", courseGenerate: true };
     const { handlers } = wire(state);
     clickBack(state, handlers, '.course-generate button[type="button"]');
     expect(state.courseGenerate).toBe(false);
@@ -400,10 +400,10 @@ describe("sub-screens have a way back", () => {
     expect(api.runtime.sendMessage).not.toHaveBeenCalled();
   });
 
-  it("returns to the Courses tab from the list detail the panel mounts", () => {
+  it("returns to the Library tab from the list detail the panel mounts", () => {
     const state: PanelState = {
       ...baseState(),
-      tab: "courses",
+      tab: "review",
       listScreen: { name: "Week 1" },
     };
     const { handlers } = wire(state);

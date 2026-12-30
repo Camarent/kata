@@ -7,6 +7,7 @@ import type {
 } from "../src/messages";
 import type {
   AllowedSource,
+  ExamResult,
   Goal,
   GoalSource,
   MatchQuestion,
@@ -837,20 +838,40 @@ describe("examResult onOpenItems", () => {
         endInFlight: () => false,
       } as unknown as ExamModeWiring,
     });
-    return { api, handlers };
+    return { api, handlers, state };
   }
 
-  it("opens the first listed course that covers a wrong concept, through the open course path", () => {
-    const { api, handlers } = examHarness([
+  const examResultScreen = {
+    kind: "result" as const,
+    result: {
+      id: 7,
+      origin: "web",
+      taken_at: "2026-11-26T10:00:00Z",
+      passed: false,
+      score: 0.2,
+      status: "pending",
+      concepts: [{ concept_id: 3, correct: false, confirmed: false }],
+    } satisfies ExamResult,
+  };
+
+  it("opens the first listed course that covers a wrong concept, through the open course path", async () => {
+    const { api, handlers, state } = examHarness([
       course(4, [1]),
       course(5, [3, 9]),
       course(6, [3]),
     ]);
+    state.examScreen = { ...examResultScreen };
     handlers.examResult?.onOpenItems?.([3]);
     expect(api.runtime.sendMessage).toHaveBeenCalledWith({
       type: "panel:openCourse",
       courseId: 5,
     });
+    // The open lands on Goals with the course page: the tab is tracks and the exam result is gone.
+    await vi.waitFor(() => {
+      expect(state.tab).toBe("tracks");
+    });
+    expect(state.trackScreen).toBeNull();
+    expect(state.examScreen).toBeNull();
   });
 
   it("opens nothing when no listed course covers a wrong concept", () => {
@@ -1547,7 +1568,7 @@ describe("match merges on the scan tab", () => {
   });
 });
 
-describe("Courses tab poll", () => {
+describe("Goals tab poll", () => {
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -1579,8 +1600,21 @@ describe("Courses tab poll", () => {
       } as unknown as ExamModeWiring,
       startCoursePoll: () => poll.start(),
     });
-    await handlers.onTab("courses");
+    await handlers.onTab("tracks");
     expect(vi.getTimerCount()).toBe(1);
     poll.stop();
+  });
+});
+
+describe("track detail generate course", () => {
+  it("generating a course from a track leaves the Goals tab with the course generate page", () => {
+    const { state, handlers, draw } = trackPanel({});
+    state.trackScreen = { kind: "detail", trackId: 7 };
+    state.tab = "tracks";
+    handlers.trackDetail?.onGenerateCourse();
+    expect(state.tab).toBe("tracks");
+    expect(state.trackScreen).toBeNull();
+    expect(state.courseGenerate).toBe(true);
+    expect(draw).toHaveBeenCalled();
   });
 });

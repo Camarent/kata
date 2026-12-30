@@ -225,6 +225,8 @@ export interface PanelState {
   pendingUrl?: string;
   tab?: PanelTab;
   review?: ReviewRow[] | null;
+  /** True when the last concept tree load failed; the Library tab then shows its load-failed line. */
+  reviewFailed?: boolean;
   /** Quiz me run opened from the Review tab; null or unset when no such run is open. */
   reviewQuiz?: ReviewQuizRun | null;
   /** Sort of the review list; unset means DEFAULT_REVIEW_SORT. */

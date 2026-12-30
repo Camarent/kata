@@ -29,12 +29,11 @@ function handlers(): PanelHandlers {
   };
 }
 
-type TabName = "scan" | "courses" | "review" | "tracks" | "settings";
+type TabName = "scan" | "review" | "tracks" | "settings";
 
 /** The screen root each tab draws under the tab bar. */
 const TAB_SCREENS: Record<TabName, string> = {
   scan: ".scan-tab",
-  courses: ".courses-tab",
   review: ".review-toolbar",
   tracks: ".tracks-tab",
   settings: ".settings-tab",
@@ -45,7 +44,6 @@ const TABS = Object.keys(TAB_SCREENS) as TabName[];
 function stateFor(tab: TabName): PanelState {
   const base: PanelState = { session, status: { kind: "idle" } };
   if (tab === "scan") return { ...base, tab: "scan" };
-  if (tab === "courses") return { ...base, tab: "courses", courses: [], lists: [] };
   if (tab === "review") {
     return { ...base, tab: "review", review: [{ conceptId: 1, label: "Recursion", state: null, evidence: "" }] };
   }

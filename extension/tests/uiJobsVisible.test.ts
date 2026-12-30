@@ -64,7 +64,6 @@ function handlers(overrides: Partial<PanelHandlers> = {}): PanelHandlers {
 /** The panel tabs the jobs line must reach from every one of them. */
 const TABS: readonly PanelTab[] = [
   "scan",
-  "courses",
   "tracks",
   "review",
   "settings",
@@ -195,7 +194,8 @@ describe("background jobs line", () => {
     const state: PanelState = {
       session,
       status: { kind: "idle" },
-      tab: "courses",
+      // Library tab, not Goals: the jobs line shows only off the job's tab, and this source-add screen sits on Goals.
+      tab: "review",
       trackScreen: { kind: "source-add", trackId: 7 },
     };
     const track = trackHandlers({
@@ -220,7 +220,8 @@ describe("background jobs line", () => {
     const state: PanelState = {
       session,
       status: { kind: "idle" },
-      tab: "courses",
+      // Library tab, not Goals: the jobs line shows only off the job's tab, and this source-add screen sits on Goals.
+      tab: "review",
       trackScreen: { kind: "source-add", trackId: 7 },
       trackGoalIds: { 7: 3 },
     };
@@ -254,7 +255,8 @@ describe("background jobs line", () => {
     const state: PanelState = {
       session,
       status: { kind: "idle" },
-      tab: "courses",
+      // Library tab, not Goals: the jobs line shows only off the job's tab, and this source-add screen sits on Goals.
+      tab: "review",
       trackScreen: { kind: "source-add", trackId: 7 },
       trackGoalIds: { 7: 3 },
     };
@@ -293,7 +295,8 @@ describe("background jobs line", () => {
     const state: PanelState = {
       session,
       status: { kind: "idle" },
-      tab: "courses",
+      // Library tab, not Goals: the jobs line shows only off the job's tab, and this source-add screen sits on Goals.
+      tab: "review",
       trackScreen: { kind: "source-add", trackId: 7 },
       trackGoalIds: { 7: 3 },
     };

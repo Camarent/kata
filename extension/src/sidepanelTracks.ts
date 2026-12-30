@@ -293,7 +293,7 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
       },
       onGenerateCourse: () => {
         state.trackScreen = null;
-        state.tab = "courses";
+        state.tab = "tracks";
         openCourseGenerate();
       },
       onExamEntry: openExamEntry,

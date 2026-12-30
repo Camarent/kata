@@ -184,7 +184,7 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
   if (failure !== null && !stripShowsError) {
     screenNodes.push(el("p", failure.message, failure.status === "offline" ? "banner warn" : "banner err"));
   } else if (state.graph == null && !scanning && state.scan?.running !== true && state.status.kind === "idle") {
-    screenNodes.push(el("p", state.graphLoading === true ? SCAN_STATE_STRINGS.loadingConcepts : TEXT_SCAN_RESULTS[27], "empty"));
+    screenNodes.push(el("p", state.graphLoading === true ? SCAN_STATE_STRINGS.loadingConcepts : TEXT_SCAN_RESULTS[26], "empty"));
   }
   syncChildren(screen, screenNodes);
   // The one status slot: the scan strip while a scan has chunks, and the server-unreachable banner. It is the first child, above the Scan page button.

@@ -94,7 +94,7 @@ const courseGenerateState = (): PanelState => ({
   session,
   link,
   status: { kind: "idle" },
-  tab: "courses",
+  tab: "tracks",
   courseGenerate: true,
   lists: LISTS,
 });
@@ -103,7 +103,7 @@ const listCreateState = (): PanelState => ({
   session,
   link,
   status: { kind: "idle" },
-  tab: "courses",
+  tab: "review",
   listCreate: { name: "", error: null },
 });
 

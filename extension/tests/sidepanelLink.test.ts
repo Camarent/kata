@@ -126,7 +126,7 @@ describe("panel server link probe", () => {
     expect(root.querySelector<HTMLButtonElement>("button.quiz")?.disabled).toBe(
       true,
     );
-    await clickTab("courses");
+    await clickTab("tracks");
     const generate = [
       ...root.querySelectorAll<HTMLButtonElement>("section.courses-tab button"),
     ].find((b) => b.textContent === TEXT_COURSES_TAB[8]);
