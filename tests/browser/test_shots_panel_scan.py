@@ -59,7 +59,9 @@ SCAN_GRAPH_POINT_SELECTOR = "section.scan-results li.graph-point"
 SCAN_FAILED_CHUNK_SELECTOR = ".scan-failed-chunk"
 # The failure copy of a scan job that stored no reason: the no-engine line and the local_unreachable copy
 # (extension/src/ui/strings.ts SCAN_STATUS_COPY.noEngine and FAILURE_PENDING_COPY.local_unreachable).
-NO_ENGINE_MESSAGE = "No model available. Set up a local model or a cloud model under Cloud models in Settings."
+NO_ENGINE_MESSAGE = (
+    "No model available. Set up a local model or a cloud model under Cloud models in Settings."
+)
 SERVER_DOWN_MESSAGE = "The PC worker could not be reached."
 # The graph view text of a scanned page with no graph point: it must be absent once the graph is drawn.
 NO_GRAPH_TEXT = "Scan a page to see its concepts."
@@ -318,7 +320,13 @@ def _server_down(driver: Any, browser_name: str, page_server: str) -> Generator[
     # The session points at a loopback port with nothing listening: the link probe fails and the panel shows the server down.
     port = _closed_port()
     _open_signed_in(driver, browser_name, f"http://{LOOPBACK}:{port}")
-    wait_text(driver, "body", SERVER_DOWN_TEXT)
+    # The header shows the server state as the connection dot's label (aria-label, title), not as visible text.
+    _wait_until(
+        driver,
+        "const dot = document.querySelector('span.connind'); "
+        "return !!dot && dot.getAttribute('aria-label') === arguments[0];",
+        SERVER_DOWN_TEXT,
+    )
     yield
 
 
