@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 from browser.panel_page import force_scheme
-from tests.browser.test_panel_contrast import _luminance, _parse_css_rgb
+from tests.browser.test_panel_contrast import _luminance, parse_css_rgb
 from tests.browser.stub_core import GRAPH_CLAIM_ANSWER
 from tests.browser.test_shots_panel_scan import STUB_ROUTES_DONE, _scan_screen
 
@@ -48,7 +48,7 @@ def test_panel_scan_done_background_is_dark(
     with _scan_screen(driver, browser_name, page_server, STUB_ROUTES_DONE, GRAPH_CLAIM_ANSWER):
         observed = driver.execute_script(BODY_BACKGROUND)
     assert observed["scheme"], f"{browser_name} did not force prefers-color-scheme: dark"
-    luminance = _luminance(_parse_css_rgb(observed["background"]))
+    luminance = _luminance(parse_css_rgb(observed["background"]))
     assert luminance < DARK_LUMINANCE_MAX, (
         f"{browser_name} panel background {observed['background']} has luminance {luminance:.3f}"
     )

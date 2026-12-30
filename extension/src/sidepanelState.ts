@@ -1,4 +1,6 @@
 import type { EngineMissing } from "./engineStatus";
+import type { MonthUseLoad } from "./monthUse";
+import type { PriceEdits } from "./prices";
 import type { AnsweredByLevels } from "./answeredBy";
 import type { ListEditError } from "./ui/panel/listEdit";
 import type { ProposalEmptyReason } from "./ui/panel/examModeProposals";
@@ -252,6 +254,8 @@ export interface PanelState {
   listCreate?: { name: string; error: ListEditError } | null;
   /** Server link and unsynced count; when set, the connection detail shows under the header. */
   link?: ConnectionDetailProps;
+  /** The month rows with their prices and limit, for the header month use; null or unset shows none (failed read, older server, exam mode). */
+  monthUse?: MonthUseLoad | null;
   /** Focus mode end time (epoch ms) as stored; null or unset means focus is off. */
   focusEnds?: number | null;
   /** Marks waiting in the offline queue; non-null means the Not synced marks screen. */
@@ -312,4 +316,6 @@ export interface SettingsView {
   jokesEnabled: boolean;
   jokeIntervalHours: number;
   theme: ThemeChoice;
+  /** The settings page's use group: the monthly limit in USD (null: none), the edited prices and the automatic parts. */
+  usage?: { limitUsd: number | null; prices: PriceEdits; rescanAutoParts: number };
 }
