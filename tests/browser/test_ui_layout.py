@@ -4,7 +4,7 @@ Runs once per browser (browser_name param, see conftest.py). The panel is opened
 the first view with no session. The window is resized to the panel width and to a narrow width; the
 page must not scroll sideways at either. Every visible
 button and link must measure at least 36px by 36px (the touch target size in panelCss.ts), on the sign-in view
-and on the signed-in tabs (scan, courses, settings). The sign-in form must sit inside the viewport horizontally.
+and on the signed-in tabs (scan, tracks, settings). The sign-in form must sit inside the viewport horizontally.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ MIN_TARGET_PX = 36
 # Settings is not a tab: the panel header button opens it.
 SIGNIN_VIEW = "signin"
 SETTINGS_VIEW = "settings"
-SIGNED_IN_TABS = ["scan", "courses", SETTINGS_VIEW]
+SIGNED_IN_TABS = ["scan", "tracks", SETTINGS_VIEW]
 TARGET_VIEWS = [SIGNIN_VIEW, *SIGNED_IN_TABS]
 TAB_BAR_SELECTOR = "nav.tabs"
 TAB_SELECTOR = "nav.tabs wa-tab.tab-{name}"

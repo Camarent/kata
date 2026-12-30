@@ -177,7 +177,7 @@ def _panel_flow(driver: Any, browser_name: str, width: int, height: int) -> None
         driver.get(panel_url(browser_name))
         wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
         wait.until(_present("nav.tabs"))
-        _click(driver, "nav.tabs wa-tab.tab-courses")
+        _click(driver, "nav.tabs wa-tab.tab-tracks")
         wait.until(_present(".sort-row .sort-key"))
         # Name, Z to A: the rendered titles come back in inverse title order.
         state = _sort(driver, wait, SORT_NAME, SORT_ORDER)
@@ -185,12 +185,7 @@ def _panel_flow(driver: Any, browser_name: str, width: int, height: int) -> None
         wait.until(
             lambda d: d.execute_script(COURSE_TITLES_SCRIPT) == sorted(COURSE_TITLES, reverse=True)
         )
-        wait.until(_present("section.lists-section button.list-title"))
-        _click(driver, "section.lists-section button.list-title")
-        wait.until(_present("ul.concepts li.concept"))
-        _click(driver, "ul.concepts li.concept:nth-child(2) .remove")
-        wait.until(lambda _: REMOVED_LINE in received)
-        # The review tab sorts the concepts: Name, then Topic, both Z to A; then each state button marks the concept.
+        # The Library tab (review) sorts the concepts first: an open list would hide the sort row, so lists come after.
         _click(driver, PANEL_TAB_SELECTOR)
         wait.until(_present(".sort-row .sort-key"))
         _sort(driver, wait, SORT_NAME, SORT_ORDER)
@@ -200,6 +195,12 @@ def _panel_flow(driver: Any, browser_name: str, width: int, height: int) -> None
             wait.until(_present(PANEL_STATE_SELECTOR.format(state=state_name)))
             _click(driver, PANEL_STATE_SELECTOR.format(state=state_name))
             wait.until(lambda _, n=index: received.count(MARK_PATH) == n)
+        # Then the list on the same Library tab: its title opens the list, one concept is removed.
+        wait.until(_present("section.lists-section button.list-title"))
+        _click(driver, "section.lists-section button.list-title")
+        wait.until(_present("ul.concepts li.concept"))
+        _click(driver, "ul.concepts li.concept:nth-child(2) .remove")
+        wait.until(lambda _: REMOVED_LINE in received)
     assert REMOVED_LINE in received
     assert _mark_states(bodies, received) == STATE_ORDER
 

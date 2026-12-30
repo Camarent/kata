@@ -26,8 +26,8 @@ EDGE_GAP_PX = 8
 # Window size includes browser chrome, so the requested width is only approximate: fit_viewport
 # resizes by the difference until innerWidth matches. Tries are capped so a stuck browser fails.
 VIEWPORT_FIT_TRIES = 5
-# Tab names in tab bar order (extension/src/ui/panel/TabBar.tsx TABS); each wa-tab has the class tab-<name>.
-TAB_NAMES = ["scan", "review", "courses", "tracks"]
+# Tab names (extension/src/ui/panel/TabBar.tsx TABS: Today, This page, Goals, Library); each wa-tab has the class tab-<name>.
+TAB_NAMES = ["scan", "review", "today", "tracks"]
 # Settings has no tab: the panel header button opens it and the tab bar leaves the screen.
 SETTINGS_BUTTON_SELECTOR = ".panel-head wa-button.open-settings"
 TAB_BAR_SELECTOR = "nav.tabs"

@@ -28,7 +28,7 @@ MAX_TAB_PRESSES = 200
 
 SIGNIN_VIEW = "signin"
 SETTINGS_VIEW = "settings"
-SIGNED_IN_TABS = ["scan", "courses", SETTINGS_VIEW]
+SIGNED_IN_TABS = ["scan", "tracks", SETTINGS_VIEW]
 VIEWS = [SIGNIN_VIEW, *SIGNED_IN_TABS]
 TAB_BAR_SELECTOR = "nav.tabs"
 TAB_SELECTOR = "nav.tabs wa-tab.tab-{name}"
@@ -186,7 +186,9 @@ def control_reacted(driver: Any, url_before: str, handles_before: int) -> bool:
     wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
     try:
         wait.until(
-            lambda d: d.execute_script(REACTED_JS, url_before) or len(d.window_handles) > handles_before
+            lambda d: (
+                d.execute_script(REACTED_JS, url_before) or len(d.window_handles) > handles_before
+            )
         )
     except timeout:
         return False
