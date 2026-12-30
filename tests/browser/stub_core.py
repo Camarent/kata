@@ -144,14 +144,24 @@ def scan_job_routes(
     return routes
 
 
+# The marks reads of the stored page rows (extension/src/sidepanelRows.ts readPageStates): no concept marks
+# and no stored page blocks, so every row reads New with no definition line. A 404 here fails the whole row
+# load and the graph never draws, so the graph routes answer these too.
+MARKS_ROUTES: dict[str, Any] = {
+    "/concepts/marks": [],
+    "/scan/marks": {"area": "", "area_id": 0, "blocks": [], "topic": "", "topic_id": 0},
+}
+
+
 def graph_routes(
     topics: list[Any],
     page: Mapping[str, Any],
     concept_id: int,
     concept: Mapping[str, Any],
 ) -> dict[str, Any]:
-    """Routes for the three graph reads: the topic tree, one page by key and one concept by id."""
+    """Routes for the stored graph reads: the topic tree, one page by key, one concept by id, and the two marks reads the row load needs."""
     return {
+        **MARKS_ROUTES,
         "/v1/graph/topics": topics,
         "/v1/graph/pages": dict(page),
         f"/v1/graph/concepts/{concept_id}": dict(concept),

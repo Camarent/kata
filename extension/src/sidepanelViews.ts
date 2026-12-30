@@ -10,6 +10,7 @@ import type { PanelState, PanelStatus, ScanFailure } from "./sidepanelState";
 import { SCAN_EXTRACT_WINDOW } from "./conceptScan";
 import type { GraphPageOut, GraphTopicOut } from "./coreClient";
 import { renderGraphView, type GraphViewData } from "./ui/panel/graphView";
+import { renderReviewQuiz } from "./sidepanelReviewView";
 import { CLOUD_LEVELS } from "./cloudSetups";
 import { answeredByText } from "./ui/answeredByStrings";
 import { MatchSection } from "./ui/panel/matchQuestion";
@@ -95,6 +96,7 @@ function graphViewDataOf(state: PanelState, page: GraphPageOut, handlers: PanelH
     })),
     points: page.points,
     mentions: page.mentions,
+    listActions: state.examMode === true || handlers.pickList === undefined ? undefined : { pickList: handlers.pickList },
     conceptStates: state.conceptStates,
     definitions: state.definitions,
     sort: state.graphSort ?? "relevance",
@@ -106,6 +108,8 @@ function graphViewDataOf(state: PanelState, page: GraphPageOut, handlers: PanelH
 
 /** Sort keys the graph rows cannot offer: a row has no date of its add or view, so only relevance, name and topic sort. */
 const GRAPH_HIDDEN_SORT_KEYS: readonly SortKey[] = ["added", "viewed"];
+
+const TEXT_SCAN_QUIZ = "Quiz me";
 
 /** Runs one match handler call. A rejection is caught here: the handler shows its own message and the rows stay as they are. */
 function settledMatchCall(call: () => void | Promise<void>): void {
@@ -149,6 +153,11 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
   const screen = keptElement("scan-results", () => el("section", undefined, "scan-results"));
   const toolbar = el("div", undefined, "scan-toolbar");
   toolbar.append(button(TEXT_SCAN_RESULTS[1], () => void handlers.onScan(), "primary scan-page", serverDown));
+  // Quiz me is a list action too: exam mode shows none of them.
+  if (state.examMode !== true && handlers.onScanQuiz !== undefined) {
+    const onScanQuiz = handlers.onScanQuiz;
+    toolbar.append(button(TEXT_SCAN_QUIZ, () => void onScanQuiz(), "scan-quiz", serverDown));
+  }
   const sortRow = el("div", undefined, "sort-row");
   sortRow.append(
     renderSortControl({
@@ -162,7 +171,10 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
   const screenNodes: HTMLElement[] = [toolbar];
   if (serverDown) screenNodes.push(el("span", SCAN_STATUS_COPY.scanPageDisabledHint, "scan-page-hint"));
   // A loaded page graph stays on the tab under a failed scan's banner.
-  if (state.graph != null) {
+  // The Quiz me run replaces the rows on this tab until Stop closes it.
+  if (state.reviewQuiz != null && handlers.quizRun !== undefined) {
+    screenNodes.push(renderReviewQuiz(state.reviewQuiz, handlers.quizRun));
+  } else if (state.graph != null) {
     const graphHost = keptElement("scan-graph", () => el("div", undefined, "scan-graph"));
     screenNodes.push(renderGraphView(graphViewDataOf(state, state.graph, handlers), graphHost));
   }

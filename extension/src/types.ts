@@ -35,6 +35,7 @@ import type { TrackCreateHandlers } from "./ui/panel/trackCreate";
 import type { SourceAddHandlers } from "./ui/panel/sourceAdd";
 import type { SourceConfirmHandlers } from "./ui/panel/sourceConfirm";
 import type { QuizRunActions } from "./ui/panel/quizRun";
+import type { GraphListActions } from "./ui/panel/graphView";
 
 /** Handlers of the Allowed sources add form; `add` sends the trimmed address and reports the outcome in state. */
 export type QuizSourceAddHandlers = {
@@ -86,6 +87,10 @@ export interface PanelHandlers {
   onFocusToggle?: () => void | Promise<void>;
   /** Sends a Report wrong from the panel graph view to the core; unset when no client is open. */
   onReportWrong?: ReportSend | undefined;
+  /** Opens the list picker for concepts in a graph row or the Learn the N new button; unset when no client is open. */
+  pickList?: GraphListActions["pickList"];
+  /** This page's Quiz me: loads the mini quiz for the open page and draws its run on This page. */
+  onScanQuiz?: () => Promise<void>;
   /** Undoes one concept merge shown on the scan tab; unset when no client is open. */
   onUndoMerge?: (mergeId: number) => void | Promise<void>;
   /** Loads the open match questions and their merge rows for the Scan tab; signed out does nothing. */

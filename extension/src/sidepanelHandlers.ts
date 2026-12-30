@@ -6,7 +6,9 @@
  * helper and exam-mode wiring.
  */
 
-import type { ModelhostRequest, ModelhostResult, PanelMessage, ReviewState } from "./messages";
+import type { ModelhostRequest, ModelhostResult, PanelMessage, RuntimeLike, ReviewState } from "./messages";
+import { openListPicker } from "./overlayBlockMenu";
+import { isScanPageInfo } from "./sidepanelRows";
 import type { PanelState, QuizSourceAddState, QuizSourceNotice } from "./sidepanelState";
 import { CoreHttpError } from "./coreClientErrors";
 import { loadMiniQuiz } from "./sidepanelMiniQuiz";
@@ -103,6 +105,31 @@ export function clearPanelSession(state: PanelState): void {
 /** One queue row: a queued mark keeps no name, so its kind and id label it; it is not synced yet. */
 function queuedMarkView(mark: QueuedMark): QueuedMarkView {
   return { label: `${mark.kind} ${mark.id}`, state: mark.state, time: "", synced: false };
+}
+
+/**
+ * The runtime the list picker sends through: the panel's sendMessage, and a successful panel:addToList reports its
+ * list name to onAdded. The picker reads no messages, so its listener is a no-op.
+ */
+function pickListRuntime(api: PanelChromeLike, onAdded: (listName: string) => void): RuntimeLike {
+  return {
+    onMessage: { addListener: () => undefined },
+    sendMessage: async (message: PanelMessage) => {
+      const reply = await api.runtime.sendMessage(message);
+      if (message.type === "panel:addToList" && reply.ok) onAdded(message.listName);
+      return reply;
+    },
+  };
+}
+
+/** The open page's URL from the background's scan page read; null when the read fails or names no page. */
+async function openPageUrl(api: PanelChromeLike): Promise<string | null> {
+  try {
+    const reply = await api.runtime.sendMessage({ type: "panel:scanPage" });
+    return reply.ok && isScanPageInfo(reply.data) ? reply.data.url : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Builds every handler the side panel renders with; the closures share deps.state and redraw with deps.draw. */
@@ -475,6 +502,22 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     async onReviewQuiz() {
       await loadMiniQuiz(state, send, draw);
     },
+
+    // Quiz me on This page loads the mini quiz for the open page and draws its run there; Retry keeps the page scope.
+    async onScanQuiz() {
+      const pageUrl = await openPageUrl(api);
+      if (pageUrl === null) {
+        // No open page to scope the quiz: the error banner replaces the run, so Retry cannot open a scopeless quiz over the rows.
+        state.status = { kind: "error", reason: "failed" };
+        draw();
+        return;
+      }
+      await loadMiniQuiz(state, send, draw, { kind: "page", pageUrl });
+    },
+
+    // Add to list rows and Learn the N new: the list picker sends panel:addToList through the panel's runtime.
+    pickList: (body, conceptIds, close, onAdded) =>
+      openListPicker(body.ownerDocument, pickListRuntime(api, onAdded), body, conceptIds, close),
 
     async onSetConcept(conceptId: number, conceptState: ReviewState) {
       const reply = await api.runtime.sendMessage({

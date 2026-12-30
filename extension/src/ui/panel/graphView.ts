@@ -1,5 +1,5 @@
 import { Fragment, h, type JSX } from "preact";
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 import { mountPreact } from "../jsx/mount";
 import type { GraphConceptOut, GraphTopicOut } from "../../coreClient";
 import type { Schemas } from "../../generated/coreApi";
@@ -19,12 +19,28 @@ const TEXT_SHOW = "Show";
 const TEXT_HIDE = "Hide";
 const TEXT_MORE = "More";
 const TEXT_LOADING = "Loading the concept…";
+const TEXT_ADD_LIST = "Add to list";
 const TEXT_READ_FAILED = "Could not load this concept. Collapse and open it again to retry.";
 const CORE_PRIORITY = "core";
 const STATE_RANK: Record<ReviewState, number> = { new: 0, learning: 1, known: 2 };
 
+/**
+ * Opens the list picker in `body` for `conceptIds`. A pick adds them to the list and calls `onAdded` with the list
+ * name, then `close`; Cancel calls `close` only.
+ */
+export interface GraphListActions {
+  pickList: (
+    body: HTMLElement,
+    conceptIds: number[],
+    close: () => void,
+    onAdded: (listName: string) => void,
+  ) => void;
+}
+
 /** The graph the view shows: the topic tree, the concepts with their contexts, the page's points and the mentions. */
 export interface GraphViewData {
+  /** The counts line, Add to list on each row and Learn the N new; unset in exam mode, which shows none of them. */
+  listActions?: GraphListActions | undefined;
   topics: GraphTopicOut[];
   /** The page's concepts; a row reads its points on first expand through readConcept. */
   concepts: GraphConceptOut[];
@@ -105,6 +121,15 @@ function renderPoint(point: GraphPointOut): JSX.Element {
 function ConceptRow({ concept, view }: { concept: GraphConceptOut; view: GraphViewData }): JSX.Element {
   const [open, setOpen] = useState(false);
   const [detail, setDetail] = useState<ConceptDetail>({ kind: "unread" });
+  const [picking, setPicking] = useState(false);
+  const pickerRef = useRef<HTMLDivElement>(null);
+  const listActions = view.listActions;
+  const addToList = (): void => {
+    const body = pickerRef.current;
+    if (listActions === undefined || body === null) return;
+    setPicking(true);
+    listActions.pickList(body, [concept.id], () => setPicking(false), () => undefined);
+  };
   const state = stateOf(view.conceptStates, concept.id);
   const toggle = (): void => {
     const next = !open;
@@ -127,11 +152,17 @@ function ConceptRow({ concept, view }: { concept: GraphConceptOut; view: GraphVi
     { class: "graph-concept" },
     h("span", { class: "graph-state", role: "img", "data-state": state, "aria-label": STATE_LABEL[state] }),
     h("span", { class: "nm" }, concept.name),
+    listActions === undefined
+      ? null
+      : h("button", { type: "button", class: "graph-add-list", onClick: addToList }, TEXT_ADD_LIST),
     h(
       "button",
       { type: "button", class: "graph-toggle", "aria-expanded": open ? "true" : "false", onClick: toggle },
       open ? TEXT_HIDE : TEXT_SHOW,
     ),
+    listActions === undefined
+      ? null
+      : h("div", { class: "graph-picker", ref: pickerRef, hidden: !picking }),
     open
       ? h(
           "div",
@@ -200,7 +231,23 @@ function topicConceptIds(topics: GraphTopicOut[]): Set<number> {
   return ids;
 }
 
+/** The list picker's outcome line after Learn the N new: the list the concepts went to. */
+interface LearnAdded {
+  listName: string;
+  count: number;
+}
+
+/** Counts the page's concepts by mark state; a concept with no mark is New. */
+function countStates(concepts: GraphConceptOut[], states: GraphViewData["conceptStates"]): Record<ReviewState, number> {
+  const counts: Record<ReviewState, number> = { new: 0, learning: 0, known: 0 };
+  for (const concept of concepts) counts[stateOf(states, concept.id)] += 1;
+  return counts;
+}
+
 function GraphView(view: GraphViewData): JSX.Element {
+  const [learning, setLearning] = useState(false);
+  const [added, setAdded] = useState<LearnAdded | null>(null);
+  const learnPickerRef = useRef<HTMLDivElement>(null);
   if (
     view.topics.length === 0 &&
     view.concepts.length === 0 &&
@@ -213,9 +260,49 @@ function GraphView(view: GraphViewData): JSX.Element {
   const byTopic = view.sort === "topic";
   const inTopic = topicConceptIds(view.topics);
   const orphans = view.concepts.filter((concept) => !inTopic.has(concept.id));
+  const { listActions } = view;
+  const counts = countStates(view.concepts, view.conceptStates);
+  const newIds = view.concepts
+    .filter((concept) => stateOf(view.conceptStates, concept.id) === "new")
+    .map((concept) => concept.id);
+  const learnNew = (): void => {
+    const body = learnPickerRef.current;
+    if (listActions === undefined || body === null) return;
+    setLearning(true);
+    listActions.pickList(
+      body,
+      newIds,
+      () => setLearning(false),
+      (listName) => setAdded({ listName, count: newIds.length }),
+    );
+  };
+  const countsLine =
+    listActions === undefined
+      ? null
+      : h(
+          Fragment,
+          null,
+          h(
+            "p",
+            { class: "graph-counts" },
+            `${view.concepts.length} concepts: ${counts.new} new, ${counts.learning} learning, ${counts.known} known`,
+          ),
+          newIds.length === 0
+            ? null
+            : h("button", { type: "button", class: "graph-learn", onClick: learnNew }, `Learn the ${newIds.length} new`),
+          h("div", { class: "graph-picker", ref: learnPickerRef, hidden: !learning }),
+          added === null
+            ? null
+            : h(
+                "p",
+                { class: "note graph-added" },
+                `Added ${added.count} concepts to ${added.listName}. The course is made under Goals.`,
+              ),
+        );
   return h(
     Fragment,
     null,
+    countsLine,
     byTopic
       ? [
           view.topics.map((topic) => renderTopic(topic, conceptsById, view)),
