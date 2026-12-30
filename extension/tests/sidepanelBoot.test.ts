@@ -26,6 +26,7 @@ import { SETTINGS_KEYS } from "../src/settingsStore";
 import { KEEPALIVE_PORT_NAME } from "../src/config";
 import type { PanelHandlers, PanelState } from "../src/sidepanel";
 import type { StorageArea } from "../src/tokenStore";
+import { MONTH_LIMIT_KEY } from "../src/prices";
 import {
   COURSE_VERSION_LABEL,
   PIN_TEXT,
@@ -2569,5 +2570,50 @@ describe("bootPanel Tracks tab and settings home", () => {
     clickHost(root.querySelector("section.quiz-run wa-button.stop"));
     expect(root.querySelector("section.track-detail")).not.toBeNull();
     expect(root.querySelector("section.quiz-run")).toBeNull();
+  });
+});
+
+describe("header month use in the boot", () => {
+  const signedInStore = { baseUrl: "http://localhost:8000", token: "t" };
+  let root: HTMLElement | null = null;
+
+  afterEach(() => {
+    root?.remove();
+    root = null;
+  });
+
+  function mountPoint(): HTMLElement {
+    root = document.createElement("main");
+    root.id = "panel";
+    document.body.append(root);
+    return root;
+  }
+
+  /** A signed-in panel whose background answers the month rows and the exam mode state. */
+  function monthChrome(examOn: boolean) {
+    const { api } = fakeChrome({ ok: true }, signedInStore);
+    const sendMessage = vi.fn(async (message: PanelMessage): Promise<PanelReply> => {
+      if (message.type === "panel:examMode:state") return { ok: true, data: examOn ? { sessionId: "s" } : null };
+      return { ok: true, data: [] };
+    });
+    api.runtime.sendMessage = sendMessage;
+    const listeners: Array<(changes: Record<string, unknown>) => void> = [];
+    api.storage.onChanged = { addListener: (listener) => listeners.push(listener) };
+    return { api, sendMessage, listeners };
+  }
+
+  it("reloads when the limit changes", async () => {
+    const { api, sendMessage, listeners } = monthChrome(false);
+    await bootPanel(mountPoint(), api);
+    const monthReads = () => sendMessage.mock.calls.filter(([m]) => m.type === "panel:monthUsage").length;
+    const before = monthReads();
+    for (const listener of listeners) listener({ [MONTH_LIMIT_KEY]: 10 });
+    await vi.waitFor(() => expect(monthReads()).toBe(before + 1));
+  });
+
+  it("exam mode asks nothing", async () => {
+    const { api, sendMessage } = monthChrome(true);
+    await bootPanel(mountPoint(), api);
+    expect(sendMessage.mock.calls.some(([m]) => m.type === "panel:monthUsage")).toBe(false);
   });
 });

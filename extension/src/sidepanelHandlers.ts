@@ -386,7 +386,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
         if (page === "allowlist") await loadAllowlist();
         return;
       }
-      if (page === "connection" || page === "sites" || page === "jokes" || page === "appearance") {
+      if (page === "connection" || page === "sites" || page === "jokes" || page === "appearance" || page === "usage") {
         await settingsPages?.open(page);
       }
     },

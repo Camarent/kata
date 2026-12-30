@@ -12,6 +12,9 @@ export const HEADER_CSS = `
 .panel-head .connind { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline: var(--space-1); }
 /* Header buttons keep a narrow side padding, so the Focus mode and Settings buttons leave room for the status text. */
 .panel-head wa-button::part(base) { padding-inline: var(--space-1-5); }
+/* The month use sits after the status text; over the limit it takes the theme warning colour. */
+.panel-head .month-use { font-size: var(--font-size-small); white-space: nowrap; padding-inline: var(--space-1); }
+.panel-head .month-use.over { color: var(--color-warning); font-weight: 600; }
 /* At 360 px and below the Focus button, exam switch and Settings do not fit one row: wrap so Settings stays in the panel. */
 @media (max-width: 360px) { .panel-head { flex-wrap: wrap; } }
 .panel-head wa-button.open-settings::part(base) { min-height: 36px; font-size: var(--font-size-small); border-radius: var(--radius); }

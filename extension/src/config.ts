@@ -103,5 +103,8 @@ export const LOCAL_CALL_CONCURRENCY_DEFAULT = 3;
 /** Most local model calls the relay answers at once, whatever the setting says. */
 export const LOCAL_CALL_CONCURRENCY_CAP = 4;
 
+/** Most cloud model calls the relay runs at once across all its lanes; the rest wait in order. */
+export const CLOUD_CALL_CONCURRENCY = 4;
+
 /** Reply error of a scan the user stopped. */
 export const SCAN_CANCELLED = "scan cancelled";

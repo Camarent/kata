@@ -7,7 +7,9 @@ import type { ChromeLike } from "./messages";
 import { OfflineQueue } from "./offlineQueue";
 import type { ExamModeFlag } from "./examMode";
 import { validateServerUrl } from "./serverUrl";
+import { clearLastScanUse } from "./scanUsage";
 import type { ScannedPageStore } from "./scannedPages";
+import type { ScanStateStore } from "./scanStateStore";
 import type { StorageArea, TokenStore } from "./tokenStore";
 
 /** What the sign-in and sign-out calls need from the backend. */
@@ -21,10 +23,12 @@ export interface SignInDeps {
   area: StorageArea;
   /** The exam-mode flag belongs to the old session too; cleared with the marks. */
   examFlag: ExamModeFlag;
-  /** A rescan armed for the old session must stop when the session ends. */
-  stopRescan(): void;
+  /** Ends the old session: its rescan stops, its running scans abort, and their later writes are dropped. */
+  endScanSession(): void;
   /** The scanned pages belong to the old session too; emptied with the marks. */
   scannedPages: ScannedPageStore;
+  /** The stored scan state belongs to the old session too; emptied with the marks. */
+  scanState: ScanStateStore;
 }
 
 /** The sign-in methods of the Backend, built over the shared deps. */
@@ -39,14 +43,17 @@ export function createSignInBackend({
   fetchImpl,
   area,
   examFlag,
-  stopRescan,
+  endScanSession,
   scannedPages,
+  scanState,
 }: SignInDeps): SignInBackend {
-  /** Pending marks, the exam flag and the scanned pages are kept per server and account: drop them with the old session. */
+  /** Pending marks, the exam flag, the scanned pages, the scan state and the last scan's use are kept per server and account: drop them with the old session. */
   const clearLocalState = async (): Promise<void> => {
     await OfflineQueue.clear(area);
     await examFlag.clear();
     await scannedPages.clear();
+    await scanState.clear();
+    await clearLastScanUse(area);
   };
 
   return {
@@ -73,7 +80,7 @@ export function createSignInBackend({
     },
 
     async disconnect() {
-      stopRescan();
+      endScanSession();
       await tokens.clearSession();
       await tokens.clearOidcTokens();
       await clearLocalState();

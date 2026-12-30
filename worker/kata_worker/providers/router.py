@@ -26,11 +26,14 @@ from kata_worker.core_client import CoreClient
 from kata_worker.providers.base import (
     PROVIDER_UNAVAILABLE,
     TASK_CLASSES,
+    Completion,
+    CountedProvider,
     ImageInput,
     ProviderAttempt,
     ProviderError,
     ProviderUnreachable,
     Provider,
+    TokenUsage,
     VisionProvider,
     require_vision,
     with_temperature,
@@ -68,10 +71,14 @@ class RouteExhausted(ProviderError):
 
 @dataclass(frozen=True)
 class Routed:
-    """A reply and the engine that answered it: "local" or "cloud"."""
+    """A reply and the engine that answered it: "local" or "cloud".
+
+    `usage` is the usage the engine reported; None when the provider reports none.
+    """
 
     reply: str
     engine: str
+    usage: TokenUsage | None = None
 
 
 _PROVIDER_REASONS: frozenset[str] = frozenset(get_args(ProviderReason))
@@ -127,11 +134,14 @@ class Router:
     ) -> Routed:
         """Call the chain target of the task class; `skip_local` sends the call to the cloud target instead."""
         temperature = self._temperatures.get(task_class)
-        return self._call(
-            task_class,
-            lambda provider: with_temperature(provider.complete, temperature, system, user),
-            skip_local=skip_local,
-        )
+
+        def call(provider: Provider) -> Completion:
+            if isinstance(provider, CountedProvider):
+                return with_temperature(provider.complete_counted, temperature, system, user)
+            text = with_temperature(provider.complete, temperature, system, user)
+            return Completion(text=text, usage=None)
+
+        return self._call(task_class, call, skip_local=skip_local)
 
     def route_vision(
         self,
@@ -146,10 +156,8 @@ class Router:
         temperature = self._temperatures.get(task_class)
         return self._call(
             task_class,
-            lambda provider: (
-                with_temperature(
-                    require_vision(provider).complete_vision, temperature, system, user, images
-                ).text
+            lambda provider: with_temperature(
+                require_vision(provider).complete_vision, temperature, system, user, images
             ),
             needs_vision=True,
             skip_local=skip_local,
@@ -158,7 +166,7 @@ class Router:
     def _call(
         self,
         task_class: str,
-        call: Callable[[Provider], str],
+        call: Callable[[Provider], Completion],
         *,
         needs_vision: bool = False,
         skip_local: bool = False,
@@ -184,7 +192,7 @@ class Router:
             )
         with current_task_class(task_class):
             try:
-                reply = call(provider)
+                completion = call(provider)
             except ProviderError as exc:
                 kind = type(exc).__name__
                 self._log(f"route {task_class}: {target} failed: {kind} ({exc.code})")
@@ -201,7 +209,7 @@ class Router:
                     ),
                 ) from exc
         self._log(f"route {task_class}: answered by {target}")
-        return Routed(reply=reply, engine=target)
+        return Routed(reply=completion.text, engine=target, usage=completion.usage)
 
 
 def _targets_from_chains(cfg: Config) -> dict[str, str]:

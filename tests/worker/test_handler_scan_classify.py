@@ -33,10 +33,13 @@ class FakeClient:
     """Records the calls a handler makes on the core client."""
 
     outputs: list[tuple[int, dict[str, Any]]] = field(default_factory=list)
+    usages: list[tuple[int, Any]] = field(default_factory=list)
     failed: list[int] = field(default_factory=list)
 
     def output(self, job_id: int, obj: dict[str, Any]) -> None:
-        self.outputs.append((job_id, obj))
+        """Record the output without its `usage`, which goes to `usages`."""
+        self.usages.append((job_id, obj.get("usage")))
+        self.outputs.append((job_id, {key: value for key, value in obj.items() if key != "usage"}))
 
     def fail(
         self, job_id: int, error: str | None = None, detail: list[dict[str, str]] | None = None
@@ -60,6 +63,17 @@ def test_registry_discovers_scan_classify_handler() -> None:
     assert load_handlers()[scan_handler.KIND] is scan_handler.handle
     assert scan_handler.KIND == "scan.classify"
     assert scan_handler.SCAN_CLASS == "scan_classify"
+
+
+def test_output_posts_usage_row_per_call_with_no_reported_tokens() -> None:
+    local = FakeProvider(name="local", script=[CLASSIFICATION_LINES])
+    client = FakeClient()
+
+    scan_handler.handle(_job(), fake_router({"local": local}), cast(CoreClient, client))
+
+    assert client.usages == [
+        (11, [{"model": "", "calls": 1, "input_tokens": 0, "output_tokens": 0}])
+    ]
 
 
 def test_success_posts_classification_as_output_and_sends_scan_prompt() -> None:

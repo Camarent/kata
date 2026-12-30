@@ -5,6 +5,7 @@ Each test gets its own migrated scratch database. Every route takes the user id 
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 import psycopg
@@ -242,10 +243,11 @@ def test_owner_private_quote_is_not_stored_in_a_question_another_user_reads(
         refresh_vector(conn, ana_id, embedder, canonical)
         refresh_vector(conn, ana_id, embedder, other)
 
-        def echoing(first: MatchSide, second: MatchSide) -> Judged:
+        def echoing(first: MatchSide, candidates: Sequence[MatchSide]) -> Judged:
             """An unsure judge that repeats the quotes it was shown; the reason is stored as the question quote."""
-            reply = (
-                f"ANSWER: same | confidence: low | reason: one concept {first.quote} {second.quote}"
+            reply = "\n".join(
+                f"ANSWER: {number} | same | confidence: low | reason: one concept {first.quote} {side.quote}"
+                for number, side in enumerate(candidates, start=1)
             )
             return Judged(reply, "fake-engine")
 

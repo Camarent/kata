@@ -10,6 +10,7 @@ import base64
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -49,10 +50,20 @@ RELAY_TARGET = "local"
 RELAY_NEXT_PATH = "/relay/next"
 RELAY_POLL_SECONDS = 0.05
 RELAY_FAILURE_REASON = "model_error"
-# The scan.match judge's task class (kata_worker.handlers.scan_match MATCH_CLASS) and the one reply every
-# judge call gets: the pair is new, so no merge or match question is applied and the job still ends done.
+# The scan.match judge's task class (kata_worker.handlers.scan_match MATCH_CLASS). Every judge call gets one
+# numbered reply line per candidate of its request: the pairs are new, so no merge or match question is
+# applied and the job still ends done.
 MATCH_TASK_CLASS = "scan_match"
-MATCH_JUDGE_REPLY = "ANSWER: new | confidence: high | reason: two different concepts."
+MATCH_CANDIDATE_NUMBER = re.compile(r"^Candidate (\d+): ", re.MULTILINE)
+MATCH_JUDGE_LINE = "ANSWER: {number} | new | confidence: high | reason: two different concepts."
+
+
+def match_judge_reply(user: str) -> str:
+    """One `ANSWER: <number> | ...` line for each `Candidate <number>:` header of a judge request."""
+    return "\n".join(
+        MATCH_JUDGE_LINE.format(number=number) for number in MATCH_CANDIDATE_NUMBER.findall(user)
+    )
+
 
 for _path in (str(WORKER_DIR), str(TESTS_DIR)):
     if _path not in sys.path:
@@ -231,7 +242,7 @@ def _answer_relay_calls(
             # candidates each match job judges depends on the scan, so judge calls must never consume
             # the scripted replies queued for the jobs in order.
             entry = (
-                MATCH_JUDGE_REPLY
+                match_judge_reply(str(body.get("user", "")))
                 if body.get("task_class") == MATCH_TASK_CLASS
                 else fake_model.next_entry()
             )

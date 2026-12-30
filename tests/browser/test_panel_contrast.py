@@ -80,7 +80,7 @@ def contrast_ratio(first: tuple[float, float, float], second: tuple[float, float
     return (lighter + 0.05) / (darker + 0.05)
 
 
-def _parse_css_rgb(css: str) -> tuple[float, float, float]:
+def parse_css_rgb(css: str) -> tuple[float, float, float]:
     """The rgb channels of a computed colour string such as 'rgb(1, 2, 3)' or 'rgba(1, 2, 3, 1)'."""
     parts = [float(part) for part in css[css.index("(") + 1 : -1].split(",")]
     return parts[0], parts[1], parts[2]
@@ -134,7 +134,7 @@ def test_panel_signin_theme_contrast(browser_name: str, color_scheme: str, drive
         assert elements, f"no element matches {name}"
         for element in elements:
             ratio = contrast_ratio(
-                _parse_css_rgb(element["text"]), _parse_css_rgb(element["background"])
+                parse_css_rgb(element["text"]), parse_css_rgb(element["background"])
             )
             if ratio < MIN_RATIO:
                 failures.append(

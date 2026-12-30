@@ -127,12 +127,16 @@ def _attempt_detail(attempt: ProviderAttempt) -> dict[str, str]:
 
 @dataclass(frozen=True)
 class TokenUsage:
-    """Token counts the backend reported for one call; cache counts are 0 when not reported."""
+    """Token counts the backend reported for one call; cache counts are 0 when not reported.
+
+    `model` is the model name the backend reports; "" when none is given.
+    """
 
     input_tokens: int = 0
     output_tokens: int = 0
     cache_creation_input_tokens: int = 0
     cache_read_input_tokens: int = 0
+    model: str = ""
 
 
 @dataclass(frozen=True)
@@ -189,6 +193,15 @@ class VisionProvider(Protocol):
         user: str,
         images: Sequence[ImageInput],
         temperature: float | None = None,
+    ) -> Completion: ...
+
+
+@runtime_checkable
+class CountedProvider(Protocol):
+    """A provider that returns the reply with the usage the backend reported. Plain providers do not match."""
+
+    def complete_counted(
+        self, system: str, user: str, temperature: float | None = None
     ) -> Completion: ...
 
 

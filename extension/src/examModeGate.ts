@@ -39,7 +39,7 @@ export function failClosedFlag(flag: ExamFlagLike & { load(): Promise<void> }): 
 
 /** Error text of a concept scan refused during an exam; its code `exam_mode` picks the panel copy. */
 const SCAN_REFUSED = "exam mode is on";
-const EXAM_MODE_CODE = "exam_mode";
+export const EXAM_MODE_CODE = "exam_mode";
 /** Status a refused mini quiz answer carries: the core is not called, so the refusal is local. */
 const EXAM_MODE_STATUS = 403;
 
@@ -57,6 +57,10 @@ export function gateBackend(backend: Backend, flag: ExamFlagLike): Backend {
     async scanConcepts(signal?: AbortSignal) {
       if (flag.isOn()) return { error: SCAN_REFUSED, code: EXAM_MODE_CODE } satisfies ConceptScanError;
       return backend.scanConcepts(signal);
+    },
+    async scanChangedParts(signal?: AbortSignal) {
+      if (flag.isOn()) return { error: SCAN_REFUSED, code: EXAM_MODE_CODE } satisfies ConceptScanError;
+      return backend.scanChangedParts(signal);
     },
     pageMutated(tabId: number): void {
       if (!flag.isOn()) backend.pageMutated(tabId);

@@ -1,6 +1,7 @@
 import { DEFAULT_REVIEW_SORT } from "./coreClientTypes";
 import { el } from "./ui/dom";
 import { renderConnection } from "./ui/panel/connection";
+import { monthUseOf } from "./monthUse";
 import { isFocusOn } from "./ui/card/focus";
 import { renderJobsLine } from "./ui/panel/jobsLine";
 import { routeScreen } from "./ui/panel/router";
@@ -119,7 +120,8 @@ function drawPanel(state: PanelState, handlers: PanelHandlers): HTMLElement[] {
   const onExamModeToggle = handlers.onExamModeToggle;
   const examToggle = !examScoped || onExamModeToggle === undefined ? undefined : { on: state.examMode === true, onToggle: onExamModeToggle };
   const onSettingsHome = tab === "settings" && state.settingsPage == null;
-  out.push(renderConnection(state.link, () => void handlers.onTab("settings"), focusToggle, examToggle, onSettingsHome));
+  const monthUse = state.monthUse == null ? undefined : monthUseOf(state.monthUse);
+  out.push(renderConnection(state.link, () => void handlers.onTab("settings"), focusToggle, examToggle, onSettingsHome, monthUse));
   if (state.link !== undefined) out.push(routeScreen("conn-detail", state.link, handlers));
   drawExamControls(out, state, handlers.onOpenExamImport, examScoped);
   out.push(mountPreact(TabBar, { current: tab, onTab: handlers.onTab }));

@@ -1,9 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createBackend, endScanReport, reportChunks, shownHighlights } from "../src/backgroundBackend";
+import { createBackend, endScanReport, reportChunks, runningScanCancels, shownHighlights } from "../src/backgroundBackend";
+import { pageKeyOf } from "../src/backgroundRescan";
 import { SCAN_CANCELLED } from "../src/config";
 import type { ChromeLike } from "../src/messages";
 import type { ConceptMark, ReviewConcept } from "../src/coreClientTypes";
-import type { StorageArea } from "../src/tokenStore";
+import { createSignInBackend } from "../src/backgroundBackendSignIn";
+import type { CoreClient } from "../src/coreClient";
+import { ExamModeFlag } from "../src/examMode";
+import type { OidcSession } from "../src/oidcAuth";
+import { createScannedPageStore } from "../src/scannedPages";
+import { createScanStateStore } from "../src/scanStateStore";
+import { LAST_SCAN_USE_STORAGE_KEY } from "../src/scanUsage";
+import { type StorageArea, TokenStore } from "../src/tokenStore";
 
 const BASE_URL = "https://core.test";
 const PAGE_URL = "https://ex.test/lesson";
@@ -662,7 +670,7 @@ describe("review", () => {
 });
 
 /** Fake core for the scan path: the cached classification, and one extract job that runs for `runMs`. */
-function slowExtractFetch(runMs: number) {
+function slowExtractFetch(runMs: number, usage?: unknown) {
   let extractJobs = 0;
   const startedAt = new Map<number, number>();
   const outputs = new Map<number, unknown>();
@@ -679,6 +687,7 @@ function slowExtractFetch(runMs: number) {
         area_id: 3,
         topic_id: 7,
         blocks: payload.blocks.map((block) => ({ blockId: block.id, concepts: [] })),
+        ...(usage === undefined ? {} : { usage }),
       });
       return json({ id: 2 });
     }
@@ -1091,6 +1100,117 @@ describe("every scan entry point over one page read", () => {
         backend.tabNavigated(TAB);
       }
     });
+
+    it("shows the scan's highlights under the changed block of a rescan", async () => {
+      const page = { blocks: [...PAGE_BLOCKS] };
+      const highlights: string[][] = [];
+      const api = {
+        tabs: {
+          query: () => Promise.resolve([{ id: TAB, url: PAGE_URL }]),
+          sendMessage(_tabId: number, message: { type: string; results?: { blockId: string }[] }) {
+            if (message.type === "scan") return Promise.resolve({ url: PAGE_URL, blocks: page.blocks });
+            if (message.type === "highlight") highlights.push((message.results ?? []).map((item) => item.blockId));
+            return Promise.resolve(undefined);
+          },
+        },
+        runtime: { sendMessage: () => Promise.resolve(undefined) },
+      } as unknown as ChromeLike;
+      const area = memoryArea({ [SESSION_KEY]: { baseUrl: BASE_URL, token: "tok" } });
+      // The job never resolves its hold: every job answers at once.
+      const core = coreFetch(new Promise<void>(() => undefined), 0);
+      const backend = createBackend(api, area, core as unknown as typeof fetch);
+      try {
+        await backend.scanConcepts();
+        page.blocks = [
+          { id: "b1", text: "The TCP handshake has three steps." },
+          { id: "b3", text: "A new sentence about routing." },
+        ];
+        backend.pageMutated(TAB);
+        await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+        // The rescan reporter starts from the scan's marks: b1 stays shown, and the changed block b3 is added.
+        expect(highlights.at(-1)).toEqual(expect.arrayContaining(["b1", "b3"]));
+      } finally {
+        backend.tabNavigated(TAB);
+      }
+    });
+  });
+});
+
+describe("sign-out during a scan", () => {
+  const OLD_USAGE = [{ model: "old-model", calls: 1, input_tokens: 10, output_tokens: 5 }];
+
+  /** A backend signed in with a scan one slow extract job long; the tab's page has one block. */
+  function signedInScanBackend(area: StorageArea, core: ReturnType<typeof slowExtractFetch>) {
+    const api = {
+      tabs: {
+        query: () => Promise.resolve([{ id: TAB, url: PAGE_URL }]),
+        sendMessage: (_tabId: number, message: { type: string }) =>
+          Promise.resolve(message.type === "scan" ? { url: PAGE_URL, blocks: PAGE_BLOCKS.slice(0, 1) } : undefined),
+      },
+      runtime: { sendMessage: () => Promise.resolve(undefined) },
+      scripting: scriptingMock(),
+    } as unknown as ChromeLike;
+    return createBackend(api, area, core.fetchImpl as unknown as typeof fetch);
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("a scan running at sign-out writes no last scan use after it ends", async () => {
+    const area = memoryArea({ [SESSION_KEY]: { baseUrl: BASE_URL, token: "tok" } });
+    const backend = signedInScanBackend(area, slowExtractFetch(45_000, OLD_USAGE));
+    try {
+      const scan = backend.scanConcepts();
+      await vi.advanceTimersByTimeAsync(10_000);
+      await backend.disconnect();
+      await vi.advanceTimersByTimeAsync(50_000);
+      await scan;
+      expect(await area.get(LAST_SCAN_USE_STORAGE_KEY)).toEqual({});
+    } finally {
+      backend.tabNavigated(TAB);
+    }
+  });
+
+  it("a scan running at sign-out leaves no scan state for a restore under the new account", async () => {
+    const area = memoryArea({ [SESSION_KEY]: { baseUrl: BASE_URL, token: "tok" } });
+    const backend = signedInScanBackend(area, slowExtractFetch(45_000));
+    try {
+      const scan = backend.scanConcepts();
+      await vi.advanceTimersByTimeAsync(10_000);
+      await backend.disconnect();
+      await vi.advanceTimersByTimeAsync(50_000);
+      await scan;
+      expect(await area.get("scanState")).toEqual({});
+      expect(await createScanStateStore(area).read(pageKeyOf(PAGE_URL))).toBeNull();
+    } finally {
+      backend.tabNavigated(TAB);
+    }
+  });
+
+  it("disconnect aborts the auto scan running in the registered cancels", async () => {
+    const area = memoryArea({ [SESSION_KEY]: { baseUrl: BASE_URL, token: "tok" } });
+    const backend = signedInScanBackend(area, slowExtractFetch(45_000));
+    try {
+      await backend.addCurrentSite(new URL(PAGE_URL).origin);
+      let settled = false;
+      const scan = backend.autoScanPage(TAB, PAGE_URL).finally(() => {
+        settled = true;
+      });
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(runningScanCancels.size).toBe(1);
+      await backend.disconnect();
+      // The extract job would finish at 45 s; the abort must settle the scan well before that.
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(settled).toBe(true);
+      await scan;
+      expect(runningScanCancels.size).toBe(0);
+    } finally {
+      backend.tabNavigated(TAB);
+    }
   });
 });
 
@@ -1110,7 +1230,52 @@ describe("sign-out of the scanned pages", () => {
     await backend.disconnect();
     expect(await area.get("scannedPages")).toEqual({});
   });
+
+  it("disconnect removes the stored last scan use", async () => {
+    const area = memoryArea({
+      [SESSION_KEY]: { baseUrl: BASE_URL, token: "tok" },
+      [LAST_SCAN_USE_STORAGE_KEY]: { pageKey: PAGE_URL, kind: "scan", rows: [] },
+    });
+    const api = { tabs: { query: () => Promise.resolve([]) }, scripting: scriptingMock() } as unknown as ChromeLike;
+    const backend = createBackend(api, area, vi.fn(async () => new Response("{}", { status: 200 })) as unknown as typeof fetch);
+    await backend.disconnect();
+    expect(await area.get(LAST_SCAN_USE_STORAGE_KEY)).toEqual({});
+  });
+
+  it("a server change removes the stored last scan use", async () => {
+    const NEW_BASE_URL = "https://other.test";
+    const area = memoryArea({
+      [SESSION_KEY]: { baseUrl: BASE_URL },
+      [LAST_SCAN_USE_STORAGE_KEY]: { pageKey: PAGE_URL, kind: "scan", rows: [] },
+    });
+    const api = { scripting: scriptingMock() } as unknown as ChromeLike;
+    const tokens = new TokenStore(area);
+    const backend = createSignInBackend({
+      api,
+      tokens,
+      // The browser sign-in is not part of this test: it only has to return.
+      oidc: { signIn: () => Promise.resolve() } as unknown as OidcSession,
+      clientAt: () => ({ probe: () => Promise.resolve({}) }) as unknown as CoreClient,
+      fetchImpl: vi.fn(async () => new Response(JSON.stringify({ issuer: "https://issuer.test", client_id: "kata" }), { status: 200 })),
+      area,
+      examFlag: new ExamModeFlag(area, { addListener() {} }),
+      endScanSession: () => undefined,
+      scannedPages: createScannedPageStore(area),
+      scanState: createScanStateStore(area),
+    });
+    await backend.signIn({ baseUrl: NEW_BASE_URL });
+    expect(await area.get(LAST_SCAN_USE_STORAGE_KEY)).toEqual({});
+  });
 });
+
+/** The scripting API the session sync and the content script registration call; every call succeeds at once. */
+function scriptingMock() {
+  return {
+    unregisterContentScripts: vi.fn(async () => undefined),
+    registerContentScripts: vi.fn(async () => undefined),
+    getRegisteredContentScripts: vi.fn(async () => []),
+  };
+}
 
 describe("shownHighlights known flag", () => {
   const concept = (state: "new" | "learning" | "known") => ({

@@ -1,8 +1,8 @@
 """Job kind `scan.match`: match one scanned concept against its nearest vector candidates.
 
 The payload carries `{"concept_id": n}`. The handler refreshes the canonical concept's vector, skips the
-model when the name table already resolves the name to another concept, else judges each of the
-k nearest candidates with one routed call of task class `scan_match` and applies the answer.
+model when the concept is already merged away or its same-named topic concepts settle it, else judges the
+k nearest candidates with one routed call of task class `scan_match`, then applies each answer.
 Pairs already decided or queued are skipped, so a rescan changes nothing; a model failure leaves
 the pair undecided, not merged. The database steps run on the worker's own connection from the
 shared config (`[database]`), the same one the core uses.
@@ -14,14 +14,14 @@ import json
 import logging
 import threading
 from dataclasses import dataclass
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, Protocol
 
 import psycopg
-from kata_core.graph.concept_vectors import nearest, refresh_vector
-from kata_core.graph.identity import canonical_id, concept_name, lookup_name
+from kata_core.graph.concept_vectors import fill_missing_vectors, nearest, refresh_vector
+from kata_core.graph.identity import canonical_id, concept_name, same_name_ids
 from kata_core.graph.match_apply import HIGH_CONFIDENCE, apply_answer
-from kata_core.graph.normalise import norm
-from kata_core.retrieval.embedder import Embedder, load_embedder, revision_setting
+from kata_core.retrieval.embedder import Embedder, load_match_embedder
 from kata_core.storage.concept_merges import is_rejected
 from kata_core.storage.provision import connect
 
@@ -32,7 +32,7 @@ from kata_worker.match_prompt import (
     MATCH_SYSTEM_PROMPT,
     PROMPT_VERSION,
     MatchSide,
-    build_match_prompt,
+    build_candidates_prompt,
 )
 from kata_worker.providers.base import ProviderError, failure_detail, reason_code
 
@@ -48,11 +48,15 @@ MATCH_CLASS = "scan_match"
 # high applies now, low queues.
 CONFIDENCES = {"high": HIGH_CONFIDENCE, "low": 0.0}
 NEW = "new"
+# The exact-name step's answer: a same-named pair is `same` at high confidence, with no model.
+EXACT_ANSWER = "same"
+EXACT_REASON = "same name"
+EXACT_ENGINE = "exact-name"
 
 log = logging.getLogger(__name__)
 
-# Embedders this process built, keyed by the retrieval settings that choose them. Guarded by the lock.
-_EMBEDDERS: dict[tuple[str, str, int, str], Embedder] = {}
+# Embedders this process built, keyed by the [scan] match_embedder settings and the width. Guarded by the lock.
+_EMBEDDERS: dict[tuple[str, str, str, str, int], Embedder] = {}
 _EMBEDDERS_LOCK = threading.Lock()
 
 
@@ -65,9 +69,9 @@ class Judged:
 
 
 class Judge(Protocol):
-    """One judge call per pair: both sides in, the reply text and engine out."""
+    """One judge call per concept: the scanned side and its open candidates in, the reply text and engine out."""
 
-    def __call__(self, first: MatchSide, second: MatchSide) -> Judged: ...
+    def __call__(self, first: MatchSide, candidates: Sequence[MatchSide]) -> Judged: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,42 +82,62 @@ class MatchRun:
     counts: dict[str, Any]
 
 
+@dataclass(frozen=True, slots=True)
+class MatchSettings:
+    """The knobs of one match run: `k` nearest candidates to judge, `backfill_limit` older vectors to embed first."""
+
+    k: int
+    backfill_limit: int = 0
+
+
 def run_match(
     conn: psycopg.Connection[Any],
     user_id: int,
     embedder: Embedder,
     judge: Judge,
     concept_id: int,
-    k: int,
+    settings: int | MatchSettings,
     prompt_version: str,
 ) -> MatchRun:
     """Match `concept_id` against its k nearest candidates; return the candidate ids and the counts.
 
+    `settings` carries `k` and `backfill_limit` as one value; a bare int is `k` with no backfill.
     The canonical concept's vector is refreshed first, because `nearest` reads that stored vector: a
     merged `concept_id` would otherwise read a missing or stale vector of its canonical.
-    A name-table hit (the concept's name now resolves to a concept other than `concept_id`, as after
-    a merge) skips the model and returns no candidates. A pair with an existing match question or the
-    same canonical concept is skipped. A judge failure or a reply with no answer line leaves the pair
-    undecided.
+    A name hit (`concept_id` is already merged away) skips the model and returns no candidates. Then
+    the exact-name step merges the same-named concepts of the topic without the model; when that
+    merges `concept_id` away the job ends the same way. Otherwise `fill_missing_vectors` embeds up to
+    `backfill_limit` older concepts that have no vector from this embedder, and `nearest` runs after
+    that, so a concept just merged is no candidate. A pair with an existing match question or the
+    same canonical concept is skipped. A judge failure or a reply with no answer line leaves the
+    pair undecided.
     """
+    if isinstance(settings, int):
+        settings = MatchSettings(k=settings)
     with conn.transaction():
         canonical = canonical_id(conn, user_id, concept_id)
         # nearest reads the canonical concept's stored vector, so that is the one to refresh.
         refresh_vector(conn, user_id, embedder, canonical)
-        hit = lookup_name(conn, user_id, norm(concept_name(conn, user_id, concept_id)))
-        name_hit = hit is not None and hit != concept_id
-        first = None if name_hit else _side(conn, user_id, concept_id)
-        candidate_ids = () if name_hit else tuple(nearest(conn, user_id, embedder, concept_id, k))
     counts: dict[str, Any] = {
-        "name_hit": name_hit,
+        "name_hit": canonical != concept_id,
         "candidates": 0,
         "judged": 0,
         "applied": 0,
         "skipped": 0,
         "undecided": 0,
+        "exact": 0,
     }
-    if first is None:
+    if canonical != concept_id:
         return MatchRun(candidates=(), counts=counts)
+    _settle_exact_names(conn, user_id, concept_id, prompt_version, counts)
+    with conn.transaction():
+        # An exact merge can have merged concept_id away: it then has no candidates and the job ends.
+        if canonical_id(conn, user_id, concept_id) != concept_id:
+            return MatchRun(candidates=(), counts=counts)
+        first = _side(conn, user_id, concept_id)
+        fill_missing_vectors(conn, user_id, embedder, settings.backfill_limit)
+        candidate_ids = tuple(nearest(conn, user_id, embedder, concept_id, settings.k))
+    open_pairs: list[tuple[int, MatchSide]] = []
     for candidate_id in candidate_ids:
         counts["candidates"] += 1
         with conn.transaction():
@@ -122,20 +146,24 @@ def run_match(
         if second is None:
             counts["skipped"] += 1
             continue
-        # The judge runs with no transaction open: a slow model call holds no row lock.
-        try:
-            judged = judge(first, second)
-        except CoreError:
-            raise
-        except Exception as exc:  # noqa: BLE001 - a model failure leaves the pair undecided, not merged
-            log.warning("judge call for concept %s failed: %s", concept_id, exc)
+        open_pairs.append((candidate_id, second))
+    if not open_pairs:
+        return MatchRun(candidates=candidate_ids, counts=counts)
+    # The judge runs with no transaction open: a slow model call holds no row lock.
+    try:
+        judged = judge(first, [side for _, side in open_pairs])
+    except CoreError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - a model failure leaves every open pair undecided, not merged
+        log.warning("judge call for concept %s failed: %s", concept_id, exc)
+        counts["undecided"] += len(open_pairs)
+        return MatchRun(candidates=candidate_ids, counts=counts)
+    answers = parse_match(judged.reply, len(open_pairs))["answers"]
+    for number, (candidate_id, _) in enumerate(open_pairs, start=1):
+        answer = answers.get(number)
+        if answer is None:
             counts["undecided"] += 1
             continue
-        answers = parse_match(judged.reply)["answers"]
-        if not answers:
-            counts["undecided"] += 1
-            continue
-        answer = answers[0]
         counts["judged"] += 1
         if answer.label == NEW:
             continue
@@ -173,10 +201,10 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
     k = int(cfg.get("scan", "match_candidates"))
     provider_errors: list[ProviderError] = []
 
-    def judge(first: MatchSide, second: MatchSide) -> Judged:
+    def judge(first: MatchSide, candidates: Sequence[MatchSide]) -> Judged:
         try:
             routed = router.route(
-                MATCH_CLASS, MATCH_SYSTEM_PROMPT, build_match_prompt(first, second)
+                MATCH_CLASS, MATCH_SYSTEM_PROMPT, build_candidates_prompt(first, candidates)
             )
         except ProviderError as exc:
             provider_errors.append(exc)
@@ -186,7 +214,15 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
     try:
         with connect(cfg, autocommit=True) as conn:
             user_id = _job_owner(conn, job.id)
-            run = run_match(conn, user_id, _embedder_for(cfg), judge, concept_id, k, PROMPT_VERSION)
+            run = run_match(
+                conn,
+                user_id,
+                _embedder_for(cfg),
+                judge,
+                concept_id,
+                MatchSettings(k=k, backfill_limit=int(cfg.get("scan", "match_backfill_limit"))),
+                PROMPT_VERSION,
+            )
     except Exception as exc:  # noqa: BLE001 - a database or embedder failure, or a job with no owner row, fails this job
         log.warning("job %s failed while matching concept %s: %s", job.id, concept_id, exc)
         client.fail(job.id, reason_code(exc), failure_detail(exc))
@@ -232,17 +268,18 @@ def _job_owner(conn: psycopg.Connection[Any], job_id: int) -> int:
 
 
 def _embedder_for(cfg: Config) -> Embedder:
-    """The embedder for `cfg`: built on first use, then reused while the retrieval settings match."""
+    """The scan.match embedder for `cfg`: built on first use, then reused while its settings match."""
     key = (
-        str(cfg.get("retrieval", "embedder")),
-        str(cfg.get("retrieval", "model_name")),
+        str(cfg.get("scan", "match_embedder")),
+        str(cfg.get("scan", "match_embedder_model")),
+        str(cfg.get("scan", "match_embedder_revision")),
+        str(cfg.get("scan", "match_embedder_prefix")),
         int(cfg.get("retrieval", "dimensions")),
-        revision_setting(cfg),
     )
     with _EMBEDDERS_LOCK:
         embedder = _EMBEDDERS.get(key)
         if embedder is None:
-            embedder = load_embedder(cfg)
+            embedder = load_match_embedder(cfg)
             _EMBEDDERS[key] = embedder
         return embedder
 
@@ -251,6 +288,43 @@ def clear_embedder_cache() -> None:
     """Forget the embedders this process built, so the next `handle` builds them again. Tests use it."""
     with _EMBEDDERS_LOCK:
         _EMBEDDERS.clear()
+
+
+def _settle_exact_names(
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    concept_id: int,
+    prompt_version: str,
+    counts: dict[str, Any],
+) -> None:
+    """Merge `concept_id` with each same-named concept of its topic, the lower id kept, no model call.
+
+    Each pair is its own transaction. A pair already decided is skipped. The loop stops once
+    `concept_id` is merged away. `counts["exact"]` counts the pairs this step merged.
+    """
+    for other_id in same_name_ids(conn, user_id, concept_id):
+        with conn.transaction():
+            if _already_decided(conn, user_id, concept_id, other_id):
+                continue
+            a_id, b_id = sorted((concept_id, other_id))
+            apply_answer(
+                conn,
+                user_id,
+                a_id,
+                b_id,
+                EXACT_ANSWER,
+                HIGH_CONFIDENCE,
+                EXACT_REASON,
+                EXACT_ENGINE,
+                prompt_version,
+            )
+            merged = canonical_id(conn, user_id, other_id) == canonical_id(
+                conn, user_id, concept_id
+            )
+        if merged:
+            counts["exact"] += 1
+        if canonical_id(conn, user_id, concept_id) != concept_id:
+            return
 
 
 def _side(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> MatchSide:

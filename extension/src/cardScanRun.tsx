@@ -16,6 +16,9 @@ import type { PanelReply } from "./messages";
 import { scanBlocks } from "./scanner";
 import type { JokeSchedule } from "./settingsStore";
 
+/** The scan request types a card scan sends: the whole page, or the changed parts only. */
+type ScanRequestType = "panel:scanConcepts" | "panel:scanChangedParts";
+
 /** What the scan run needs from the card host: shared state as getters, screen changes as callbacks. */
 export interface ScanRunDeps {
   runtime: RequestRuntime;
@@ -42,7 +45,8 @@ export interface ScanRunDeps {
 
 /** The scan state of the card host and the actions that change it. */
 interface ScanRun {
-  scan(): Promise<void>;
+  /** Runs a scan: the whole page, or only its changed parts when the prompt asks. */
+  scan(type?: ScanRequestType): Promise<void>;
   cancelScan(): void;
   showSummary(): Promise<void>;
   /** The scan card for a status; the host repaints with it on progress events. */
@@ -164,7 +168,7 @@ export function createScanRun(deps: ScanRunDeps): ScanRun {
       // No joke is fine: the scan goes on.
     }
   };
-  const scan = async (): Promise<void> => {
+  const scan = async (type: ScanRequestType = "panel:scanConcepts"): Promise<void> => {
     scanRun += 1;
     const run = scanRun;
     showScan({ kind: "scanning" });
@@ -176,7 +180,7 @@ export function createScanRun(deps: ScanRunDeps): ScanRun {
       (deps.jokeAllowed?.() ?? true)
     )
       void showJoke(() => run === scanRun && deps.isScanShown());
-    const status = await requestScan(deps.runtime);
+    const status = await requestScan(deps.runtime, type);
     // Stopped or replaced while waiting: the late reply changes nothing.
     if (run !== scanRun) return;
     // Stopped in the panel: the card goes back to its start state.

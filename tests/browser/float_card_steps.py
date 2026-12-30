@@ -13,6 +13,7 @@ from browser.panel_page import deep_exists, deep_find
 PIN_ROOT_SELECTOR = ".kata-float"
 MASCOT_SELECTOR = ".kata-float .pinwrap .pinbtn"
 CARD_SELECTOR = ".card-main"
+SCAN_BUTTON_SELECTOR = ".card-main .scan"
 RECT_SCRIPT = "const r = arguments[0].getBoundingClientRect();return {left: r.left, top: r.top, right: r.right, bottom: r.bottom};"
 # The card's container is the positioned box the placement sets: the card root is its only child (placeCards).
 CONTAINER_RECT_SCRIPT = (
@@ -43,6 +44,13 @@ def open_card_from_pin(driver: Any, wait: Any) -> None:
     # The card is closed at first: the mascot opens the main card.
     wait.until(lambda d: click_when_present(d, MASCOT_SELECTOR))
     wait.until(lambda d: deep_exists(d, CARD_SELECTOR))
+
+
+def start_scan_from_pin(driver: Any, wait: Any) -> None:
+    # The card is closed at first: the mascot opens it, then its idle scan button starts the scan.
+    wait.until(lambda d: click_when_present(d, MASCOT_SELECTOR))
+    wait.until(lambda d: deep_exists(d, CARD_SELECTOR))
+    wait.until(lambda d: click_when_present(d, SCAN_BUTTON_SELECTOR))
 
 
 def _container_rect(driver: Any, selector: str) -> dict[str, float]:

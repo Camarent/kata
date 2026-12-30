@@ -35,6 +35,9 @@ import { courseForConcepts } from "./sidepanelCourse";
 import { wrongConceptIds } from "./ui/panel/examResult";
 import type { PanelState, SettingsView } from "./sidepanelState";
 import { EXAM_MODE_TEXT, TEXT_SETTINGS_SITES } from "./ui/strings";
+import { renderSettingsUsage, type UsageActions } from "./ui/panel/settingsUsage";
+import { priceOf, type PriceEdits, type TokenRow } from "./prices";
+import { RESCAN_AUTO_PARTS_DEFAULT } from "./settingsStore";
 
 /** Back label of the Models page; the sites page uses the same word. */
 const [, , , MODELS_BACK] = TEXT_SETTINGS_SITES;
@@ -50,6 +53,26 @@ export function isExamModeError(status: PanelState["status"]): boolean {
       status.text === EXAM_MODE_TEXT.errorIdle)
   );
 }
+
+/** Use group values before the settings state holds them: no limit, no edits, the default automatic parts. */
+const EMPTY_USAGE: NonNullable<SettingsView["usage"]> = {
+  limitUsd: null,
+  prices: {},
+  rescanAutoParts: RESCAN_AUTO_PARTS_DEFAULT,
+};
+
+/** Used models with no price, each once; the use page lists them so a price can be set. */
+function unpricedModels(rows: readonly TokenRow[], prices: PriceEdits): string[] {
+  return [...new Set(rows.filter((row) => priceOf(row.model, prices) === null).map((row) => row.model))];
+}
+
+/** Stands in for the use page actions when the panel wires none: the page draws, its saves do nothing. */
+const INERT_USAGE_ACTIONS: UsageActions = {
+  onSaveLimit: () => undefined,
+  onSavePrice: () => undefined,
+  onRemovePrice: () => undefined,
+  onSaveParts: () => undefined,
+};
 
 /**
  * A store-backed settings page (connection, sites, jokes, appearance) or the sign-out confirm; null when
@@ -126,6 +149,19 @@ function settingsSubpage(
         { theme: settings.theme },
         { onTheme: (theme) => void handlers.onTheme(theme), onBack },
       );
+    case "usage": {
+      const usage = settings.usage ?? EMPTY_USAGE;
+      return renderSettingsUsage(
+        {
+          limitUsd: usage.limitUsd,
+          prices: usage.prices,
+          rescanAutoParts: usage.rescanAutoParts,
+          usedModels: unpricedModels(state.monthUse?.rows ?? [], usage.prices),
+        },
+        handlers.usage ?? INERT_USAGE_ACTIONS,
+        onBack,
+      );
+    }
     default:
       return null;
   }

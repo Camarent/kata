@@ -21,10 +21,10 @@ from kata_core.graph.match_eval import (
     load_pairs,
     score_judge,
 )
-from kata_core.retrieval.embedder import load_embedder
+from kata_core.retrieval.embedder import load_match_embedder
 from kata_worker.core_client import CoreClient
 from kata_worker.match_lines import LABELS, parse_match
-from kata_worker.match_prompt import MATCH_SYSTEM_PROMPT, MatchSide, build_match_prompt
+from kata_worker.match_prompt import MATCH_SYSTEM_PROMPT, MatchSide, build_candidates_prompt
 from kata_worker.providers.client import CLOUD_TARGET, ClientProvider
 
 DEFAULT_FIXTURE = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "match_pairs.jsonl"
@@ -40,10 +40,11 @@ def _cloud_judge(provider: ClientProvider) -> JudgeFn:
 
     def judge(first: Side, second: Side) -> str | None:
         reply = provider.complete(
-            MATCH_SYSTEM_PROMPT, build_match_prompt(_match_side(first), _match_side(second))
+            MATCH_SYSTEM_PROMPT,
+            build_candidates_prompt(_match_side(first), [_match_side(second)]),
         )
-        answers = parse_match(reply)["answers"]
-        return answers[0].label if answers else None
+        answer = parse_match(reply)["answers"].get(1)
+        return answer.label if answer else None
 
     return judge
 
@@ -70,7 +71,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         score = report.per_label[label]
         print(f"{label}: precision {score.precision:.2f} recall {score.recall:.2f}")
     print(f"bad replies: {report.bad_replies}")
-    embedder = load_embedder(cfg)
+    embedder = load_match_embedder(cfg)
     lists = embedder_candidates(pairs, embedder, args.k)
     missed = [entry for entry in lists if entry.pair_index not in entry.ranked]
     recall = (len(lists) - len(missed)) / len(lists) if lists else 0.0

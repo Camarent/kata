@@ -105,6 +105,47 @@ def test_addon_read_groups_rows_by_model(
     ]
 
 
+def test_month_route_sums_the_callers_rows(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    uid, a = bearer_and_user(db, "ana")
+    other_uid, _ = bearer_and_user(db, "ben")
+    _seed_addon(db, uid, "model-a", 100, 40, cache_read=7)
+    _seed_addon(db, uid, "model-a", 100, 40, cache_read=7)
+    _seed_addon(db, uid, "model-b", 3, 4)
+    _seed_addon(db, other_uid, "model-a", 999, 999)
+    resp = client.get("/usage/month", headers=a)
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["month"] == datetime.now(UTC).strftime("%Y-%m")
+    assert body["addon"] == [
+        {
+            "model": "model-a",
+            "input_tokens": 200,
+            "output_tokens": 80,
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 14,
+            "calls": 2,
+        },
+        {
+            "model": "model-b",
+            "input_tokens": 3,
+            "output_tokens": 4,
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 0,
+            "calls": 1,
+        },
+    ]
+
+
+def test_month_route_is_empty_without_rows(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    _, a = bearer_and_user(db, "ana")
+    body = client.get("/usage/month", headers=a).json()
+    assert body == {"month": datetime.now(UTC).strftime("%Y-%m"), "addon": []}
+
+
 def test_addon_usage_leaves_server_spend_alone(
     client: TestClient, db: ScratchDatabase, cfg: Config
 ) -> None:

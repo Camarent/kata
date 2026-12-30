@@ -2,6 +2,7 @@ import type { JSX } from "preact";
 import type { PanelHandlers } from "../../types";
 import { mountPreact } from "../jsx/mount";
 import { INLINE_PENDING_COPY, SCAN_RESULTS_TEXT, TEXT_CONN_CHECKING, TEXT_CONN_DETAIL, TEXT_FOCUS_CONFIRM } from "../strings";
+import type { MonthUse } from "../../monthUse";
 import { ExamModeSwitch } from "./examModeSwitch";
 
 const [CONNECTED, SERVER_DOWN, RETRY_NOW, SHOW_UNSYNCED, SCAN_OFF] = TEXT_CONN_DETAIL;
@@ -23,6 +24,16 @@ function indicatorText(link: ConnectionDetailProps | undefined): string {
   return SERVER_DOWN;
 }
 
+/** The month use in the header. Over the limit the line also says so in words, so colour is not the only sign. */
+function MonthUseLine({ use }: { use: MonthUse }): JSX.Element {
+  return (
+    <span class={use.over ? "month-use over" : "month-use"}>
+      {use.line}
+      {use.over && use.limitUsd !== null ? `, over your limit of $${use.limitUsd}` : ""}
+    </span>
+  );
+}
+
 /** Focus mode of the header: whether it is on, and the toggle that turns it on or off. */
 interface FocusToggle {
   on: boolean;
@@ -35,15 +46,17 @@ interface ExamToggle {
   onToggle: (next: boolean) => void;
 }
 
-/** Header block: the one connection status, the Focus mode button, the exam mode switch and the Settings button. */
+/** Header block: the one connection status, the month use, the Focus mode button, the exam mode switch and the Settings button. */
 function ConnectionHead({
   link,
+  monthUse,
   onSettings,
   focus,
   exam,
   onSettingsHome,
 }: {
   link: ConnectionDetailProps | undefined;
+  monthUse: MonthUse | undefined;
   onSettings: () => void;
   focus: FocusToggle | undefined;
   exam: ExamToggle | undefined;
@@ -52,6 +65,7 @@ function ConnectionHead({
   return (
     <div class="panel-head connection">
       <span class="connind">{indicatorText(link)}</span>
+      {monthUse !== undefined && <MonthUseLine use={monthUse} />}
       {focus !== undefined && (
         <wa-button
           type="button"
@@ -87,8 +101,9 @@ export function renderConnection(
   focus?: FocusToggle,
   exam?: ExamToggle,
   onSettingsHome = false,
+  monthUse?: MonthUse,
 ): HTMLElement {
-  return mountPreact(ConnectionHead, { link, onSettings, focus, exam, onSettingsHome });
+  return mountPreact(ConnectionHead, { link, monthUse, onSettings, focus, exam, onSettingsHome });
 }
 
 type ConnectionDetailViewProps = ConnectionDetailProps & { handlers: PanelHandlers };

@@ -5563,6 +5563,27 @@
         "title": "UsageIn",
         "type": "object"
       },
+      "UsageMonthOut": {
+        "description": "GET /usage/month: the caller's add-on tokens by model over the current month (UTC).",
+        "properties": {
+          "addon": {
+            "items": {
+              "$ref": "#/components/schemas/AddonModelUsageOut"
+            },
+            "title": "Addon",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "UsageMonthOut",
+        "type": "object"
+      },
       "UsageOut": {
         "properties": {
           "calls": {
@@ -12453,6 +12474,59 @@
           }
         ],
         "summary": "Record Usage",
+        "x-kata-auth": "user"
+      }
+    },
+    "/usage/month": {
+      "get": {
+        "description": "The caller's add-on tokens by model for the current month (UTC), summed over its days.\n\nEmpty addon list when nothing is recorded this month.",
+        "operationId": "read_usage_month_usage_month_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageMonthOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read Usage Month",
         "x-kata-auth": "user"
       }
     },

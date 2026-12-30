@@ -142,6 +142,7 @@ Notes:
 | POST | /topics/{topic_id}/aliases | user |  | topic_id, authorization | AliasIn | 200 AliasOut | 404 topic not found; 422 Validation Error |
 | GET | /usage | user |  | authorization | none | 200 UsageReadOut | 422 Validation Error |
 | POST | /usage | user |  | authorization | UsageIn | 204 none | 422 negative or non-integer `micro_usd` |
+| GET | /usage/month | user |  | authorization | none | 200 UsageMonthOut | 422 Validation Error |
 | GET | /v1/courses | user | trainer | limit, before_id, authorization | none | 200 CoursePageOut | 422 `limit` outside 1..100 |
 | POST | /v1/courses | user | trainer | authorization | CourseIn | 202 CourseAcceptedOut | 409 `course_limit` at the limit, or `course_name_taken` for a title the user already has; 422 `course_title_empty`, the gap rule finds nothing to study, or a named concept is not visible to the caller |
 | DELETE | /v1/courses/{course_id} | user | trainer | course_id, authorization | none | 204 none | 404 course not found or not the caller's; 422 Validation Error |

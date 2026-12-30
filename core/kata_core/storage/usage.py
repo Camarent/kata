@@ -73,6 +73,23 @@ def get_addon_usage(
     ]
 
 
+def get_addon_usage_between(
+    conn: psycopg.Connection[Any], user_id: int, first_day: date, last_day: date
+) -> list[tuple[str, int, int, int, int, int]]:
+    """Return (model, input, output, cache_creation, cache_read, calls) sums of `user_id` over
+    `first_day` to `last_day`, both included, by model."""
+    rows = conn.execute(
+        "SELECT model, sum(input_tokens), sum(output_tokens), sum(cache_creation_input_tokens), "
+        "sum(cache_read_input_tokens), sum(calls) FROM usage_addon_daily "
+        "WHERE user_id = %s AND day BETWEEN %s AND %s GROUP BY model ORDER BY model",
+        (user_id, first_day, last_day),
+    ).fetchall()
+    return [
+        (str(row[0]), int(row[1]), int(row[2]), int(row[3]), int(row[4]), int(row[5]))
+        for row in rows
+    ]
+
+
 def sum_addon_usage_by_model(
     conn: psycopg.Connection[Any], day: date
 ) -> list[tuple[str, int, int, int]]:

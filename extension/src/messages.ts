@@ -14,6 +14,7 @@ import type {
 import type { StudyCalibrationAnswerIn, StudyCalibrationStartIn, StudyExplainIn, StudyQuizAnswerIn } from "./coreClientStudy";
 import type { StorageChangeSource } from "./examMode";
 import type { ChunkBlock, ChunkTarget, ScanChunkState } from "./conceptScan";
+import type { ScanStatePart } from "./scanStateStore";
 import type { MiniQuizScope } from "./coreClientTracks";
 
 /** Message the side panel sends to the page through the background script. */
@@ -24,6 +25,8 @@ export type ContentMessage =
   | { type: "clear" }
   | { type: "watch" }
   | { type: "unwatch" }
+  /** How many changed parts of the watched page wait for the person's approval. */
+  | { type: "rescan:waiting"; count: number }
   /** The concept was ignored or deleted: its marks and menu rows leave the page. */
   | { type: "mark:drop"; conceptId: number }
   /** The concept was unignored: its marks may show again. */
@@ -83,6 +86,8 @@ export interface ScanPageInfo {
   text: string;
   /** Blocks left out of `text` because they hold a secret. */
   secretBlocks: number;
+  /** The part states of the page's scan, from the watched scan or the stored state; absent when none is known. */
+  parts?: ScanStatePart[];
 }
 
 /** Minimal shape of the `chrome.runtime` messaging API used here. */
@@ -253,6 +258,7 @@ export type PanelMessage =
   | { type: "panel:disconnect" }
   | { type: "panel:scan" }
   | { type: "panel:scanConcepts" }
+  | { type: "panel:scanChangedParts" }
   | { type: "panel:scanCancel" }
   | { type: "panel:addCurrentSite"; origin: string }
   | { type: "panel:pagePick" }
@@ -320,6 +326,7 @@ export type PanelMessage =
   | { type: "panel:examMode:importConfirm"; ticket: number; positions: number[] }
   | { type: "panel:ignored" }
   | { type: "panel:cloudUsage" }
+  | { type: "panel:monthUsage" }
   | { type: "panel:ignoreConcept"; conceptId: number }
   | { type: "panel:imageAction"; label: string }
   | { type: "panel:deleteConcept"; conceptId: number }

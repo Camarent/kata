@@ -1,4 +1,4 @@
-"""run_forever runs scan.extract jobs on a pool for a local target, one at a time for a cloud target.
+"""run_forever runs scan.extract jobs on a pool sized by the target, and scan.match on a pool of one thread.
 
 The fake model blocks on an event, so the test reads how many calls are in flight without any
 sleep or CPU load. Every wait is bounded by WAIT_CEILING_S, so a hung loop fails instead of blocking.
@@ -18,8 +18,11 @@ from fakes.fake_token import StaticToken
 from kata_core.config import Config, load_config
 from kata_worker import core_client
 from kata_worker import loop as loop_module
+from kata_worker.core_client import Job
 from kata_worker.handlers.scan_extract import KIND as SCAN_KIND
 from kata_worker.handlers.scan_extract import SCAN_CLASS
+from kata_worker.handlers.scan_match import KIND as MATCH_KIND
+from kata_worker.handlers.summary import KIND as SUMMARY_KIND
 from kata_worker.loop import run_forever
 from kata_worker.providers.client import LOCAL_TARGET
 from kata_worker.providers.router import Router
@@ -33,6 +36,7 @@ JOB_COUNT = 10
 BOOM_TOPIC = "boom"
 REPLY = "BLOCK: 1"
 EXTRACT_CONCURRENCY_KEY = "extract_concurrency"
+CLOUD_EXTRACT_CONCURRENCY_KEY = "cloud_extract_concurrency"
 
 
 def _payload(topic: str) -> str:
@@ -73,6 +77,22 @@ class _GatedProvider:
             self.finished.release()
 
 
+class _HoldingHandler:
+    """A job handler that sets `entered` when a job starts and holds it until `release` is set."""
+
+    def __init__(self, released: bool = False) -> None:
+        self.entered = threading.Event()
+        self.release = threading.Event()
+        self.done = threading.Event()
+        if released:
+            self.release.set()
+
+    def __call__(self, job: Job, router: Router, client: core_client.CoreClient) -> None:
+        self.entered.set()
+        self.release.wait(WAIT_CEILING_S)
+        self.done.set()
+
+
 @pytest.fixture
 def core_url_token(monkeypatch: pytest.MonkeyPatch, fake_core: FakeCore) -> Iterator[None]:
     monkeypatch.setattr(
@@ -81,17 +101,17 @@ def core_url_token(monkeypatch: pytest.MonkeyPatch, fake_core: FakeCore) -> Iter
     yield
 
 
-def _config(core_url: str, setting: int) -> Config:
+def _config(core_url: str, key: str, setting: int) -> Config:
     env = {"KATA_WORKER_CORE_URL": core_url, "KATA_WORKER_POLL_INTERVAL_SECONDS": "1"}
     cfg = load_config(path=EXAMPLE_CONFIG, env=env)
-    worker = {**cfg.sections["worker"], EXTRACT_CONCURRENCY_KEY: setting}
+    worker = {**cfg.sections["worker"], key: setting}
     return Config(sections={**cfg.sections, "worker": worker})
 
 
-def _enqueue(fake_core: FakeCore, topics: list[str]) -> None:
+def _enqueue(fake_core: FakeCore, topics: list[str], kind: str = SCAN_KIND) -> None:
     for job_id, topic in enumerate(topics, start=1):
         fake_core.enqueue(
-            {"id": job_id, "kind": SCAN_KIND, "payload": _payload(topic), "lease_expires_at": "l"}
+            {"id": job_id, "kind": kind, "payload": _payload(topic), "lease_expires_at": "l"}
         )
 
 
@@ -110,25 +130,20 @@ def _start(
     return worker, stop
 
 
-@pytest.mark.usefixtures("core_url_token")
-@pytest.mark.parametrize(
-    ("setting", "expected_peak"),
-    [
-        pytest.param(3, 3, id="setting-3-runs-three-at-once"),
-        pytest.param(9, 4, id="setting-9-clamped-to-four"),
-    ],
-)
-def test_local_target_runs_at_most_the_clamped_setting_at_once(
+def _run_gated_extracts(
     monkeypatch: pytest.MonkeyPatch,
     fake_core: FakeCore,
+    target: str,
+    key: str,
     setting: int,
     expected_peak: int,
 ) -> None:
+    """Enqueue JOB_COUNT extracts on `target`, hold them, and check the peak calls in flight."""
     topics = [f"t{n}" for n in range(JOB_COUNT)]
     _enqueue(fake_core, topics)
-    provider = _GatedProvider(LOCAL_TARGET)
-    router = Router({SCAN_CLASS: LOCAL_TARGET}, {LOCAL_TARGET: provider}, [].append)
-    worker, stop = _start(monkeypatch, _config(fake_core.url, setting), router)
+    provider = _GatedProvider(target)
+    router = Router({SCAN_CLASS: target}, {target: provider}, [].append)
+    worker, stop = _start(monkeypatch, _config(fake_core.url, key, setting), router)
     try:
         for _ in range(expected_peak):
             assert provider.entered.acquire(timeout=WAIT_CEILING_S)
@@ -145,26 +160,41 @@ def test_local_target_runs_at_most_the_clamped_setting_at_once(
 
 
 @pytest.mark.usefixtures("core_url_token")
-def test_cloud_target_runs_one_scan_job_at_a_time(
-    monkeypatch: pytest.MonkeyPatch, fake_core: FakeCore
+@pytest.mark.parametrize(
+    ("setting", "expected_peak"),
+    [
+        pytest.param(3, 3, id="setting-3-runs-three-at-once"),
+        pytest.param(9, 4, id="setting-9-clamped-to-four"),
+    ],
+)
+def test_local_target_runs_at_most_the_clamped_setting_at_once(
+    monkeypatch: pytest.MonkeyPatch,
+    fake_core: FakeCore,
+    setting: int,
+    expected_peak: int,
 ) -> None:
-    topics = [f"t{n}" for n in range(JOB_COUNT)]
-    _enqueue(fake_core, topics)
-    provider = _GatedProvider(CLOUD)
-    router = Router({SCAN_CLASS: CLOUD}, {CLOUD: provider}, [].append)
-    worker, stop = _start(monkeypatch, _config(fake_core.url, 3), router)
-    try:
-        assert provider.entered.acquire(timeout=WAIT_CEILING_S)
-        assert not provider.entered.acquire(timeout=NO_EXTRA_CALL_S)
-        provider.release.set()
-        for _ in topics:
-            assert provider.finished.acquire(timeout=WAIT_CEILING_S)
-    finally:
-        provider.release.set()
-        stop.set()
-        worker.join(timeout=WAIT_CEILING_S)
-    assert provider.peak == 1
-    assert _output_job_ids(fake_core) == set(range(1, JOB_COUNT + 1))
+    _run_gated_extracts(
+        monkeypatch, fake_core, LOCAL_TARGET, EXTRACT_CONCURRENCY_KEY, setting, expected_peak
+    )
+
+
+@pytest.mark.usefixtures("core_url_token")
+@pytest.mark.parametrize(
+    ("setting", "expected_peak"),
+    [
+        pytest.param(3, 3, id="setting-3-runs-three-at-once"),
+        pytest.param(9, 4, id="setting-9-clamped-to-four"),
+    ],
+)
+def test_cloud_target_runs_at_most_the_clamped_setting_at_once(
+    monkeypatch: pytest.MonkeyPatch,
+    fake_core: FakeCore,
+    setting: int,
+    expected_peak: int,
+) -> None:
+    _run_gated_extracts(
+        monkeypatch, fake_core, CLOUD, CLOUD_EXTRACT_CONCURRENCY_KEY, setting, expected_peak
+    )
 
 
 @pytest.mark.usefixtures("core_url_token")
@@ -175,7 +205,7 @@ def test_one_job_raising_does_not_stop_the_others(
     _enqueue(fake_core, topics)
     provider = _GatedProvider(LOCAL_TARGET)
     router = Router({SCAN_CLASS: LOCAL_TARGET}, {LOCAL_TARGET: provider}, [].append)
-    worker, stop = _start(monkeypatch, _config(fake_core.url, 3), router)
+    worker, stop = _start(monkeypatch, _config(fake_core.url, EXTRACT_CONCURRENCY_KEY, 3), router)
     try:
         provider.release.set()
         for _ in topics:
@@ -187,3 +217,79 @@ def test_one_job_raising_does_not_stop_the_others(
         worker.join(timeout=WAIT_CEILING_S)
     assert not worker.is_alive()
     assert _output_job_ids(fake_core) == set(range(1, JOB_COUNT))
+
+
+@pytest.mark.usefixtures("core_url_token")
+def test_blocked_match_job_does_not_hold_up_other_kinds(
+    monkeypatch: pytest.MonkeyPatch, fake_core: FakeCore
+) -> None:
+    match = _HoldingHandler()
+    summary = _HoldingHandler(released=True)
+    # scan.match is offered only with scan.extract, so an idle extract handler is registered too.
+    extract = _HoldingHandler(released=True)
+    handlers = {SCAN_KIND: extract, MATCH_KIND: match, SUMMARY_KIND: summary}
+    monkeypatch.setattr(loop_module, "HANDLERS", handlers)
+    fake_core.enqueue({"id": 1, "kind": MATCH_KIND, "payload": "{}", "lease_expires_at": "l"})
+    fake_core.enqueue({"id": 2, "kind": SUMMARY_KIND, "payload": "{}", "lease_expires_at": "l"})
+    router = Router({SCAN_CLASS: LOCAL_TARGET}, {}, [].append)
+    worker, stop = _start(monkeypatch, _config(fake_core.url, EXTRACT_CONCURRENCY_KEY, 3), router)
+    try:
+        assert match.entered.wait(WAIT_CEILING_S)
+        assert summary.done.wait(WAIT_CEILING_S)
+        assert not match.done.is_set()
+    finally:
+        match.release.set()
+        stop.set()
+        worker.join(timeout=WAIT_CEILING_S)
+    assert match.done.is_set()
+
+
+@pytest.mark.usefixtures("core_url_token")
+def test_match_is_not_leased_while_extract_slots_are_full(
+    monkeypatch: pytest.MonkeyPatch, fake_core: FakeCore
+) -> None:
+    extract = _HoldingHandler()
+    match = _HoldingHandler(released=True)
+    monkeypatch.setattr(loop_module, "HANDLERS", {SCAN_KIND: extract, MATCH_KIND: match})
+    fake_core.enqueue({"id": 1, "kind": SCAN_KIND, "payload": "{}", "lease_expires_at": "l"})
+    fake_core.enqueue({"id": 2, "kind": MATCH_KIND, "payload": "{}", "lease_expires_at": "l"})
+    router = Router({SCAN_CLASS: LOCAL_TARGET}, {}, [].append)
+    worker, stop = _start(monkeypatch, _config(fake_core.url, EXTRACT_CONCURRENCY_KEY, 1), router)
+    try:
+        assert extract.entered.wait(WAIT_CEILING_S)
+        assert not match.entered.wait(NO_EXTRA_CALL_S)
+        assert [job["id"] for job in fake_core.queue if job["kind"] == MATCH_KIND] == [2]
+        extract.release.set()
+        assert match.entered.wait(WAIT_CEILING_S)
+    finally:
+        extract.release.set()
+        stop.set()
+        worker.join(timeout=WAIT_CEILING_S)
+    assert not worker.is_alive()
+
+
+@pytest.mark.usefixtures("core_url_token")
+def test_stop_waits_for_running_jobs(monkeypatch: pytest.MonkeyPatch, fake_core: FakeCore) -> None:
+    extract = _HoldingHandler()
+    match = _HoldingHandler()
+    monkeypatch.setattr(loop_module, "HANDLERS", {SCAN_KIND: extract, MATCH_KIND: match})
+    fake_core.enqueue({"id": 1, "kind": SCAN_KIND, "payload": "{}", "lease_expires_at": "l"})
+    fake_core.enqueue({"id": 2, "kind": MATCH_KIND, "payload": "{}", "lease_expires_at": "l"})
+    router = Router({SCAN_CLASS: LOCAL_TARGET}, {}, [].append)
+    # Two extract slots: one holds the extract job, the other leaves scan.match offered.
+    worker, stop = _start(monkeypatch, _config(fake_core.url, EXTRACT_CONCURRENCY_KEY, 2), router)
+    try:
+        assert extract.entered.wait(WAIT_CEILING_S)
+        assert match.entered.wait(WAIT_CEILING_S)
+        stop.set()
+        worker.join(timeout=NO_EXTRA_CALL_S)
+        assert worker.is_alive()
+        assert not extract.done.is_set()
+        assert not match.done.is_set()
+    finally:
+        extract.release.set()
+        match.release.set()
+        worker.join(timeout=WAIT_CEILING_S)
+    assert not worker.is_alive()
+    assert extract.done.is_set()
+    assert match.done.is_set()

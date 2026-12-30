@@ -7,6 +7,7 @@
 import type { ChromeLike } from "./messages";
 import type { PanelState } from "./sidepanelState";
 import { SettingsStore } from "./settingsStore";
+import { loadModelPrices, loadMonthLimit, removeModelPrice, saveModelPrice, saveMonthLimit } from "./prices";
 import { userTab, type UserTabApi } from "./panelFallback";
 import { readPage } from "./pageRead";
 import type { StorageArea } from "./tokenStore";
@@ -78,7 +79,7 @@ interface SettingsPagesDeps {
 }
 
 /** Pages that read the settings store; the other pages keep their own handlers. */
-const STORE_PAGES: readonly SettingsPage[] = ["connection", "sites", "jokes", "appearance"];
+const STORE_PAGES: readonly SettingsPage[] = ["connection", "sites", "jokes", "appearance", "usage"];
 
 /** Builds the settings page handlers over the settings store and the panel state. */
 export function settingsPageHandlers(deps: SettingsPagesDeps): SettingsPageHandlers {
@@ -92,10 +93,39 @@ export function settingsPageHandlers(deps: SettingsPagesDeps): SettingsPageHandl
       jokesEnabled: await store.jokesEnabled(),
       jokeIntervalHours: await store.jokeIntervalHours(),
       theme: await store.theme(),
+      usage: {
+        limitUsd: await loadMonthLimit(area),
+        prices: await loadModelPrices(area),
+        rescanAutoParts: await store.rescanAutoParts(),
+      },
     };
   };
 
+  /**
+   * Runs one use-group write, re-reads the settings and hands the new limit and prices to the header's
+   * month use, so the top bar shows the change without a reload.
+   */
+  const writeUsage = async (write: () => Promise<void>): Promise<void> => {
+    await write();
+    await loadSettings();
+    if (state.monthUse != null && state.settings?.usage !== undefined) {
+      state.monthUse = {
+        ...state.monthUse,
+        limitUsd: state.settings.usage.limitUsd,
+        prices: state.settings.usage.prices,
+      };
+    }
+    draw();
+  };
+
   return {
+    usage: {
+      onSaveLimit: (limitUsd) => writeUsage(() => saveMonthLimit(area, limitUsd)),
+      onSavePrice: (model, price) => writeUsage(() => saveModelPrice(area, model, price)),
+      onRemovePrice: (model) => writeUsage(() => removeModelPrice(area, model)),
+      onSaveParts: (parts) => writeUsage(() => store.setRescanAutoParts(parts)),
+    },
+
     async open(page: SettingsPage): Promise<void> {
       if (!STORE_PAGES.includes(page)) return;
       await loadSettings();

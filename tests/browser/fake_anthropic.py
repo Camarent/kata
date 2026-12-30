@@ -41,6 +41,9 @@ TRANSCRIPT_MARKER = "Read the transcript below as a tutor"
 ASSISTANT_MARKER = "You are the tutor for the page below"
 EARLIER_REPLY_PREFIX = "Earlier kata turn: "
 POINT_LINE = re.compile(r"^(\d+): ", re.MULTILINE)
+# The numbered candidates of a match request, one `Candidate <n>:` line each (match_prompt).
+CANDIDATE_NUMBER = re.compile(r"^Candidate (\d+): ", re.MULTILINE)
+ANSWER_PREFIX = "ANSWER: "
 CONCEPT_TAG = "CONCEPT"
 ROW_TAGS = ("POINT", "CONTEXT", "MENTIONED", "EDGE")
 # A parsed Messages body to the (HTTP status, error body) that fails it; None answers the body normally.
@@ -63,7 +66,7 @@ class LinePlan:
 
     classify_area/classify_topic go on the CLASS line; extract_concepts maps a word to its concept name:
     each scan.extract block gets one CONCEPT line per word its text holds; graph_reply is the D10 line block of the page; match_reply is
-    the one ANSWER line of the match judge.
+    the match judge's ANSWER fields, given once per candidate of the request under its number.
     """
 
     classify_area: str
@@ -176,7 +179,10 @@ def line_reply(body: dict[str, Any], plan: LinePlan, study: StudyPlan = StudyPla
     if GRAPH_MARKER in system:
         return plan.graph_reply
     if MATCH_MARKER in system:
-        return plan.match_reply
+        fields = plan.match_reply.removeprefix(ANSWER_PREFIX)
+        return "\n".join(
+            f"ANSWER: {number} | {fields}" for number in CANDIDATE_NUMBER.findall(user)
+        )
     return ANSWER_TEXT
 
 

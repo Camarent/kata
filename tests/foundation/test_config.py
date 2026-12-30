@@ -111,6 +111,7 @@ def test_example_has_required_sections() -> None:
         "request_timeout_seconds",
         "model_attempts",
         "extract_concurrency",
+        "cloud_extract_concurrency",
         "core_url",
         "core_hosts",
         "client_id",
@@ -134,6 +135,11 @@ def test_example_has_required_sections() -> None:
         "max_blocks_per_job",
         "match_candidates",
         "max_match_jobs_per_scan",
+        "match_embedder",
+        "match_embedder_model",
+        "match_embedder_revision",
+        "match_embedder_prefix",
+        "match_backfill_limit",
     }
     assert set(data["retrieval"]) == {
         "embedder",

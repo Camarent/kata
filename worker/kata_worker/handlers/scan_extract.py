@@ -357,5 +357,6 @@ def handle(job: Job, router: Router, client: CoreClient) -> None:
             "engine": engine,
             "bad_lines": bad_lines,
             "prompt_version": PROMPT_VERSION,
+            "usage": counted.usage_rows(),
         },
     )

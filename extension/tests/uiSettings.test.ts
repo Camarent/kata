@@ -14,8 +14,18 @@ import {
 } from "../src/ui/panel/ignoredList";
 import {
   MOUNTED_SETTINGS_PAGES,
+  TEXT_USAGE_PAGE,
   renderSettingsHome,
 } from "../src/ui/panel/settingsHome";
+import {
+  parseParts,
+  renderSettingsUsage,
+  TEXT_USAGE_BODY,
+  type UsageActions,
+  type UsageProps,
+} from "../src/ui/panel/settingsUsage";
+import { renderSettingsView } from "../src/sidepanelSettingsView";
+import { buildPanelHandlers } from "../src/sidepanelHandlers";
 import {
   renderSettingsAppearance,
   renderSettingsJokes,
@@ -84,6 +94,7 @@ describe("settings home", () => {
       TEXT_SETTINGS_HOME[6],
       "Models",
       TEXT_SETTINGS_HOME[7],
+      TEXT_USAGE_PAGE,
     ]);
     expect(screen.querySelectorAll("li.settings-row")).toHaveLength(
       MOUNTED_SETTINGS_PAGES.length,
@@ -658,6 +669,137 @@ function panelState(): PanelState {
   };
 }
 
+/** Lets Preact apply the state changes of the last event. */
+function flush(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+/** Types text into a field and waits for the redraw. */
+async function typeInto(field: HTMLInputElement | null, value: string): Promise<void> {
+  if (field === null) throw new Error("no field to type into");
+  field.value = value;
+  field.dispatchEvent(new Event("input"));
+  await flush();
+}
+
+/** Use page saves as mocks; each returns nothing. */
+function usageActions(): Record<keyof UsageActions, ReturnType<typeof vi.fn>> {
+  return {
+    onSaveLimit: vi.fn(),
+    onSavePrice: vi.fn(),
+    onRemovePrice: vi.fn(),
+    onSaveParts: vi.fn(),
+  };
+}
+
+function usageProps(overrides: Partial<UsageProps> = {}): UsageProps {
+  return { limitUsd: null, prices: {}, rescanAutoParts: 5, usedModels: [], ...overrides };
+}
+
+function pricedHandlers(area: ReturnType<typeof memoryArea>, state: PanelState) {
+  return settingsPageHandlers({
+    area,
+    state,
+    draw: vi.fn(),
+    disconnect: vi.fn(),
+    requestCurrentSite: vi.fn(),
+    addCurrentSite: vi.fn(),
+  });
+}
+
+describe("use and limits page", () => {
+  it("opens the use page through the panel handlers with the stored values", async () => {
+    const area = memoryArea({
+      "kata.monthLimitUsd": 5,
+      "kata.modelPrices": { "claude-haiku-5-5": { input: 1, output: 2 } },
+      "kata.rescanAutoParts": 7,
+    });
+    const state = panelState();
+    const handlers = pricedHandlers(area, state);
+    const panel = buildPanelHandlers({
+      api: { runtime: { sendMessage: vi.fn() } },
+      state,
+      tokens: {},
+      draw: vi.fn(),
+      send: vi.fn(),
+      examMode: { handlers: {}, loadExamMode: () => Promise.resolve(), endInFlight: () => false },
+      settingsPages: handlers,
+    });
+    await panel.onOpenSettingsPage("usage");
+    expect(state.settingsPage).toBe("usage");
+    expect(state.settings?.usage).toEqual({
+      limitUsd: 5,
+      prices: { "claude-haiku-5-5": { input: 1, output: 2 } },
+      rescanAutoParts: 7,
+    });
+    const screen = renderSettingsView(state, { settingsPages: handlers });
+    expect(screen.querySelector<HTMLInputElement>(".limit-input")?.value).toBe("5");
+    expect(screen.querySelector<HTMLInputElement>(".parts-input")?.value).toBe("7");
+  });
+
+  it("saves and clears the limit", async () => {
+    const actions = usageActions();
+    const screen = renderSettingsUsage(usageProps(), actions, undefined);
+    await typeInto(screen.querySelector<HTMLInputElement>(".limit-input") ?? null, "12.5");
+    screen.querySelector<HTMLElement>(".save-limit")?.click();
+    expect(actions.onSaveLimit).toHaveBeenLastCalledWith(12.5);
+    await typeInto(screen.querySelector<HTMLInputElement>(".limit-input") ?? null, "");
+    screen.querySelector<HTMLElement>(".save-limit")?.click();
+    expect(actions.onSaveLimit).toHaveBeenLastCalledWith(null);
+  });
+
+  it("keeps a bad value on screen and saves nothing", async () => {
+    const actions = usageActions();
+    const screen = renderSettingsUsage(usageProps(), actions, undefined);
+    await typeInto(screen.querySelector<HTMLInputElement>(".limit-input") ?? null, "abc");
+    screen.querySelector<HTMLElement>(".save-limit")?.click();
+    await flush();
+    expect(actions.onSaveLimit).not.toHaveBeenCalled();
+    expect(screen.querySelector(".usage-limit .field-error")?.textContent).toBe(TEXT_USAGE_BODY.errLimit);
+    expect(screen.querySelector<HTMLInputElement>(".limit-input")?.value).toBe("abc");
+    await typeInto(screen.querySelector<HTMLInputElement>(".parts-input") ?? null, "25");
+    screen.querySelector<HTMLElement>(".save-parts")?.click();
+    await flush();
+    expect(actions.onSaveParts).not.toHaveBeenCalled();
+    expect(screen.querySelector(".usage-parts .field-error")?.textContent).toBe(TEXT_USAGE_BODY.errParts);
+  });
+
+  it("saves the number of automatic parts", () => {
+    const actions = usageActions();
+    const screen = renderSettingsUsage(usageProps(), actions, undefined);
+    screen.querySelector<HTMLElement>(".save-parts")?.click();
+    expect(actions.onSaveParts).toHaveBeenLastCalledWith(5);
+    expect(parseParts("0")).toEqual({ ok: true, value: 0 });
+    expect(parseParts("20")).toEqual({ ok: true, value: 20 });
+    expect(parseParts("21").ok).toBe(false);
+    expect(parseParts("2.5").ok).toBe(false);
+  });
+
+  it("an edited price can be removed", async () => {
+    const area = memoryArea({ "kata.modelPrices": { "claude-haiku-5-5": { input: 1, output: 2 } } });
+    const state = panelState();
+    const handlers = pricedHandlers(area, state);
+    await handlers.open("usage");
+    const screen = renderSettingsView(state, { settingsPages: handlers });
+    const row = screen.querySelector<HTMLElement>('li.price-row[data-model="claude-haiku-5-5"]');
+    expect(row?.querySelector(".price-status")?.textContent).toBe(TEXT_USAGE_BODY.yours);
+    row?.querySelector<HTMLElement>(".remove-price")?.click();
+    await flush();
+    expect(area.items["kata.modelPrices"]).toEqual({});
+    const after = renderSettingsView(state, { settingsPages: handlers });
+    expect(after.querySelector('li.price-row[data-model="claude-haiku-5-5"] .price-status')?.textContent).toBe(
+      TEXT_USAGE_BODY.shipped,
+    );
+  });
+
+  it("lists a used model without a price", () => {
+    const screen = renderSettingsUsage(usageProps({ usedModels: ["claude-new-1"] }), usageActions(), undefined);
+    const row = screen.querySelector<HTMLElement>('li.price-row[data-model="claude-new-1"]');
+    expect(row?.querySelector(".price-status")?.textContent).toBe(TEXT_USAGE_BODY.unpriced);
+    expect(screen.querySelector('li.price-row[data-model="claude-haiku-5-5"]')).not.toBeNull();
+  });
+});
+
 describe("settings page handlers", () => {
   it("loads the stored sites on open and shows the empty list when none are stored", async () => {
     const state = panelState();
@@ -677,6 +819,7 @@ describe("settings page handlers", () => {
       jokesEnabled: true,
       jokeIntervalHours: 2,
       theme: "system",
+      usage: { limitUsd: null, prices: {}, rescanAutoParts: 5 },
     });
     expect(draw).toHaveBeenCalled();
   });

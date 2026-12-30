@@ -9,6 +9,7 @@ import type {
 } from "./coreClient";
 import { cancelMatchJobs, cancelOpenJobs, JobFailed, jobFailureFields, runJob } from "./conceptScanJobs";
 import { deliveredOf, NO_CONCEPTS_EXTRACT, type ChunkExtract, extractConceptChunk } from "./conceptScanExtract";
+import { readJobUsage, sumUsageRows, type ScanJobUsageRow } from "./scanUsage";
 import { isFatalReason } from "./fatalReason";
 import {
   NO_MEMORY,
@@ -109,6 +110,10 @@ export interface ConceptScanOptions {
   onChunk?: (event: ScanChunkEvent) => void;
   /** Remembers what a finished scan skipped, so a repeat scan plans the same chunks. Absent: every chunk runs. */
   pages?: ScannedPageStore;
+  /** Runs one part's job in a shared slot: the job starts, and the part reports running, when the slot is granted. Absent: the job starts at once. */
+  slot?: <T>(job: () => Promise<T>) => Promise<T>;
+  /** Block ids to extract; a block not in it is skipped as unchanged. Absent: every block is planned. */
+  only?: ReadonlySet<string>;
 }
 
 /** Result of a concept scan: the page's topic, the extracted concepts per block and each chunk's state. */
@@ -121,13 +126,15 @@ export interface ConceptScanResult {
   chunks: ScanChunkStatus[];
   /** Sum of the extract outputs' `bad_lines`. */
   badLines: number;
+  /** The use of the classify job and the finished extract jobs, by model. Absent when no job of the scan reported usage. */
+  usage?: ScanJobUsageRow[];
 }
 
 /**
  * A failed scan: `error` is the reason, never a thrown exception. `code` and `detail` are set only when
  * the failed job stored a failure code, as a failed chunk's are. `jobId` and `time` are set when the scan
  * ended on a failed job: its id and the ISO time it was reported failed. `cancelled` is true when the
- * caller aborted the scan; a failed scan never has it.
+ * caller aborted the scan; a failed scan never has it. `usage` is the use of the jobs that finished before the end, by model.
  */
 export interface ConceptScanError {
   error: string;
@@ -136,6 +143,7 @@ export interface ConceptScanError {
   jobId?: number;
   time?: string;
   cancelled?: true;
+  usage?: ScanJobUsageRow[];
 }
 
 /** Read a classify output into a classification; a malformed field throws. */
@@ -176,9 +184,9 @@ async function classifyPage(
   page: ConceptScanPage,
   opts: ConceptScanOptions,
   openJobs?: Set<number>,
-): Promise<{ classification: ScanClassification; cached: boolean; picks: number[] | undefined; unseen: number[] }> {
+): Promise<{ classification: ScanClassification; cached: boolean; picks: number[] | undefined; unseen: number[]; usage: ScanJobUsageRow[] | undefined }> {
   const cached = await client.getClassification(page.pageKey);
-  if (cached !== null) return { classification: cached, cached: true, picks: undefined, unseen: [] };
+  if (cached !== null) return { classification: cached, cached: true, picks: undefined, unseen: [], usage: undefined };
   const chunks: ScanChunkHead[] = page.blocks.map((block, index) => ({
     id: index,
     head: block.text.slice(0, SCAN_CHUNK_HEAD_CHARS),
@@ -189,7 +197,7 @@ async function classifyPage(
     () => client.scanClassify(page.pageKey, chunks, JSON.stringify(opts.taxonomy ?? [])),
     openJobs,
   );
-  return { classification: readClassification(out), cached: false, picks: readPicks(out), unseen: readUnseen(out) };
+  return { classification: readClassification(out), cached: false, picks: readPicks(out), unseen: readUnseen(out), usage: readJobUsage(out) };
 }
 
 /** Extract jobs a scan keeps in flight at once. The worker and relay cap the real parallelism; a larger window only queues jobs. */
@@ -231,6 +239,11 @@ function fatalFailureOf(error: unknown): (Pick<ScanChunkStatus, "detail"> & { co
   return detail === undefined ? { code } : { code, detail };
 }
 
+/** The use of the jobs a scan ran, by model; absent when none of them reported usage. */
+function usageField(lists: readonly (readonly ScanJobUsageRow[])[]): { usage?: ScanJobUsageRow[] } {
+  return lists.length === 0 ? {} : { usage: sumUsageRows(lists) };
+}
+
 /**
  * Scan one page: classify it by heads (or reuse the stored classification), then extract the
  * concepts of the picked chunks, up to `SCAN_EXTRACT_WINDOW` jobs in flight and `SCAN_CHUNK_CAP` chunks. A failed or timed-out
@@ -268,10 +281,13 @@ export async function runConceptScan(
   let kept: { rejected: ReadonlySet<string>; unseen: ReadonlySet<string>; empty: Set<string> } | undefined;
   // The fatal failure that ends the extracts, set by the first extract that fails with a fatal code.
   const stop: { fatal: (Pick<ScanChunkStatus, "detail"> & { code: string }) | undefined } = { fatal: undefined };
+  // The usage lists of the jobs that finished (classify, then each extract), read per job; this scan's own, never shared.
+  const usageLists: ScanJobUsageRow[][] = [];
   try {
     const remembered = await readMemory(opts.pages, page.pageKey);
     const classified = await classifyPage(client, page, opts, openJobs);
     const { classification } = classified;
+    if (classified.usage !== undefined) usageLists.push(classified.usage);
     if (typeof classification.area_id !== "number") throw new Error("classification has no area id");
     const target = {
       areaId: classification.area_id,
@@ -290,7 +306,7 @@ export async function runConceptScan(
         empty: [...memory.empty],
       });
     }
-    const plan = planChunks(page.blocks, memory);
+    const plan = planChunks(page.blocks, memory, opts.only);
     total = plan.run.length;
     plan.run.forEach(({ index }, rank) => positions.set(index, rank + 1));
     for (const { index } of plan.run) emit(index, "waiting");
@@ -310,19 +326,24 @@ export async function runConceptScan(
     };
     const outcomes = new Map<number, ChunkOutcome>();
     const entries = plan.run.entries();
-    const settle = (
-      position: number,
-      index: number,
-      block: ConceptScanPage["blocks"][number],
-    ): Promise<number> =>
-      (memory.empty.has(block.id)
+    // The part reports running and queues its job when its slot is granted; without a slot that is at once.
+    const inSlot: <T>(job: () => Promise<T>) => Promise<T> = opts.slot ?? (<T>(job: () => Promise<T>) => job());
+    const runPart = (position: number, index: number, block: ConceptScanPage["blocks"][number]): Promise<ChunkExtract> => {
+      emit(index, "running");
+      return memory.empty.has(block.id)
         ? Promise.resolve(NO_CONCEPTS_EXTRACT)
         : extractConceptChunk(client, target, page.pageKey, index, block, opts, openJobs, {
           url: pageUrl,
           title: pageTitle,
           part: { index: position, total },
-        })
-      )
+        });
+    };
+    const settle = (
+      position: number,
+      index: number,
+      block: ConceptScanPage["blocks"][number],
+    ): Promise<number> =>
+      inSlot(() => runPart(position, index, block))
         .then(
           (extract): ChunkOutcome => ({ index, blockId: block.id, ok: true, extract }),
           (error: unknown): ChunkOutcome => ({ index, blockId: block.id, ok: false, error }),
@@ -331,6 +352,7 @@ export async function runConceptScan(
           outcomes.set(position, outcome);
           inFlight.delete(position);
           if (outcome.ok) for (const jobId of outcome.extract.matchJobIds) matchJobs.add(jobId);
+          if (outcome.ok && outcome.extract.usage !== undefined) usageLists.push(outcome.extract.usage);
           // A Stop is never read as a fatal code: the abort path reports it as cancelled.
           if (!outcome.ok && opts.signal?.aborted !== true && stop.fatal === undefined) {
             stop.fatal = fatalFailureOf(outcome.error);
@@ -358,7 +380,6 @@ export async function runConceptScan(
         if (next.done) break;
         const [position, { index, block }] = next.value;
         if (opts.signal?.aborted) await abortWindow();
-        emit(index, "running");
         inFlight.set(position, settle(position, index, block));
       }
       await Promise.race(inFlight.values());
@@ -399,7 +420,7 @@ export async function runConceptScan(
     });
     // A Stop that came after the last chunk reported still cancels the match jobs the finished extracts kept.
     if (opts.signal?.aborted) await cancelMatchJobs(client, matchJobs);
-    return { ...target, blocks, chunks, badLines };
+    return { ...target, blocks, chunks, badLines, ...usageField(usageLists) };
   } catch (err) {
     // An early end keeps the empty blocks found so far, so a repeat scan runs no job for them.
     if (kept !== undefined) {
@@ -418,6 +439,6 @@ export async function runConceptScan(
     const failure = jobFailureFields(err);
     const job = err instanceof JobFailed ? { jobId: err.jobId, time: err.time } : {};
     const cancelled: { cancelled?: true } = opts.signal?.aborted ? { cancelled: true } : {};
-    return { error: err instanceof Error ? err.message : String(err), ...job, ...failure, ...cancelled };
+    return { error: err instanceof Error ? err.message : String(err), ...job, ...failure, ...cancelled, ...usageField(usageLists) };
   }
 }

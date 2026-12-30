@@ -8,10 +8,11 @@ from __future__ import annotations
 
 import json
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from kata_worker.chunk import request_bytes
+from kata_worker.providers.base import TokenUsage
 from kata_worker.providers.router import Routed
 
 if TYPE_CHECKING:
@@ -22,23 +23,57 @@ log = logging.getLogger(__name__)
 
 
 @dataclass(slots=True)
+class ModelUse:
+    """The calls made to one model by one job, and the tokens they reported."""
+
+    calls: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+
+
+@dataclass(slots=True)
 class CallLog:
-    """The router of one job, with the counts of the calls made through it."""
+    """The router of one job, with the counts of the calls made through it and their token use."""
 
     router: ModelRouter
     calls: int = 0
     request_bytes: int = 0
     reply_bytes: int = 0
+    by_model: dict[str, ModelUse] = field(default_factory=dict)
 
-    def route(
-        self, task_class: str, system: str, user: str, *, skip_local: bool = False
-    ) -> Routed:
+    def route(self, task_class: str, system: str, user: str, *, skip_local: bool = False) -> Routed:
         """Route the request; count it first, so a call that raises is counted too."""
         self.calls += 1
         self.request_bytes += request_bytes(system, user)
-        routed = self.router.route(task_class, system, user, skip_local=skip_local)
+        try:
+            routed = self.router.route(task_class, system, user, skip_local=skip_local)
+        except Exception:
+            self._tally(None)
+            raise
         self.reply_bytes += len(routed.reply.encode())
+        self._tally(routed.usage)
         return routed
+
+    def _tally(self, usage: TokenUsage | None) -> None:
+        """Add one call to its model's row; a call with no reported usage counts with zero tokens under ""."""
+        model = usage.model if usage is not None else ""
+        use = self.by_model.setdefault(model, ModelUse())
+        use.calls += 1
+        if usage is not None:
+            use.input_tokens += usage.input_tokens
+            use.output_tokens += usage.output_tokens
+
+    def usage_rows(self) -> list[dict[str, Any]]:
+        """The job's usage as output rows, one per model, sorted by model name."""
+        return [
+            {
+                "model": model,
+                "calls": use.calls,
+                "input_tokens": use.input_tokens,
+                "output_tokens": use.output_tokens,
+            }
+            for model, use in sorted(self.by_model.items())
+        ]
 
 
 def _block_id(blocks: Any) -> int | str | None:

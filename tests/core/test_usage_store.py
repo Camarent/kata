@@ -9,7 +9,13 @@ from typing import Any
 import psycopg
 import pytest
 from kata_core.storage.provision import MIGRATIONS_DIR
-from kata_core.storage.usage import add_addon_usage, add_usage, get_addon_usage, get_usage
+from kata_core.storage.usage import (
+    add_addon_usage,
+    add_usage,
+    get_addon_usage,
+    get_addon_usage_between,
+    get_usage,
+)
 from support.scratch_db import ScratchDatabase
 
 DAY = date(2026, 11, 21)
@@ -104,6 +110,27 @@ def test_addon_negative_tokens_raise(conn: psycopg.Connection[Any]) -> None:
     with pytest.raises(ValueError):
         add_addon_usage(conn, alice, DAY, "model-a", -1, 0)
     assert get_addon_usage(conn, alice, DAY) == []
+
+
+def test_month_sum_adds_days_and_keeps_models_apart(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "alice")
+    add_addon_usage(conn, alice, DAY, "model-a", 100, 50, 10, 5)
+    add_addon_usage(conn, alice, OTHER_DAY, "model-a", 20, 30)
+    add_addon_usage(conn, alice, OTHER_DAY, "model-b", 3, 4)
+    assert get_addon_usage_between(conn, alice, DAY, OTHER_DAY) == [
+        ("model-a", 120, 80, 10, 5, 2),
+        ("model-b", 3, 4, 0, 0, 1),
+    ]
+
+
+def test_month_sum_leaves_out_other_months_and_users(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "alice")
+    bob = _user(conn, "bob")
+    add_addon_usage(conn, alice, date(2026, 10, 31), "model-a", 900, 900)
+    add_addon_usage(conn, alice, DAY, "model-a", 1, 2)
+    add_addon_usage(conn, alice, date(2026, 12, 1), "model-a", 800, 800)
+    add_addon_usage(conn, bob, DAY, "model-a", 700, 700)
+    assert get_addon_usage_between(conn, alice, DAY, OTHER_DAY) == [("model-a", 1, 2, 0, 0, 1)]
 
 
 def test_addon_migration_applied_twice_is_noop(conn: psycopg.Connection[Any]) -> None:

@@ -26,10 +26,10 @@ const PAGE_BLOCKS = [
   { id: "b1", text: "The TCP handshake has three steps." },
   { id: "b2", text: "Call 555-0100." },
 ];
-/** Same block ids, changed text: the text hash differs, so a rescan queues a job. */
+/** New block ids (a block id is the hash of its text): the blocks are changed, so a rescan queues a job for each. */
 const CHANGED_BLOCKS = [
-  { id: "b1", text: "The UDP header has four fields." },
-  { id: "b2", text: "Call 555-0100." },
+  { id: "b1x", text: "The UDP header has four fields." },
+  { id: "b2x", text: "Call 555-0100." },
 ];
 const QUEUED = { status: "queued", topic: null, known: null } as const;
 

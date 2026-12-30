@@ -15,6 +15,7 @@ from kata_worker.providers.base import (
     ProviderError,
     ProviderUnreachable,
     Provider,
+    TokenUsage,
 )
 from kata_worker.providers.client import ClientProvider
 from kata_worker.providers.router import (
@@ -286,3 +287,53 @@ def test_route_vision_on_a_text_only_target_is_refused() -> None:
 
     assert excinfo.value.no_vision is True
     assert local.vision_calls == []
+
+
+class _CountedSpy:
+    """A provider that returns a counted completion and records the temperature each call carries."""
+
+    name = "local"
+    is_cloud = False
+
+    def __init__(self, completion: Completion) -> None:
+        self._completion = completion
+        self.temperatures: list[float | None] = []
+
+    def complete(self, system: str, user: str, temperature: float | None = None) -> str:
+        raise AssertionError("the router calls complete_counted for a counted provider")
+
+    def complete_counted(
+        self, system: str, user: str, temperature: float | None = None
+    ) -> Completion:
+        self.temperatures.append(temperature)
+        return self._completion
+
+
+def test_routed_carries_the_reported_usage() -> None:
+    usage = TokenUsage(input_tokens=3, output_tokens=4, model="model-a")
+    local = _CountedSpy(Completion(text="reply", usage=usage))
+    router = _router({EXPLAIN: "local"}, {"local": local})
+
+    routed = router.route(EXPLAIN, SYSTEM, USER)
+
+    assert routed.reply == "reply"
+    assert routed.usage == usage
+
+
+def test_plain_provider_gives_no_usage() -> None:
+    local = _TemperatureSpy("local", script=["reply"])
+    router = _router({EXPLAIN: "local"}, {"local": local})
+
+    routed = router.route(EXPLAIN, SYSTEM, USER)
+
+    assert routed.reply == "reply"
+    assert routed.usage is None
+
+
+def test_counted_call_sends_the_same_temperature() -> None:
+    local = _CountedSpy(Completion(text="reply", usage=None))
+    router = Router({EXPLAIN: "local"}, {"local": local}, [].append, temperatures={EXPLAIN: 0.2})
+
+    router.route(EXPLAIN, SYSTEM, USER)
+
+    assert local.temperatures == [0.2]

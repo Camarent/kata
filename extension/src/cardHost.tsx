@@ -92,8 +92,12 @@ export interface CardHost {
   isOpen(): boolean;
   /** Hides the card (the page-changed prompt stays). */
   close(): void;
-  /** Shows the page-changed prompt; its action rescans, Back dismisses it. */
-  pageChanged(): void;
+  /** Drops the study match of the page and shows the page-changed prompt for `count` waiting parts; without a count the inventory copy shows. */
+  pageChanged(count?: number): void;
+  /** Closes the page-changed prompt (the waiting count is 0). */
+  hidePageChanged(): void;
+  /** Drops the study match: a page change ends the match of the page it was made for. */
+  dropStudyMatch(): void;
   /** Runs the concept scan, as the card's scan button does. */
   scan(): void;
   /** Stops the running scan: tells the background to end it and drops its result. */
@@ -126,6 +130,8 @@ interface CardScreenDeps {
   getServerDown(): boolean;
   getFocusOn(): boolean;
   scan(): void;
+  /** Scans only the changed parts the page-changed prompt waits for. */
+  scanChanged(): void;
   showSummary(): void;
   showFocus(): void;
   /** Opens the on-page quiz card: the mini quiz questions drawn into the card shadow root. */
@@ -144,7 +150,8 @@ interface CardScreen {
   repaint(card: ComponentChild): void;
   showMain(): void;
   repaintMain(): void;
-  showPageChanged(): void;
+  showPageChanged(count?: number): void;
+  hidePageChanged(): void;
   collapse(): void;
   isMainShown(): boolean;
   hasCard(): boolean;
@@ -251,16 +258,17 @@ function createCardScreen(deps: CardScreenDeps): CardScreen {
     repaint,
     showMain,
     repaintMain,
-    showPageChanged(): void {
+    showPageChanged(count?: number): void {
       // One card at a time: a scan or found-concepts card closes before the prompt shows. The main card
       // stays (its exam button follows the flag while the prompt is open).
       if (!mainShown) draw(null);
       prompt = (
         <PageChanged
+          count={count}
           actions={{
             onAction: () => {
               prompt = null;
-              deps.scan();
+              deps.scanChanged();
             },
             onBack: () => {
               prompt = null;
@@ -269,6 +277,11 @@ function createCardScreen(deps: CardScreenDeps): CardScreen {
           }}
         />
       );
+      paint();
+    },
+    hidePageChanged(): void {
+      if (prompt === null) return;
+      prompt = null;
       paint();
     },
     collapse,
@@ -349,6 +362,7 @@ export function mountCardHost(
     getServerDown: () => run.serverDown(),
     getFocusOn: () => isFocusOn(focus.focusEnds(), Date.now),
     scan: () => void run.scan(),
+    scanChanged: () => void run.scan("panel:scanChangedParts"),
     showSummary: () => void run.showSummary(),
     showFocus: () => focus.showFocus(),
     showQuiz: quiz.showQuiz,
@@ -449,10 +463,16 @@ export function mountCardHost(
     open: screen.showMain,
     isOpen: () => screen.isMainShown(),
     close: () => screen.draw(null),
-    pageChanged: () => {
+    pageChanged: (count?: number) => {
+      if (screen.isDisposed()) return;
       run.dropStudyMatch();
-      screen.showPageChanged();
+      screen.showPageChanged(count);
     },
+    hidePageChanged: () => {
+      if (screen.isDisposed()) return;
+      screen.hidePageChanged();
+    },
+    dropStudyMatch: () => run.dropStudyMatch(),
     scan: () => void run.scan(),
     cancelScan: () => run.cancelScan(),
     pageState: (): PageState => ({

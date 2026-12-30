@@ -7,7 +7,8 @@ import {
   type ScanChunkEvent,
 } from "./conceptScan";
 import type { GraphPageOut, GraphTopicOut } from "./coreClient";
-import { scanEnded, startsScan, type PanelReply, type ScanProgressMessage } from "./messages";
+import { scanEnded, startsScan, type PanelReply, type ScanPageInfo, type ScanProgressMessage } from "./messages";
+import { isScanStatePart } from "./scanStateStore";
 import { createRowLoader, isScanPageInfo, type RowLoadResult, type RowsClient } from "./sidepanelRows";
 import type { PanelHandlers } from "./types";
 import { loadEngineMissing } from "./engineStatus";
@@ -15,7 +16,8 @@ import { clearResolvedFatal, scanFatalOf } from "./scanFatal";
 import type { JobEnd, PanelState, PanelStatus, ScanFailure, ScanLeftOut, ScanProgress } from "./sidepanelState";
 import type { PanelChromeLike } from "./sidepanelBoot";
 import type { StorageArea } from "./tokenStore";
-import { loadScanUsage, scanUsageSince } from "./scanUsage";
+import { loadLastScanUse, scanUsageOf } from "./scanUsage";
+import { loadModelPrices } from "./prices";
 import { hasFailureCopy, isPageRefusal, providerOutcomes } from "./ui/failureMessages";
 
 /** HTTP statuses the core answers when the stored sign-in is missing or expired. */
@@ -199,6 +201,28 @@ export function leftOutOf(result: ConceptScanResult & { secretBlocks?: number })
   };
 }
 
+/**
+ * Shows the strip of a restored scan: its stored parts, when at least one part failed and no scan runs now.
+ * A running scan keeps its own strip (a waiting or running part means one runs), and a scan with no failed part
+ * shows none. `parts` comes from a runtime reply: anything but a list of stored parts is ignored. Returns true
+ * when it set the strip.
+ */
+function restoredStrip(state: PanelState, parts: unknown): boolean {
+  if (!Array.isArray(parts) || !parts.every(isScanStatePart) || state.scan?.running === true) return false;
+  if (parts.some((part) => part.state === "waiting" || part.state === "running")) return false;
+  if (!parts.some((part) => part.state === "failed")) return false;
+  const total = parts.length;
+  const chunks = parts.map((part, index) => ({
+    chunkId: part.chunkId,
+    state: part.state,
+    ...(part.state === "skipped" ? {} : { position: index + 1 }),
+    total,
+    ...(part.code === undefined ? {} : { failedCode: part.code }),
+  }));
+  state.scan = { running: false, chunks };
+  return true;
+}
+
 /** Outcome of the scan that just ended: failed on an error status or any failed chunk, else done. */
 function scanOutcome(state: PanelState): JobEnd["outcome"] {
   const failedChunk = state.scan?.chunks.some((chunk) => chunk.state === "failed") ?? false;
@@ -213,6 +237,36 @@ async function refreshEngineMissing(area: StorageArea | undefined, state: PanelS
   if (area === undefined) return;
   const anyFailed = state.scan?.chunks.some((chunk) => chunk.state === "failed") ?? false;
   state.engineMissing = anyFailed ? await loadEngineMissing(area) : null;
+}
+
+/** The active page's scan fields, or null when the background knows no page. */
+async function readScanPage(api: Pick<PanelChromeLike, "runtime">): Promise<ScanPageInfo | null> {
+  try {
+    const reply = await api.runtime.sendMessage({ type: "panel:scanPage" });
+    return reply.ok && isScanPageInfo(reply.data) ? reply.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Re-reads the last scan's record into the Scan tab line. The line shows only for the page the panel shows, and
+ * not while a scan runs: a scan that starts during the reads owns the line, so the reads then set nothing.
+ */
+export async function refreshScanUsage(
+  api: Pick<PanelChromeLike, "runtime">,
+  area: StorageArea | undefined,
+  state: PanelState,
+  draw: () => void,
+): Promise<void> {
+  if (area === undefined) return;
+  const page = await readScanPage(api);
+  const record = await loadLastScanUse(area).catch(() => undefined);
+  const edits = await loadModelPrices(area).catch(() => ({}));
+  if (state.status.kind === "scanning") return;
+  const shown = page !== null && record !== undefined && record.pageKey === page.pageKey;
+  state.scanUsage = shown ? scanUsageOf(record, edits) : undefined;
+  draw();
 }
 
 /** The scan handlers of the Scan tab: chunk scan, its strip actions, all over the panel state. */
@@ -236,8 +290,6 @@ export function scanHandlers(deps: {
 
   /** Counter of stored-graph loads on panel open: only the latest one writes the state. */
   let storedRun = 0;
-  /** Count of started scans: only the latest one shows its usage line. A stored-rows load does not count. */
-  let scanRun = 0;
   /** True while exam mode hides the stored rows: no row load runs. */
   const examOn = (): boolean => state.examMode === true || state.examReadFailed === true;
 
@@ -325,7 +377,8 @@ export function scanHandlers(deps: {
     if (client === null) return;
     const run = ++storedRun;
     const strip = state.stripRun;
-    const pageKey = await readPageKey();
+    const page = await readScanPage(api);
+    const pageKey = page?.pageKey ?? null;
     // Exam mode may have turned on during the read: the stored answers stay hidden.
     if (examOn()) return;
     // The loading line shows only once there is a page to read: a panel over no page is not redrawn.
@@ -347,18 +400,9 @@ export function scanHandlers(deps: {
       state.graph = stored.graphPage;
       state.graphTopics = stored.graphTopics;
     }
+    const restored = restoredStrip(state, page?.parts);
     // A late read with nothing to show or to clear must not redraw an open screen.
-    if (stored !== null || wasLoading) draw();
-  };
-
-  /** The page key of the active page, or null when the background knows no page. */
-  const readPageKey = async (): Promise<string | null> => {
-    try {
-      const reply = await api.runtime.sendMessage({ type: "panel:scanPage" });
-      return reply.ok && isScanPageInfo(reply.data) ? reply.data.pageKey : null;
-    } catch {
-      return null;
-    }
+    if (stored !== null || wasLoading || restored) draw();
   };
 
   /** The page's stored graph and topic tree, or null when the page has no stored concepts. */
@@ -398,10 +442,6 @@ export function scanHandlers(deps: {
       // The usage line of an earlier scan goes too: this scan's line appears once it has ended.
       state.scanUsage = undefined;
       const strip = state.stripRun;
-      // Both claimed before the first await: an earlier scan ending during it must not show its line.
-      const usageRun = ++scanRun;
-      // The usage totals before this scan; their difference after the rows load is this scan's usage.
-      const usageStart = area === undefined ? null : await loadScanUsage(area).catch(() => null);
       draw();
       try {
         applyScanReply(await api.runtime.sendMessage({ type: "panel:scanConcepts" }));
@@ -418,11 +458,7 @@ export function scanHandlers(deps: {
       const nothingStored = chunks.some((chunk) => chunk.state === "failed") && !chunks.some((chunk) => chunk.state === "done");
       const rows = statusNow === "idle" && !nothingStored ? await rowLoader.queue() : ("skipped" as const);
       endScan(strip, rows);
-      if (area !== undefined && usageStart !== null) {
-        const usageEnd = await loadScanUsage(area).catch(() => null);
-        // A newer scan owns the line: this scan's end shows nothing then. Checked after the rows load it may start in.
-        if (usageEnd !== null && usageRun === scanRun) state.scanUsage = scanUsageSince(usageStart, usageEnd);
-      }
+      await refreshScanUsage(api, area, state, draw);
       draw();
     },
 

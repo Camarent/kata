@@ -38,7 +38,8 @@ function editablePage(initialTexts: readonly string[]) {
       sendMessage(_tabId: number, message: { type: string }) {
         if (message.type !== "scan") return Promise.resolve(undefined);
         state.scanCalls += 1;
-        const blocks = page.texts.map((text, index) => ({ id: `b${index}`, text }));
+        // A block id is the hash of its text on the page: a changed text is a new block.
+        const blocks = page.texts.map((text) => ({ id: `id:${text}`, text }));
         return Promise.resolve({ url: PAGE_URL, blocks } as ScanResponse);
       },
     },

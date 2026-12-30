@@ -27,6 +27,7 @@ import type { SettingsPage } from "./ui/panel/settingsHome";
 import type { LocalModelHandlers } from "./sidepanelLocalModel";
 import type { CloudSetupsPanelHandlers } from "./sidepanelCloudSetups";
 import type { ThemeChoice } from "./ui/panel/settingsPages";
+import type { UsageActions } from "./ui/panel/settingsUsage";
 import type { TrackSortKey } from "./ui/panel/tracksTab";
 import type { SortKey, SortOrder } from "./ui/sortControl";
 import type { TrackDetailHandlers } from "./ui/panel/trackDetail";
@@ -258,4 +259,6 @@ export interface SettingsPageHandlers {
   onChangeServer(): void;
   onDisconnect(): void | Promise<void>;
   onBack(): void;
+  /** Use and limits page saves; the page is inert without them. */
+  usage?: UsageActions;
 }

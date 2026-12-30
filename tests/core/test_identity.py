@@ -132,6 +132,50 @@ def test_every_name_resolver_gives_a_label_over_a_lower_id_alias(db: ScratchData
     assert by_label == label_holder
 
 
+def test_same_name_ids_matches_label_and_alias_in_one_topic(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        topic = ensure_topic_path(conn, ["Biology", "Cells"])
+        cell = ensure_concept(conn, "Cell", topic, "m1", "p1")
+        sac = ensure_concept(conn, "Sac", topic, "m2", "p2")
+        vesicle = ensure_concept(conn, "Vesicle", topic, "m3", "p3")
+        add_name(conn, sac, "Cell", None, "match")
+        found_from_cell = identity.same_name_ids(conn, USER_A, cell)
+        found_from_sac = identity.same_name_ids(conn, USER_A, sac)
+        found_from_vesicle = identity.same_name_ids(conn, USER_A, vesicle)
+    assert found_from_cell == [sac]
+    assert found_from_sac == [cell]
+    assert found_from_vesicle == []
+
+
+def test_same_name_ids_ignores_other_topics(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        cells = ensure_topic_path(conn, ["Biology", "Cells"])
+        genes = ensure_topic_path(conn, ["Biology", "Genes"])
+        cell = ensure_concept(conn, "Cell", cells, "m1", "p1")
+        gene = ensure_concept(conn, "Gene", genes, "m2", "p2")
+        add_name(conn, gene, "Cell", None, "match")
+        found = identity.same_name_ids(conn, USER_A, cell)
+    assert found == []
+
+
+def test_same_name_ids_hides_other_users_rows(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        user_a = _user(conn, "owner-user")
+        user_b = _user(conn, "other-user")
+        topic = ensure_topic_path(conn, ["Biology", "Cells"])
+        cell = ensure_concept(conn, "Cell", topic, "m1", "p1")
+        private = conn.execute(
+            "INSERT INTO concepts (topic_id, label, owner_user_id) VALUES (%s, 'Cell', %s) RETURNING id",
+            (topic, user_b),
+        ).fetchone()
+        assert private is not None
+        private_id = int(private[0])
+        found_for_a = identity.same_name_ids(conn, user_a, cell)
+        found_for_b = identity.same_name_ids(conn, user_b, private_id)
+    assert found_for_a == []
+    assert found_for_b == [cell]
+
+
 def test_visible_trust_is_none_when_the_user_sees_no_point_of_the_concept(
     db: ScratchDatabase,
 ) -> None:

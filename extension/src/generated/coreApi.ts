@@ -173,6 +173,7 @@ export interface Schemas {
   TurnIn: { button?: "explain_back" | "quiz" | "calibrate" | "daily" | "report" | null; concept_id?: number | null; page_url?: string; selection?: string; text?: string; };
   TurnOut: { ask_id: number | null; id: number; ref_id: number | null; ref_kind: string | null; role: string; selection: string; text: string; };
   UsageIn: { micro_usd: number; };
+  UsageMonthOut: { addon?: Schemas["AddonModelUsageOut"][]; month: string; };
   UsageOut: { calls: number; day: string; micro_usd: number; };
   UsageReadOut: { addon?: Schemas["AddonModelUsageOut"][]; calls: number; day: string; micro_usd: number; };
   ValidationError: { ctx?: Record<string, unknown>; input?: unknown; loc: (string | number)[]; msg: string; type: string; };
@@ -249,6 +250,7 @@ export interface Routes {
   "GET /summary": { path: Record<string, never>; query: { url: string; text_sha256: string; }; body: never; response: Schemas["SummaryOut"]; status: 200; };
   "GET /topics": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["kata_core__api__routes__topics__TopicOut"][]; status: 200; };
   "GET /usage": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["UsageReadOut"]; status: 200; };
+  "GET /usage/month": { path: Record<string, never>; query: Record<string, never>; body: never; response: Schemas["UsageMonthOut"]; status: 200; };
   "GET /v1/courses": { path: Record<string, never>; query: { limit?: number; before_id?: number | null; }; body: never; response: Schemas["CoursePageOut"]; status: 200; };
   "GET /v1/courses/{course_id}": { path: { course_id: number; }; query: Record<string, never>; body: never; response: Schemas["CourseOut"]; status: 200; };
   "GET /v1/courses/{course_id}/progress": { path: { course_id: number; }; query: Record<string, never>; body: never; response: Schemas["ProgressGetOut"]; status: 200; };

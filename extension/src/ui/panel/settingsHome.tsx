@@ -21,6 +21,9 @@ export const TEXT_MODELS_PAGE = {
   line: "Start the local model, measure it and pick its engine.",
 } as const;
 
+/** Use and limits page button label. Not in the screen inventory. */
+export const TEXT_USAGE_PAGE = "Use and limits";
+
 /** About heading of the settings home; the version follows the About line. */
 const TEXT_SETTINGS_ABOUT = ["About", "Version"] as const;
 
@@ -34,6 +37,7 @@ export type SettingsPage =
   | "ignored"
   | "models"
   | "cloudKey"
+  | "usage"
   | "transcripts";
 
 /** Opens one settings page; the caller swaps the screen. */
@@ -55,6 +59,7 @@ const SETTINGS_SECTIONS = [
   "ignored",
   "models",
   "cloudKey",
+  "usage",
 ] as const satisfies readonly SettingsPage[];
 
 /**
@@ -74,6 +79,7 @@ const PAGE_LABELS: Record<SettingsPage, string> = {
   ignored: IGNORED,
   models: TEXT_MODELS_PAGE.heading,
   cloudKey: CLOUD_KEY,
+  usage: TEXT_USAGE_PAGE,
   transcripts: TEXT_TRANSCRIPTS_LINK,
 };
 

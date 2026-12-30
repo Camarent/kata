@@ -177,6 +177,39 @@ def name_index(
     return {matched: study_canonical_of(conn, user_id, cid) for matched, cid in hits.items()}
 
 
+def same_name_ids(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> list[int]:
+    """The live ids of the other concepts of `concept_id`'s topic that share a norm label or alias with it.
+
+    Only concepts of the same topic, visible to `user_id`, count; another topic never matches. Each
+    match is followed to its live row (see live_ids). The result is in id order, without `concept_id`
+    and without its own canonical concept. Reads only.
+    """
+    labels, aliases = _visible_name_rows(conn, user_id)
+    topic_row = conn.execute(
+        "SELECT topic_id FROM concepts WHERE id = %s", (concept_id,)
+    ).fetchone()
+    if topic_row is None:
+        return []
+    same_topic = {
+        int(row[0])
+        for row in conn.execute(
+            f"SELECT c.id FROM concepts c WHERE c.topic_id = %(topic)s AND {CONCEPT_VISIBLE}",
+            {"topic": topic_row[0], "user_id": user_id},
+        ).fetchall()
+    }
+    own_names = {norm(text) for cid, text in labels + aliases if cid == concept_id}
+    matched = {
+        cid
+        for cid, text in labels + aliases
+        if cid in same_topic and cid != concept_id and norm(text) in own_names
+    }
+    if not matched:
+        return []
+    live = live_ids(conn, user_id, matched)
+    own_canonical = canonical_id(conn, user_id, concept_id)
+    return sorted({live[cid] for cid in matched} - {concept_id, own_canonical})
+
+
 def nearest_live(
     conn: psycopg.Connection[Any],
     user_id: int,

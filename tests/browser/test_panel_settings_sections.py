@@ -11,7 +11,8 @@ from typing import Any
 
 import pytest
 
-from browser.panel_page import PANEL_WAIT_SECONDS, open_panel, panel_url
+from browser.panel_page import PANEL_WAIT_SECONDS, force_scheme, open_panel, panel_url
+from browser.shots import save_shot, set_viewport
 from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import stub_core
 
@@ -33,6 +34,7 @@ EXPECTED_HOME_BUTTONS = [
     "Ignored words and topics",
     "Models",
     "Cloud models",
+    "Use and limits",
     "Transcripts",
 ]
 
@@ -140,3 +142,79 @@ def test_no_exam_controls_in_settings(browser_name: str, driver: Any) -> None:
                 selector,
             )
             assert found == 0, selector
+
+
+# Use and limits page: its home button, the fields and their saves, and the header line the limit changes.
+OPEN_USAGE_SCRIPT = "document.querySelector('section.settings-home wa-button.open-usage').click();"
+USAGE_PAGE_SELECTOR = "section.settings-usage"
+LIMIT_FIELD_SELECTOR = "section.settings-usage .limit-input"
+PARTS_FIELD_SELECTOR = "section.settings-usage .parts-input"
+SAVE_LIMIT_SELECTOR = "section.settings-usage .save-limit"
+SAVE_PARTS_SELECTOR = "section.settings-usage .save-parts"
+USAGE_BACK_SELECTOR = "section.settings-usage .btn.back"
+MONTH_USE_SELECTOR = ".panel-head .month-use"
+OVER_LIMIT_MONTH_SELECTOR = ".panel-head .month-use.over"
+MONTH_ROUTE = "/usage/month"
+# $1.24 of input and output on a priced model (sonnet 5-6), the same rows as the header browser proof.
+MONTH_ROWS = {
+    "addon": [{"model": "claude-sonnet-5-6", "input_tokens": 500_000, "output_tokens": 24_000}]
+}
+USE_LINE = "$1.24 this month"
+OVER_WORDS = "over your limit of $0.5"
+USAGE_WIDTHS = (360, 1280)
+PANEL_HEIGHT = 844
+# Sets a field the way a person types into it, then lets the page redraw.
+SET_FIELD_SCRIPT = """
+const field = document.querySelector(arguments[0]);
+field.value = arguments[1];
+field.dispatchEvent(new Event('input'));
+"""
+CLICK_SCRIPT = "document.querySelector(arguments[0]).click();"
+FIELD_VALUE_SCRIPT = "return document.querySelector(arguments[0])?.value ?? null;"
+MONTH_TEXT_SCRIPT = "return document.querySelector(arguments[0])?.textContent.trim() ?? '';"
+
+
+def _wait_for_selector(driver: Any, selector: str) -> None:
+    webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
+    wait = webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS)
+    wait.until(lambda d: d.execute_script(f"return !!document.querySelector('{selector}')"))
+
+
+@pytest.mark.parametrize("color_scheme", ["light", "dark"], indirect=True)
+@pytest.mark.parametrize("width", USAGE_WIDTHS)
+def test_usage_settings_page(browser_name: str, driver: Any, width: int, color_scheme: str) -> None:
+    set_viewport(driver, width, PANEL_HEIGHT)
+    force_scheme(driver, browser_name, color_scheme)
+    with stub_core({MONTH_ROUTE: MONTH_ROWS}) as core_base:
+        _open_signed_in_panel(driver, browser_name, core_base)
+        _open_settings_tab(driver)
+        driver.execute_script(OPEN_USAGE_SCRIPT)
+        _wait_for_selector(driver, USAGE_PAGE_SELECTOR)
+        # A limit below the month's use: the header line warns.
+        driver.execute_script(SET_FIELD_SCRIPT, LIMIT_FIELD_SELECTOR, "0.5")
+        driver.execute_script(CLICK_SCRIPT, SAVE_LIMIT_SELECTOR)
+        _wait_for_selector(driver, OVER_LIMIT_MONTH_SELECTOR)
+        over_text = driver.execute_script(MONTH_TEXT_SCRIPT, MONTH_USE_SELECTOR)
+        assert OVER_WORDS in over_text, over_text
+        save_shot(driver, f"usage-settings-over-{browser_name}-{width}-{color_scheme}")
+        # Automatic parts: the value is kept on the page the person comes back to.
+        driver.execute_script(SET_FIELD_SCRIPT, PARTS_FIELD_SELECTOR, "3")
+        driver.execute_script(CLICK_SCRIPT, SAVE_PARTS_SELECTOR)
+        # Clearing the limit removes the warning and the header shows the plain use.
+        driver.execute_script(SET_FIELD_SCRIPT, LIMIT_FIELD_SELECTOR, "")
+        driver.execute_script(CLICK_SCRIPT, SAVE_LIMIT_SELECTOR)
+        webdriver_support = pytest.importorskip("selenium.webdriver.support.ui")
+        webdriver_support.WebDriverWait(driver, PANEL_WAIT_SECONDS).until(
+            lambda d: d.execute_script(
+                f"return !document.querySelector('{OVER_LIMIT_MONTH_SELECTOR}')"
+            )
+        )
+        assert driver.execute_script(MONTH_TEXT_SCRIPT, MONTH_USE_SELECTOR) == USE_LINE
+        save_shot(driver, f"usage-settings-cleared-{browser_name}-{width}-{color_scheme}")
+        # Back to the home, then the page again: the stored values show.
+        driver.execute_script(CLICK_SCRIPT, USAGE_BACK_SELECTOR)
+        _wait_for_selector(driver, HOME_ROW_SELECTOR)
+        driver.execute_script(OPEN_USAGE_SCRIPT)
+        _wait_for_selector(driver, USAGE_PAGE_SELECTOR)
+        assert driver.execute_script(FIELD_VALUE_SCRIPT, LIMIT_FIELD_SELECTOR) == ""
+        assert driver.execute_script(FIELD_VALUE_SCRIPT, PARTS_FIELD_SELECTOR) == "3"

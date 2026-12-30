@@ -11,7 +11,13 @@ from typing import Any
 
 import psycopg
 import pytest
-from kata_core.graph.concept_vectors import concept_text, nearest, refresh_vector, text_hash
+from kata_core.graph.concept_vectors import (
+    concept_text,
+    fill_missing_vectors,
+    nearest,
+    refresh_vector,
+    text_hash,
+)
 from kata_core.graph.merges import merge
 from kata_core.retrieval.embedder import FakeEmbedder
 from kata_core.storage.users import create_user
@@ -242,3 +248,45 @@ def test_nearest_rejects_k_below_one(db: ScratchDatabase, user_id: int) -> None:
         organ = _concept(conn, "Organ", user_id)
         with pytest.raises(ValueError, match="k must be at least 1"):
             nearest(conn, user_id, _embedder(), organ, 0)
+
+
+def test_fill_missing_vectors_is_bounded_and_idempotent(db: ScratchDatabase, user_id: int) -> None:
+    counting = _CountingEmbedder()
+    with db.connect() as conn:
+        alpha = _concept(conn, "Alpha", user_id)
+        beta = _concept(conn, "Beta", user_id)
+        gamma = _concept(conn, "Gamma", user_id)
+        for concept_id, question in ((alpha, "alpha"), (beta, "beta"), (gamma, "gamma")):
+            _point(conn, concept_id, question)
+
+        assert fill_missing_vectors(conn, user_id, counting, 2) == 2
+        assert counting.calls == 1
+        assert conn.execute(
+            "SELECT concept_id FROM kg_concept_vectors WHERE embedder = %s ORDER BY concept_id",
+            (counting.name,),
+        ).fetchall() == [(alpha,), (beta,)]
+
+        assert fill_missing_vectors(conn, user_id, counting, 5) == 1
+        assert counting.calls == 2
+        assert fill_missing_vectors(conn, user_id, counting, 5) == 0
+        assert counting.calls == 2
+        assert conn.execute(
+            "SELECT concept_id FROM kg_concept_vectors WHERE embedder = %s ORDER BY concept_id",
+            (counting.name,),
+        ).fetchall() == [(alpha,), (beta,), (gamma,)]
+
+
+def test_other_embedder_rows_stay(db: ScratchDatabase, user_id: int) -> None:
+    with db.connect() as conn:
+        organ = _concept(conn, "Organ", user_id)
+        tissue = _concept(conn, "Tissue", user_id)
+        _point(conn, organ, "organ")
+        _point(conn, tissue, "tissue")
+        refresh_vector(conn, user_id, _other_embedder(), organ)
+
+        assert fill_missing_vectors(conn, user_id, _embedder(), 5) == 2
+
+        rows = conn.execute(
+            "SELECT concept_id, embedder FROM kg_concept_vectors ORDER BY concept_id, embedder"
+        ).fetchall()
+    assert rows == [(organ, "fake:384"), (organ, "other:384"), (tissue, "fake:384")]

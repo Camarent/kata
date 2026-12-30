@@ -1,6 +1,7 @@
 import type { ScanBlockOutput, ScanExtractInput } from "./coreClient";
 import type { ChunkBlock, ChunkTarget, ConceptScanClient, ConceptScanOptions, ConceptScanPage } from "./conceptScan";
 import { runJob } from "./conceptScanJobs";
+import { readJobUsage, type ScanJobUsageRow } from "./scanUsage";
 
 /** Drop concepts flagged ignored (defensive: the core already filters them). */
 function withoutIgnored(blocks: ScanBlockOutput[]): ScanBlockOutput[] {
@@ -67,15 +68,19 @@ export type ChunkPlace = Pick<ScanExtractInput, "url" | "title" | "part">;
 
 /**
  * The output of one extracted chunk: its blocks, its bad lines, the match jobs it queued and, when the core
- * reports them, the provider and model.
+ * reports them, the provider and model and the job's usage rows (absent when the output has no usable list).
  */
-export type ChunkExtract = { blocks: ChunkBlock[]; badLines: number; noConcepts: boolean; matchJobIds: number[] } & { provider?: string; model?: string };
+export type ChunkExtract = { blocks: ChunkBlock[]; badLines: number; noConcepts: boolean; matchJobIds: number[] } & {
+  provider?: string;
+  model?: string;
+  usage?: ScanJobUsageRow[];
+};
 
 /** The extract of a block the scan remembers as having no concepts: no job runs for it. */
 export const NO_CONCEPTS_EXTRACT: ChunkExtract = { blocks: [], badLines: 0, noConcepts: true, matchJobIds: [] };
 
 /** The part of a chunk extract the panel gets; the match job ids stay with the scan that cancels them. */
-export function deliveredOf(extract: ChunkExtract): Omit<ChunkExtract, "noConcepts" | "matchJobIds"> {
+export function deliveredOf(extract: ChunkExtract): Omit<ChunkExtract, "noConcepts" | "matchJobIds" | "usage"> {
   const { blocks, badLines, provider, model } = extract;
   return { blocks, badLines, ...(provider === undefined ? {} : { provider }), ...(model === undefined ? {} : { model }) };
 }
@@ -112,5 +117,13 @@ export async function extractConceptChunk(
     ...chunkBlock,
     concepts: chunkBlock.concepts.map((item) => ({ ...item, sources: [pageKey] })),
   }));
-  return { blocks, badLines: readBadLines(out), noConcepts, matchJobIds: readMatchJobIds(out), ...readProvenance(out) };
+  const usage = readJobUsage(out);
+  return {
+    blocks,
+    badLines: readBadLines(out),
+    noConcepts,
+    matchJobIds: readMatchJobIds(out),
+    ...readProvenance(out),
+    ...(usage === undefined ? {} : { usage }),
+  };
 }

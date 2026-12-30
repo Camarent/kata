@@ -67,6 +67,7 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
   },
   "panel:scan": async (backend) => ({ ok: true, data: await backend.scan() }),
   "panel:scanConcepts": (backend) => runCancellableScan((signal) => backend.scanConcepts(signal)),
+  "panel:scanChangedParts": (backend) => runCancellableScan((signal) => backend.scanChangedParts(signal)),
   "panel:scanRetryChunk": async (backend, message) => {
     if (typeof message.chunkId !== "number") return { ok: false, error: "chunk id is not a number" };
     return runCancellableScan((signal) => backend.retryScanChunk(message.chunkId, signal));
@@ -198,6 +199,7 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
     refusable(() => backend.examModeImportConfirm(message.ticket, message.positions)),
   "panel:ignored": (backend) => refusable(() => backend.ignored()),
   "panel:cloudUsage": (backend) => refusable(() => backend.addonUsage()),
+  "panel:monthUsage": (backend) => refusable(() => backend.monthUsage()),
   "panel:ignoreConcept": (backend, message) => refusable(() => backend.ignoreConcept(message.conceptId)),
   // Image concepts need a vision model (D33, D16), not built: the image menu has no concepts to act on yet.
   "panel:imageAction": async () => ({ ok: false, error: "image concepts are not available yet" }),

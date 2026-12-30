@@ -192,26 +192,26 @@ describe("startRelayLoop answers local calls in parallel", () => {
     expect(result.peak).toBe(1);
   });
 
-  it("keeps a cloud-only run at one call in flight", async () => {
+  it("peaks at four cloud calls in flight in a cloud-only run", async () => {
     // Act
     const result = await run({ target: "cloud", cloudKey: true, peakOf: "cloud" });
     // Assert
-    expect(result.peak).toBe(1);
+    expect(result.peak).toBe(4);
   });
 
-  it("keeps the cloud at one call in flight when the order is cloud first, even for local-target calls", async () => {
+  it("peaks at four cloud calls in flight when the order is cloud first, even for local-target calls", async () => {
     // Act
     const result = await run({ target: "local", cloudKey: true, order: "cloud", peakOf: "cloud" });
     // Assert
-    expect(result.peak).toBe(1);
+    expect(result.peak).toBe(4);
   });
 
-  it("keeps the cloud at one call in flight when the order is automatic and every local call falls through to it", async () => {
+  it("peaks at four cloud calls in flight when the order is automatic and four local calls fall through to it", async () => {
     // Act
-    const result = await run({ target: "local", cloudKey: true, failLocal: true, peakOf: "cloud" });
+    const result = await run({ target: "local", setting: 4, cloudKey: true, failLocal: true, peakOf: "cloud" });
     // Assert
     expect(result.posted).toHaveLength(CALLS);
-    expect(result.peak).toBe(1);
+    expect(result.peak).toBe(4);
   });
 
   it("answers every other call when one call fails, each call once", async () => {

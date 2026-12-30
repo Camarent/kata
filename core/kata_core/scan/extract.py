@@ -22,6 +22,7 @@ from kata_core.scan.auto_merge import maybe_merge
 from kata_core.scan.resolve import ResolvedItem, is_ignored, resolve_item
 from kata_core.scan.study_store import BlockRows, StudyTotals, store_study_rows
 from kata_core.scan.teachable import teachable
+from kata_core.scan.usage import USAGE_KEY, well_formed_usage
 from kata_core.storage.concept_merges import active_merges_of, canonical_of, effective_state
 from kata_core.storage.concept_rank import UNMARKED
 from kata_core.storage.concepts import concept_definition, concept_label
@@ -109,6 +110,9 @@ def extract_output_hook(
         for key in PASS_THROUGH_KEYS:
             if key in output:
                 result[key] = output[key]
+        usage = well_formed_usage(output.get(USAGE_KEY))
+        if usage is not None:
+            result[USAGE_KEY] = usage
         if store_output(conn, job.id, job.user_id, result) is None:
             raise LookupError(f"job {job.id} of user {job.user_id} is not leased")
 

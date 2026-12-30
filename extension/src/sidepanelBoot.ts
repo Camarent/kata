@@ -1,6 +1,9 @@
 import { isScanProgressMessage, type ChromeLike, type PanelMessage, type PanelReply, type SessionArea } from "./messages";
 import type { UserTabApi } from "./panelFallback";
-import { applyScanProgress } from "./sidepanelScan";
+import { applyScanProgress, refreshScanUsage } from "./sidepanelScan";
+import { LAST_SCAN_USE_STORAGE_KEY } from "./scanUsage";
+import { loadMonthUse } from "./monthUse";
+import { MODEL_PRICES_KEY, MONTH_LIMIT_KEY } from "./prices";
 import { renderPanel } from "./sidepanel";
 import type { PanelState } from "./sidepanelState";
 import { OIDC_KEY, TokenStore, type StorageArea } from "./tokenStore";
@@ -98,6 +101,11 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
   state.focusEnds = await settings.focusEnds();
   const draw = (): void => renderPanel(root, state, handlers);
   const send = <T>(message: PanelMessage): Promise<T> => panelSend<T>(api, message);
+  // The header month use re-reads the month rows, the prices and the limit. Exam mode shows none and asks nothing.
+  const loadMonth = async (): Promise<void> => {
+    state.monthUse = state.examMode === true ? null : await loadMonthUse(api.storage.local, () => send<AddonModelUsage[]>({ type: "panel:monthUsage" }));
+    draw();
+  };
   const examMode = examModeWiring({
     state,
     send,
@@ -140,6 +148,8 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
     refresh: async () => (await tokens.loadOidcTokens())?.accessToken ?? null,
   };
   const handlers = buildPanelHandlers({ api, state, tokens, bearer, draw, send, examMode, localModel, cloudKey, settingsPages, startCoursePoll: () => courseRefresh.start(), ...(link === undefined ? {} : { onRetry: link.run }) });
+  // The first month read runs after handlers exist: its draw renders them.
+  if (state.session !== null) await loadMonth();
 
   // Chunk progress of a running scan updates the strip on the Scan tab as each event arrives; after each
   // done chunk the stored page rows reload through the scan handlers' coalescing loader.
@@ -153,7 +163,13 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
   // Exam mode changed in another tab or the background: re-read it so the switch follows.
   api.storage.onChanged?.addListener((changes) => {
     if (changes[EXAM_MODE_KEY] === undefined) return;
-    void examMode.loadExamMode(examMode.endInFlight()).then(draw);
+    void examMode.loadExamMode(examMode.endInFlight()).then(loadMonth);
+  });
+
+  // A price or the monthly limit changed (on the settings page or in another tab): re-read the header month use.
+  api.storage.onChanged?.addListener((changes) => {
+    if (changes[MODEL_PRICES_KEY] === undefined && changes[MONTH_LIMIT_KEY] === undefined) return;
+    void loadMonth();
   });
 
   // The engine note changed (a call finished or the note was cleared): re-read it so the Scan tab line follows.
@@ -163,6 +179,13 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
       state.storedEngineMissing = missing;
       draw();
     });
+  });
+
+  // The last scan's record changed (a scan or rescan ended, here or in the background): re-read the Scan tab line.
+  api.storage.onChanged?.addListener((changes) => {
+    if (changes[LAST_SCAN_USE_STORAGE_KEY] === undefined) return;
+    void refreshScanUsage(api, api.storage.local, state, draw);
+    void loadMonth();
   });
 
   // A cloud level's answered-by record changed: re-read both levels so the Scan tab lines follow.
