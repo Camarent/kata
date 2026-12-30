@@ -123,15 +123,15 @@ max_blocks_per_job = 40
 match_candidates = 5
 # Cap on the new scan.match jobs one scan.extract output queues; concepts already scheduled do not count.
 max_match_jobs_per_scan = 8
-# Embedder of the scan.match vector search: "fake" or the real model named below. Read by a later task.
+# Embedder of the scan.match vector search: "fake" or the real model named below. Read by load_match_embedder, which builds the embedder.
 match_embedder = "fake"
-# Model name of the match embedder. Read by a later task.
+# Model name of the match embedder. Read by load_match_embedder when match_embedder is "model".
 match_embedder_model = "intfloat/multilingual-e5-small"
-# Pinned model revision of the match embedder. Read by a later task.
+# Pinned model revision of the match embedder. Read by load_match_embedder when match_embedder is "model"; it must be pinned.
 match_embedder_revision = "614241f622f53c4eeff9890bdc4f31cfecc418b3"
-# Prefix put before each text the match embedder encodes. Read by a later task.
+# Prefix put before each text the match embedder encodes. Read by load_match_embedder.
 match_embedder_prefix = "query: "
-# Cap on the concepts one match backfill takes. Read by a later task.
+# Cap on the concepts one match backfill takes. Read by scan_match.handle, which passes it to the backfill.
 match_backfill_limit = 32
 
 [retrieval]
