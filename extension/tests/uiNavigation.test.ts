@@ -63,7 +63,7 @@ function mapLabels(section: string): string[] {
     .trim()
     .replace(/\.$/, "");
   return body
-    .replace(/\s*\(with ([^)]*)\)/g, ", $1")
+    .replace(/\s*\((?:with )?([^)]*)\)/g, ", $1")
     .split(/,| and /)
     .map((label) => label.trim())
     .filter((label) => label !== "");
@@ -76,9 +76,10 @@ function mapLabels(section: string): string[] {
 const MAPPED_SCREENS: ReadonlyArray<
   readonly [string, string, InventoryScreenId]
 > = [
-  ["Review tree", "Panel screens", "review"],
-  ["Courses", "Panel screens", "courses-tab"],
-  ["Lists", "Panel screens", "list-detail"],
+  ["concept tree", "Panel screens", "review"],
+  ["courses", "Panel screens", "courses-tab"],
+  ["tracks", "Panel screens", "tracks-tab"],
+  ["lists", "Panel screens", "list-detail"],
   ["Course preview", "Panel screens", "course-page"],
   ["Generate course", "Panel screens", "course-generate"],
   ["Track progress", "Panel screens", "track-detail"],
@@ -92,11 +93,24 @@ const MAPPED_SCREENS: ReadonlyArray<
 ];
 
 /**
+ * Panel tab names and the daily session: sidepanel.ts draws them itself, so no SCREENS key names them.
+ */
+const TAB_LABELS: ReadonlySet<string> = new Set([
+  "Today suggestion",
+  "daily session",
+  "This page results",
+  "Goals",
+  "Library",
+]);
+
+/**
  * Screens the panel does not open yet: no PanelHandlers key opens them. A screen is listed here
  * until its opener exists; the test below fails when an entry gets an opener, so the list stays exact.
  * Every mapped screen is mounted now, so the set is empty.
  */
-const NOT_MOUNTED: ReadonlySet<InventoryScreenId> = new Set<InventoryScreenId>([]);
+const NOT_MOUNTED: ReadonlySet<InventoryScreenId> = new Set<InventoryScreenId>(
+  [],
+);
 
 /**
  * The PanelHandlers key that opens each mounted screen. Typed as keyof PanelHandlers, so a key
@@ -105,6 +119,7 @@ const NOT_MOUNTED: ReadonlySet<InventoryScreenId> = new Set<InventoryScreenId>([
 const OPENER: Partial<Record<InventoryScreenId, keyof PanelHandlers>> = {
   review: "onReview",
   "courses-tab": "onTab",
+  "tracks-tab": "onTab",
   "list-detail": "onOpenList",
   "course-page": "onOpenCourse",
   "course-generate": "onOpenGenerate",
@@ -130,8 +145,10 @@ describe("navigation map", () => {
   it("gives every label on a map bullet a MAPPED_SCREENS row with a SCREENS key", () => {
     for (const section of ["Panel screens", "Settings pages"]) {
       for (const label of mapLabels(section)) {
+        if (TAB_LABELS.has(label)) continue;
         const row = MAPPED_SCREENS.find(
-          ([rowLabel, rowSection]) => rowLabel === label && rowSection === section,
+          ([rowLabel, rowSection]) =>
+            rowLabel === label && rowSection === section,
         );
         expect(row, `${section}: ${label}`).toBeDefined();
         expect(Object.keys(SCREENS), label).toContain(row?.[2]);
@@ -169,8 +186,13 @@ const session = { baseUrl: "http://localhost:8000", token: "t" };
  * Real handlers from buildPanelHandlers over `state`. The fakes only satisfy its deps; the sub-screen
  * tests below never reach the backend. Clicking a Back control then changes `state` through production code.
  */
-function wire(state: PanelState): { api: PanelChromeLike; handlers: PanelHandlers } {
-  const api = { runtime: { sendMessage: vi.fn() } } as unknown as PanelChromeLike;
+function wire(state: PanelState): {
+  api: PanelChromeLike;
+  handlers: PanelHandlers;
+} {
+  const api = {
+    runtime: { sendMessage: vi.fn() },
+  } as unknown as PanelChromeLike;
   const handlers = buildPanelHandlers({
     api,
     state,
@@ -371,7 +393,11 @@ describe("sub-screens have a way back", () => {
   });
 
   it("returns to the Goals tab from the generate-course screen", () => {
-    const state: PanelState = { ...baseState(), tab: "tracks", courseGenerate: true };
+    const state: PanelState = {
+      ...baseState(),
+      tab: "tracks",
+      courseGenerate: true,
+    };
     const { handlers } = wire(state);
     clickBack(state, handlers, '.course-generate button[type="button"]');
     expect(state.courseGenerate).toBe(false);
