@@ -56,6 +56,8 @@ export interface RouteDeps extends LocalDeps {
   setups: CloudSetups;
   /** Runs one cloud call at a time across relay lanes; absent means no limit. */
   cloudGate?: <T>(run: () => Promise<T>) => Promise<T>;
+  /** Runs each local entry under the local limit across relay lanes; absent means no limit. */
+  localGate?: <T>(run: () => Promise<T>) => Promise<T>;
   /** The saved engine order; absent means auto. */
   order?: EngineOrder;
 }
@@ -235,7 +237,10 @@ export async function runRoute(
       continue;
     }
     if (entry.engine !== "local") continue;
-    const step = await runLocal(entry, request, deps);
+    const step =
+      deps.localGate === undefined
+        ? await runLocal(entry, request, deps)
+        : await deps.localGate(() => runLocal(entry, request, deps));
     if (step.kind === "skip") {
       if (step.cause !== undefined) state.facts.skips.add(step.cause);
       continue;

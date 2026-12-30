@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CoreClient } from "../src/coreClient";
-import { relayApi } from "../src/coreClientRelay";
+import { relayApi, type RelayRoute } from "../src/coreClientRelay";
 import { LEVEL_ROUTE, seedSetups } from "./routeSetups";
 import { DEFAULT_LOCAL_MODEL_SETTINGS, saveLocalModelSettings } from "../src/localModel";
 import { type RelayDeps, startRelayLoop } from "../src/relayLoop";
@@ -14,10 +14,13 @@ const SESSION: Session = { baseUrl: CORE };
 const LEASE = "2026-12-09T10:00:00+00:00";
 /** Six cloud calls: more than the limit, so a fifth one would show as a fifth call in flight. */
 const CALLS = 6;
-/** Microtask turns one cloud call stays in flight, long enough for the other lanes to start theirs. */
-const HOLD_TURNS = 50;
+/** Milliseconds one chat call stays in flight, long enough for the other lanes to start theirs. */
+const HOLD_MS = 5;
 /** The stored engine order key; "cloud" answers every call from the cloud first. */
 const ENGINE_ORDER_KEY = "engineOrder";
+
+/** LEVEL_ROUTE with the cloud entry first, so a failed cloud-target call falls to the local model in the automatic order. */
+const CLOUD_FIRST_ROUTE: RelayRoute = { ...LEVEL_ROUTE, entries: [...LEVEL_ROUTE.entries].reverse() };
 
 /** In-memory storage. */
 function memoryArea(): StorageArea {
@@ -77,7 +80,7 @@ function queuedCalls(count: number, target: EngineName, firstId = 1): QueuedCall
  * Fake core: GET /relay/next answers the oldest queued call aimed at a requested target (204 when none);
  * every POST answers 204 and is recorded by call id.
  */
-function fakeCore(queue: QueuedCall[]) {
+function fakeCore(queue: QueuedCall[], route: RelayRoute = LEVEL_ROUTE) {
   const pending = [...queue];
   const posted: number[] = [];
   const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -91,28 +94,41 @@ function fakeCore(queue: QueuedCall[]) {
     const index = pending.findIndex((call) => wanted.includes(call.target));
     const call = index === -1 ? undefined : pending.splice(index, 1)[0];
     if (call === undefined) return new Response(null, { status: 204 });
-    return Response.json({ id: call.id, lease_expires_at: LEASE, request: call.request, route: LEVEL_ROUTE });
+    return Response.json({ id: call.id, lease_expires_at: LEASE, request: call.request, route });
   });
   return { fetchImpl, posted, pendingCount: () => pending.length };
 }
 
+/** Counts chat calls of one engine in flight at once. */
+type Meter = ReturnType<typeof meter>;
+
+/** Holds one chat call for HOLD_MS (a timer, so every lane gets to run meanwhile), counted in the meter, then answers it with `answer`. */
+async function holdChat(counter: Meter, answer: () => Response): Promise<Response> {
+  counter.enter();
+  try {
+    await new Promise<void>((resolve) => setTimeout(resolve, HOLD_MS));
+    return answer();
+  } finally {
+    counter.leave();
+  }
+}
+
+/** A chat answer that succeeds. */
+const chatOk = (): Response => Response.json({ choices: [{ message: { content: "answer" } }], usage: { prompt_tokens: 3, completion_tokens: 4 } });
+
 /**
  * Fake engine fetch: the local server lists one model and answers chat with a failure when failLocal;
- * cloud chat calls are counted and held for HOLD_TURNS microtasks before they answer.
+ * cloud chat calls fail when cloudDown. Chat calls of each engine are counted and held for HOLD_MS
+ * before they answer, so the lanes overlap in each engine and a failed call holds its slot as well.
  */
-function engineFetch(counter: ReturnType<typeof meter>, failLocal: boolean) {
+function engineFetch(cloud: Meter, local: Meter, options: { failLocal: boolean; cloudDown: boolean }) {
   return async (input: RequestInfo | URL): Promise<Response> => {
     const url = String(input);
     if (url.endsWith("/v1/models")) return Response.json({ data: [{ id: "local-model" }] });
-    const isCloud = url.startsWith(CLOUD_BASE);
-    if (!isCloud) return failLocal ? new Response("error", { status: 500 }) : Response.json({ choices: [{ message: { content: "answer" } }], usage: { prompt_tokens: 3, completion_tokens: 4 } });
-    counter.enter();
-    try {
-      for (let turn = 0; turn < HOLD_TURNS; turn += 1) await Promise.resolve();
-      return Response.json({ choices: [{ message: { content: "answer" } }], usage: { prompt_tokens: 3, completion_tokens: 4 } });
-    } finally {
-      counter.leave();
+    if (!url.startsWith(CLOUD_BASE)) {
+      return holdChat(local, () => (options.failLocal ? new Response("error", { status: 500 }) : chatOk()));
     }
+    return holdChat(cloud, () => (options.cloudDown ? new Response("error", { status: 500 }) : chatOk()));
   };
 }
 
@@ -122,34 +138,41 @@ interface RunOptions {
   order?: string;
   /** Every local chat call fails, so a local-target call falls through to the cloud. */
   failLocal?: boolean;
+  /** Every cloud chat call fails, so a call falls through to the local model. */
+  cloudDown?: boolean;
+  /** The route of every call; absent means LEVEL_ROUTE (local entry first). */
+  route?: RelayRoute;
+  /** The local concurrency setting; absent means 3. */
+  localConcurrency?: number;
   /** How many calls the core must have posted before the run ends. */
   expectedPosts: number;
 }
 
-/** Runs the relay loop until the expected calls are posted; returns the posts and the cloud peak. */
+/** Runs the relay loop until the expected calls are posted; returns the posts and the cloud and local peaks. */
 async function run(options: RunOptions) {
   const storage = memoryArea();
   await saveLocalModelSettings(storage, DEFAULT_LOCAL_MODEL_SETTINGS);
   if (options.order !== undefined) await storage.set({ [ENGINE_ORDER_KEY]: options.order });
   await seedSetups(storage, "cloud-model", CLOUD_BASE);
-  const core = fakeCore(options.queue);
-  const counter = meter();
+  const core = fakeCore(options.queue, options.route);
+  const cloudCounter = meter();
+  const localCounter = meter();
   const auth = { accessToken: async () => "tok-user", refresh: async () => null };
   const deps: RelayDeps = {
     signedInSession: async () => (core.pendingCount() === 0 ? null : SESSION),
     relayFor: (baseUrl) => relayApi(new CoreClient({ baseUrl, auth, timeoutMs: 1000, fetchImpl: core.fetchImpl })),
     engine: {
-      fetch: engineFetch(counter, options.failLocal ?? false),
+      fetch: engineFetch(cloudCounter, localCounter, { failLocal: options.failLocal ?? false, cloudDown: options.cloudDown ?? false }),
       storage,
       permissions: { contains: async () => true },
       clock: { now: () => 1000 },
       cache: { model: {} },
     },
   };
-  const loop = startRelayLoop(deps, 1, () => undefined, async () => 3);
+  const loop = startRelayLoop(deps, 1, () => undefined, async () => options.localConcurrency ?? 3);
   await vi.waitFor(() => expect(core.posted).toHaveLength(options.expectedPosts), { timeout: 5000 });
   loop.stop();
-  return { posted: core.posted, peak: counter.peak };
+  return { posted: core.posted, peak: cloudCounter.peak, localPeak: localCounter.peak };
 }
 
 describe("startRelayLoop shares the cloud limit over its lanes", () => {
@@ -166,6 +189,30 @@ describe("startRelayLoop shares the cloud limit over its lanes", () => {
     const result = await run({ queue: queuedCalls(CALLS, "local"), order: "cloud", expectedPosts: CALLS });
     // Assert
     expect(result.peak).toBe(4);
+  });
+
+  it("the cloud order with the cloud down runs one local call at once when localConcurrency is 1", async () => {
+    // Act: every call is local-target and the cloud fails, so all four lanes end at the local model.
+    const result = await run({ queue: queuedCalls(CALLS, "local"), order: "cloud", cloudDown: true, localConcurrency: 1, expectedPosts: CALLS });
+    // Assert
+    expect(result.posted).toHaveLength(CALLS);
+    expect(result.localPeak).toBe(1);
+  });
+
+  it("the cloud order with the cloud down runs one local call at once for cloud-target calls too", async () => {
+    // Act: the calls aim at the cloud, the cloud fails, and each call then runs the local model.
+    const result = await run({ queue: queuedCalls(CALLS, "cloud"), order: "cloud", cloudDown: true, localConcurrency: 1, expectedPosts: CALLS });
+    // Assert
+    expect(result.posted).toHaveLength(CALLS);
+    expect(result.localPeak).toBe(1);
+  });
+
+  it("the automatic order does not limit a cloud call that falls to the local model", async () => {
+    // Act: cloud-target calls on the cloud lanes, the cloud fails, and each call then runs the local model.
+    const result = await run({ queue: queuedCalls(CALLS, "cloud"), route: CLOUD_FIRST_ROUTE, cloudDown: true, localConcurrency: 1, expectedPosts: CALLS });
+    // Assert
+    expect(result.posted).toHaveLength(CALLS);
+    expect(result.localPeak).toBe(4);
   });
 
   it("a local call that falls to the cloud shares the limit", async () => {
@@ -194,7 +241,7 @@ describe("stop ends every lane", () => {
       signedInSession: async () => SESSION,
       relayFor: (baseUrl) => relayApi(new CoreClient({ baseUrl, auth, timeoutMs: 1000, fetchImpl: core.fetchImpl })),
       engine: {
-        fetch: engineFetch(meter(), false),
+        fetch: engineFetch(meter(), meter(), { failLocal: false, cloudDown: false }),
         storage,
         permissions: { contains: async () => true },
         clock: { now: () => 1000 },

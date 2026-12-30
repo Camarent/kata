@@ -58,6 +58,8 @@ export interface EngineDeps {
   cache: EngineCache;
   /** Runs one cloud call at a time across relay lanes; absent means no limit. */
   cloudGate?: <T>(run: () => Promise<T>) => Promise<T>;
+  /** Runs one local entry under the local limit across relay lanes; absent means no limit. */
+  localGate?: <T>(run: () => Promise<T>) => Promise<T>;
 }
 
 /** Stores the fallback for the panel; writes only when the stored value differs. */
@@ -92,6 +94,7 @@ export async function runEngine(
     startedAt,
     order: await loadEngineOrder(deps.storage),
     ...(deps.cloudGate === undefined ? {} : { cloudGate: deps.cloudGate }),
+    ...(deps.localGate === undefined ? {} : { localGate: deps.localGate }),
   };
   const run = await runRoute(call, request, routeDeps);
   // The answered-by record of the level is written only when a setup of the level was tried.

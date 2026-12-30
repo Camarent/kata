@@ -91,10 +91,32 @@ export interface RelayLoop {
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
+ * A gate that runs at most `slots` calls at once across all lanes; the rest wait in order.
+ * The freed slot goes straight to the oldest waiter, so its count stays taken.
+ */
+function gateOf(slots: number): <T>(run: () => Promise<T>) => Promise<T> {
+  let free = slots;
+  const waiting: Array<() => void> = [];
+  return async <T>(run: () => Promise<T>): Promise<T> => {
+    if (free > 0) free -= 1;
+    else await new Promise<void>((resolve) => waiting.push(resolve));
+    try {
+      return await run();
+    } finally {
+      const next = waiting.shift();
+      if (next === undefined) free += 1;
+      else next();
+    }
+  };
+}
+
+/**
  * Starts the relay loop. It answers queued calls, waits pollMs when none waits, and ends at sign-out
  * or stop(). A failed pass goes to onError and is retried after pollMs; a failed pass never stops
- * the other lanes. Cloud calls run CLOUD_CALL_CONCURRENCY at a time over all lanes; the local target
- * has up to localConcurrency() lanes, read once at start (the setting is clamped by the settings store).
+ * the other lanes. Cloud calls run CLOUD_CALL_CONCURRENCY at a time over all lanes. localConcurrency()
+ * is the number of local lanes; in the cloud order, where the lanes serve both targets, it limits the
+ * local model runs of all calls instead. The count is read once at start (the setting is clamped by the
+ * settings store).
  */
 export function startRelayLoop(
   deps: RelayDeps,
@@ -105,26 +127,19 @@ export function startRelayLoop(
   let running = true;
   // One gate over the cloud across all lanes: at most CLOUD_CALL_CONCURRENCY cloud calls run at once, the rest wait in order.
   // A local-target call that falls through to the cloud takes a slot here too.
-  let cloudFree = CLOUD_CALL_CONCURRENCY;
-  const cloudWaiting: Array<() => void> = [];
-  const cloudGate = async <T>(run: () => Promise<T>): Promise<T> => {
-    if (cloudFree > 0) cloudFree -= 1;
-    else await new Promise<void>((resolve) => cloudWaiting.push(resolve));
-    try {
-      return await run();
-    } finally {
-      // The freed slot goes straight to the oldest waiter, so its count stays taken.
-      const next = cloudWaiting.shift();
-      if (next === undefined) cloudFree += 1;
-      else next();
-    }
-  };
+  const cloudGate = gateOf(CLOUD_CALL_CONCURRENCY);
   const gated: RelayDeps = { ...deps, engine: { ...deps.engine, cloudGate } };
-  const lane = async (targets: readonly EngineName[]): Promise<void> => {
+  // The local limit is read once. A failed read falls back to the default, so one bad read never stops the lanes.
+  // Cloud lanes start without waiting for the read; a local run waits for it inside localGate.
+  const localSlots = localConcurrency().catch(() => LOCAL_CALL_CONCURRENCY_DEFAULT);
+  // One gate over the local model across all lanes: at most localConcurrency() local runs at once, the rest wait in order.
+  const localGateOf = localSlots.then((slots) => gateOf(slots));
+  const localGate = async <T>(run: () => Promise<T>): Promise<T> => (await localGateOf)(run);
+  const lane = async (laneDeps: RelayDeps, targets: readonly EngineName[]): Promise<void> => {
     while (running) {
       let pass: RelayPass = "idle";
       try {
-        pass = await relayPass(gated, targets);
+        pass = await relayPass(laneDeps, targets);
       } catch (err) {
         onError(err);
       }
@@ -133,21 +148,19 @@ export function startRelayLoop(
     }
   };
   // shortcut: each lane polls the core on its own while idle, so an idle lane costs one poll per pollMs; share one poll across lanes when that poll load shows.
-  const startLanes = (count: number, targets: readonly EngineName[]): void => {
-    for (let slot = 0; slot < count; slot += 1) void lane(targets);
+  const startLanes = (count: number, laneDeps: RelayDeps, targets: readonly EngineName[]): void => {
+    for (let slot = 0; slot < count; slot += 1) void lane(laneDeps, targets);
   };
   const start = async (): Promise<void> => {
     // A saved "cloud" order answers every call from the cloud first: lanes over both targets, the cloud gate caps the cloud calls.
     // A failed read falls back to "auto": the cloud lanes still start.
     const order = await loadEngineOrder(deps.engine.storage).catch((): EngineOrder => "auto");
     if (order === "cloud") {
-      startLanes(CLOUD_CALL_CONCURRENCY, RELAY_TARGETS);
+      startLanes(CLOUD_CALL_CONCURRENCY, { ...gated, engine: { ...gated.engine, localGate } }, RELAY_TARGETS);
       return;
     }
-    startLanes(CLOUD_CALL_CONCURRENCY, ["cloud"]);
-    // A failed read falls back to the default, so one bad read never stops the lanes.
-    const slots = await localConcurrency().catch(() => LOCAL_CALL_CONCURRENCY_DEFAULT);
-    startLanes(slots, ["local"]);
+    startLanes(CLOUD_CALL_CONCURRENCY, gated, ["cloud"]);
+    startLanes(await localSlots, gated, ["local"]);
   };
   start().catch(onError);
   return {
