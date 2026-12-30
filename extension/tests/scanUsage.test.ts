@@ -1,18 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  addScanUsage,
-  loadScanUsage,
-  SCAN_USAGE_STORAGE_KEY,
-  scanUsageSince,
-  type ScanUsage,
-} from "../src/scanUsage";
+import { type LastScanUse, saveLastScanUse, scanUsageOf, type ScanUsage } from "../src/scanUsage";
+import { refreshScanUsage, scanHandlers } from "../src/sidepanelScan";
 import type { PanelState } from "../src/sidepanelState";
-import { scanHandlers } from "../src/sidepanelScan";
 import { renderScanTab } from "../src/sidepanelViews";
+import { scanUsageText } from "../src/ui/scanStateStrings";
 import type { StorageArea } from "../src/tokenStore";
 import type { PanelHandlers } from "../src/types";
 
-/** An in-memory storage area: the usage module only needs get and set. */
+/** An in-memory storage area: the usage record only needs get, set and remove. */
 function memoryArea(): StorageArea {
   const items = new Map<string, unknown>();
   return {
@@ -25,58 +20,6 @@ function memoryArea(): StorageArea {
     },
   };
 }
-
-const ANSWER_USAGE = { input_tokens: 10, output_tokens: 4, model: "m" };
-
-describe("scanUsage", () => {
-  it("sums the tokens and counts the calls of two answered calls", async () => {
-    const area = memoryArea();
-    await addScanUsage(area, ANSWER_USAGE);
-    await addScanUsage(area, { input_tokens: 3, output_tokens: 1, model: "m" });
-    expect(await loadScanUsage(area)).toEqual({
-      calls: 2,
-      inputTokens: 13,
-      outputTokens: 5,
-    });
-  });
-
-  it("counts a call without usage as one call with zero tokens", async () => {
-    const area = memoryArea();
-    await addScanUsage(area, null);
-    expect(await loadScanUsage(area)).toEqual({
-      calls: 1,
-      inputTokens: 0,
-      outputTokens: 0,
-    });
-  });
-
-  it("keeps every call when two answers add at the same time", async () => {
-    const area = memoryArea();
-    await Promise.all([
-      addScanUsage(area, ANSWER_USAGE),
-      addScanUsage(area, ANSWER_USAGE),
-    ]);
-    expect((await loadScanUsage(area)).calls).toBe(2);
-  });
-
-  it("reads zero totals when nothing is stored", async () => {
-    expect(await loadScanUsage(memoryArea())).toEqual({
-      calls: 0,
-      inputTokens: 0,
-      outputTokens: 0,
-    });
-  });
-
-  it("gives the difference of two reads of the totals", () => {
-    const start: ScanUsage = { calls: 2, inputTokens: 13, outputTokens: 5 };
-    const end: ScanUsage = { calls: 5, inputTokens: 40, outputTokens: 17 };
-    expect(scanUsageSince(start, end)).toEqual({
-      calls: 3,
-      inputTokens: 27,
-      outputTokens: 12,
-    });
-  });
-});
 
 /** Handlers the Scan tab may call; this test only reads the rendered text, so no handler runs. */
 function tabHandlers(): PanelHandlers {
@@ -100,25 +43,88 @@ function tabHandlers(): PanelHandlers {
   };
 }
 
+const PAGE_URL = "https://example.test/page";
+const ROW_PRICED = { model: "claude-haiku-5-5", calls: 2, input_tokens: 1_000_000, output_tokens: 0 };
+const ROW_UNPRICED = { model: "unlisted-model", calls: 1, input_tokens: 5, output_tokens: 5 };
+
+/** A page-info reply of the background, for the page the panel shows. */
+function pageReply(pageKey: string) {
+  return { ok: true as const, data: { pageKey, url: pageKey, title: "Page", text: "", secretBlocks: 0 } };
+}
+
+/** An API fake whose only call is the active page read. */
+function apiShowing(pageKey: string) {
+  return { runtime: { sendMessage: vi.fn(async () => pageReply(pageKey)) } };
+}
+
+function recordOf(pageKey: string, kind: "scan" | "changes"): LastScanUse {
+  return { pageKey, kind, rows: [ROW_PRICED] };
+}
+
 describe("scan usage line on the scan tab", () => {
-  it("shows the calls and tokens of the last scan once it has ended", () => {
+  it("shows the line of the last scan once it has ended", () => {
     const state: PanelState = {
       session: null,
       status: { kind: "idle" },
-      scanUsage: { calls: 3, inputTokens: 27, outputTokens: 12 },
+      scanUsage: { kind: "scan", calls: 3, tokens: 39, usd: null, unpricedTokens: 0 },
     };
     const tab = renderScanTab(state, tabHandlers());
-    expect(tab.querySelector(".scan-usage")?.textContent).toBe(
-      "3 model calls, 27 input tokens, 12 output tokens",
-    );
+    expect(tab.querySelector(".scan-usage")?.textContent).toBe("This scan: 3 calls, 39 tokens");
   });
 
   it("shows no usage line before a scan has ended", () => {
-    const tab = renderScanTab(
-      { session: null, status: { kind: "idle" } },
-      tabHandlers(),
-    );
+    const tab = renderScanTab({ session: null, status: { kind: "idle" } }, tabHandlers());
     expect(tab.querySelector(".scan-usage")).toBeNull();
+  });
+});
+
+describe("scan usage text", () => {
+  it("shows money only for priced models", () => {
+    const priced: ScanUsage = { kind: "scan", calls: 12, tokens: 34_000, usd: 0.08, unpricedTokens: 0 };
+    const unpriced: ScanUsage = { kind: "scan", calls: 12, tokens: 34_000, usd: null, unpricedTokens: 34_000 };
+    const mixed: ScanUsage = { kind: "scan", calls: 12, tokens: 34_000, usd: 0.08, unpricedTokens: 5_000 };
+    expect(scanUsageText(priced)).toBe("This scan: 12 calls, 34k tokens, $0.08");
+    expect(scanUsageText(unpriced)).toBe("This scan: 12 calls, 34k tokens");
+    expect(scanUsageText(mixed)).toBe("This scan: 12 calls, 34k tokens, $0.08 + 5k tokens unpriced");
+  });
+
+  it("names a rescan as changed parts", () => {
+    const rescan: ScanUsage = { kind: "changes", calls: 2, tokens: 900, usd: 0.1, unpricedTokens: 0 };
+    expect(scanUsageText(rescan)).toBe("Changed parts: 2 calls, 900 tokens, $0.10");
+  });
+
+  it("prices the record with the shipped price and sums the calls and tokens", () => {
+    const usage = scanUsageOf({ pageKey: PAGE_URL, kind: "scan", rows: [ROW_PRICED, ROW_UNPRICED] }, {});
+    expect(usage).toEqual({ kind: "scan", calls: 3, tokens: 1_000_010, usd: 0.1, unpricedTokens: 10 });
+  });
+});
+
+describe("scan usage line follows the stored record", () => {
+  it("a rescan updates the line without a panel scan", async () => {
+    const area = memoryArea();
+    const state = { session: null, status: { kind: "idle" } } as PanelState;
+    await saveLastScanUse(area, { pageKey: PAGE_URL, kind: "scan", rows: [ROW_PRICED] });
+    await refreshScanUsage(apiShowing(PAGE_URL), area, state, vi.fn());
+    expect(state.scanUsage?.kind).toBe("scan");
+    await saveLastScanUse(area, { pageKey: PAGE_URL, kind: "changes", rows: [ROW_UNPRICED] });
+    await refreshScanUsage(apiShowing(PAGE_URL), area, state, vi.fn());
+    expect(scanUsageText(state.scanUsage as ScanUsage)).toBe("Changed parts: 1 calls, 10 tokens");
+  });
+
+  it("the record of another page is not shown", async () => {
+    const area = memoryArea();
+    const state = { session: null, status: { kind: "idle" } } as PanelState;
+    await saveLastScanUse(area, { pageKey: "https://other.test/", kind: "scan", rows: [ROW_PRICED] });
+    await refreshScanUsage(apiShowing(PAGE_URL), area, state, vi.fn());
+    expect(state.scanUsage).toBeUndefined();
+  });
+
+  it("no line while a scan runs", async () => {
+    const area = memoryArea();
+    const state = { session: null, status: { kind: "scanning" } } as PanelState;
+    await saveLastScanUse(area, recordOf(PAGE_URL, "scan"));
+    await refreshScanUsage(apiShowing(PAGE_URL), area, state, vi.fn());
+    expect(state.scanUsage).toBeUndefined();
   });
 });
 
@@ -135,15 +141,6 @@ const EMPTY_SCAN_RESULT = {
   },
 };
 
-/** A scan result with one done chunk: the scan owes a graph read, as a scan with a stored chunk does. */
-const DONE_SCAN_RESULT = {
-  ok: true as const,
-  data: {
-    ...EMPTY_SCAN_RESULT.data,
-    chunks: [{ chunkId: 0, state: "done" as const }],
-  },
-};
-
 /** A promise the test resolves by hand, to hold one step of a scan open. */
 function gate(): { opened: Promise<void>; open: () => void } {
   let open: () => void = () => {};
@@ -153,205 +150,75 @@ function gate(): { opened: Promise<void>; open: () => void } {
   return { opened, open };
 }
 
-/** A rows client for scans whose page read is refused, so no method runs. */
-function graphClient() {
-  return {
-    graphPage: vi.fn(),
-    graphTopics: vi.fn(),
-  };
-}
-
-describe("scan usage totals around a scan", () => {
-  it("shows the calls and tokens answered during this scan, not the totals before it", async () => {
-    // Arrange: two calls before the scan; one call is answered while the scan runs.
-    const state: PanelState = { session: null, status: { kind: "idle" } };
+describe("scan usage line around a scan", () => {
+  it("shows the stored record of the page once the scan has ended", async () => {
     const area = memoryArea();
-    await addScanUsage(area, ANSWER_USAGE);
-    await addScanUsage(area, { input_tokens: 3, output_tokens: 1, model: "m" });
+    await saveLastScanUse(area, recordOf(PAGE_URL, "scan"));
+    const state = { session: null, status: { kind: "idle" } } as PanelState;
     const scan = scanHandlers({
       api: {
         runtime: {
-          sendMessage: async () => {
-            await addScanUsage(area, ANSWER_USAGE);
-            return EMPTY_SCAN_RESULT;
-          },
+          sendMessage: vi.fn(async (message: unknown) =>
+            (message as { type: string }).type === "panel:scanPage" ? pageReply(PAGE_URL) : EMPTY_SCAN_RESULT,
+          ),
         },
       },
       area,
       state,
       draw: () => {},
     });
-    // Act
     await scan.onScan();
-    // Assert
-    expect(state.scanUsage).toEqual({
-      calls: 1,
-      inputTokens: 10,
-      outputTokens: 4,
-    });
-  });
-
-  it("keeps the usage line when the stored graph is loaded while the scan runs", async () => {
-    // Arrange: the tab reloads the stored graph during the scan, and one call is answered.
-    const state: PanelState = { session: null, status: { kind: "idle" } };
-    const area = memoryArea();
-    const scan = scanHandlers({
-      api: {
-        runtime: {
-          sendMessage: async (message: unknown) => {
-            if ((message as { type: string }).type !== "panel:scanConcepts")
-              return { ok: false as const, error: "no page" };
-            await scan.loadStoredGraph();
-            await addScanUsage(area, ANSWER_USAGE);
-            return EMPTY_SCAN_RESULT;
-          },
-        },
-      },
-      area,
-      state,
-      draw: () => {},
-      graph: { client: graphClient },
-    });
-    // Act
-    await scan.onScan();
-    // Assert
-    expect(state.scanUsage).toEqual({
-      calls: 1,
-      inputTokens: 10,
-      outputTokens: 4,
-    });
-  });
-
-  it("ends the scan with no usage line when the totals cannot be read", async () => {
-    // Arrange: every storage read rejects.
-    const state: PanelState = { session: null, status: { kind: "idle" } };
-    const base = memoryArea();
-    const area: StorageArea = {
-      ...base,
-      get: async () => {
-        throw new Error("storage read failed");
-      },
-    };
-    const scan = scanHandlers({
-      api: { runtime: { sendMessage: async () => EMPTY_SCAN_RESULT } },
-      area,
-      state,
-      draw: () => {},
-    });
-    // Act
-    await scan.onScan();
-    // Assert: the scan ended, so a later scan can start; no line is shown.
-    expect(state.status.kind).not.toBe("scanning");
-    expect(state.scanUsage).toBeUndefined();
+    expect(state.status.kind).toBe("idle");
+    expect(state.scanUsage).toEqual(scanUsageOf(recordOf(PAGE_URL, "scan"), {}));
+    const tab = renderScanTab(state, tabHandlers());
+    expect(tab.querySelector(".scan-usage")?.textContent).toBe(scanUsageText(state.scanUsage as ScanUsage));
   });
 
   it("clears the usage line of the last scan as soon as a new scan starts", async () => {
-    // Arrange: the first scan ends with a usage line.
-    const state: PanelState = { session: null, status: { kind: "idle" } };
     const area = memoryArea();
+    await saveLastScanUse(area, recordOf(PAGE_URL, "scan"));
+    const state = { session: null, status: { kind: "idle" } } as PanelState;
     const scan = scanHandlers({
-      api: { runtime: { sendMessage: async () => EMPTY_SCAN_RESULT } },
+      api: {
+        runtime: {
+          sendMessage: vi.fn(async (message: unknown) =>
+            (message as { type: string }).type === "panel:scanPage" ? pageReply(PAGE_URL) : EMPTY_SCAN_RESULT,
+          ),
+        },
+      },
       area,
       state,
       draw: () => {},
     });
     await scan.onScan();
-    state.scanUsage = { calls: 9, inputTokens: 9, outputTokens: 9 };
-    // Act: the second scan starts; its first step runs before any await.
+    expect(state.scanUsage).toBeDefined();
     const second = scan.onScan();
-    // Assert
     expect(state.scanUsage).toBeUndefined();
     await second;
+    expect(state.scanUsage).toBeDefined();
   });
 
-  it.each([
-    ["is already running", false],
-    ["is still reading its start totals", true],
-  ])(
-    "shows no line when a scan ends while a newer scan %s",
-    async (_name, holdNewerStart) => {
-      // Arrange: scan A has its reply and waits in its graph load on the page read.
-      const state: PanelState = { session: null, status: { kind: "idle" } };
-      const stored = memoryArea();
-      const pageRead = gate();
-      const newerReply = gate();
-      const newerStart = gate();
-      let startRead: Promise<void> = Promise.resolve();
-      const area: StorageArea = {
-        ...stored,
-        get: async (key) => {
-          await startRead;
-          return stored.get(key);
-        },
-      };
-      let scans = 0;
-      let pageReads = 0;
-      const scan = scanHandlers({
-        api: {
-          runtime: {
-            sendMessage: async (message) => {
-              if (message.type === "panel:scanPage") {
-                pageReads += 1;
-                await pageRead.opened;
-                return { ok: false as const, error: "no page" };
-              }
-              scans += 1;
-              if (scans > 1) await newerReply.opened;
-              return DONE_SCAN_RESULT;
-            },
-          },
-        },
-        area,
-        state,
-        draw: () => {},
-        graph: { client: graphClient },
-      });
-      const first = scan.onScan();
-      await vi.waitFor(() => expect(pageReads).toBe(1));
-      // Act: scan B starts, then A's graph load ends. A held start read also holds A's end read.
-      if (holdNewerStart) startRead = newerStart.opened;
-      const second = scan.onScan();
-      if (!holdNewerStart) await vi.waitFor(() => expect(scans).toBe(2));
-      pageRead.open();
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      newerStart.open();
-      await first;
-      // Assert
-      expect(state.scanUsage).toBeUndefined();
-      newerReply.open();
-      await second;
-      expect(state.scanUsage).toEqual({
-        calls: 0,
-        inputTokens: 0,
-        outputTokens: 0,
-      });
-    },
-  );
-
-  it("shows no line when a newer scan starts while the ended scan reads its totals", async () => {
-    // Arrange: scan A's end read of the totals is held open.
-    const state: PanelState = { session: null, status: { kind: "idle" } };
-    const stored = memoryArea();
-    const endRead = gate();
+  it("shows no line when the ended scan reads its record while a newer scan runs", async () => {
+    const area = memoryArea();
+    await saveLastScanUse(area, recordOf(PAGE_URL, "scan"));
+    const state = { session: null, status: { kind: "idle" } } as PanelState;
+    const pageRead = gate();
     const newerReply = gate();
-    let reads = 0;
-    const area: StorageArea = {
-      ...stored,
-      get: async (key) => {
-        if (key === SCAN_USAGE_STORAGE_KEY && ++reads === 2)
-          await endRead.opened;
-        return stored.get(key);
-      },
-    };
+    let pageReads = 0;
     let scans = 0;
     const scan = scanHandlers({
       api: {
         runtime: {
-          sendMessage: async () => {
+          sendMessage: vi.fn(async (message: unknown) => {
+            if ((message as { type: string }).type === "panel:scanPage") {
+              pageReads += 1;
+              await pageRead.opened;
+              return pageReply(PAGE_URL);
+            }
             scans += 1;
             if (scans > 1) await newerReply.opened;
             return EMPTY_SCAN_RESULT;
-          },
+          }),
         },
       },
       area,
@@ -359,58 +226,15 @@ describe("scan usage totals around a scan", () => {
       draw: () => {},
     });
     const first = scan.onScan();
-    await vi.waitFor(() => expect(reads).toBe(2));
-    // Act: scan B starts, then A's end read returns.
-    const second = scan.onScan();
-    endRead.open();
-    await first;
-    // Assert
-    expect(state.scanUsage).toBeUndefined();
-    newerReply.open();
-    await second;
-  });
-
-  it("shows no line when a scan ends during a newer scan's start, after its graph load began", async () => {
-    // Arrange: scan A adds one answered call, then its graph load waits on the page read.
-    const state: PanelState = { session: null, status: { kind: "idle" } };
-    const area = memoryArea();
-    const pageRead = gate();
-    const graphHeld = gate();
-    let pageReads = 0;
-    const scan = scanHandlers({
-      api: {
-        runtime: {
-          sendMessage: async (message) => {
-            if (message.type === "panel:scanPage") {
-              pageReads += 1;
-              if (pageReads === 1) {
-                await addScanUsage(area, ANSWER_USAGE);
-                graphHeld.open();
-                await pageRead.opened;
-              }
-              return { ok: false as const, error: "no page" };
-            }
-            return DONE_SCAN_RESULT;
-          },
-        },
-      },
-      area,
-      state,
-      draw: () => {},
-      graph: { client: graphClient },
-    });
-    const first = scan.onScan();
-    await graphHeld.opened;
-    // Act: scan B starts while A's rows load is still held (B's load waits behind it); then A's load ends.
+    await vi.waitFor(() => expect(pageReads).toBe(1));
+    // Act: a newer scan starts while the first scan's record read is held open.
     const second = scan.onScan();
     pageRead.open();
     await first;
+    // Assert: the first scan ended during the newer scan, so it sets no line.
+    expect(state.scanUsage).toBeUndefined();
+    newerReply.open();
     await second;
-    // Assert: A's end must not overwrite the line of B.
-    expect(state.scanUsage).toEqual({
-      calls: 0,
-      inputTokens: 0,
-      outputTokens: 0,
-    });
+    expect(state.scanUsage).toEqual(scanUsageOf(recordOf(PAGE_URL, "scan"), {}));
   });
 });

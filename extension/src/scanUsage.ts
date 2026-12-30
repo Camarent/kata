@@ -1,45 +1,15 @@
 /**
- * Running model-call and token totals of the add-on, kept in local storage. A scan takes the totals
- * before and after it and shows the difference. Only counts and token numbers are stored: no key, no prompt.
+ * The use of the last scan of a page, kept in local storage, and the Scan tab line built from it. Only counts and
+ * token numbers are stored: no key, no prompt.
  */
 
-import { isRecord, type NeutralUsage } from "./neutral";
+import { costOf, type PriceEdits } from "./prices";
+import { isRecord } from "./neutral";
 import type { StorageArea } from "./tokenStore";
 
-/** Calls answered and tokens they used, summed over a span of time. */
-export interface ScanUsage {
-  calls: number;
-  inputTokens: number;
-  outputTokens: number;
-}
-
-/** Storage key holding the running totals as one value. */
-export const SCAN_USAGE_STORAGE_KEY = "scanUsage";
-
-/** Serialises the read-modify-writes of addScanUsage and saveLastScanUse: relay lanes and scans answer in parallel. */
+/** Serialises the read-modify-writes of saveLastScanUse: relay lanes and scans answer in parallel. */
 // shortcut: one promise chain for every storage area in this process; a second add-on profile would share it. Upgrade: a per-area lock when two areas run at once.
 let pendingAdd: Promise<void> = Promise.resolve();
-
-function isScanUsage(value: unknown): value is ScanUsage {
-  return (
-    isRecord(value) &&
-    typeof value.calls === "number" &&
-    typeof value.inputTokens === "number" &&
-    typeof value.outputTokens === "number"
-  );
-}
-
-/** The stored running totals, or zeros when none is stored or the stored value is malformed. */
-export async function loadScanUsage(area: StorageArea): Promise<ScanUsage> {
-  const items = await area.get(SCAN_USAGE_STORAGE_KEY);
-  const value: unknown = items[SCAN_USAGE_STORAGE_KEY];
-  if (!isScanUsage(value)) return { calls: 0, inputTokens: 0, outputTokens: 0 };
-  return {
-    calls: value.calls,
-    inputTokens: value.inputTokens,
-    outputTokens: value.outputTokens,
-  };
-}
 
 /** Runs one read-modify-write after the writes queued before it; a failed write still reaches the caller. */
 function serialised(task: () => Promise<void>): Promise<void> {
@@ -47,32 +17,6 @@ function serialised(task: () => Promise<void>): Promise<void> {
   // A failed write must not block the writes behind it; the failure still reaches the caller.
   pendingAdd = run.catch(() => undefined);
   return run;
-}
-
-/** Adds one answered model call: its reported tokens, or zero tokens when the engine reported no usage. */
-export function addScanUsage(
-  area: StorageArea,
-  usage: NeutralUsage | null,
-): Promise<void> {
-  return serialised(async () => {
-    const total = await loadScanUsage(area);
-    await area.set({
-      [SCAN_USAGE_STORAGE_KEY]: {
-        calls: total.calls + 1,
-        inputTokens: total.inputTokens + (usage?.input_tokens ?? 0),
-        outputTokens: total.outputTokens + (usage?.output_tokens ?? 0),
-      },
-    });
-  });
-}
-
-/** The calls and tokens between two reads of the totals. Never negative: a reset in between reads as zero. */
-export function scanUsageSince(start: ScanUsage, end: ScanUsage): ScanUsage {
-  return {
-    calls: Math.max(0, end.calls - start.calls),
-    inputTokens: Math.max(0, end.inputTokens - start.inputTokens),
-    outputTokens: Math.max(0, end.outputTokens - start.outputTokens),
-  };
 }
 
 /** One model's row of a scan job's usage: the calls it answered and the tokens they used. */
@@ -173,4 +117,28 @@ export function saveLastScanUse(area: StorageArea, report: ScanUseReport): Promi
     const record: LastScanUse = { pageKey: stored.pageKey, kind: stored.kind, rows: sumUsageRows([stored.rows, report.rows]) };
     await area.set({ [LAST_SCAN_USE_STORAGE_KEY]: record });
   });
+}
+
+/** The use of one scan as the Scan tab line shows it: its kind, its calls, its tokens and the money of the priced models. */
+export interface ScanUsage {
+  kind: Exclude<ScanUseKind, "retry">;
+  calls: number;
+  /** Input and output tokens of every model. */
+  tokens: number;
+  /** USD of the priced models; null when no model of the scan has a price. */
+  usd: number | null;
+  /** Input and output tokens of the models that have no price. */
+  unpricedTokens: number;
+}
+
+/** The Scan tab's view of a stored last-scan record, priced with the person's price edits. */
+export function scanUsageOf(record: LastScanUse, edits: PriceEdits): ScanUsage {
+  const cost = costOf(record.rows, edits);
+  return {
+    kind: record.kind,
+    calls: record.rows.reduce((sum, row) => sum + row.calls, 0),
+    tokens: record.rows.reduce((sum, row) => sum + row.input_tokens + row.output_tokens, 0),
+    usd: cost.usd,
+    unpricedTokens: cost.unpricedTokens,
+  };
 }

@@ -16,7 +16,8 @@ import { clearResolvedFatal, scanFatalOf } from "./scanFatal";
 import type { JobEnd, PanelState, PanelStatus, ScanFailure, ScanLeftOut, ScanProgress } from "./sidepanelState";
 import type { PanelChromeLike } from "./sidepanelBoot";
 import type { StorageArea } from "./tokenStore";
-import { loadScanUsage, scanUsageSince } from "./scanUsage";
+import { loadLastScanUse, scanUsageOf } from "./scanUsage";
+import { loadModelPrices } from "./prices";
 import { hasFailureCopy, isPageRefusal, providerOutcomes } from "./ui/failureMessages";
 
 /** HTTP statuses the core answers when the stored sign-in is missing or expired. */
@@ -238,6 +239,36 @@ async function refreshEngineMissing(area: StorageArea | undefined, state: PanelS
   state.engineMissing = anyFailed ? await loadEngineMissing(area) : null;
 }
 
+/** The active page's scan fields, or null when the background knows no page. */
+async function readScanPage(api: Pick<PanelChromeLike, "runtime">): Promise<ScanPageInfo | null> {
+  try {
+    const reply = await api.runtime.sendMessage({ type: "panel:scanPage" });
+    return reply.ok && isScanPageInfo(reply.data) ? reply.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Re-reads the last scan's record into the Scan tab line. The line shows only for the page the panel shows, and
+ * not while a scan runs: a scan that starts during the reads owns the line, so the reads then set nothing.
+ */
+export async function refreshScanUsage(
+  api: Pick<PanelChromeLike, "runtime">,
+  area: StorageArea | undefined,
+  state: PanelState,
+  draw: () => void,
+): Promise<void> {
+  if (area === undefined) return;
+  const page = await readScanPage(api);
+  const record = await loadLastScanUse(area).catch(() => undefined);
+  const edits = await loadModelPrices(area).catch(() => ({}));
+  if (state.status.kind === "scanning") return;
+  const shown = page !== null && record !== undefined && record.pageKey === page.pageKey;
+  state.scanUsage = shown ? scanUsageOf(record, edits) : undefined;
+  draw();
+}
+
 /** The scan handlers of the Scan tab: chunk scan, its strip actions, all over the panel state. */
 export function scanHandlers(deps: {
   api: Pick<PanelChromeLike, "runtime">;
@@ -259,8 +290,6 @@ export function scanHandlers(deps: {
 
   /** Counter of stored-graph loads on panel open: only the latest one writes the state. */
   let storedRun = 0;
-  /** Count of started scans: only the latest one shows its usage line. A stored-rows load does not count. */
-  let scanRun = 0;
   /** True while exam mode hides the stored rows: no row load runs. */
   const examOn = (): boolean => state.examMode === true || state.examReadFailed === true;
 
@@ -348,7 +377,7 @@ export function scanHandlers(deps: {
     if (client === null) return;
     const run = ++storedRun;
     const strip = state.stripRun;
-    const page = await readScanPage();
+    const page = await readScanPage(api);
     const pageKey = page?.pageKey ?? null;
     // Exam mode may have turned on during the read: the stored answers stay hidden.
     if (examOn()) return;
@@ -374,16 +403,6 @@ export function scanHandlers(deps: {
     const restored = restoredStrip(state, page?.parts);
     // A late read with nothing to show or to clear must not redraw an open screen.
     if (stored !== null || wasLoading || restored) draw();
-  };
-
-  /** The active page's scan fields, or null when the background knows no page. */
-  const readScanPage = async (): Promise<ScanPageInfo | null> => {
-    try {
-      const reply = await api.runtime.sendMessage({ type: "panel:scanPage" });
-      return reply.ok && isScanPageInfo(reply.data) ? reply.data : null;
-    } catch {
-      return null;
-    }
   };
 
   /** The page's stored graph and topic tree, or null when the page has no stored concepts. */
@@ -423,10 +442,6 @@ export function scanHandlers(deps: {
       // The usage line of an earlier scan goes too: this scan's line appears once it has ended.
       state.scanUsage = undefined;
       const strip = state.stripRun;
-      // Both claimed before the first await: an earlier scan ending during it must not show its line.
-      const usageRun = ++scanRun;
-      // The usage totals before this scan; their difference after the rows load is this scan's usage.
-      const usageStart = area === undefined ? null : await loadScanUsage(area).catch(() => null);
       draw();
       try {
         applyScanReply(await api.runtime.sendMessage({ type: "panel:scanConcepts" }));
@@ -443,11 +458,7 @@ export function scanHandlers(deps: {
       const nothingStored = chunks.some((chunk) => chunk.state === "failed") && !chunks.some((chunk) => chunk.state === "done");
       const rows = statusNow === "idle" && !nothingStored ? await rowLoader.queue() : ("skipped" as const);
       endScan(strip, rows);
-      if (area !== undefined && usageStart !== null) {
-        const usageEnd = await loadScanUsage(area).catch(() => null);
-        // A newer scan owns the line: this scan's end shows nothing then. Checked after the rows load it may start in.
-        if (usageEnd !== null && usageRun === scanRun) state.scanUsage = scanUsageSince(usageStart, usageEnd);
-      }
+      await refreshScanUsage(api, area, state, draw);
       draw();
     },
 

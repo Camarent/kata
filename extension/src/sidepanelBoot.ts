@@ -1,6 +1,7 @@
 import { isScanProgressMessage, type ChromeLike, type PanelMessage, type PanelReply, type SessionArea } from "./messages";
 import type { UserTabApi } from "./panelFallback";
-import { applyScanProgress } from "./sidepanelScan";
+import { applyScanProgress, refreshScanUsage } from "./sidepanelScan";
+import { LAST_SCAN_USE_STORAGE_KEY } from "./scanUsage";
 import { renderPanel } from "./sidepanel";
 import type { PanelState } from "./sidepanelState";
 import { OIDC_KEY, TokenStore, type StorageArea } from "./tokenStore";
@@ -163,6 +164,12 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
       state.storedEngineMissing = missing;
       draw();
     });
+  });
+
+  // The last scan's record changed (a scan or rescan ended, here or in the background): re-read the Scan tab line.
+  api.storage.onChanged?.addListener((changes) => {
+    if (changes[LAST_SCAN_USE_STORAGE_KEY] === undefined) return;
+    void refreshScanUsage(api, api.storage.local, state, draw);
   });
 
   // A cloud level's answered-by record changed: re-read both levels so the Scan tab lines follow.
