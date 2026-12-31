@@ -158,6 +158,9 @@ async function openPageUrl(api: PanelChromeLike): Promise<string | null> {
 export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
   const { api, state, tokens, bearer, draw, send, examMode, localModel, cloudKey, settingsPages, onRetry, startCoursePoll } = deps;
 
+  // Counts every tab change, before any await: a quiz started before a change compares the count and stays off the new tab.
+  let tabChanges = 0;
+
   /** Shows a sign-in or server message on the status line. */
   const notice = (text: string): void => {
     state.status = { kind: "notice", text };
@@ -360,12 +363,14 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     },
 
     async onTab(tab: PanelTab) {
+      tabChanges += 1;
       // A daily session belongs to the Today tab: any tab change ends it.
       state.todaySession = false;
       // A track quiz run keeps no state once the tab changes (reviewQuiz is cleared below): its screen goes back to the track detail, so returning to Tracks never shows the loading line.
       if (state.trackScreen?.kind === "quiz") {
         state.trackScreen = { kind: "detail", trackId: state.trackScreen.trackId };
       }
+      state.reviewQuiz = null;
       if (tab === "review") {
         await handlers.onReview();
         // The Library lists come from the core: a page change may have moved them, so they reload here.
@@ -374,7 +379,6 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
         return;
       }
       state.review = null;
-      state.reviewQuiz = null;
       state.tab = tab;
       state.settingsPage = null;
       state.examScreen = null;
@@ -547,7 +551,10 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
 
     // Quiz me on This page loads the mini quiz for the open page and draws its run there; Retry keeps the page scope.
     async onScanQuiz() {
+      const changesBefore = tabChanges;
       const pageUrl = await openPageUrl(api);
+      // The tab changed while the page was read (even one still loading its reply): the quiz belongs to the old tab, so no run starts.
+      if (tabChanges !== changesBefore) return;
       if (pageUrl === null) {
         // No open page to scope the quiz: the error banner shows while any open reviewQuiz run is not cleared, so Retry cannot open a scopeless quiz over the rows.
         state.status = { kind: "error", reason: "failed" };

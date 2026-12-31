@@ -8,6 +8,12 @@ import type { MiniQuizAnswerOut } from "../src/coreClientTracks";
 import type { MiniQuestion } from "../src/coreClientTypes";
 import { QUIZ_MARK_KNOWN_LABEL, QUIZ_NEXT_LABEL, quizResultText } from "../src/ui/quizStrings";
 import { REVIEW_QUIZ_EMPTY, TEXT_INLINE_QUIZ_PIN, TEXT_QUIZ_END, TEXT_QUIZ_RUN, TRACK_QUIZ_EMPTY } from "../src/ui/strings";
+import type { PanelMessage, PanelReply } from "../src/messages";
+import type { PanelState } from "../src/sidepanel";
+import type { PanelChromeLike } from "../src/sidepanelBoot";
+import type { ExamModeWiring } from "../src/sidepanelExamMode";
+import { buildPanelHandlers, panelSend } from "../src/sidepanelHandlers";
+import type { TokenStore } from "../src/tokenStore";
 
 const QUESTION: MiniQuestion = {
   id: 1,
@@ -259,3 +265,94 @@ describe("section quiz pin", () => {
     expect(actions.onStart).toHaveBeenCalledOnce();
   });
 });
+
+/** A handler set over a fake runtime; `replies` answer each panel message in turn. */
+function tabQuizHarness(replies: Array<Promise<PanelReply> | PanelReply>) {
+  const sendMessage = vi.fn((_message: PanelMessage) => {
+    const next = replies.shift();
+    return Promise.resolve(next ?? { ok: true, data: [] });
+  });
+  const api = { runtime: { sendMessage } } as unknown as PanelChromeLike;
+  const state: PanelState = { session: null, status: { kind: "idle" }, tab: "scan" };
+  const handlers = buildPanelHandlers({
+    api,
+    state,
+    tokens: {} as unknown as TokenStore,
+    draw: vi.fn(),
+    send: <T>(message: PanelMessage) => panelSend<T>(api, message),
+    examMode: {
+      handlers: {},
+      loadExamMode: () => Promise.resolve(),
+      endInFlight: () => false,
+    } as unknown as ExamModeWiring,
+  });
+  return { sendMessage, state, handlers };
+}
+
+const SCAN_PAGE: PanelReply = {
+  ok: true,
+  data: { pageKey: "k", url: "https://example.test/p", title: "P", text: "Body" },
+};
+
+describe("quiz run and tab change", () => {
+  it("clears a page quiz run when the tab changes to Library", async () => {
+    const { state, handlers } = tabQuizHarness([SCAN_PAGE, { ok: true, data: [MINI_QUESTION] }]);
+
+    await handlers.onScanQuiz?.();
+    expect(state.reviewQuiz?.status).toBe("ready");
+
+    await handlers.onTab("review");
+    expect(state.reviewQuiz).toBeNull();
+  });
+
+  it("starts no quiz run when the tab changed while the page was read", async () => {
+    let resolvePage: (reply: PanelReply) => void = () => {};
+    const page = new Promise<PanelReply>((done) => {
+      resolvePage = done;
+    });
+    const { sendMessage, state, handlers } = tabQuizHarness([page]);
+
+    const scan = handlers.onScanQuiz?.();
+    await handlers.onTab("tracks");
+    resolvePage(SCAN_PAGE);
+    await scan;
+
+    const miniQuizSent = sendMessage.mock.calls.some(([message]) => message.type === "panel:miniQuiz");
+    expect(miniQuizSent).toBe(false);
+    expect(state.reviewQuiz).toBeNull();
+  });
+
+  it("starts no quiz run when Library was opened while the page was read and its reply is still pending", async () => {
+    let resolveReview: (reply: PanelReply) => void = () => {};
+    const review = new Promise<PanelReply>((done) => {
+      resolveReview = done;
+    });
+    let resolvePage: (reply: PanelReply) => void = () => {};
+    const page = new Promise<PanelReply>((done) => {
+      resolvePage = done;
+    });
+    const { sendMessage, state, handlers } = tabQuizHarness([page, review]);
+
+    const scan = handlers.onScanQuiz?.();
+    const library = handlers.onTab("review");
+    resolvePage(SCAN_PAGE);
+    await scan;
+
+    const miniQuizSent = sendMessage.mock.calls.some(([message]) => message.type === "panel:miniQuiz");
+    expect(miniQuizSent).toBe(false);
+    expect(state.reviewQuiz).toBeNull();
+
+    resolveReview({ ok: true, data: [] });
+    await library;
+    expect(state.reviewQuiz).toBeNull();
+  });
+});
+
+const MINI_QUESTION: MiniQuestion = {
+  id: 1,
+  question: "Question 1?",
+  choices: ["a", "b", "c"],
+  source_url: "https://example.test/ref",
+  tier: 1,
+  licence: "CC-BY",
+};
