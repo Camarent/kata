@@ -17,6 +17,7 @@ from kata_core.storage.exam_results import (
     list_pending,
 )
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
+from support.learning import mark_count
 from support.scratch_db import ScratchDatabase
 
 
@@ -51,12 +52,6 @@ def _result(*concepts: tuple[str, bool]) -> ExamResult:
         score=0.5,
         concepts=[ExamConcept(concept=label, correct=ok) for label, ok in concepts],
     )
-
-
-def _marks_count(conn: psycopg.Connection[Any]) -> int:
-    row = conn.execute("SELECT count(*) FROM concept_marks").fetchone()
-    assert row is not None
-    return int(row[0])
 
 
 def test_create_result_is_pending_with_unconfirmed_rows(conn: psycopg.Connection[Any]) -> None:
@@ -173,9 +168,9 @@ def test_dismiss_sets_dismissed(conn: psycopg.Connection[Any]) -> None:
 def test_storage_never_writes_concept_marks(conn: psycopg.Connection[Any]) -> None:
     alice = _user(conn, "alice")
     ohm = _concept(conn, "ohm")
-    before = _marks_count(conn)
+    before = mark_count(conn)
     result_id = create_result(conn, alice, _result(("ohm", True)), {"ohm": ohm})
     confirm_concepts(conn, alice, result_id, [ohm])
     dismissed_id = create_result(conn, alice, _result(("ohm", True)), {"ohm": ohm})
     dismiss_result(conn, alice, dismissed_id)
-    assert _marks_count(conn) == before
+    assert mark_count(conn) == before

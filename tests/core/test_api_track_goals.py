@@ -9,6 +9,7 @@ from typing import Any
 from fastapi.testclient import TestClient
 from kata_core.api.routes.track_goals import BODY_LIMIT, MAX_SOURCE_CONCEPTS
 from kata_core.config import Config
+from support.learning import backdate_mark
 from support.oidc import bearer_for
 from support.scratch_db import ScratchDatabase
 
@@ -202,10 +203,7 @@ def test_velocity_and_pace_from_known_mark_days(
     )
     four_days_ago = datetime.now(UTC) - timedelta(days=4)
     with db.connect() as conn:
-        conn.execute(
-            "UPDATE concept_marks SET updated_at = %s WHERE concept_id = %s", (four_days_ago, old)
-        )
-        conn.commit()
+        backdate_mark(conn, old, four_days_ago)
 
     view = _goal_view(client, headers, track_id)
 

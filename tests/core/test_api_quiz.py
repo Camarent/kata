@@ -26,6 +26,7 @@ from kata_core.storage.quiz_sources import (
     request_pending,
     set_source_status,
 )
+from support.learning import mark_of
 from support.oidc import FakeOidcValidator, bearer_for
 from support.scratch_db import ScratchDatabase
 
@@ -109,11 +110,8 @@ def _seed_question(
 
 def _mark_state(db: ScratchDatabase, user_id: int, concept_id: int) -> str | None:
     with db.connect() as conn:
-        row = conn.execute(
-            "SELECT state FROM concept_marks WHERE user_id = %s AND concept_id = %s",
-            (user_id, concept_id),
-        ).fetchone()
-    return None if row is None else str(row[0])
+        mark = mark_of(conn, user_id, concept_id)
+    return None if mark is None else mark[0]
 
 
 def _quiz_jobs(db: ScratchDatabase) -> list[tuple[str, str]]:

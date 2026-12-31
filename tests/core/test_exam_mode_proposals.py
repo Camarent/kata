@@ -19,6 +19,7 @@ from kata_core.exam_mode.proposals import (
 from kata_core.storage.concepts import create_concept
 from kata_core.storage.exam_mode import end_session, insert_signal, mark_signal, open_session
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
+from support.learning import mark_note, mark_of
 from support.scratch_db import ScratchDatabase
 
 NOW = datetime(2026, 11, 28, 10, 0, tzinfo=UTC)
@@ -82,11 +83,7 @@ def _concept_count(conn: psycopg.Connection[Any], topic_id: int, label: str) -> 
 
 
 def _mark(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> tuple[str, str] | None:
-    row = conn.execute(
-        "SELECT state, source FROM concept_marks WHERE user_id = %s AND concept_id = %s",
-        (user_id, concept_id),
-    ).fetchone()
-    return None if row is None else (str(row[0]), str(row[1]))
+    return mark_of(conn, user_id, concept_id)
 
 
 def _concept_for(conn: psycopg.Connection[Any], topic_id: int, label: str) -> int:
@@ -166,12 +163,7 @@ def test_confirm_known_proposal_sets_known_with_session_evidence(
 
     assert first == second
     assert _mark(conn, user, existing) == ("known", "user")
-    row = conn.execute(
-        "SELECT evidence FROM concept_marks WHERE user_id = %s AND concept_id = %s",
-        (user, existing),
-    ).fetchone()
-    assert row is not None
-    assert row[0] == f"exam mode session {session_id}"
+    assert mark_note(conn, user, existing) == f"exam mode session {session_id}"
 
 
 def test_confirm_existing_concept_sets_learning(conn: psycopg.Connection[Any]) -> None:

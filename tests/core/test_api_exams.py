@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from kata_core.config import Config
 from kata_core.storage.concepts import create_concept, set_concept_mark
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
+from support.learning import marks_of_user
 from support.oidc import bearer_for
 from support.scratch_db import ScratchDatabase
 
@@ -56,10 +57,7 @@ def _marks(db: ScratchDatabase, name: str) -> dict[int, str]:
     """The caller's concept marks as {concept_id: state}, read straight from the table."""
     uid = _user_id(db, name)
     with db.connect() as conn:
-        rows = conn.execute(
-            "SELECT concept_id, state FROM concept_marks WHERE user_id = %s", (uid,)
-        ).fetchall()
-    return {int(cid): str(state) for cid, state in rows}
+        return marks_of_user(conn, uid)
 
 
 def _payload(concepts: list[tuple[str, bool]]) -> str:

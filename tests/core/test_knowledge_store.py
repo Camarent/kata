@@ -16,6 +16,7 @@ from kata_core.knowledge.store import (
 )
 from kata_core.storage.concepts import create_concept, set_concept_mark
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
+from support.learning import mark_of
 from support.scratch_db import ScratchDatabase
 
 AT = datetime(2030, 1, 1, tzinfo=UTC)
@@ -46,12 +47,9 @@ def _apply(conn: psycopg.Connection[Any], user: int, concept: int, d_ok: int, d_
 
 
 def _mark(conn: psycopg.Connection[Any], user: int, concept: int) -> tuple[str, str]:
-    row = conn.execute(
-        "SELECT state, source FROM concept_marks WHERE user_id = %s AND concept_id = %s",
-        (user, concept),
-    ).fetchone()
-    assert row is not None
-    return str(row[0]), str(row[1])
+    mark = mark_of(conn, user, concept)
+    assert mark is not None
+    return mark
 
 
 def _journal(conn: psycopg.Connection[Any], user: int) -> list[tuple[str, dict[str, Any]]]:
