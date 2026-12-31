@@ -68,12 +68,12 @@ CREATE UNIQUE INDEX study_lower_questions_open_idx
 -- state of its canonical concept. The group winner is the user row of the canonical concept, else
 -- the strongest state, then the strongest confidence. Undone merges are ignored (undone_at IS NULL).
 CREATE VIEW concept_state AS
-WITH active_merges AS (
+WITH active_merges AS NOT MATERIALIZED (
     SELECT user_id, canonical_id, merged_id
     FROM concept_merges
     WHERE undone_at IS NULL
 ),
-holder AS (
+holder AS NOT MATERIALIZED (
     -- The concept that holds the state of each concept: itself, or its canonical concept when merged.
     SELECT k.user_id, k.concept_id, COALESCE(m.canonical_id, k.concept_id) AS live_id
     FROM study_known k

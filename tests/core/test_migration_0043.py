@@ -13,6 +13,7 @@ from typing import Any
 import psycopg
 import pytest
 from kata_core.config import Config
+from kata_core.storage.learning_record import KINDS, OUTCOMES
 from kata_core.storage.provision import MIGRATIONS_TABLE, migrate, rollback
 from support.scratch_db import (
     ScratchDatabase,
@@ -35,6 +36,27 @@ KEPT_TABLES = (
     "concept_mastery",
     "marks",
 )
+# Every attempt mode 0042 allows, and every old history reason 0043 maps, with or without an attempt.
+ATTEMPT_MODES = (
+    "quiz",
+    "explain_back",
+    "calibration",
+    "daily",
+    "cold_test",
+    "build",
+    "transcript",
+    "source_quiz",
+    "course",
+)
+REASONS_WITHOUT_ATTEMPT = (
+    "project_check",
+    "transcript_offer",
+    "failed_answer",
+    "cold_test",
+    "quiz",
+    "mark",
+    "nonsense",
+)
 
 
 @pytest.fixture
@@ -55,6 +77,12 @@ def _tables(conn: psycopg.Connection[Any]) -> set[str]:
         (MIGRATIONS_TABLE,),
     ).fetchall()
     return {row[0] for row in rows}
+
+
+def _one(conn: psycopg.Connection[Any], sql: str, params: tuple[Any, ...] = ()) -> int:
+    row = conn.execute(sql, params).fetchone()
+    assert row is not None
+    return int(row[0])
 
 
 def _count(conn: psycopg.Connection[Any], sql: str, params: tuple[Any, ...] = ()) -> int:
@@ -333,10 +361,11 @@ def test_c4_past_evidence_is_carried_without_changing_state(db: ScratchDatabase)
             (ids["user"], ids["Organ"]),
         ).fetchone()
     # The named attempt (Tissue, cold_test) is not carried again; the source quiz is.
+    # The quiz attempt is carried as study_quiz, the kind the learning record uses for a quiz.
     assert attempts == [
         (ids["Organ"], "explain_back", "wrong", None, None),
-        (ids["Organ"], "quiz", "correct", None, None),
         (ids["Nerve"], "source_quiz", "correct", None, None),
+        (ids["Organ"], "study_quiz", "correct", None, None),
     ]
     # The confirmed exam answer is carried; the unconfirmed one is not.
     assert exam == [(ids["Gland"], "exam", "correct", None)]
@@ -365,6 +394,34 @@ def test_c5_new_history_rows_equal_the_mappable_source_rows(db: ScratchDatabase)
     assert after - before == 6 + 3 + 2 + 1
     # The evidence of the deleted course stays in its table.
     assert trainer_left == 1
+
+
+def test_c9_every_history_row_after_0043_has_a_known_kind_and_outcome(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        ids = _seed(conn)
+        for mode in ATTEMPT_MODES:
+            attempt = _one(
+                conn,
+                "INSERT INTO study_attempts (user_id, concept_id, mode, qtype, verdict, grader) "
+                "VALUES (%s, %s, %s, 'recall', 'partial', 'exact') RETURNING id",
+                (ids["user"], ids["Organ"], mode),
+            )
+            conn.execute(
+                "INSERT INTO study_known_history (user_id, concept_id, from_state, to_state, to_confidence, "
+                "reason, attempt_id, at) VALUES (%s, %s, 'learning', 'known', 'provisional', %s, %s, %s::timestamptz)",
+                (ids["user"], ids["Organ"], mode, attempt, T1),
+            )
+        for reason in REASONS_WITHOUT_ATTEMPT:
+            conn.execute(
+                "INSERT INTO study_known_history (user_id, concept_id, from_state, to_state, to_confidence, "
+                "reason, at) VALUES (%s, %s, 'known', 'learning', 'provisional', %s, %s::timestamptz)",
+                (ids["user"], ids["Gland"], reason, T1),
+            )
+        _apply_0043(conn, db)
+        rows = conn.execute("SELECT kind, outcome FROM study_known_history").fetchall()
+    assert rows
+    unknown = [row for row in rows if row[0] not in KINDS or row[1] not in OUTCOMES]
+    assert unknown == []
 
 
 def test_c6_concept_marks_is_dropped_and_kept_rows_stay(db: ScratchDatabase) -> None:

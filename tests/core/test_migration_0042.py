@@ -305,6 +305,40 @@ def test_c6_after_undo_each_concept_shows_its_own_row(db: ScratchDatabase) -> No
     assert rows == [(ids["cell"], ids["cell"], "known"), (ids["cyte"], ids["cyte"], "learning")]
 
 
+def _plan_nodes(node: dict[str, Any]) -> list[dict[str, Any]]:
+    nodes = [node]
+    for child in node.get("Plans", []):
+        nodes.extend(_plan_nodes(child))
+    return nodes
+
+
+def test_c8_one_user_one_concept_read_plans_no_cte_scan_and_filters_study_known_by_user(
+    db: ScratchDatabase,
+) -> None:
+    with db.connect() as conn:
+        ids = _seed_base(conn)
+        other = _one(conn, "INSERT INTO users (name) VALUES ('other') RETURNING id")
+        conn.execute(
+            "INSERT INTO study_known (user_id, concept_id, state, confidence, basis, updated_at) "
+            "VALUES (%s, %s, 'learning', 'provisional', 'quiz', '2026-01-03T10:00:00Z')",
+            (other, ids["cell"]),
+        )
+        _apply_0042(conn, db)
+        plan = conn.execute(
+            "EXPLAIN (FORMAT JSON) SELECT state FROM concept_state WHERE user_id = %s AND concept_id = %s",
+            (ids["user"], ids["cell"]),
+        ).fetchone()
+    assert plan is not None
+    nodes = _plan_nodes(plan[0][0]["Plan"])
+    # Each CTE of the view is inlined, so the read never builds one whole for every user.
+    assert [node for node in nodes if node["Node Type"] == "CTE Scan"] == []
+    study_known_scans = [node for node in nodes if node.get("Relation Name") == "study_known"]
+    assert study_known_scans
+    for node in study_known_scans:
+        conditions = " ".join(str(node.get(key, "")) for key in ("Filter", "Index Cond", "Recheck Cond"))
+        assert "user_id" in conditions
+
+
 def test_c7_down_restores_the_0041_shape_and_up_again_works_with_rows(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         ids = _seed_base(conn)
