@@ -77,7 +77,7 @@ One record holds each user's state of a concept: `study_known` (state, confidenc
 - **Trainer Learning can drop to New.** Only a trainer's Learning row lowers, to New, on a trainer result of New (`_lower_trainer_learning`). A user row never drops from evidence.
 - **Conflict rule of migration 0043.** `concept_marks` is carried into the record and dropped. With a `study_known` row too, the higher state wins, so no Known is lowered. On a tie a user mark's source, basis and note take over; its time does not. Every carried mark keeps one history row (reason `carried_0043`), also when it lost. Past attempts, trainer evidence and confirmed exam answers become history rows that change no state.
 - **Exam results keep no question text.** Confirmed results write Known (source user) and one exam row per concept; a wrong Known concept gets a lower question, never a lowered state. The question text stays transient (see "Exam mode: no question text stored").
-- **Outside the record.** Topic marks (`marks`) stay as they are. LearnHouse statistics stay outside the record too.
+- **Outside the record.** Topic marks (`marks`) stay as they are. LearnHouse statistics are the topic statistics the LearnHouse course site keeps, and they stay outside the record too.
 - **Reads.** Every read goes through `concept_state`: a merged concept shows its canonical concept's state. `study/known.py` writes nothing.
 
 Older entries on `study_known` and `concept_marks` (sections "Study table: known concepts and history", "Marks" in the scan decisions, and "Cold tests: a wrong study answer lowers known (L19)") are kept for their history. Where they say that a wrong verdict lowers Known or that `concept_marks` is a live table, this section is current.
