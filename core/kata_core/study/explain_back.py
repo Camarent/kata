@@ -28,6 +28,7 @@ from kata_core.study.asks import (
     queue_ask,
     read_ask,
 )
+from kata_core.storage.learning_record import Evidence, record_evidence
 from kata_core.study.answers import record_answer
 from kata_core.study.attempts import NewAttempt, write_attempt
 from kata_core.study.connections import KIND_RANK, Edge, KnownState, anchors
@@ -36,7 +37,6 @@ from kata_core.study.known import (
     KNOWN_STATE,
     LEARNING_STATE,
     known_for_user,
-    set_known,
 )
 from kata_core.study.lines import ParsedLine, parse_reply
 from kata_core.study.misconceptions import DEFAULT_RETEST_DAYS
@@ -257,15 +257,18 @@ def apply_reply(
         retest_days=retest_days,
     )
     if verdict != "wrong" or recorded.state != KNOWN_STATE:
-        set_known(
+        record_evidence(
             conn,
             ask.user_id,
             concept_id,
-            LEARNING_STATE,
-            EXPLAIN_CONFIDENCE,
-            None,
-            EXPLAIN_REASON,
-            attempt_id=recorded.attempt_id,
+            Evidence(
+                kind=EXPLAIN_REASON,
+                outcome=verdict,
+                state=LEARNING_STATE,
+                confidence=EXPLAIN_CONFIDENCE,
+                attempt_id=recorded.attempt_id,
+                at=at,
+            ),
         )
     for point_id in result.missed:
         write_attempt(

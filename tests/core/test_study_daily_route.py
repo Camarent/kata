@@ -6,11 +6,11 @@ import json
 from typing import Any
 
 from fastapi.testclient import TestClient
+from kata_core.study.known import DEFAULT_CONFIDENCE
 from support.concepts import seed_concept
+from support.learning import seed_known
 from support.oidc import bearer_and_user
 from support.scratch_db import ScratchDatabase
-
-from kata_core.study.known import DEFAULT_CONFIDENCE, set_known
 
 DAILY = "/v1/study/daily"
 DUE_PAST = "2000-01-01T00:00:00+00:00"
@@ -62,7 +62,7 @@ def _due(db: ScratchDatabase, user_id: int, point_id: int) -> None:
 
 def _known(db: ScratchDatabase, user_id: int, concept_id: int) -> None:
     with db.connect() as conn:
-        set_known(conn, user_id, concept_id, KNOWN, DEFAULT_CONFIDENCE, None, "test")
+        seed_known(conn, user_id, concept_id, KNOWN, DEFAULT_CONFIDENCE, None)
 
 
 def _seed(db: ScratchDatabase, user_id: int) -> dict[str, int]:

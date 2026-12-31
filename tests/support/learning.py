@@ -11,9 +11,11 @@ from datetime import datetime
 from typing import Any
 
 import psycopg
-from kata_core.study.known import set_known
+from kata_core.storage.learning_record import Evidence, record_evidence
 
 SEED_REASON = "test seed"
+SEED_KIND = "mark"
+SEED_OUTCOME = "set"
 
 
 def mark_of(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> tuple[str, str] | None:
@@ -93,5 +95,17 @@ def seed_known(
     confidence: str,
     basis: str | None,
 ) -> None:
-    """Set the known state of `concept_id` for `user_id` through the study store."""
-    set_known(conn, user_id, concept_id, state, confidence, basis, SEED_REASON)
+    """Set the known state of `concept_id` for `user_id` through the learning record writer."""
+    record_evidence(
+        conn,
+        user_id,
+        concept_id,
+        Evidence(
+            kind=SEED_KIND,
+            outcome=SEED_OUTCOME,
+            state=state,
+            confidence=confidence,
+            basis=basis,
+            detail=SEED_REASON,
+        ),
+    )

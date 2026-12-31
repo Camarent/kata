@@ -1,9 +1,10 @@
 """The one learning record: study_known state, study_known_history evidence and lower questions.
 
 Every writer of a concept's state goes through this module. A write lands on the canonical concept
-of the merge graph, under the per-user advisory lock that `study.known.set_known` takes (same key),
-so the two never race. Evidence raises a state, never lowers one, except `may_lower` on a Learning
-row that a trainer set. Asking whether to lower a Known concept opens a question instead of lowering.
+of the merge graph, under the per-user advisory lock every writer takes (LOCK_KEY_PREFIX and
+LOCK_KEY_SEED), so writers never race. Evidence raises a state, never lowers one, except
+`may_lower` on a Learning row that a trainer set. Asking whether to lower a Known concept opens a
+question instead of lowering.
 """
 
 from __future__ import annotations
@@ -59,7 +60,7 @@ KEPT_OUTCOME = "kept"
 LOWERED_OUTCOME = "lowered"
 OPEN_STATUS = "open"
 CLOSED_STATUS = "closed"
-# Same key as study.known.set_known: one lock per user for both writers.
+# Same key as study.known's LOCK_KEY_PREFIX users: one lock per user for every writer.
 LOCK_KEY_PREFIX = "study_known:"
 LOCK_KEY_SEED = 0
 
