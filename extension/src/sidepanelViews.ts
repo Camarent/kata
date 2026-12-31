@@ -154,11 +154,6 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
   const screen = keptElement("scan-results", () => el("section", undefined, "scan-results"));
   const toolbar = el("div", undefined, "scan-toolbar");
   toolbar.append(button(TEXT_SCAN_RESULTS[1], () => void handlers.onScan(), "primary scan-page", serverDown));
-  // Quiz me is a list action too: exam mode shows none of them.
-  if (!examLocked(state) && handlers.onScanQuiz !== undefined) {
-    const onScanQuiz = handlers.onScanQuiz;
-    toolbar.append(button(TEXT_SCAN_QUIZ, () => void onScanQuiz(), "scan-quiz", serverDown));
-  }
   const sortRow = el("div", undefined, "sort-row");
   sortRow.append(
     renderSortControl({
@@ -169,6 +164,12 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
     }),
   );
   toolbar.append(sortRow);
+  // Quiz me is a list action too: exam mode shows none of them. It follows the sort row, so at compact width
+  // it wraps to the second line and the Tab order stays the visual order.
+  if (!examLocked(state) && handlers.onScanQuiz !== undefined) {
+    const onScanQuiz = handlers.onScanQuiz;
+    toolbar.append(button(TEXT_SCAN_QUIZ, () => void onScanQuiz(), "scan-quiz", serverDown));
+  }
   const screenNodes: HTMLElement[] = [toolbar];
   if (serverDown) screenNodes.push(el("span", SCAN_STATUS_COPY.scanPageDisabledHint, "scan-page-hint"));
   // A loaded page graph stays on the tab under a failed scan's banner.

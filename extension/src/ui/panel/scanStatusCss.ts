@@ -18,9 +18,8 @@ export const SCAN_STATUS_CSS = `
 .scan-toolbar .sort-control { gap: var(--space-0-5); }
 .scan-toolbar .sort-label { margin-right: 0; }
 .scan-toolbar .sort-key, .scan-toolbar .sort-order { padding: 0 var(--space-1); }
-/* Compact width only: Quiz me wraps first, so the sort row stays on the Scan page button's line and the row keeps its right edge. Desktop keeps the base order. */
+/* Compact width only: the sort row keeps the right edge of the Scan page button's line, and Quiz me wraps below it. */
 @media (max-width: 37.5em) {
-.scan-toolbar .scan-quiz { order: 1; }
 .scan-toolbar .sort-row { margin-left: auto; }
 }
 `;
