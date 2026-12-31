@@ -7,13 +7,19 @@ dir, then rolled back and reapplied.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import psycopg
 import pytest
 from kata_core.config import Config
 from kata_core.storage.provision import MIGRATIONS_DIR, migrate, rollback
-from support.scratch_db import ScratchDatabase, close_scratch_database, open_scratch_database_at
+from support.scratch_db import (
+    ScratchDatabase,
+    close_scratch_database,
+    migrations_dir_through,
+    open_scratch_database_at,
+)
 
 PREVIOUS_VERSION = "0041_one_concept_store"
 VERSION = "0042_learning_record"
@@ -21,10 +27,13 @@ VERSION = "0042_learning_record"
 
 @pytest.fixture
 def db(cfg: Config) -> Iterator[ScratchDatabase]:
-    """A scratch database migrated up to 0041 only; 0042 is applied by the tests from the real dir."""
+    """A scratch database migrated up to 0041 only; 0042 is applied by the tests from a dir ending at 0042."""
     database = open_scratch_database_at(cfg, PREVIOUS_VERSION)
+    scratch = migrations_dir_through(VERSION)
+    database.migrations_dir = Path(scratch.name)
     yield database
     close_scratch_database(database)
+    scratch.cleanup()
 
 
 def _one(conn: psycopg.Connection[Any], sql: str, params: tuple[Any, ...] = ()) -> int:
@@ -42,8 +51,8 @@ def _columns(conn: psycopg.Connection[Any], table: str) -> set[str]:
     return {row[0] for row in rows}
 
 
-def _apply_0042(conn: psycopg.Connection[Any]) -> None:
-    assert migrate(conn, MIGRATIONS_DIR) == [VERSION]
+def _apply_0042(conn: psycopg.Connection[Any], db: ScratchDatabase) -> None:
+    assert migrate(conn, db.migrations_dir) == [VERSION]
 
 
 def _seed_base(conn: psycopg.Connection[Any]) -> dict[str, int]:
@@ -108,7 +117,7 @@ def _count(conn: psycopg.Connection[Any], sql: str, params: tuple[Any, ...]) -> 
 def test_c1_study_known_gains_source_evidence_and_created_at(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         ids = _seed_base(conn)
-        _apply_0042(conn)
+        _apply_0042(conn, db)
         rows = {
             row[0]: row[1:]
             for row in conn.execute(
@@ -125,7 +134,7 @@ def test_c1_study_known_gains_source_evidence_and_created_at(db: ScratchDatabase
 def test_c1_basis_check_takes_course_exam_and_transcript(db: ScratchDatabase, basis: str) -> None:
     with db.connect() as conn:
         ids = _seed_base(conn)
-        _apply_0042(conn)
+        _apply_0042(conn, db)
         conn.execute(
             "UPDATE study_known SET basis = %s WHERE user_id = %s AND concept_id = %s",
             (basis, ids["user"], ids["cyte"]),
@@ -140,7 +149,7 @@ def test_c1_basis_check_takes_course_exam_and_transcript(db: ScratchDatabase, ba
 def test_c2_history_takes_kind_from_reason_and_accepts_no_state_rows(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         ids = _seed_base(conn)
-        _apply_0042(conn)
+        _apply_0042(conn, db)
         kind = conn.execute(
             "SELECT kind FROM study_known_history WHERE user_id = %s", (ids["user"],)
         ).fetchone()
@@ -161,7 +170,7 @@ def test_c2_history_takes_kind_from_reason_and_accepts_no_state_rows(db: Scratch
 def test_c3_attempts_take_source_quiz_course_choice_and_course_item(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         ids = _seed_base(conn)
-        _apply_0042(conn)
+        _apply_0042(conn, db)
         for mode, qtype in (("source_quiz", "choice"), ("course", "course_item")):
             conn.execute(
                 "INSERT INTO study_attempts (user_id, concept_id, mode, qtype, verdict, grader) "
@@ -180,7 +189,7 @@ def test_c3_attempts_take_source_quiz_course_choice_and_course_item(db: ScratchD
 def test_c4_one_open_lower_question_per_user_and_concept(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         ids = _seed_base(conn)
-        _apply_0042(conn)
+        _apply_0042(conn, db)
         history = _history(conn, ids["user"], ids["cell"])
         _lower_question(conn, ids["user"], ids["cell"], history)
         _lower_question(conn, ids["user"], ids["cell"], history, status="kept")
@@ -192,7 +201,7 @@ def test_c4_one_open_lower_question_per_user_and_concept(db: ScratchDatabase) ->
 def test_c5_deleting_a_concept_removes_its_learning_rows(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         ids = _seed_base(conn)
-        _apply_0042(conn)
+        _apply_0042(conn, db)
         history = _history(conn, ids["user"], ids["cell"])
         _lower_question(conn, ids["user"], ids["cell"], history)
         conn.execute("DELETE FROM concepts WHERE id = %s", (ids["cell"],))
@@ -215,7 +224,7 @@ def test_c5_deleting_an_attempt_or_history_row_removes_rows_that_point_at_it(
 ) -> None:
     with db.connect() as conn:
         ids = _seed_base(conn)
-        _apply_0042(conn)
+        _apply_0042(conn, db)
         history = _history(conn, ids["user"], ids["cell"], ids["attempt"])
         _lower_question(conn, ids["user"], ids["cell"], history)
         other = _history(conn, ids["user"], ids["cyte"])
@@ -245,7 +254,7 @@ def test_c5_deleting_an_attempt_or_history_row_removes_rows_that_point_at_it(
 def test_c6_merged_concept_shows_the_state_of_its_canonical_concept(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         ids = _seed_base(conn)
-        _apply_0042(conn)
+        _apply_0042(conn, db)
         conn.execute(
             "INSERT INTO concept_merges (user_id, canonical_id, merged_id, score) VALUES (%s, %s, %s, 0.9)",
             (ids["user"], ids["cell"], ids["cyte"]),
@@ -260,7 +269,7 @@ def test_c6_merged_concept_shows_the_state_of_its_canonical_concept(db: ScratchD
 def test_c6_canonical_user_row_wins_over_a_stronger_merged_row(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         ids = _seed_base(conn)
-        _apply_0042(conn)
+        _apply_0042(conn, db)
         conn.execute(
             "UPDATE study_known SET state = 'learning', source = 'user' WHERE user_id = %s AND concept_id = %s",
             (ids["user"], ids["cell"]),
@@ -283,7 +292,7 @@ def test_c6_canonical_user_row_wins_over_a_stronger_merged_row(db: ScratchDataba
 def test_c6_after_undo_each_concept_shows_its_own_row(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         ids = _seed_base(conn)
-        _apply_0042(conn)
+        _apply_0042(conn, db)
         conn.execute(
             "INSERT INTO concept_merges (user_id, canonical_id, merged_id, score, undone_at) "
             "VALUES (%s, %s, %s, 0.9, now())",
@@ -299,7 +308,7 @@ def test_c6_after_undo_each_concept_shows_its_own_row(db: ScratchDatabase) -> No
 def test_c7_down_restores_the_0041_shape_and_up_again_works_with_rows(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         ids = _seed_base(conn)
-        _apply_0042(conn)
+        _apply_0042(conn, db)
         conn.execute(
             "INSERT INTO study_attempts (user_id, concept_id, mode, qtype, verdict, grader) "
             "VALUES (%s, %s, 'course', 'course_item', 'correct', 'exact')",
@@ -325,6 +334,6 @@ def test_c7_down_restores_the_0041_shape_and_up_again_works_with_rows(db: Scratc
         )
         exam = _count(conn, "SELECT count(*) FROM study_known WHERE basis = 'exam'", ())
         assert (kept, evidence, exam) == (1, 0, 0)
-        _apply_0042(conn)
+        _apply_0042(conn, db)
         # The cyte row was an exam row, so the down deleted it: only the cell row shows again.
         assert _count(conn, "SELECT count(*) FROM concept_state WHERE user_id = %s", (ids["user"],)) == 1
