@@ -86,7 +86,10 @@ function HeaderMenu({ focus, exam }: { focus: FocusToggle | undefined; exam: Exa
     <div
       class="header-menu"
       onKeyDown={(event) => {
-        if (event.key === "Escape") setMenu(false);
+        if (event.key !== "Escape") return;
+        setMenu(false);
+        // The focused item hides with the menu, so focus goes back to the menu button.
+        event.currentTarget.querySelector<HTMLElement>(".header-menu-toggle")?.focus();
       }}
     >
       <wa-button

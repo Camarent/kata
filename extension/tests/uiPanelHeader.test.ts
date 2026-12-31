@@ -121,6 +121,23 @@ describe("header menu", () => {
     expect(menu?.hasAttribute("hidden")).toBe(false);
     menuButton?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     await Promise.resolve();
+    expect(menu?.hasAttribute("hidden")).toBe(true);
+    expect(menuButton?.getAttribute("aria-expanded")).toBe("false");
+    root.remove();
+  });
+
+  it("returns focus to the menu button when Escape is pressed on a menu item", async () => {
+    const { root, menuButton, focusItem } = mount(undefined, { on: false, onToggle: vi.fn() });
+    // jsdom focuses only focusable elements; the wa-button custom elements are not upgraded here.
+    menuButton?.setAttribute("tabindex", "0");
+    focusItem?.setAttribute("tabindex", "0");
+    menuButton?.click();
+    await Promise.resolve();
+    focusItem?.focus();
+    expect(document.activeElement).toBe(focusItem);
+    focusItem?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await Promise.resolve();
+    expect(document.activeElement).toBe(menuButton);
     root.remove();
   });
 
