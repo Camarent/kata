@@ -547,7 +547,7 @@ def test_answer_with_no_tested_concept_writes_nothing(
     assert _mark_state(db, _user_id(db, "ana"), concept) is None
 
 
-def test_wrong_answer_lowers_known_to_learning(
+def test_wrong_answer_on_known_keeps_known_and_opens_a_question(
     client: TestClient, db: ScratchDatabase, cfg: Config
 ) -> None:
     a = _token_for(client, db, cfg, "ana")
@@ -560,8 +560,15 @@ def test_wrong_answer_lowers_known_to_learning(
         "/quiz/answer", json={"question_id": qid, "choice": 0, "concept_id": concept}, headers=a
     )
     assert resp.json()["correct"] is False
-    assert resp.json()["state"] == "learning"
-    assert _mark_state(db, uid, concept) == "learning"
+    assert resp.json()["state"] == "known"
+    assert _mark_state(db, uid, concept) == "known"
+    with db.connect() as conn:
+        open_questions = conn.execute(
+            "SELECT COUNT(*) FROM study_lower_questions WHERE user_id = %s AND concept_id = %s "
+            "AND status = 'open'",
+            (uid, concept),
+        ).fetchone()
+    assert open_questions == (1,)
 
 
 def test_wrong_answer_leaves_learning_alone(

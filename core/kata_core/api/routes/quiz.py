@@ -8,6 +8,7 @@ moves a New concept to Learning (D19); it never sets Known (D40) and a wrong ans
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from typing import Annotated, Any
 
 import psycopg
@@ -23,11 +24,12 @@ from kata_core.quiz.allowlist import url_host
 from kata_core.quiz.job_kinds import QUIZ_FETCH_KIND
 from kata_core.quiz.scope import source_key, track_source_keys
 from kata_core.quiz.tested_concept import find as find_tested_concept
+from kata_core.storage.learning_record import DEFAULT_CONFIDENCE
+from kata_core.study.answers import record_answer
+from kata_core.study.attempts import NewAttempt
 from kata_core.storage.concepts import (
     concept_label,
-    concept_mark_states,
     concept_visible,
-    set_concept_mark,
 )
 from kata_core.storage.quiz import MINI_QUIZ_MAX, get_question, list_mini_questions
 from kata_core.storage.quiz_sources import (
@@ -44,7 +46,10 @@ from kata_core.storage.quiz_sources import (
 
 NEW_STATE = "new"
 LEARNING_STATE = "learning"
-KNOWN_STATE = "known"
+SOURCE_QUIZ_MODE = "source_quiz"
+CHOICE_QTYPE = "choice"
+EXACT_GRADER = "exact"
+QUIZ_BASIS = "quiz"
 MAX_URL_CHARS = 2000
 MAX_PAGE_TEXT_CHARS = 200_000
 MAX_CHOICE_INDEX = 100
@@ -252,10 +257,25 @@ def post_answer(body: AnswerIn, ctx: Caller, conn: Conn) -> AnswerOut:
             right_index=question["answer_index"],
             quote=question["quote"],
         )
-    state = concept_mark_states(conn, ctx.user_id, [concept_id]).get(concept_id, NEW_STATE)
-    if (correct and state == NEW_STATE) or (not correct and state == KNOWN_STATE):
-        set_concept_mark(conn, ctx.user_id, concept_id, LEARNING_STATE, evidence="quiz answer")
-        state = LEARNING_STATE
+    recorded = record_answer(
+        conn,
+        NewAttempt(
+            user_id=ctx.user_id,
+            mode=SOURCE_QUIZ_MODE,
+            qtype=CHOICE_QTYPE,
+            verdict="correct" if correct else "wrong",
+            grader=EXACT_GRADER,
+            at=datetime.now(UTC),
+            concept_id=concept_id,
+            asked=question["question"],
+            answer=question["choices"][body.choice],
+        ),
+        SOURCE_QUIZ_MODE,
+        state=LEARNING_STATE,
+        confidence=DEFAULT_CONFIDENCE,
+        basis=QUIZ_BASIS,
+    )
+    state = recorded.state
     return AnswerOut(
         correct=correct,
         state=state,
