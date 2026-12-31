@@ -40,12 +40,13 @@ Each mode of `check-all.sh` runs one part of the chain:
 - `--editor`: the editor build and tests only.
 - `--browser`: the browser tests (`tests/browser`) through selenium, as their own job.
 - `--setup`: creates `.venv`, `extension/node_modules` and `editor/node_modules` when they are missing, and runs no tests.
+- `--ci-python`, `--ci-js`, `--ci-chrome`, `--ci-firefox`: the CI job modes, one per gate job (`checks`, `js`, `browser-chrome`, `browser-firefox`); see [CI and test tiers](#ci-and-test-tiers). Each runs only its own part and never starts Postgres: CI provides it. A CI mode never skips a missing browser; it fails.
 
-The screenshot tests run in `final`, `full`, `--browser` and the CI job `browser-chrome` only when a UI file changed, and in no other mode; see [Screenshots for an audit](#screenshots-for-an-audit).
+The screenshot tests run in `final`, `full`, `--browser` and the CI jobs `browser-chrome` and `browser-firefox` only when a UI file changed, and in no other mode; see [Screenshots for an audit](#screenshots-for-an-audit).
 
 ### Output of the full run
 
-`--unit` (task gate) and `--merge` (merge gate) run without coverage. `--py`, `final` and `full` report Python coverage. The Python minimum is enforced only by `final`, `full` and CI. The JS minimums apply wherever the extension and editor tests run `test:cov`: `final`, `full`, `--ext`, `--editor` and CI; see [Line minimums](#line-minimums).
+`--unit` (task gate) and `--merge` (merge gate) run without coverage. `--py`, `final` and `full` report Python coverage. The Python minimum is enforced only by `final`, `full` and CI (`--ci-python`). The JS minimums apply wherever the extension and editor tests run `test:cov`: `final`, `full`, `--ext`, `--editor`, `--ci-js`; see [Line minimums](#line-minimums).
 
 - pytest runs with coverage (`--cov=core --cov=worker`): a term table per package is printed into
   the log, with a `TOTAL` line at the end.
@@ -59,17 +60,16 @@ The screenshot tests run in `final`, `full`, `--browser` and the CI job `browser
 
 ## CI and test tiers
 
-CI is [.github/workflows/ci.yml](../.github/workflows/ci.yml). Its jobs:
+CI is [.github/workflows/ci.yml](../.github/workflows/ci.yml). Each gate job calls one `check-all.sh --ci-*` mode, the same mode code the final gate uses, so CI and the local gate share one definition. Jobs run in parallel; `extension-package` starts after `checks` and `js` pass. Its jobs:
 
-- `browser-chrome`: the Chrome browser tier only, on the runner image's Chrome; Firefox is not installed there. It runs `-m 'browser and chrome and not shots'` when no UI file changed and `-m 'browser and chrome'` otherwise (the screenshot tests run only on a UI change, see [docs/decisions.md](decisions.md)). On failure it uploads `tests/browser-failures/` (screenshot, page source and console log per failed case, see [docs/modules/tests.md](modules/tests.md)) as the `browser-failures` artifact; it always uploads `tests/browser-shots/` as the `browser-shots` artifact when the screenshot tests ran.
-- `checks`: installs [pyproject.toml](../pyproject.toml) with uv, then runs ruff (`ruff check .`), mypy (`core` and the
-  remaining model smoke scripts in `scripts/smoke/`), pytest (`pytest tests -m 'not flaky and not browser'` with coverage and the Python minimum of [Line minimums](#line-minimums)), the extension build and
-  `npm --prefix extension test -- --coverage`, then the editor steps (`npm --prefix editor ci`, `npm --prefix editor run build`,
-  `npm --prefix editor test -- --coverage`; `[.github/workflows/ci.yml](../.github/workflows/ci.yml)`, inside `checks`, not a separate job). It has no separate smoke step; the smoke tests run inside the pytest step, which
-  does not deselect them.
-- `secrets`: gitleaks over the full history.
+- `checks`: `scripts/dev/check-all.sh --ci-python`. Ruff, mypy, then pytest `-m 'not e2e and not browser'` with coverage and the Python minimum of [Line minimums](#line-minimums), then pytest `-m 'e2e and not browser'` without coverage. The Postgres service container of the job serves the tests.
+- `js`: `scripts/dev/check-all.sh --ci-js`. The extension build, the extension `test:cov` with the madge and knip audits, then the editor build and `test:cov`. No Python and no database.
+- `browser-chrome`: `scripts/dev/check-all.sh --ci-chrome`. The Chrome browser tier only, on the runner image's Chrome; Firefox is not installed there. It runs `-m 'browser and chrome and not shots'` when no UI file changed and `-m 'browser and chrome'` otherwise (the screenshot tests run only on a UI change, see [docs/decisions.md](decisions.md)). The mode fails, never skips, when Chrome or chromedriver is missing. On failure it uploads `tests/browser-failures/` (screenshot, page source and console log per failed case, see [docs/modules/tests.md](modules/tests.md)) as the `browser-failures` artifact; it always uploads `tests/browser-shots/` as the `browser-shots` artifact when the screenshot tests ran.
+- `browser-firefox`: `scripts/dev/check-all.sh --ci-firefox`. The Firefox browser tier only. The job runs [scripts/dev/install-browsers.sh](../scripts/dev/install-browsers.sh) first, which checks Firefox and geckodriver against their pinned sha256; an empty pin refuses the install. The mode fails, never skips, when `install-browsers.sh --status` fails. It selects the same tests as `browser-chrome` and uploads `browser-failures-firefox` and `browser-shots-firefox`.
+- `extension-package`: no `--ci-*` mode. Runs only on a push to master or a manual run: builds the extension, checks both bundles with `scripts/release/check_bundle.py`, zips them and writes `SHA256SUMS`.
+- `secrets`: gitleaks over the full history. No `--ci-*` mode.
 - `privacy`: the personal-address blocklist check (skipped when the `PRIVACY_BLOCKLIST` secret
-  is not set).
+  is not set). No `--ci-*` mode.
 
 The test tiers are markers in [pyproject.toml](../pyproject.toml):
 
@@ -138,16 +138,17 @@ Three line-coverage minimums are enforced. A run below its minimum fails.
 
 | Package | Minimum | Where it is set | Enforced by |
 |---|---|---|---|
-| `core` and `worker` (Python, measured together as one total) | 90% | `--cov-fail-under=90` in `run_tests` of [scripts/dev/check-all.sh](../scripts/dev/check-all.sh) and in the `checks` job of [.github/workflows/ci.yml](../.github/workflows/ci.yml) | `final`, `full`, CI |
-| extension (`extension/src/**`) | 90% lines | `coverage.thresholds` in [extension/vitest.config.mts](../extension/vitest.config.mts) | `final`, `full`, `--ext`, CI (`npm --prefix extension test -- --coverage`) |
-| editor (`src/**`) | 85% lines | `coverage.thresholds` in [editor/vitest.config.ts](../editor/vitest.config.ts) | `final`, `full`, `--ext`, `--editor`, CI (`npm --prefix editor test -- --coverage`) |
+| `core` and `worker` (Python, measured together as one total) | 90% | `--cov-fail-under=90` (`PY_COV_ARGS`, applied by `run_tests`) of [scripts/dev/check-all.sh](../scripts/dev/check-all.sh), set by the `--ci-python`, `final` and `full` modes; the `checks` job of [.github/workflows/ci.yml](../.github/workflows/ci.yml) runs `--ci-python` | `final`, `full`, CI (`--ci-python`: pytest `-m 'not e2e and not browser'`; the e2e run after it has no minimum) |
+| extension (`extension/src/**`) | 90% lines | `coverage.thresholds` in [extension/vitest.config.mts](../extension/vitest.config.mts) | `final`, `full`, `--ext`, CI (`--ci-js`: `npm --prefix extension run test:cov`) |
+| editor (`src/**`) | 85% lines | `coverage.thresholds` in [editor/vitest.config.ts](../editor/vitest.config.ts) | `final`, `full`, `--ext`, `--editor`, CI (`--ci-js`: `npm --prefix editor run test:cov`) |
 
 The Python minimum is one number for `core` and `worker` together, not one per package. `--py` reports Python coverage without a Python minimum. `--ext` and `--editor` run no Python tests; they enforce the JS minimums only. `--unit`, `--merge`, `--browser` and `--relay` run no minimum.
 
 The pytest selections differ:
 
 - `final` runs pytest with `-m 'not e2e and not browser'`. It leaves out the end-to-end and browser tests. The browser tests run in their own jobs and are not counted in the Python total.
-- `full` and CI run pytest with `-m 'not flaky and not browser'`. They leave out the flaky and browser tests and keep the end-to-end tests. The `flaky` quarantine is empty today (see the tier table above), so the flaky selection excludes nothing.
+- `full` runs pytest with `-m 'not flaky and not browser'`. It leaves out the flaky and browser tests and keeps the end-to-end tests. The `flaky` quarantine is empty today (see the tier table above), so the flaky selection excludes nothing.
+- CI (`--ci-python`) runs pytest `-m 'not e2e and not browser'` with the minimum, then `-m 'e2e and not browser'` with no coverage and no minimum.
 
 Both selections can meet the 90% minimum: each keeps the in-process unit and integration tests, such as the `tests/core` tests that call the API through a test client. The minimum is checked on each run's own selection, so a run passes only when its own tests reach it; neither depends on the other's extra tests.
 

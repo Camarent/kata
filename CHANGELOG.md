@@ -5,6 +5,10 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.6.27] - 2026-12-31
+
+- Maintenance release.
+
 ## [0.6.26] - 2026-12-31
 
 ### Fixed

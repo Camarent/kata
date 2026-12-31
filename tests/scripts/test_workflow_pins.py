@@ -36,21 +36,22 @@ def _run_steps(job_name: str) -> list[str]:
     return [step["run"] for step in jobs[job_name]["steps"] if "run" in step]
 
 
-def test_checks_pytest_step_runs_in_parallel_with_auto_workers():
-    runs = [r for r in _run_steps("checks") if "pytest tests -m" in r]
-    assert runs == [
-        ".venv/bin/python -m pytest tests -m 'not flaky and not browser' -n auto"
-        " --cov=core --cov=worker --cov-report=term --cov-fail-under=90"
-    ]
+def test_checks_python_gate_is_the_only_pytest_run_in_the_workflow():
+    gate_runs = [r for r in _run_steps("checks") if "check-all.sh" in r]
+    assert gate_runs == ["scripts/dev/check-all.sh --ci-python"]
+    assert not any("pytest" in r for job in ("checks", "js") for r in _run_steps(job))
 
 
-def test_browser_chrome_pytest_step_keeps_its_own_command():
-    # Decoy: the browser tier keeps its own worker cap; the checks change must not touch it.
-    runs = [r for r in _run_steps("browser-chrome") if "pytest tests/browser" in r]
-    assert runs == [
-        ".venv/bin/python -m pytest tests/browser -m 'browser and chrome and not shots' -n auto --maxprocesses 2",
-        ".venv/bin/python -m pytest tests/browser -m 'browser and chrome' -n auto --maxprocesses 2",
+def test_browser_tiers_run_their_gate_modes_and_no_inline_pytest():
+    assert [r for r in _run_steps("browser-chrome") if "check-all.sh" in r] == [
+        "scripts/dev/check-all.sh --ci-chrome"
     ]
+    assert [r for r in _run_steps("browser-firefox") if "check-all.sh" in r] == [
+        "scripts/dev/check-all.sh --ci-firefox"
+    ]
+    assert not any(
+        "pytest" in r for job in ("browser-chrome", "browser-firefox") for r in _run_steps(job)
+    )
 
 
 def test_gitleaks_step_reads_versions_env_and_verifies_the_tarball():

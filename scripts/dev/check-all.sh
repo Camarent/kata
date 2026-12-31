@@ -58,6 +58,20 @@
 #   never fails the gate: it has no threshold and its exit code is ignored.
 #   scripts/dev/check-all.sh --setup  create .venv and extension/node_modules when missing, run nothing
 #                                     (the pipeline's worktree_setup uses it, so a new worktree starts ready)
+#   scripts/dev/check-all.sh --ci-python  the CI python job: ruff, mypy, setup, then pytest -m 'not e2e and not
+#                                     browser' with the final coverage minimum (--cov-fail-under=90), then pytest
+#                                     -m 'e2e and not browser' (no coverage). Never starts Postgres: the CI
+#                                     workflow postgres service provides it.
+#   scripts/dev/check-all.sh --ci-js  the CI js job: extension build, extension test:cov with madge and knip,
+#                                     then editor build and test:cov (no Python setup).
+#   scripts/dev/check-all.sh --ci-chrome  the CI chrome job: the full chrome browser tier (-m 'browser and
+#                                     chrome'). Exits 1 with CHECK-ALL FAILED when no google-chrome, chromium or
+#                                     chromium-browser, or no chromedriver, is on PATH (never a skip).
+#   scripts/dev/check-all.sh --ci-firefox  the CI firefox job: the full firefox browser tier (-m 'browser and
+#                                     firefox'). Exits 1 with CHECK-ALL FAILED when install-browsers.sh --status
+#                                     fails (never a skip).
+#   The --ci-chrome and --ci-firefox modes select the screenshot tests through scripts/dev/ui_changed.py --ci
+#   (exit 10 drops them; any other exit keeps them, into tests/browser-shots).
 #   Mode flags exclude each other: a combination exits 2.
 #   scripts/dev/check-all.sh --py tests/scripts/test_x.py  --py also takes test paths (tests/*.py or
 #                                     tests/*/*.py); they select the pytest run. Other modes exit 2 on them.
@@ -99,6 +113,13 @@ for arg in "$@"; do
       fi
       MODE_FLAG="$arg"
       ;;
+    --ci-python|--ci-js|--ci-chrome|--ci-firefox)
+      if [ -n "$MODE_FLAG" ]; then
+        echo "check-all: mode flags cannot be combined: $MODE_FLAG $arg" >&2
+        exit 2
+      fi
+      MODE_FLAG="$arg"
+      ;;
     tests/*.py|tests/*/*.py) PYTEST_TARGETS+=("$arg") ;;
     *) echo "check-all: unknown argument: $arg" >&2; exit 2 ;;
   esac
@@ -117,9 +138,10 @@ MODE="${MODE:-full}"
 # extension in final, full and ext; the editor in final, full, ext and editor. Merge runs the plain
 # test scripts. The extension's vitest minimum applies wherever its test:cov runs. The editor's vitest
 # minimum (85 percent lines) applies wherever the editor test:cov runs (final, full, ext, editor).
-# CI (ci.yml) does not use this script. It enforces the same pytest 90 percent minimum, and its
-# `npm test -- --coverage` runs apply both the extension and the editor vitest minimums.
+# The --ci-* modes enforce the same pytest 90 percent minimum (ci-python) and the same extension and
+# editor vitest minimums (ci-js) as final and full. The ci.yml gate jobs run these modes.
 case "$MODE" in
+  ci-python) PY_COV_ARGS=(--cov=core --cov=worker --cov-report=term --cov-fail-under=90); JS_TEST_SCRIPT=test:cov ;;
   unit|merge) PY_COV_ARGS=(); JS_TEST_SCRIPT=test ;;
   final|full) PY_COV_ARGS=(--cov=core --cov=worker --cov-report=term --cov-fail-under=90); JS_TEST_SCRIPT=test:cov ;;
   *) PY_COV_ARGS=(--cov=core --cov=worker --cov-report=term); JS_TEST_SCRIPT=test:cov ;;
@@ -468,6 +490,49 @@ run_final_engine_jobs() {
   run_parallel browser_firefox=run_final_browser_firefox browser_chrome=run_final_browser_chrome
 }
 
+# The CI python e2e job: no coverage. run_tests appends PY_COV_ARGS, so the local empty array drops it.
+run_e2e_tests() {
+  local -a PY_COV_ARGS=()
+  run_tests -m 'e2e and not browser'
+}
+
+# The CI firefox job fails (never skips) without Firefox and geckodriver.
+ci_require_firefox() {
+  if ! scripts/dev/install-browsers.sh --status; then
+    echo "check-all: firefox or geckodriver missing; run scripts/dev/install-browsers.sh" >&2
+    echo "CHECK-ALL FAILED at browser_firefox"
+    exit 1
+  fi
+}
+
+# The CI chrome job fails (never skips) without a Chrome-family browser and chromedriver on PATH.
+ci_require_chrome() {
+  local name found=""
+  for name in google-chrome chromium chromium-browser; do
+    if command -v "$name" >/dev/null 2>&1; then found="$name"; break; fi
+  done
+  if [ -z "$found" ] || ! command -v chromedriver >/dev/null 2>&1; then
+    echo "check-all: chrome or chromedriver missing from PATH" >&2
+    echo "CHECK-ALL FAILED at browser_chrome"
+    exit 1
+  fi
+}
+
+# select_ci_shots: the CI browser modes choose the screenshot tests with ui_changed.py --ci. Exit 10
+# drops them; any other exit runs them, into tests/browser-shots.
+select_ci_shots() {
+  local code=0
+  .venv/bin/python -I scripts/dev/ui_changed.py --ci --review-dir tests/browser-shots || code=$?
+  if [ "$code" -eq 10 ]; then
+    SHOTS_RUN=0
+    echo "check-all: screenshot tests not selected: no UI change"
+    return 0
+  fi
+  SHOTS_RUN=1
+  export KATA_BROWSER_SHOTS_DIR=tests/browser-shots
+  echo "check-all: screenshot tests run: pictures to tests/browser-shots (CI, selector exit $code)"
+}
+
 run_merge_tests() { run_tests -m 'not e2e and not browser'; }
 run_full_tests() { run_tests -m 'not flaky and not browser'; }
 
@@ -477,11 +542,18 @@ run_reports() {
     || echo "jscpd: report step could not run (non-blocking)"
 }
 
-timed setup_python setup_python
-timed setup_extension setup_extension
-timed setup_editor setup_editor
+case "$MODE" in
+  ci-js) SETUP_FNS=(setup_extension setup_editor) ;;
+  ci-python|ci-chrome|ci-firefox) SETUP_FNS=(setup_python setup_extension) ;;
+  *) SETUP_FNS=(setup_python setup_extension setup_editor) ;;
+esac
+for setup_fn in "${SETUP_FNS[@]}"; do timed "$setup_fn" "$setup_fn"; done
 case "$MODE" in
   setup) ;;
+  ci-python) run_lint; run_merge_tests; run_e2e_tests ;;
+  ci-js) build_extension; run_extension_tests; run_editor ;;
+  ci-chrome) ci_require_chrome; select_ci_shots; build_extension; prepare_browser; run_browser_chrome ;;
+  ci-firefox) ci_require_firefox; select_ci_shots; build_extension; prepare_browser; run_browser_firefox ;;
   unit)  run_lint; run_tests -m 'not integration and not e2e and not smoke and not browser' ;;
   py)    start_postgres; run_python ;;
   merge) start_postgres; run_lint; build_extension; prepare_browser; run_merge_jobs ;;

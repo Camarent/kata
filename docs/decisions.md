@@ -1,5 +1,11 @@
 # Decisions
 
+## CI is the source of truth for the final gate, from one shared definition (2026-12-31)
+
+Each CI gate job runs one `scripts/dev/check-all.sh --ci-*` mode, and the modes share their functions with `--merge`, `--final` and `full`, so a check is defined once. CI is the source of truth for the final gate: where a local run and CI differ, CI decides.
+
+CI runs Firefox as well as Chrome. The browser tiers are the full engine tiers, a superset of the final core cases (`browser and <engine> and core`). The Firefox install is pinned: the geckodriver sha256 is hashed from the GitHub release asset (no publisher digest), and the Firefox sha256 comes from Mozilla's `SHA256SUMS`. An empty pin refuses the install, so CI fails closed.
+
 ## Legacy routes removed: syllabus import, plan triage, concept definition PUT, planning_budget (2026-12-20)
 
 Owner ruling 2026-12-20: the syllabus import, plan triage (`GET /v1/plan`, budget routes, decision points' plan), and the concept definition PUT route are removed with their code, tests and generated exports. The `planning_budget` table is dropped by `0038_drop_planning_budget.sql`, with its down file.
