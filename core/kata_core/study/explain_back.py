@@ -28,7 +28,6 @@ from kata_core.study.asks import (
     queue_ask,
     read_ask,
 )
-from kata_core.storage.learning_record import Evidence, record_evidence
 from kata_core.study.answers import record_answer
 from kata_core.study.attempts import NewAttempt, write_attempt
 from kata_core.study.connections import KIND_RANK, Edge, KnownState, anchors
@@ -72,7 +71,6 @@ ASK = "ASK"
 CORE_PRIORITY = "core"
 EXPLAIN_QTYPE = "explain"
 EXPLAIN_GRADER = "model"
-EXPLAIN_REASON = "explain_back"
 EXPLAIN_CONFIDENCE = "provisional"
 
 WRONG_MISSING = "missing"
@@ -250,26 +248,15 @@ def apply_reply(
     at = now()
     retest_days = _retest_days()
     verdict = concept_verdict(result)
-    recorded = record_answer(
+    record_answer(
         conn,
         _attempt(ask, at, concept_id, verdict=verdict, answer=ask.answer),
         EXPLAIN_BACK,
+        state=LEARNING_STATE,
+        confidence=EXPLAIN_CONFIDENCE,
+        state_on_any_verdict=True,
         retest_days=retest_days,
     )
-    if verdict != "wrong" or recorded.state != KNOWN_STATE:
-        record_evidence(
-            conn,
-            ask.user_id,
-            concept_id,
-            Evidence(
-                kind=EXPLAIN_REASON,
-                outcome=verdict,
-                state=LEARNING_STATE,
-                confidence=EXPLAIN_CONFIDENCE,
-                attempt_id=recorded.attempt_id,
-                at=at,
-            ),
-        )
     for point_id in result.missed:
         write_attempt(
             conn,

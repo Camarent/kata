@@ -208,6 +208,82 @@ def test_wrong_explanation_keeps_a_known_concept_and_opens_a_lower_question(
     assert questions == [(EXPLANATION,)]
 
 
+def _concept_history(conn: psycopg.Connection[Any], user: int, concept: int) -> int:
+    row = conn.execute(
+        "SELECT COUNT(*) FROM study_known_history WHERE user_id = %s AND concept_id = %s",
+        (user, concept),
+    ).fetchone()
+    assert row is not None
+    return int(row[0])
+
+
+def _open_questions(conn: psycopg.Connection[Any], user: int, concept: int) -> int:
+    row = conn.execute(
+        "SELECT COUNT(*) FROM study_lower_questions WHERE user_id = %s AND concept_id = %s "
+        "AND status = 'open'",
+        (user, concept),
+    ).fetchone()
+    assert row is not None
+    return int(row[0])
+
+
+_CORRECT_REPLY = "COVERED|1\nCOVERED|2\nCOVERED|3\n"
+_PARTIAL_REPLY = "COVERED|1\n"
+_WRONG_REPLY = "MISSED|1\nMISSED|2\n"
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        pytest.param(_CORRECT_REPLY, id="correct"),
+        pytest.param(_PARTIAL_REPLY, id="partial"),
+        pytest.param(_WRONG_REPLY, id="wrong"),
+    ],
+)
+def test_reply_on_a_concept_without_state_writes_one_history_row_and_moves_it_to_learning(
+    db: ScratchDatabase, reply: str
+) -> None:
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        ids = _seed(conn, alice)
+        ask = _queue(conn, alice, ids["cell"])
+        _reply(conn, ask, reply)
+        state = get_known(conn, alice, ids["cell"])
+        history = _concept_history(conn, alice, ids["cell"])
+        questions = _open_questions(conn, alice, ids["cell"])
+    assert history == 1
+    assert state is not None
+    assert (state.state, state.confidence) == ("learning", "provisional")
+    assert questions == 0
+
+
+@pytest.mark.parametrize(
+    ("reply", "opens_question"),
+    [
+        pytest.param(_CORRECT_REPLY, 0, id="correct"),
+        pytest.param(_PARTIAL_REPLY, 0, id="partial"),
+        pytest.param(_WRONG_REPLY, 1, id="wrong"),
+    ],
+)
+def test_reply_on_a_known_concept_writes_one_history_row_and_keeps_its_state(
+    db: ScratchDatabase, reply: str, opens_question: int
+) -> None:
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        ids = _seed(conn, alice)
+        seed_known(conn, alice, ids["cell"], "known", "confirmed", None)
+        before = _concept_history(conn, alice, ids["cell"])
+        ask = _queue(conn, alice, ids["cell"])
+        _reply(conn, ask, reply)
+        state = get_known(conn, alice, ids["cell"])
+        history = _concept_history(conn, alice, ids["cell"]) - before
+        questions = _open_questions(conn, alice, ids["cell"])
+    assert history == 1
+    assert state is not None
+    assert (state.state, state.confidence) == ("known", "confirmed")
+    assert questions == opens_question
+
+
 def test_ask_queued_without_an_explanation_reads_an_empty_answer(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         alice = _user(conn, "alice")

@@ -47,6 +47,7 @@ def record_answer(
     basis: str | None = None,
     asks_lower: bool = True,
     asks_lower_any_verdict: bool = False,
+    state_on_any_verdict: bool = False,
     source: str = EVIDENCE_SOURCE,
     may_lower: bool = False,
     target_retention: float = DEFAULT_TARGET_RETENTION,
@@ -54,8 +55,9 @@ def record_answer(
 ) -> RecordedAnswer:
     """Store `attempt` and record its evidence in one transaction.
 
-    `state`, `confidence` and `basis` apply to a correct verdict only; any other verdict raises the
-    state nowhere. A wrong verdict asks to lower a Known concept when `asks_lower` is set; with
+    `state`, `confidence` and `basis` apply to a correct verdict only, unless `state_on_any_verdict`
+    is set; then they apply to every verdict. A wrong verdict asks to lower a Known concept when
+    `asks_lower` is set; with
     `asks_lower_any_verdict` set, any verdict asks. The concept then stays Known and an open lower
     question points at this attempt. The evidence goes to
     `attempt.concept_id`, or to the concept of `attempt.point_id` when no concept is named.
@@ -70,7 +72,7 @@ def record_answer(
             if attempt.concept_id is not None
             else point_concept_id(conn, _point_of(attempt))
         )
-        correct = attempt.verdict == CORRECT_VERDICT
+        sets_state = state_on_any_verdict or attempt.verdict == CORRECT_VERDICT
         recorded = record_evidence(
             conn,
             attempt.user_id,
@@ -78,9 +80,9 @@ def record_answer(
             Evidence(
                 kind=evidence_kind,
                 outcome=attempt.verdict,
-                state=state if correct else None,
-                confidence=confidence if correct else None,
-                basis=basis if correct else None,
+                state=state if sets_state else None,
+                confidence=confidence if sets_state else None,
+                basis=basis if sets_state else None,
                 attempt_id=attempt_id,
                 at=attempt.at,
                 asks_lower=asks_lower

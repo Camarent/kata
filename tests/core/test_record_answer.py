@@ -145,6 +145,32 @@ def test_wrong_answer_does_not_ask_lower_when_the_caller_turns_it_off(
     assert _state(conn, user_id, concept_id) == KNOWN_STATE
 
 
+@pytest.mark.parametrize(
+    ("state_on_any_verdict", "expected_state"),
+    [
+        pytest.param(False, NEW_STATE, id="flag-unset-partial-sets-nothing"),
+        pytest.param(True, LEARNING, id="flag-set-partial-sets-state"),
+    ],
+)
+def test_state_on_any_verdict_applies_the_state_to_a_partial_verdict_only_when_set(
+    conn: psycopg.Connection[Any], state_on_any_verdict: bool, expected_state: str
+) -> None:
+    user_id = _user(conn, "ana")
+    concept_id = _concept(conn, "tcp-partial-" + str(state_on_any_verdict))
+
+    recorded = record_answer(
+        conn,
+        _attempt(user_id, concept_id, "partial"),
+        "source_quiz",
+        state=LEARNING,
+        confidence="provisional",
+        state_on_any_verdict=state_on_any_verdict,
+    )
+
+    assert recorded.state == expected_state
+    assert _state(conn, user_id, concept_id) == (None if expected_state == NEW_STATE else LEARNING)
+
+
 def test_failed_evidence_write_leaves_no_attempt_row(conn: psycopg.Connection[Any]) -> None:
     user_id = _user(conn, "ana")
     concept_id = _concept(conn, "tcp-rollback")
