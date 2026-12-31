@@ -57,6 +57,10 @@ ANSWERING_TEXT = f"Answers: yes (model {MODEL_NAME})"
 SERVER_DOWN_TEXT = "Server down"
 SCAN_GRAPH_POINT_SELECTOR = "section.scan-results li.graph-point"
 SCAN_FAILED_CHUNK_SELECTOR = ".scan-failed-chunk"
+CONNIND_SELECTOR = "span.connind"
+SETTINGS_HOME_SELECTOR = "section.settings-home"
+SETTINGS_OPEN_MODELS_SELECTOR = "section.settings-home wa-button.open-models"
+SETTINGS_ROW_SELECTOR = "section.settings-home li.settings-row"
 # The failure copy of a scan job that stored no reason: the no-engine line and the local_unreachable copy
 # (extension/src/ui/strings.ts SCAN_STATUS_COPY.noEngine and FAILURE_PENDING_COPY.local_unreachable).
 NO_ENGINE_MESSAGE = (
@@ -141,7 +145,8 @@ def _partial_chunk(chunk: int, _attempt: int) -> Any:
 
 # Makes the lesson tab active (the background scans the active tab), then clicks the Scan page button.
 # The last argument of execute_async_script is the callback.
-ACTIVATE_LESSON_AND_SCAN = """
+ACTIVATE_LESSON_AND_SCAN = (
+    """
 const done = arguments[arguments.length - 1];
 const lessonPath = arguments[0];
 (async () => {
@@ -149,10 +154,11 @@ const lessonPath = arguments[0];
   const lesson = tabs.find((tab) => tab.url && tab.url.endsWith(lessonPath));
   if (!lesson) throw new Error("lesson tab not found");
   await chrome.tabs.update(lesson.id, { active: true });
-  document.querySelector("section.scan-results button.scan-page").click();
+  document.querySelector("__SCAN_BUTTON__").click();
   return true;
 })().then(() => done({ ok: true }), (err) => done({ error: String(err) }));
 """
+).replace("__SCAN_BUTTON__", SCAN_BUTTON_SELECTOR)
 
 
 def _closed_port() -> int:
@@ -201,9 +207,9 @@ def _open_signed_in(
 def _open_settings_tab(driver: Any) -> None:
     # The header Settings button opens the settings home; the local model form is on the Models page.
     click_retrying_stale(driver, SETTINGS_TAB_SELECTOR)
-    _wait_until(driver, "return !!document.querySelector('section.settings-home')")
+    _wait_until(driver, f"return !!document.querySelector('{SETTINGS_HOME_SELECTOR}')")
     # The settings home redraws once the study profile loads and stales a button found before.
-    click_retrying_stale(driver, "section.settings-home wa-button.open-models")
+    click_retrying_stale(driver, SETTINGS_OPEN_MODELS_SELECTOR)
     _wait_until(driver, f"return !!document.querySelector('{ADDRESS_SELECTOR}')")
 
 
@@ -277,7 +283,7 @@ def _settings_home(driver: Any, browser_name: str, page_server: str) -> Generato
         _open_signed_in(driver, browser_name, core_base)
         driver.find_element("css selector", SETTINGS_TAB_SELECTOR).click()
         _wait_until(
-            driver, "return !!document.querySelector('section.settings-home li.settings-row')"
+            driver, f"return !!document.querySelector('{SETTINGS_ROW_SELECTOR}')"
         )
         yield
 
@@ -323,7 +329,7 @@ def _server_down(driver: Any, browser_name: str, page_server: str) -> Generator[
     # The header shows the server state as the connection dot's label (aria-label, title), not as visible text.
     _wait_until(
         driver,
-        "const dot = document.querySelector('span.connind'); "
+        f"const dot = document.querySelector('{CONNIND_SELECTOR}'); "
         "return !!dot && dot.getAttribute('aria-label') === arguments[0];",
         SERVER_DOWN_TEXT,
     )
