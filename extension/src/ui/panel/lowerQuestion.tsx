@@ -3,6 +3,7 @@ import { useRef, useState } from "preact/hooks";
 import type { OpenQuestion } from "../../coreClientLearningRecord";
 import { Btn } from "../jsx/Btn";
 import { LOWER_QUESTION_COPY } from "../strings";
+import { kindWord } from "./conceptEvidence";
 
 /** Props of the lowering card: the open questions, the last refused answer's message, and the answer handler. */
 interface LowerQuestionProps {
@@ -12,6 +13,12 @@ interface LowerQuestionProps {
   readonly error?: string;
   /** Answers the shown question: true moves the concept to Learning, false keeps it Known. */
   readonly onAnswer?: (questionId: number, lower: boolean) => Promise<void>;
+}
+
+/** The failed-check line: the kind's plain word, or the general line when the kind has no word. */
+function failedLine(kind: string): string {
+  const word = kindWord(kind);
+  return word === undefined ? LOWER_QUESTION_COPY.failedAnswer : LOWER_QUESTION_COPY.failedIn(word);
 }
 
 /** Oldest question first, by its time. */
@@ -49,7 +56,7 @@ export function LowerQuestionCard({ questions, error, onAnswer }: LowerQuestionP
     <section class="lower-question">
       <h3>{question.label}</h3>
       <p>{LOWER_QUESTION_COPY.markedKnown}</p>
-      <p>{LOWER_QUESTION_COPY.failedIn(question.kind)}</p>
+      <p>{failedLine(question.kind)}</p>
       {question.detail === "" ? null : <p>{question.detail}</p>}
       {question.asked === "" ? null : (
         <p>

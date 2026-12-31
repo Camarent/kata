@@ -288,7 +288,8 @@ export const TODAY_COPY = {
 /** Today tab: the lowering question card. The two buttons set the concept to Learning or keep it Known. */
 export const LOWER_QUESTION_COPY = {
   markedKnown: "Marked Known.",
-  failedIn: (kind: string) => `Failed in ${kind}.`,
+  failedIn: (word: string) => `Failed in: ${word}.`,
+  failedAnswer: "Failed answer.",
   question: "Question",
   yourAnswer: "Your answer",
   more: (count: number) => `${count} more to check.`,

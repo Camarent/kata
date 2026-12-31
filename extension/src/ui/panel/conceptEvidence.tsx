@@ -22,6 +22,11 @@ function wordFor(words: Readonly<Record<string, string>>, value: string): string
   return Object.hasOwn(words, value) ? words[value] : undefined;
 }
 
+/** The plain word of a check kind by the core's kind value; undefined when the kind has no word. */
+export function kindWord(kind: string): string | undefined {
+  return wordFor(KIND_WORDS, kind);
+}
+
 /** The plain-words line of one evidence item; a kind or outcome with no word shows the general line. */
 export function evidenceText(item: EvidenceItem): string {
   if (item.kind === "mark") {
@@ -36,7 +41,7 @@ export function evidenceText(item: EvidenceItem): string {
     if (item.outcome === "kept") return copy.lowerKept;
     return copy.general;
   }
-  const kind = wordFor(KIND_WORDS, item.kind);
+  const kind = kindWord(item.kind);
   const outcome = wordFor(OUTCOME_WORDS, item.outcome);
   if (kind === undefined || outcome === undefined) return copy.general;
   return `${kind}: ${outcome}`;

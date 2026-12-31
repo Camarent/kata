@@ -11,7 +11,7 @@ function makeQuestion(overrides: Partial<OpenQuestion> = {}): OpenQuestion {
     id: 1,
     concept_id: 7,
     label: "Binary search",
-    kind: "quiz",
+    kind: "source_quiz",
     outcome: "wrong",
     detail: "Missed the upper bound",
     asked: "How does binary search end?",
@@ -52,7 +52,7 @@ describe("lowering question card", () => {
 
     expect(root.querySelector("h3")?.textContent).toBe("Binary search");
     expect(root.textContent).toContain(LOWER_QUESTION_COPY.markedKnown);
-    expect(root.textContent).toContain("Failed in quiz.");
+    expect(root.textContent).toContain("Failed in: Quiz on the source.");
     expect(root.textContent).toContain("How does binary search end?");
     expect(root.textContent).toContain("It never ends");
     expect(buttonNamed("Move to Learning")).toBeDefined();
@@ -137,7 +137,21 @@ describe("lowering question card", () => {
     for (const button of root.querySelectorAll("button")) {
       expect(button.type).toBe("button");
       expect(button.disabled).toBe(false);
+      button.focus();
+      expect(document.activeElement).toBe(button);
     }
+  });
+
+  it.each([
+    ["source_quiz", "Failed in: Quiz on the source."],
+    ["explain_back", "Failed in: Explained it."],
+    ["cold_test", "Failed in: Cold test."],
+    ["unknown_kind", "Failed answer."],
+  ])("names_the_failed_check_in_plain_words_for_kind_%s", (kind, line) => {
+    draw({ questions: [makeQuestion({ kind })] });
+
+    expect(root.textContent).toContain(line);
+    expect(root.textContent).not.toContain(kind);
   });
 
   it("renders_nothing_with_no_open_question", () => {
