@@ -5,6 +5,7 @@ import type { PanelState } from "../src/sidepanelState";
 import type { TrackDetailView } from "../src/ui/panel/trackDetail";
 import type { PanelHandlers } from "../src/types";
 import { renderTracksView, trackDetailView, trackRowView } from "../src/trackViews";
+import { trackHandlers } from "../src/sidepanelTracks";
 
 function makeTrack(overrides: Partial<Track> = {}): Track {
   return {
@@ -187,5 +188,19 @@ describe("renderTracksView", () => {
 
     const unset = renderTracksView(sourceAddState(), { sourceAdd });
     expect(unset.querySelector("section.source-add .status.error")).toBeNull();
+  });
+});
+
+describe("track quiz close", () => {
+  it("finishing a track quiz run returns the track screen to its detail even off the Tracks tab", () => {
+    const state = {
+      tab: "library",
+      trackScreen: { kind: "quiz", trackId: 4 },
+      reviewQuiz: { status: "ready", scope: { kind: "track", trackId: 4 } },
+    };
+    const handlers = trackHandlers({ state, send: vi.fn(), draw: vi.fn(), openCourseGenerate: vi.fn() });
+    handlers.quizRun.onFinish();
+    expect(state.reviewQuiz).toBeNull();
+    expect(state.trackScreen).toEqual({ kind: "detail", trackId: 4 });
   });
 });

@@ -240,12 +240,10 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
     draw();
   }
 
-  /** Finish or Stop: a track quiz run closes back to the track detail; a Review quiz run closes to the Review tab. */
+  /** Finish or Stop: a track quiz run closes back to the track detail, whatever tab is open; a Review quiz run closes to the Review tab. */
   const closeQuizRun = (): void => {
-    const onTrackQuiz =
-      state.tab === "tracks" && state.trackScreen?.kind === "quiz";
     state.reviewQuiz = null;
-    if (onTrackQuiz) {
+    if (state.trackScreen?.kind === "quiz") {
       backToDetail();
       return;
     }
