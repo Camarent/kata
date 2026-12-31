@@ -15,6 +15,8 @@ import type {
   MiniQuestion,
   Track,
 } from "../src/coreClientTypes";
+import type { GraphConceptOut } from "../src/coreClient";
+import type { ScanPageInfo } from "../src/messages";
 import type { PanelState } from "../src/sidepanel";
 import type { PanelChromeLike } from "../src/sidepanelBoot";
 import type { ExamModeWiring } from "../src/sidepanelExamMode";
@@ -1565,6 +1567,76 @@ describe("match merges on the scan tab", () => {
 
     expect(seen).toContain("POST /v1/graph/merges/7/undo");
     expect(state.mergeReasons).toEqual([{ ...MERGE, undone: true }]);
+  });
+});
+
+describe("graph and scan quiz wiring", () => {
+  const CORE_URL = "http://core.test";
+  const GRAPH: GraphConceptOut = { id: 5, name: "Heap", trust: "high", contexts: [], edges: [], points: [] };
+  const PAGE: ScanPageInfo = { pageKey: "page-1", url: "https://a.example/page", title: "A", text: "text", secretBlocks: 0 };
+
+  /** Panel handlers over a panel whose runtime answers each message with the reply the test names by type. */
+  function wiredPanel(replies: Record<string, unknown>) {
+    const sendMessage = vi.fn((message: PanelMessage) => {
+      const reply = replies[message.type];
+      if (reply === undefined) throw new Error(`unexpected message ${message.type}`);
+      return Promise.resolve(reply);
+    });
+    const api = { runtime: { sendMessage } } as unknown as PanelChromeLike;
+    const state: PanelState = { session: { baseUrl: CORE_URL }, status: { kind: "idle" } };
+    const draw = vi.fn();
+    const handlers = buildPanelHandlers({
+      api,
+      state,
+      tokens: {} as unknown as TokenStore,
+      draw,
+      send: <T>(message: PanelMessage) => panelSend<T>(api, message),
+      examMode: {
+        handlers: {},
+        loadExamMode: () => Promise.resolve(),
+        endInFlight: () => false,
+      } as unknown as ExamModeWiring,
+    });
+    return { handlers, state, draw, sendMessage };
+  }
+
+  it("sends the concept to the background and resolves its graph reply", async () => {
+    const { handlers, sendMessage } = wiredPanel({
+      "panel:graphConcept": { ok: true, data: GRAPH },
+    });
+
+    const graph = await handlers.onGraphConcept?.(5);
+
+    expect(sendMessage).toHaveBeenCalledWith({ type: "panel:graphConcept", conceptId: 5 });
+    expect(graph).toEqual(GRAPH);
+  });
+
+  it("sets the error status and starts no quiz when no page is open", async () => {
+    const { handlers, state, draw, sendMessage } = wiredPanel({
+      "panel:scanPage": { ok: false, error: "no page" },
+    });
+
+    await handlers.onScanQuiz?.();
+
+    expect(state.status).toEqual({ kind: "error", reason: "failed" });
+    expect(state.reviewQuiz).toBeUndefined();
+    expect(draw).toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "panel:miniQuiz" }));
+  });
+
+  it("loads the mini quiz scoped to the open page", async () => {
+    const { handlers, state, sendMessage } = wiredPanel({
+      "panel:scanPage": { ok: true, data: PAGE },
+      "panel:miniQuiz": { ok: true, data: [] },
+    });
+
+    await handlers.onScanQuiz?.();
+
+    expect(sendMessage).toHaveBeenCalledWith({
+      type: "panel:miniQuiz",
+      scope: { kind: "page", pageUrl: PAGE.url },
+    });
+    expect(state.reviewQuiz).toEqual({ status: "empty", scope: { kind: "page", pageUrl: PAGE.url } });
   });
 });
 
