@@ -25,8 +25,8 @@ from kata_core.graph.normalise import norm
 from kata_core.jobs.queue import Job, enqueue, get_job
 from kata_core.model_routing import load_routing, resolve_chain
 from kata_core.study.asks import GRADE, STUDY_ASK_KIND, STUDY_QUICK, Ask, ask_from_job, read_ask
-from kata_core.study.attempts import NewAttempt, write_attempt
-from kata_core.study.known import FAILED_ANSWER_REASON, lower_after_failed_answer
+from kata_core.study.answers import record_answer
+from kata_core.study.attempts import NewAttempt
 from kata_core.study.lines import ParsedLine, parse_reply
 from kata_core.study.prompts import GRADE_PROMPT_VERSION, LINE_FIELDS, build_grade_prompt
 from kata_core.study.scheduler import Verdict
@@ -37,6 +37,9 @@ SHORT_ANSWER_MAX_WORDS = 4
 
 GRADER_EXACT = "exact"
 GRADER_MODEL = "model"
+
+# Evidence kind of every study answer (quiz, daily and model-graded), recorded through `record_answer`.
+STUDY_QUIZ_EVIDENCE_KIND = "study_quiz"
 
 # Verdict words a GRADE line may carry, mapped to the stored verdict. Any other word is dropped.
 VERDICT_BY_WORD: dict[str, Verdict] = {
@@ -100,7 +103,7 @@ def grade_recall(
     question, stored_answer, quote, qtype = row[0], row[1], row[2], row[3]
     quote = quote or ""
     if is_exact_answer(stored_answer, answer):
-        attempt_id = write_attempt(
+        recorded = record_answer(
             conn,
             NewAttempt(
                 user_id=user_id,
@@ -113,8 +116,11 @@ def grade_recall(
                 asked=str(question),
                 answer=answer,
             ),
+            STUDY_QUIZ_EVIDENCE_KIND,
         )
-        return GradeResult(status="graded", verdict="correct", quote=quote, attempt_id=attempt_id)
+        return GradeResult(
+            status="graded", verdict="correct", quote=quote, attempt_id=recorded.attempt_id
+        )
     ask_id = _queue_grade_ask(
         conn, user_id, point_id, str(question), str(stored_answer), answer, mode, model
     )
@@ -337,7 +343,7 @@ def apply_reply(
         return
     verdict, reason = graded
     context = _grading_context(conn, ask)
-    attempt_id = write_attempt(
+    record_answer(
         conn,
         NewAttempt(
             user_id=ask.user_id,
@@ -353,11 +359,9 @@ def apply_reply(
             model=context["model"],
             prompt_version=GRADE_PROMPT_VERSION,
         ),
+        STUDY_QUIZ_EVIDENCE_KIND,
+        asks_lower=True,
     )
-    if verdict == "wrong":
-        lower_after_failed_answer(
-            conn, ask.user_id, context["concept_id"], FAILED_ANSWER_REASON, attempt_id
-        )
 
 
 def _grading_context(conn: psycopg.Connection[Any], ask: Ask) -> dict[str, Any]:
@@ -377,7 +381,7 @@ def _grading_context(conn: psycopg.Connection[Any], ask: Ask) -> dict[str, Any]:
         raise TypeError(f"study ask job {ask.job_id}: ref_ids must carry the point id")
     point_id = int(point_id)
     qtype_row = conn.execute(
-        "SELECT qtype, concept_id FROM kg_points WHERE id = %s AND merged_into IS NULL", (point_id,)
+        "SELECT qtype FROM kg_points WHERE id = %s AND merged_into IS NULL", (point_id,)
     ).fetchone()
     if qtype_row is None:
         raise ValueError(f"point {point_id} does not exist")
@@ -390,7 +394,6 @@ def _grading_context(conn: psycopg.Connection[Any], ask: Ask) -> dict[str, Any]:
     return {
         "point_id": point_id,
         "qtype": str(qtype_row[0]),
-        "concept_id": int(qtype_row[1]),
         "question": question,
         "answer": answer,
         "model": model,

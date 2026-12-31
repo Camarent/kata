@@ -18,9 +18,10 @@ from pydantic import BaseModel, BeforeValidator, Field
 from kata_core.api.deps import Conn, current_user
 from kata_core.auth.service import UserContext
 from kata_core.study.asks import read_ask
-from kata_core.study.attempts import NewAttempt, attempts_for_user, point_concept_id, write_attempt
-from kata_core.study.grading import read_grade
-from kata_core.study.known import FAILED_ANSWER_REASON, known_for_user, lower_after_failed_answer
+from kata_core.study.answers import record_answer
+from kata_core.study.attempts import NewAttempt, attempts_for_user
+from kata_core.study.grading import STUDY_QUIZ_EVIDENCE_KIND, read_grade
+from kata_core.study.known import known_for_user
 from kata_core.study.profile import read_profile, write_profile
 from kata_core.study.session import StudyProfile
 from kata_core.study.visibility import point_visible_to
@@ -120,15 +121,6 @@ def _profile_out(profile: StudyProfile) -> ProfileOut:
     return ProfileOut(**asdict(profile))
 
 
-def _failed_answer_concept_id(conn: psycopg.Connection[Any], body: AttemptIn) -> int:
-    """The concept a wrong attempt is about: the body's concept, else the concept of its point."""
-    if body.concept_id is not None:
-        return body.concept_id
-    if body.point_id is None:
-        raise RuntimeError("attempt names neither a point nor a concept after validation")
-    return point_concept_id(conn, body.point_id)
-
-
 @router.post(
     "/attempts",
     status_code=201,
@@ -162,20 +154,17 @@ def post_attempt(body: AttemptIn, ctx: Caller, conn: Conn) -> AttemptCreated:
     )
     profile = read_profile(conn, ctx.user_id)
     try:
-        attempt_id = write_attempt(conn, attempt, target_retention=profile.target_retention)
+        recorded = record_answer(
+            conn,
+            attempt,
+            STUDY_QUIZ_EVIDENCE_KIND,
+            target_retention=profile.target_retention,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except psycopg.errors.ForeignKeyViolation as exc:
         raise HTTPException(status_code=422, detail="unknown point or concept") from exc
-    if body.verdict == "wrong":
-        lower_after_failed_answer(
-            conn,
-            ctx.user_id,
-            _failed_answer_concept_id(conn, body),
-            FAILED_ANSWER_REASON,
-            attempt_id,
-        )
-    return AttemptCreated(id=attempt_id)
+    return AttemptCreated(id=recorded.attempt_id)
 
 
 @router.get("/attempts")
