@@ -16,7 +16,7 @@ import psycopg
 from kata_core.jobs.queue import get_job
 from kata_core.study.asks import STUDY_ASK_KIND, TRANSCRIPT, TUTOR, Ask, ask_from_job, queue_ask
 from kata_core.study.concept_names import resolve_concept_names
-from kata_core.study.known import DEFAULT_CONFIDENCE, set_known
+from kata_core.storage.learning_record import DEFAULT_CONFIDENCE, Evidence, record_evidence
 from kata_core.study.lines import ParsedLine
 from kata_core.study.prompts import build_transcript_prompt
 from kata_core.study.settings import study_setting_int
@@ -33,6 +33,8 @@ OFFER_STATUS_ACCEPTED = "accepted"
 OFFER_STATUS_DISMISSED = "dismissed"
 LEARNING_STATE = "learning"
 TRANSCRIPT_REASON = "transcript_offer"
+TRANSCRIPT_EVIDENCE_KIND = "transcript"
+TRANSCRIPT_OUTCOME = "correct"
 
 
 class TranscriptTooLong(ValueError):
@@ -157,14 +159,17 @@ def accept_offer(conn: psycopg.Connection[Any], user_id: int, offer_id: int) -> 
         return None
     offer = _offer(row)
     if offer.concept_id is not None:
-        set_known(
+        record_evidence(
             conn,
             user_id,
             offer.concept_id,
-            LEARNING_STATE,
-            DEFAULT_CONFIDENCE,
-            None,
-            TRANSCRIPT_REASON,
+            Evidence(
+                kind=TRANSCRIPT_EVIDENCE_KIND,
+                outcome=TRANSCRIPT_OUTCOME,
+                state=LEARNING_STATE,
+                confidence=DEFAULT_CONFIDENCE,
+                detail=TRANSCRIPT_REASON,
+            ),
         )
     return offer
 

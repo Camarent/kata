@@ -9,14 +9,16 @@ import psycopg
 import pytest
 from kata_core.storage.users import create_user
 from kata_core.study.cold_tests import ColdTest, pick_cold_test, record_cold_test_answer
-from kata_core.study.known import get_known, known_for_user, set_known
+from kata_core.study.known import get_known, known_for_user
 from kata_core.study.scheduler import Verdict
 from support.concepts import seed_concept
+from support.learning import seed_known
 from support.scratch_db import ScratchDatabase
 
 START = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
 INTERVAL_DAYS = 30
 KNOWN_NAMES = ("Cell", "Membrane", "Nucleus")
+GIVEN_ANSWER = "given answer"
 
 
 @pytest.fixture
@@ -48,7 +50,7 @@ def _seed_known(
     ids: dict[str, int] = {}
     for name in names:
         concept_id = seed_concept(conn, name, user_id)
-        set_known(conn, user_id, concept_id, "known", "confirmed", None, "quiz")
+        seed_known(conn, user_id, concept_id, "known", "confirmed", None)
         ids[f"{name}:core"] = _point(conn, concept_id, "core", f"{name}-core")
         ids[f"{name}:detail"] = _point(conn, concept_id, "detail", f"{name}-detail")
         ids[name] = concept_id
@@ -62,7 +64,20 @@ def _pick(conn: psycopg.Connection[Any], user_id: int, now: datetime) -> ColdTes
 def _answer(
     conn: psycopg.Connection[Any], test: ColdTest, point_id: int, verdict: Verdict, at: datetime
 ) -> int:
-    return record_cold_test_answer(conn, test, point_id, verdict, "exact", at, answer="")
+    return record_cold_test_answer(conn, test, point_id, verdict, "exact", at, answer=GIVEN_ANSWER)
+
+
+def _lower_questions(
+    conn: psycopg.Connection[Any], user_id: int, concept_id: int
+) -> list[tuple[Any, ...]]:
+    """The open lower questions of a concept, each as the asked question, the answer and the attempt."""
+    return conn.execute(
+        "SELECT a.asked, a.answer, h.attempt_id FROM study_lower_questions q "
+        "JOIN study_known_history h ON h.id = q.history_id "
+        "JOIN study_attempts a ON a.id = h.attempt_id "
+        "WHERE q.user_id = %s AND q.concept_id = %s AND q.status = 'open'",
+        (user_id, concept_id),
+    ).fetchall()
 
 
 def _pick_then_remove(
@@ -148,7 +163,7 @@ def test_open_cold_test_is_returned_again_not_duplicated(db: ScratchDatabase, us
 def test_no_pick_without_a_known_concept(db: ScratchDatabase, user_a: int) -> None:
     with db.connect() as conn:
         concept_id = seed_concept(conn, "Cell", user_a)
-        set_known(conn, user_a, concept_id, "learning", "provisional", None, "quiz")
+        seed_known(conn, user_a, concept_id, "learning", "provisional", None)
         picked = _pick(conn, user_a, START)
     assert picked is None
 
@@ -166,12 +181,16 @@ def test_pass_keeps_known_and_writes_pass_outcome(db: ScratchDatabase, user_a: i
         mode = conn.execute(
             "SELECT mode FROM study_attempts WHERE id = %s", (attempt_id,)
         ).fetchone()
+        evidence = conn.execute(
+            "SELECT count(*) FROM study_known_history WHERE attempt_id = %s", (attempt_id,)
+        ).fetchone()
     assert known is not None and known.state == "known" and known.confidence == "confirmed"
     assert row == ("pass", attempt_id)
     assert mode == ("cold_test",)
+    assert evidence == (1,)
 
 
-def test_fail_on_core_point_lowers_known_to_learning_with_history(
+def test_fail_on_core_point_keeps_known_and_opens_a_lower_question(
     db: ScratchDatabase, user_a: int
 ) -> None:
     with db.connect() as conn:
@@ -183,17 +202,15 @@ def test_fail_on_core_point_lowers_known_to_learning_with_history(
         outcome = conn.execute(
             "SELECT outcome FROM study_cold_tests WHERE id = %s", (test.id,)
         ).fetchone()
-        history = conn.execute(
-            "SELECT from_state, to_state, reason, attempt_id FROM study_known_history "
-            "WHERE user_id = %s AND concept_id = %s AND reason = 'cold_test'",
-            (user_a, ids["Cell"]),
-        ).fetchall()
-    assert known is not None and known.state == "learning"
+        questions = _lower_questions(conn, user_a, ids["Cell"])
+    assert known is not None and known.state == "known"
     assert outcome == ("fail",)
-    assert history == [("known", "learning", "cold_test", attempt_id)]
+    assert questions == [("q", GIVEN_ANSWER, attempt_id)]
 
 
-def test_fail_on_detail_point_lowers_known_to_learning(db: ScratchDatabase, user_a: int) -> None:
+def test_fail_on_detail_point_keeps_known_and_opens_a_lower_question(
+    db: ScratchDatabase, user_a: int
+) -> None:
     with db.connect() as conn:
         ids = _seed_known(conn, user_a, ("Cell",))
         test = _pick(conn, user_a, START)
@@ -203,14 +220,10 @@ def test_fail_on_detail_point_lowers_known_to_learning(db: ScratchDatabase, user
         outcome = conn.execute(
             "SELECT outcome FROM study_cold_tests WHERE id = %s", (test.id,)
         ).fetchone()
-        history = conn.execute(
-            "SELECT from_state, to_state, reason, attempt_id FROM study_known_history "
-            "WHERE user_id = %s AND concept_id = %s AND reason = 'cold_test'",
-            (user_a, ids["Cell"]),
-        ).fetchall()
-    assert known is not None and known.state == "learning"
+        questions = _lower_questions(conn, user_a, ids["Cell"])
+    assert known is not None and known.state == "known"
     assert outcome == ("fail",)
-    assert history == [("known", "learning", "cold_test", attempt_id)]
+    assert questions == [("q", GIVEN_ANSWER, attempt_id)]
 
 
 def test_answer_for_another_users_cold_test_is_refused(

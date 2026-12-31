@@ -166,6 +166,9 @@ Notes:
 | GET | /v1/health/deep | none |  | none | none | 200 DeepHealthOkOut | 503 the database is unreachable or migrations are pending |
 | GET | /v1/journal | user |  | limit, before_id, authorization | none | 200 JournalPageOut | 422 `limit` outside 1..200 |
 | GET | /v1/learn/courses/{course}/topic-stats | user |  | course, authorization | none | 200 object | 404 learn integration off (`[learn_api] base_url` empty), user has no learn identity, or learn course not found; 422 Validation Error; 502 other learn failure or a bad payload shape; 504 learn platform did not answer |
+| GET | /v1/learning-record/concepts/{concept_id} | user |  | concept_id, limit, authorization | none | 200 ConceptRecordOut | 404 concept not found; 422 Validation Error |
+| GET | /v1/learning-record/questions | user |  | authorization | none | 200 list of OpenQuestionOut | 422 Validation Error |
+| POST | /v1/learning-record/questions/{question_id}/answer | user |  | question_id, authorization | kata_core__api__routes__learning_record__AnswerIn | 200 kata_core__api__routes__learning_record__AnswerOut | 404 question not found; 409 question already answered; 422 Validation Error |
 | GET | /v1/lists | user |  | authorization | none | 200 list of ListOut | 422 Validation Error |
 | POST | /v1/lists | user |  | authorization | ListNameIn | 200 ListOut | 409 the caller already has a list with this name; 422 blank list name |
 | GET | /v1/lists/concept/{concept_id} | user |  | concept_id, authorization | none | 200 list of ListOut | 404 concept not visible to the caller; 422 Validation Error |

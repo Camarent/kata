@@ -10,6 +10,8 @@ from typing import Any
 
 import psycopg
 
+from kata_core.storage.learning_record import delete_learning_record
+
 
 def create_user(conn: psycopg.Connection[Any], name: str) -> int:
     """Insert a user named `name` and return its id."""
@@ -73,6 +75,10 @@ def get_user(conn: psycopg.Connection[Any], user_id: int) -> tuple[int, str] | N
 
 
 def delete_user(conn: psycopg.Connection[Any], user_id: int) -> bool:
-    """Delete a user. Devices, codes, marks, jobs and private topics cascade. True if a row went."""
+    """Delete a user and its learning record. Devices, codes, marks, jobs and private topics cascade.
+
+    The state rows, history and lower questions of the user go first. True if a user row went.
+    """
+    delete_learning_record(conn, user_id)
     cur = conn.execute("DELETE FROM users WHERE id = %s", (user_id,))
     return cur.rowcount == 1

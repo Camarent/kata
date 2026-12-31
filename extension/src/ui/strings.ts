@@ -285,6 +285,18 @@ export const TODAY_COPY = {
   rest: "Nothing is due today. Rest.",
 } as const;
 
+/** Today tab: the lowering question card. The two buttons set the concept to Learning or keep it Known. */
+export const LOWER_QUESTION_COPY = {
+  markedKnown: "Marked Known.",
+  failedIn: (word: string) => `Failed in: ${word}.`,
+  failedAnswer: "Failed answer.",
+  question: "Question",
+  yourAnswer: "Your answer",
+  more: (count: number) => `${count} more to check.`,
+  moveToLearning: "Move to Learning",
+  keepAsKnown: "Keep as Known",
+} as const;
+
 export const TEXT_SCAN_RESULTS = [
   "This page",
   "Scan page",
@@ -398,6 +410,47 @@ export const REVIEW_TEXT = {
   cancel: TEXT_REVIEW[31],
   deleteNote: TEXT_REVIEW[32],
   ignoreNote: TEXT_REVIEW[33],
+} as const;
+
+/**
+ * Concept evidence under a review row: the toggle, the load lines, and the plain-words evidence lines.
+ * Kind and outcome words are looked up by the core's value; a value with no entry shows the general line.
+ * English only.
+ */
+export const CONCEPT_EVIDENCE_COPY = {
+  toggleName: (label: string) => `Evidence for ${label}`,
+  toggle: (stateWord: string) => `${stateWord} evidence`,
+  noState: "Not set",
+  loading: "Loading the evidence.",
+  empty: "No evidence yet.",
+  loadFailed: "The evidence did not load.",
+  retry: "Retry",
+  question: "Question",
+  yourAnswer: "Your answer",
+  changed: (from: string, to: string) => `Changed from ${from} to ${to}.`,
+  general: "Recorded evidence.",
+  markedAs: (stateWord: string) => `You marked it ${stateWord}`,
+  markCleared: "You cleared the mark.",
+  lowerLowered: "Answered a lower question: moved to Learning.",
+  lowerKept: "Answered a lower question: kept as Known.",
+  kinds: {
+    explain_back: "Explained it",
+    cold_test: "Cold test",
+    source_quiz: "Quiz on the source",
+    study_quiz: "Study quiz",
+    course: "Course check",
+    exam: "Exam",
+    project: "Project",
+    calibration: "Calibration",
+    transcript: "Transcript",
+  },
+  outcomes: {
+    set: "marked",
+    correct: "passed",
+    partial: "partly passed",
+    wrong: "failed",
+    skipped: "skipped",
+  },
 } as const;
 
 /**

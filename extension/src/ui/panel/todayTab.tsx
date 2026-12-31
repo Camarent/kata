@@ -1,8 +1,10 @@
 import type { JSX } from "preact";
 import type { PanelTab } from "../../types";
 import type { PanelState } from "../../sidepanelState";
+import type { OpenQuestion } from "../../coreClientLearningRecord";
 import { SCAN_RESULTS_TEXT, TODAY_COPY } from "../strings";
 import { stateOf } from "./graphRows";
+import { LowerQuestionCard } from "./lowerQuestion";
 
 /** The one suggestion the Today tab shows; `action` is the button that opens the tab it names. */
 export interface TodaySuggestion {
@@ -42,18 +44,33 @@ interface TodayTabProps {
   readonly suggestion: TodaySuggestion | null;
   /** Text of a failed daily read, shown above the suggestion. */
   readonly error?: string;
+  /** Open lower questions; the lowering card shows above the suggestion. */
+  readonly lowerQuestions?: readonly OpenQuestion[];
+  /** The message of the last refused lower-question answer. */
+  readonly lowerQuestionError?: string;
+  /** Answers the shown lower question. */
+  readonly onAnswerLowerQuestion?: (questionId: number, lower: boolean) => Promise<void>;
   /** Opens a tab from the suggestion's button. */
   readonly onOpen: (tab: PanelTab) => void | Promise<void>;
   /** Starts the daily session from the daily suggestion's button. */
   readonly onStartDaily?: () => void | Promise<void>;
 }
 
-/** Today tab: the error line of a failed daily read, then the one suggestion with its button. */
-export function TodayTab({ suggestion, error, onOpen, onStartDaily }: TodayTabProps): JSX.Element {
+/** Today tab: the error line of a failed daily read, the lowering card, then the one suggestion with its button. */
+export function TodayTab({
+  suggestion,
+  error,
+  lowerQuestions,
+  lowerQuestionError,
+  onAnswerLowerQuestion,
+  onOpen,
+  onStartDaily,
+}: TodayTabProps): JSX.Element {
   const action = suggestion?.action;
   return (
     <section class="today">
       {error === undefined ? null : <p class="status">{error}</p>}
+      <LowerQuestionCard questions={lowerQuestions ?? []} error={lowerQuestionError} onAnswer={onAnswerLowerQuestion} />
       {suggestion === null ? null : (
         <div class="today-suggestion">
           <p>{suggestion.text}</p>

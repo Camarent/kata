@@ -2,8 +2,10 @@
 
 The payload comes from a `project.check` event: project, check, concepts, passed, exit_code and
 duration_ms. Concept names resolve through `resolve_concept_names`; names that match nothing are
-counted and create no concept row. A passed check sets each resolved concept to known with
-confidence built and basis build. A failed check writes its attempts and never changes known state.
+counted and create no concept row. Each resolved concept gets one attempt recorded through
+`record_answer` with evidence kind project. A passed check gives known with confidence built and
+basis build. A failed check on a known concept keeps it known and opens a lower question that shows
+the check and its exit code; on any other concept it only leaves evidence.
 """
 
 from __future__ import annotations
@@ -15,15 +17,15 @@ from typing import Any, TypeGuard
 
 import psycopg
 
-from kata_core.study.attempts import NewAttempt, write_attempt
+from kata_core.study.answers import record_answer
+from kata_core.study.attempts import NewAttempt
 from kata_core.study.concept_names import ConceptResolution, resolve_concept_names
-from kata_core.study.known import set_known
 from kata_core.study.scheduler import Verdict
 
 PROJECT_CHECK_MODE = "build"
 PROJECT_CHECK_GRADER = "check"
 PROJECT_CHECK_QTYPE = "project"
-PROJECT_CHECK_REASON = "project_check"
+PROJECT_EVIDENCE_KIND = "project"
 PASSED_STATE = "known"
 PASSED_CONFIDENCE = "built"
 PASSED_BASIS = "build"
@@ -88,7 +90,7 @@ def record_project_check(
     resolution = resolve_concept_names(conn, user_id, check.concepts)
     verdict: Verdict = "correct" if check.passed else "wrong"
     for concept_id in resolution.concept_ids:
-        attempt_id = write_attempt(
+        record_answer(
             conn,
             NewAttempt(
                 user_id=user_id,
@@ -102,16 +104,9 @@ def record_project_check(
                 answer=f"exit code {check.exit_code}",
                 duration_ms=check.duration_ms,
             ),
+            PROJECT_EVIDENCE_KIND,
+            state=PASSED_STATE,
+            confidence=PASSED_CONFIDENCE,
+            basis=PASSED_BASIS,
         )
-        if check.passed:
-            set_known(
-                conn,
-                user_id,
-                concept_id,
-                PASSED_STATE,
-                PASSED_CONFIDENCE,
-                PASSED_BASIS,
-                PROJECT_CHECK_REASON,
-                attempt_id,
-            )
     return resolution

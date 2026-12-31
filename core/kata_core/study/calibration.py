@@ -22,13 +22,16 @@ from typing import Any
 import psycopg
 
 from kata_core.graph import identity
-from kata_core.study.known import known_for_user, set_known
+from kata_core.storage.learning_record import Evidence, record_evidence
+from kata_core.study.known import known_for_user
 
 CALIBRATION_REASON = "calibration"
 CALIBRATION_BASIS = "calibration"
+CALIBRATION_EVIDENCE_KIND = "calibration"
+CALIBRATION_OUTCOME = "correct"
 CALIBRATED_STATE = "known"
 CALIBRATED_CONFIDENCE = "provisional"
-# Rows at these confidences are never overwritten by a calibration result.
+# Rows at these confidences keep their state and confidence under a calibration result.
 PROTECTED_CONFIDENCES = frozenset({"confirmed", "built"})
 REQUIRES_KIND = "requires"
 # A calibration run is a study_conversations row in this mode; its state column holds the bracket.
@@ -131,27 +134,35 @@ def known_concepts(state: ProbeState) -> tuple[int, ...]:
 
 
 def finish_probe(conn: psycopg.Connection[Any], state: ProbeState) -> list[int]:
-    """Write the run's result to the known store. Returns the concept ids that changed.
+    """Record the run's result as calibration evidence. Returns the concept ids whose row changed.
 
-    Each concept in `known_concepts` becomes known with provisional confidence and basis
-    calibration. A row already at confirmed or built confidence is left as it is; a learning row
-    may rise. The write goes through `set_known`, so state and confidence never drop.
+    Each concept in `known_concepts` gets one evidence row of kind calibration. A row already at
+    confirmed or built confidence keeps its state and confidence; it still gets the evidence row.
+    Any other concept is recorded as known with provisional confidence and basis calibration. The
+    write goes through `record_evidence`, which never lowers a state.
     """
     current = {known.concept_id: known for known in known_for_user(conn, state.user_id)}
     changed: list[int] = []
     for concept_id in known_concepts(state):
         row = current.get(concept_id)
         if row is not None and row.confidence in PROTECTED_CONFIDENCES:
-            continue
-        if set_known(
+            calibrated_state, calibrated_confidence = row.state, row.confidence
+        else:
+            calibrated_state, calibrated_confidence = CALIBRATED_STATE, CALIBRATED_CONFIDENCE
+        recorded = record_evidence(
             conn,
             state.user_id,
             concept_id,
-            CALIBRATED_STATE,
-            CALIBRATED_CONFIDENCE,
-            CALIBRATION_BASIS,
-            CALIBRATION_REASON,
-        ):
+            Evidence(
+                kind=CALIBRATION_EVIDENCE_KIND,
+                outcome=CALIBRATION_OUTCOME,
+                state=calibrated_state,
+                confidence=calibrated_confidence,
+                basis=CALIBRATION_BASIS,
+                detail=CALIBRATION_REASON,
+            ),
+        )
+        if recorded.changed:
             changed.append(concept_id)
     return changed
 

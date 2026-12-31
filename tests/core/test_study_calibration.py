@@ -25,8 +25,9 @@ from kata_core.study.calibration import (
     start_probe,
 )
 from kata_core.storage.users import create_user
-from kata_core.study.known import get_known, set_known
+from kata_core.study.known import get_known
 from support.concepts import mark_merged, seed_concept
+from support.learning import seed_known
 from support.oidc import FakeOidcValidator, bearer_and_user, bearer_for
 from support.scratch_db import ScratchDatabase
 
@@ -135,9 +136,9 @@ def test_finish_writes_known_below_highest_correct_and_keeps_confirmed_and_built
 ) -> None:
     with db.connect() as conn:
         ids = _seed_concepts(conn, user_a, 5)
-        set_known(conn, user_a, ids[1], "known", "confirmed", None, "explain_back")
-        set_known(conn, user_a, ids[2], "known", "built", None, "build")
-        set_known(conn, user_a, ids[3], "learning", "provisional", None, "quiz")
+        seed_known(conn, user_a, ids[1], "known", "confirmed", None)
+        seed_known(conn, user_a, ids[2], "known", "built", None)
+        seed_known(conn, user_a, ids[3], "learning", "provisional", None)
         state = record_answer(_state(tuple(ids), user_id=user_a), True, START)
         state = record_answer(state, True, START)
         state = record_answer(state, True, START)
@@ -155,12 +156,31 @@ def test_finish_writes_known_below_highest_correct_and_keeps_confirmed_and_built
     assert ids[1] not in changed and ids[2] not in changed
 
 
+def test_finish_records_calibration_evidence_for_every_concept_found_known(
+    db: ScratchDatabase,
+    user_a: int,
+) -> None:
+    with db.connect() as conn:
+        ids = _seed_concepts(conn, user_a, 5)
+        seed_known(conn, user_a, ids[1], "known", "confirmed", None)
+        state = record_answer(_state(tuple(ids), user_id=user_a), True, START)
+        state = record_answer(state, True, START)
+        state = record_answer(state, True, START)
+        finish_probe(conn, state)
+        rows = conn.execute(
+            "SELECT DISTINCT concept_id FROM study_known_history "
+            "WHERE user_id = %s AND kind = 'calibration'",
+            (user_a,),
+        ).fetchall()
+    assert {int(row[0]) for row in rows} == set(known_concepts(state))
+
+
 def test_finish_leaves_other_users_rows_alone(
     db: ScratchDatabase, user_a: int, user_b: int
 ) -> None:
     with db.connect() as conn:
         ids = _seed_concepts(conn, user_a, 3)
-        set_known(conn, user_b, ids[0], "learning", "provisional", None, "quiz")
+        seed_known(conn, user_b, ids[0], "learning", "provisional", None)
         before = get_known(conn, user_b, ids[0])
         state = record_answer(_state(tuple(ids), user_id=user_a), True, START)
         finish_probe(conn, state)

@@ -933,7 +933,7 @@
               },
               {
                 "items": {
-                  "$ref": "#/components/schemas/EvidenceOut"
+                  "$ref": "#/components/schemas/kata_core__api__routes__lesson_check__EvidenceOut"
                 },
                 "type": "array"
               }
@@ -1200,6 +1200,69 @@
           "definition"
         ],
         "title": "ConceptOut",
+        "type": "object"
+      },
+      "ConceptRecordOut": {
+        "properties": {
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/kata_core__api__routes__learning_record__EvidenceOut"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "label",
+          "state",
+          "confidence",
+          "source",
+          "updated_at",
+          "evidence"
+        ],
+        "title": "ConceptRecordOut",
         "type": "object"
       },
       "ConversationOut": {
@@ -1890,24 +1953,6 @@
           "messages"
         ],
         "title": "EventsOut",
-        "type": "object"
-      },
-      "EvidenceOut": {
-        "properties": {
-          "score": {
-            "title": "Score",
-            "type": "number"
-          },
-          "source_ref": {
-            "title": "Source Ref",
-            "type": "string"
-          }
-        },
-        "required": [
-          "source_ref",
-          "score"
-        ],
-        "title": "EvidenceOut",
         "type": "object"
       },
       "ExamConceptOut": {
@@ -3750,6 +3795,60 @@
           "offers"
         ],
         "title": "OffersOut",
+        "type": "object"
+      },
+      "OpenQuestionOut": {
+        "properties": {
+          "answer": {
+            "title": "Answer",
+            "type": "string"
+          },
+          "asked": {
+            "title": "Asked",
+            "type": "string"
+          },
+          "concept_id": {
+            "title": "Concept Id",
+            "type": "integer"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          },
+          "time": {
+            "format": "date-time",
+            "title": "Time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "concept_id",
+          "label",
+          "kind",
+          "outcome",
+          "detail",
+          "asked",
+          "answer",
+          "time"
+        ],
+        "title": "OpenQuestionOut",
         "type": "object"
       },
       "OutputRequest": {
@@ -5832,6 +5931,130 @@
           "licence_url"
         ],
         "title": "SourceOut",
+        "type": "object"
+      },
+      "kata_core__api__routes__learning_record__AnswerIn": {
+        "properties": {
+          "lower": {
+            "title": "Lower",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "lower"
+        ],
+        "title": "AnswerIn",
+        "type": "object"
+      },
+      "kata_core__api__routes__learning_record__AnswerOut": {
+        "properties": {
+          "concept_id": {
+            "title": "Concept Id",
+            "type": "integer"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          }
+        },
+        "required": [
+          "concept_id",
+          "state"
+        ],
+        "title": "AnswerOut",
+        "type": "object"
+      },
+      "kata_core__api__routes__learning_record__EvidenceOut": {
+        "properties": {
+          "answer": {
+            "title": "Answer",
+            "type": "string"
+          },
+          "asked": {
+            "title": "Asked",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "from_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From State"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          },
+          "time": {
+            "format": "date-time",
+            "title": "Time",
+            "type": "string"
+          },
+          "to_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To State"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "outcome",
+          "detail",
+          "asked",
+          "answer",
+          "from_state",
+          "to_state",
+          "time"
+        ],
+        "title": "EvidenceOut",
+        "type": "object"
+      },
+      "kata_core__api__routes__lesson_check__EvidenceOut": {
+        "properties": {
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "source_ref": {
+            "title": "Source Ref",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_ref",
+          "score"
+        ],
+        "title": "EvidenceOut",
         "type": "object"
       },
       "kata_core__api__routes__quiz__AnswerIn": {
@@ -10344,7 +10567,7 @@
     },
     "/quiz/answer": {
       "post": {
-        "description": "Check one answer in core and move the concept's mark on the answer.\n\nA correct answer moves the concept from New to Learning only; a wrong answer moves a Known\nconcept to Learning. Neither ever sets Known. With no concept, nothing is written and state is new.\nThe answer shows the right choice index, the quote and the concept.\n\n404 when the question is not the caller's or the concept is not visible to the caller; 422 when\nthe choice is not one of the question's choices.",
+        "description": "Check one answer in core and move the concept's mark on the answer.\n\nA correct answer moves the concept from New to Learning only; a wrong answer on a Known concept\nkeeps it Known and opens a lower question. Neither ever sets Known. With no concept, nothing is\nwritten and state is new.\nThe answer shows the right choice index, the quote and the concept.\n\n404 when the question is not the caller's or the concept is not visible to the caller; 422 when\nthe choice is not one of the question's choices.",
         "operationId": "post_answer_quiz_answer_post",
         "parameters": [
           {
@@ -14067,6 +14290,218 @@
           }
         ],
         "summary": "Topic Stats",
+        "x-kata-auth": "user"
+      }
+    },
+    "/v1/learning-record/concepts/{concept_id}": {
+      "get": {
+        "description": "The state of a concept the caller can see, with its newest evidence rows.",
+        "operationId": "get_concept_record_v1_learning_record_concepts__concept_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "concept_id",
+            "required": true,
+            "schema": {
+              "title": "Concept Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConceptRecordOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "concept not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Concept Record",
+        "x-kata-auth": "user"
+      }
+    },
+    "/v1/learning-record/questions": {
+      "get": {
+        "description": "The open lower questions of the caller, oldest first, each with the failed answer.",
+        "operationId": "get_open_questions_v1_learning_record_questions_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OpenQuestionOut"
+                  },
+                  "title": "Response Get Open Questions V1 Learning Record Questions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Open Questions",
+        "x-kata-auth": "user"
+      }
+    },
+    "/v1/learning-record/questions/{question_id}/answer": {
+      "post": {
+        "description": "Answer an open lower question: `lower` true sets the concept to Learning, false keeps it Known.",
+        "operationId": "post_answer_question_v1_learning_record_questions__question_id__answer_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "question_id",
+            "required": true,
+            "schema": {
+              "title": "Question Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/kata_core__api__routes__learning_record__AnswerIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/kata_core__api__routes__learning_record__AnswerOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "question not found"
+          },
+          "409": {
+            "description": "question already answered"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post Answer Question",
         "x-kata-auth": "user"
       }
     },

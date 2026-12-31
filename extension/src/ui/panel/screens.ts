@@ -8,6 +8,7 @@ import type { PanelState } from "../../sidepanelState";
 import { keptElement } from "../jsx/keptHosts";
 import { mountPreact } from "../jsx/mount";
 import { renderScanTab } from "../../sidepanelViews";
+import type { OpenQuestion } from "../../coreClientLearningRecord";
 import { TodayTab, type TodaySuggestion } from "./todayTab";
 import { renderReview, type ReviewScreenProps } from "./review";
 import { renderConnectionDetail } from "./connection";
@@ -67,8 +68,17 @@ interface ScreenArgs {
   "summary-panel": { props: Arg<typeof renderSummaryPanel, 0>; ctx: undefined };
   review: { props: ReviewScreenProps; ctx: ReviewHandlers };
   today: {
-    props: { suggestion: TodaySuggestion | null; error?: string };
-    ctx: { onOpen: (tab: PanelTab) => void | Promise<void>; onStartDaily?: () => void | Promise<void> };
+    props: {
+      suggestion: TodaySuggestion | null;
+      error?: string;
+      lowerQuestions?: readonly OpenQuestion[];
+      lowerQuestionError?: string;
+    };
+    ctx: {
+      onOpen: (tab: PanelTab) => void | Promise<void>;
+      onStartDaily?: () => void | Promise<void>;
+      onAnswerLowerQuestion?: (questionId: number, lower: boolean) => Promise<void>;
+    };
   };
   "scan-tab": { props: PanelState; ctx: PanelHandlers };
   "list-detail": { props: Arg<typeof renderListDetail, 0>; ctx: Arg<typeof renderListDetail, 1> };
@@ -123,15 +133,18 @@ export const SCREENS: InventoryRegistry = {
     // renderReview fills a root element rather than returning one: draw into a kept div, so the
     // kept review host inside it is not moved on a redraw.
     const root = keptElement("review-screen", () => document.createElement("div"));
-    renderReview(root, props.rows, handlers, props.sort, props.serverDown ?? false);
+    renderReview(root, props.rows, handlers, props.sort, props.serverDown ?? false, props.evidence ?? null);
     return root;
   },
   today: (props, handlers) =>
     mountPreact(TodayTab, {
       suggestion: props.suggestion,
       error: props.error,
+      lowerQuestions: props.lowerQuestions,
+      lowerQuestionError: props.lowerQuestionError,
       onOpen: handlers.onOpen,
       onStartDaily: handlers.onStartDaily,
+      onAnswerLowerQuestion: handlers.onAnswerLowerQuestion,
     }),
   "scan-tab": (props, handlers) => renderScanTab(props, handlers),
   "list-detail": (props, actions) => renderListDetail(props, actions),

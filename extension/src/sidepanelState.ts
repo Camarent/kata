@@ -1,3 +1,4 @@
+import type { ConceptRecord, OpenQuestion } from "./coreClientLearningRecord";
 import type { EngineMissing } from "./engineStatus";
 import type { MonthUseLoad } from "./monthUse";
 import type { PriceEdits } from "./prices";
@@ -183,6 +184,13 @@ export interface ReviewQuizRun {
   scope?: MiniQuizScope | undefined;
 }
 
+/** A concept's evidence as the Today tab shows it: the loaded record, or the message of the failed load. */
+export interface ConceptEvidenceView {
+  conceptId: number;
+  record: ConceptRecord | null;
+  error: string | null;
+}
+
 /**
  * Everything the panel draws. `session` null means signed out. `changing` true shows the
  * sign-in form over a live session (change server). `tab` is the current tab (default scan);
@@ -217,6 +225,12 @@ export interface PanelState {
   /** Open match questions and merge details the scan tab shows; unset until a load fills them. */
   matchQuestions?: MatchQuestion[];
   mergeReasons?: MergeReason[];
+  /** Open lower questions the Today tab shows; unset until a load fills them, empty when signed out or in exam mode. */
+  lowerQuestions?: OpenQuestion[];
+  /** The shared user message of the last refused lower-question answer; unset when none. */
+  lowerQuestionError?: string;
+  /** The concept whose evidence is open: its record once loaded, or its error; unset when closed. */
+  conceptEvidence?: ConceptEvidenceView | null;
   /** The engine note the last job stored, read when a scan chunk failed; the failed-chunk rows read its copy. */
   engineMissing?: EngineMissing | null;
   /** The stored engine note, kept whether or not a chunk failed: the Scan tab shows matching as paused while it is set. */

@@ -138,7 +138,7 @@ def test_ignore_keeps_marks(conn: psycopg.Connection[Any]) -> None:
     concept = create_concept(conn, _topic(conn, "closures"), "free variables")
     set_concept_mark(conn, alice, concept, "learning", "read the docs")
     ignore_concept(conn, alice, concept)
-    assert _count(conn, "SELECT count(*) FROM concept_marks WHERE user_id = %s", (alice,)) == 1
+    assert _count(conn, "SELECT count(*) FROM study_known WHERE user_id = %s", (alice,)) == 1
 
 
 def test_ignore_is_per_user(conn: psycopg.Connection[Any]) -> None:
@@ -179,7 +179,7 @@ def test_delete_owned_concept_cascades(conn: psycopg.Connection[Any]) -> None:
     )
     delete_concept(conn, alice, concept)
     assert _count(conn, "SELECT count(*) FROM concepts WHERE id = %s", (concept,)) == 0
-    assert _count(conn, "SELECT count(*) FROM concept_marks WHERE concept_id = %s", (concept,)) == 0
+    assert _count(conn, "SELECT count(*) FROM study_known WHERE concept_id = %s", (concept,)) == 0
     assert (
         _count(conn, "SELECT count(*) FROM concept_ignored WHERE concept_id = %s", (concept,)) == 0
     )

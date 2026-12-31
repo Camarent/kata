@@ -23,14 +23,17 @@ from kata_core.study.grading import (
     apply_reply,
     grade_recall,
     grading_model,
+    STUDY_QUIZ_EVIDENCE_KIND,
     read_grade,
     recorded_answer,
 )
-from kata_core.study.known import get_known, set_known
+from kata_core.storage.lower_questions import concept_record
+from kata_core.study.known import get_known
 from kata_core.study.lines import parse_reply
 from kata_core.study.prompts import GRADE_PROMPT_VERSION, LINE_FIELDS
 from fakes.study_replies import GRADE_REPLY
 from support.concepts import seed_concept
+from support.learning import seed_known
 from support.scratch_db import ScratchDatabase
 
 T0 = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
@@ -87,6 +90,20 @@ def test_exact_match_grades_correct_and_returns_the_quote(db: ScratchDatabase) -
         assert row[0] == ids["user"] and row[1] == ids["point"]
         assert row[2] == "correct" and row[3] == "exact"
         assert row[6] == QUESTION and row[7] == "the job becomes claimable again"
+
+
+def test_exact_correct_answer_records_one_study_quiz_evidence_row_and_keeps_the_state(
+    db: ScratchDatabase,
+) -> None:
+    with db.connect() as conn:
+        ids = _seed(conn, STORED)
+        seed_known(conn, ids["user"], ids["concept"], "known", "confirmed", None)
+        before = concept_record(conn, ids["user"], ids["concept"])
+        grade_recall(conn, ids["user"], ids["point"], "the job becomes claimable again", at=T0)
+        after = concept_record(conn, ids["user"], ids["concept"])
+    assert len(after.evidence) == len(before.evidence) + 1
+    assert [e.kind for e in after.evidence].count(STUDY_QUIZ_EVIDENCE_KIND) == 1
+    assert after.state == "known"
 
 
 def test_short_stored_answer_matches_when_every_stored_word_appears(db: ScratchDatabase) -> None:
@@ -149,17 +166,17 @@ def test_apply_reply_maps_the_verdict_word_and_writes_a_model_attempt(
 @pytest.mark.parametrize(
     "reply, expected_state",
     [
-        pytest.param("GRADE|wrong|misses the expiry time\n", "learning", id="wrong-lowers"),
+        pytest.param("GRADE|wrong|misses the expiry time\n", "known", id="wrong-keeps-known"),
         pytest.param(GRADE_REPLY, "known", id="partial-keeps"),
         pytest.param("GRADE|correct|exact recall\n", "known", id="correct-keeps"),
     ],
 )
-def test_apply_reply_lowers_known_only_on_a_wrong_verdict(
+def test_apply_reply_keeps_known_state_on_every_verdict(
     db: ScratchDatabase, reply: str, expected_state: str
 ) -> None:
     with db.connect() as conn:
         ids = _seed(conn, STORED_FIVE_WORDS)
-        set_known(conn, ids["user"], ids["concept"], "known", "confirmed", None, "quiz")
+        seed_known(conn, ids["user"], ids["concept"], "known", "confirmed", None)
         job_id = _queued_grade_ask(conn, ids, "the job becomes claimable again soon enough")
         job = get_job(conn, job_id, ids["user"])
         assert job is not None
@@ -173,8 +190,8 @@ def test_apply_reply_wrong_leaves_another_users_known_row_unchanged(db: ScratchD
         ids = _seed(conn, STORED_FIVE_WORDS)
         other = conn.execute("INSERT INTO users (name) VALUES ('bob') RETURNING id").fetchone()
         assert other is not None
-        set_known(conn, int(other[0]), ids["concept"], "known", "confirmed", None, "quiz")
-        set_known(conn, ids["user"], ids["concept"], "known", "confirmed", None, "quiz")
+        seed_known(conn, int(other[0]), ids["concept"], "known", "confirmed", None)
+        seed_known(conn, ids["user"], ids["concept"], "known", "confirmed", None)
         job_id = _queued_grade_ask(conn, ids, "the job becomes claimable again soon enough")
         job = get_job(conn, job_id, ids["user"])
         assert job is not None
@@ -185,7 +202,7 @@ def test_apply_reply_wrong_leaves_another_users_known_row_unchanged(db: ScratchD
         )
         alice = get_known(conn, ids["user"], ids["concept"])
         bob = get_known(conn, int(other[0]), ids["concept"])
-    assert alice is not None and alice.state == "learning"
+    assert alice is not None and alice.state == "known"
     assert bob is not None and (bob.state, bob.confidence) == ("known", "confirmed")
 
 

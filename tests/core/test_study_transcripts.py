@@ -10,13 +10,14 @@ import pytest
 from fastapi.testclient import TestClient
 from fakes.study_replies import TRANSCRIPT_REPLY
 from support.concepts import kg_row_counts, seed_concept
+from support.learning import seed_known
 from support.oidc import bearer_and_user
 from support.scratch_db import ScratchDatabase
 
 from kata_core.config import STUDY_SECTION, Config
 from kata_core.jobs.queue import get_job
 from kata_core.study.asks import TRANSCRIPT, TUTOR, Ask, ask_from_job
-from kata_core.study.known import get_known, set_known
+from kata_core.study.known import get_known
 from kata_core.study.lines import parse_reply
 from kata_core.study.prompts import LINE_FIELDS
 from kata_core.study.transcripts import (
@@ -229,11 +230,40 @@ def test_route_maps_a_bad_configured_cap_to_422(db: ScratchDatabase, client: Tes
     assert "transcript_max_chars" in response.json()["detail"]
 
 
+def test_accept_records_transcript_evidence_for_the_matched_concept(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        concept = seed_concept(conn, "Lease Expiry", alice)
+        ask = _queue(conn, alice)
+        _reply(conn, ask, TRANSCRIPT_REPLY)
+        matched = list_offers(conn, alice, ask.ref_ids["transcript"])[0]
+        accept_offer(conn, alice, matched.offer_id)
+        rows = conn.execute(
+            "SELECT concept_id FROM study_known_history WHERE user_id = %s AND kind = 'transcript'",
+            (alice,),
+        ).fetchall()
+    assert [int(row[0]) for row in rows] == [concept]
+
+
+def test_dismiss_records_no_evidence(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        seed_concept(conn, "Lease Expiry", alice)
+        ask = _queue(conn, alice)
+        _reply(conn, ask, TRANSCRIPT_REPLY)
+        matched = list_offers(conn, alice, ask.ref_ids["transcript"])[0]
+        dismiss_offer(conn, alice, matched.offer_id)
+        rows = conn.execute(
+            "SELECT count(*) FROM study_known_history WHERE user_id = %s", (alice,)
+        ).fetchone()
+    assert rows is not None and int(rows[0]) == 0
+
+
 def test_accept_never_lowers_a_higher_stored_state(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         alice = _user(conn, "alice")
         concept = seed_concept(conn, "Lease Expiry", alice)
-        set_known(conn, alice, concept, "known", "confirmed", None, "test_seed")
+        seed_known(conn, alice, concept, "known", "confirmed", None)
         ask = _queue(conn, alice)
         _reply(conn, ask, TRANSCRIPT_REPLY)
         matched = list_offers(conn, alice, ask.ref_ids["transcript"])[0]

@@ -5,8 +5,8 @@ or concept that belongs to another user, or a goal that is not on the track in t
 Every route needs the `planning` feature.
 
 Progress is known concepts / concepts in the goal, from the user's concept marks. Velocity and pace come
-from `kata_core.planning.velocity`. There is no mark history table yet: a known concept counts as gained on
-the day its mark was last written (`concept_marks.updated_at`, UTC). A source is text only: the caller
+from `kata_core.planning.velocity`. Velocity does not read the mark history: a known concept counts as gained
+on the day its mark was last written (`concept_state.updated_at`, UTC). A source is text only: the caller
 sends its body and the concept ids it names, and those join the goal at once (D37). PDF and image reading
 (D16) is not built.
 """

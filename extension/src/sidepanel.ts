@@ -136,7 +136,22 @@ function drawPanel(state: PanelState, handlers: PanelHandlers): HTMLElement[] {
     // The daily session replaces the suggestion; its kept host keeps the typed answer across redraws.
     out.push(mountPreact(CardDaily, { api: handlers.dailyApi, onBack: () => void handlers.onEndDaily?.() }));
   } else if (tab === "today") {
-    out.push(routeScreen("today", { suggestion: todaySuggestion(state), error: state.today?.dailyError }, { onOpen: handlers.onTab, onStartDaily: handlers.onStartDaily }));
+    out.push(
+      routeScreen(
+        "today",
+        {
+          suggestion: todaySuggestion(state),
+          error: state.today?.dailyError,
+          lowerQuestions: state.lowerQuestions,
+          lowerQuestionError: state.lowerQuestionError,
+        },
+        {
+          onOpen: handlers.onTab,
+          onStartDaily: handlers.onStartDaily,
+          onAnswerLowerQuestion: handlers.onAnswerLowerQuestion,
+        },
+      ),
+    );
   }
   else if (tab === "review") out.push(...renderLibraryTab(state, handlers));
   else if (tab === "tracks") out.push(...renderGoalsTab(state, handlers));
@@ -167,8 +182,19 @@ function conceptTreeNodes(state: PanelState, handlers: PanelHandlers): HTMLEleme
   }
   const tree = routeScreen(
     "review",
-    { rows: state.review ?? [], sort: state.reviewSort ?? DEFAULT_REVIEW_SORT, serverDown: state.link?.serverUp === false },
-    { onSet: handlers.onSetConcept, onSort: handlers.onReviewSort, onQuiz: handlers.onReviewQuiz },
+    {
+      rows: state.review ?? [],
+      sort: state.reviewSort ?? DEFAULT_REVIEW_SORT,
+      serverDown: state.link?.serverUp === false,
+      evidence: state.conceptEvidence ?? null,
+    },
+    {
+      onSet: handlers.onSetConcept,
+      onSort: handlers.onReviewSort,
+      onQuiz: handlers.onReviewQuiz,
+      onToggleEvidence: handlers.onToggleConceptEvidence,
+      onReloadEvidence: handlers.onReloadConceptEvidence,
+    },
   );
   return state.reviewFailed === true ? [el("p", REVIEW_TEXT.loadFailed, "status"), tree] : [tree];
 }

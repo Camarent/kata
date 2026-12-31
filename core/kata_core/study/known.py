@@ -1,9 +1,9 @@
-"""Known-concept store (L8, L9): study_known state and confidence per user and concept.
+"""Known-concept reads (L8, L9): the known state of each concept of a user, after concept merges.
 
-`set_known` writes the row and one study_known_history row per change, in one transaction.
-State and confidence go down only for the reasons in `LOWERING_REASONS`; a lower request on
-another reason is ignored. `lower_after_failed_answer` is the one caller that lowers a known
-concept after a failed answer. Concept ids follow `merged_into` on write and on read.
+Every read goes through the `concept_state` view, so the merge rule lives in one place: a concept
+shows the state of its canonical concept, the person's own mark on the canonical concept wins, else
+the strongest state and then the strongest confidence. Writes go through
+`kata_core.storage.learning_record`; this module writes nothing.
 """
 
 from __future__ import annotations
@@ -15,10 +15,6 @@ import psycopg
 
 from kata_core.graph import identity
 
-COLD_TEST_REASON = "cold_test"
-FAILED_ANSWER_REASON = "failed_answer"
-# Reasons that may lower a stored state or confidence. Any other reason keeps the stored value.
-LOWERING_REASONS = frozenset({COLD_TEST_REASON, FAILED_ANSWER_REASON})
 LOCK_KEY_PREFIX = "study_known:"
 LOCK_KEY_SEED = 0
 DEFAULT_STATE = "new"
@@ -40,202 +36,30 @@ class Known:
     basis: str | None
 
 
-def set_known(
-    conn: psycopg.Connection[Any],
-    user_id: int,
-    concept_id: int,
-    state: str,
-    confidence: str,
-    basis: str | None,
-    reason: str,
-    attempt_id: int | None = None,
-) -> bool:
-    """Set the known state of `concept_id` for `user_id`. Returns True when the row changed.
-
-    Unless `reason` is in `LOWERING_REASONS`, a state or confidence lower than the stored one is
-    kept at the stored value. A request that changes nothing writes no history row. A per-user
-    advisory lock serialises writers, so the first insert cannot race a lower request.
-    Raises ValueError on an unknown state or confidence name.
-    """
-    if state not in STATE_RANK:
-        raise ValueError(f"unknown known state {state!r}")
-    if confidence not in CONFIDENCE_RANK:
-        raise ValueError(f"unknown known confidence {confidence!r}")
-    with conn.transaction():
-        conn.execute(
-            "SELECT pg_advisory_xact_lock(hashtextextended(%s, %s))",
-            (f"{LOCK_KEY_PREFIX}{user_id}", LOCK_KEY_SEED),
-        )
-        canonical = identity.canonical_id(conn, user_id, concept_id)
-        row, stale = _stored_strongest(conn, user_id, canonical)
-        from_state: str | None = None
-        from_confidence: str | None = None
-        if row is None:
-            cur_state, cur_confidence = DEFAULT_STATE, DEFAULT_CONFIDENCE
-        else:
-            cur_state, cur_confidence = row
-            from_state, from_confidence = cur_state, cur_confidence
-        if reason in LOWERING_REASONS:
-            new_state, new_confidence = state, confidence
-        else:
-            new_state = _no_lower(cur_state, state, STATE_RANK)
-            new_confidence = _no_lower(cur_confidence, confidence, CONFIDENCE_RANK)
-        if row is not None and (new_state, new_confidence) == (cur_state, cur_confidence):
-            return False
-        if reason in LOWERING_REASONS and stale:
-            # Rows under merged-away ids would out-rank the lowered canonical row on read.
-            # Each one gets a history row before it goes.
-            for stale_id, stale_state, stale_confidence in stale:
-                _write_history(
-                    conn,
-                    user_id,
-                    stale_id,
-                    (stale_state, stale_confidence),
-                    (new_state, new_confidence),
-                    reason,
-                    attempt_id,
-                )
-            conn.execute(
-                "DELETE FROM study_known WHERE user_id = %s AND concept_id = ANY(%s)",
-                (user_id, [stale_id for stale_id, _state, _confidence in stale]),
-            )
-        conn.execute(
-            "INSERT INTO study_known (user_id, concept_id, state, confidence, basis, updated_at) "
-            "VALUES (%s, %s, %s, %s, %s, now()) "
-            "ON CONFLICT (user_id, concept_id) DO UPDATE SET state = EXCLUDED.state, "
-            "confidence = EXCLUDED.confidence, basis = EXCLUDED.basis, updated_at = now()",
-            (user_id, canonical, new_state, new_confidence, basis),
-        )
-        _write_history(
-            conn,
-            user_id,
-            canonical,
-            (from_state, from_confidence),
-            (new_state, new_confidence),
-            reason,
-            attempt_id,
-        )
-    return True
-
-
-def _user_rows(
-    conn: psycopg.Connection[Any], user_id: int
-) -> list[tuple[int, int, str, str, str | None]]:
-    """Return (concept_id, canonical id, state, confidence, basis) per row of the user.
-
-    The canonical id is the live row at the end of the merge chain (identity.live_ids). A row
-    whose chain has no end (a merge cycle) keeps its own id.
-    """
-    rows = conn.execute(
-        "SELECT concept_id, state, confidence, basis FROM study_known"
-        " WHERE user_id = %(u)s ORDER BY concept_id",
-        {"u": user_id},
-    ).fetchall()
-    concept_ids = [int(r[0]) for r in rows]
-    live = identity.live_ids(conn, user_id, concept_ids)
-    return [(cid, live[cid], str(r[1]), str(r[2]), r[3]) for cid, r in zip(concept_ids, rows)]
-
-
-def _stored_strongest(
-    conn: psycopg.Connection[Any], user_id: int, canonical: int
-) -> tuple[tuple[str, str] | None, list[tuple[int, str, str]]]:
-    """Return the strongest (state, confidence) among the user's rows that map to `canonical`.
-
-    Also return (concept_id, state, confidence) of the mapped rows that sit under a merged-away
-    id (the canonical row itself is not listed). The caller holds the per-user lock.
-    """
-    best: tuple[int, int] | None = None
-    found: tuple[str, str] | None = None
-    stale: list[tuple[int, str, str]] = []
-    for concept_id, row_canonical, state, confidence, _basis in _user_rows(conn, user_id):
-        if row_canonical != canonical:
-            continue
-        if concept_id != canonical:
-            stale.append((concept_id, state, confidence))
-        rank = (STATE_RANK[state], CONFIDENCE_RANK[confidence])
-        if best is None or rank > best:
-            best, found = rank, (state, confidence)
-    return found, stale
-
-
-def _write_history(
-    conn: psycopg.Connection[Any],
-    user_id: int,
-    concept_id: int,
-    before: tuple[str | None, str | None],
-    after: tuple[str, str],
-    reason: str,
-    attempt_id: int | None,
-) -> None:
-    conn.execute(
-        "INSERT INTO study_known_history (user_id, concept_id, from_state, to_state, "
-        "from_confidence, to_confidence, reason, attempt_id) "
-        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-        (user_id, concept_id, before[0], after[0], before[1], after[1], reason, attempt_id),
-    )
-
-
-def _no_lower(current: str, requested: str, rank: dict[str, int]) -> str:
-    return requested if rank[requested] >= rank[current] else current
-
-
-def lower_after_failed_answer(
-    conn: psycopg.Connection[Any],
-    user_id: int,
-    concept_id: int,
-    reason: str,
-    attempt_id: int | None,
-) -> bool:
-    """Lower a known concept to learning after a failed answer. Returns True when the row changed.
-
-    Only a known concept moves: a new, learning or unset concept is left alone. Confidence and
-    basis are kept. `reason` must be in `LOWERING_REASONS`; raises ValueError otherwise.
-    """
-    if reason not in LOWERING_REASONS:
-        raise ValueError(f"reason {reason!r} does not lower a known concept")
-    current = get_known(conn, user_id, concept_id)
-    if current is None or current.state != KNOWN_STATE:
-        return False
-    return set_known(
-        conn,
-        user_id,
-        concept_id,
-        LEARNING_STATE,
-        current.confidence,
-        current.basis,
-        reason,
-        attempt_id,
-    )
-
-
 def get_known(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> Known | None:
-    """Return the known state of `concept_id` for `user_id`, following merges. None when unset.
-
-    Rows written before a merge keep the merged-away id, so the answer comes from the same
-    resolved list as `known_for_user`.
-    """
+    """Return the known state of `concept_id` for `user_id`, following merges. None when unset."""
     canonical = identity.canonical_id(conn, user_id, concept_id)
-    for known in known_for_user(conn, user_id):
-        if known.concept_id == canonical:
-            return known
-    return None
+    row = conn.execute(
+        "SELECT live_id, state, confidence, basis FROM concept_state "
+        "WHERE user_id = %s AND live_id = %s LIMIT 1",
+        (user_id, canonical),
+    ).fetchone()
+    if row is None:
+        return None
+    return Known(concept_id=int(row[0]), state=str(row[1]), confidence=str(row[2]), basis=row[3])
 
 
 def known_for_user(conn: psycopg.Connection[Any], user_id: int) -> list[Known]:
     """Return every known concept of `user_id`, ordered by concept id, following merges.
 
-    Rows written before a merge keep the merged-away id, so each row maps to its canonical id
-    in one query. Rows that land on one canonical id collapse to the strongest one
-    (higher state, then higher confidence). Other users are never read.
+    One row per canonical concept, read from `concept_state`. Other users are never read.
     """
-    best: dict[int, Known] = {}
-    for _id, canonical, state, confidence, basis in _user_rows(conn, user_id):
-        known = Known(concept_id=canonical, state=state, confidence=confidence, basis=basis)
-        kept = best.get(canonical)
-        if kept is None or _strength(known) > _strength(kept):
-            best[canonical] = known
-    return [best[concept_id] for concept_id in sorted(best)]
-
-
-def _strength(known: Known) -> tuple[int, int]:
-    return STATE_RANK[known.state], CONFIDENCE_RANK[known.confidence]
+    rows = conn.execute(
+        "SELECT DISTINCT ON (live_id) live_id, state, confidence, basis FROM concept_state "
+        "WHERE user_id = %s ORDER BY live_id",
+        (user_id,),
+    ).fetchall()
+    return [
+        Known(concept_id=int(live), state=str(state), confidence=str(conf), basis=basis)
+        for live, state, conf, basis in rows
+    ]

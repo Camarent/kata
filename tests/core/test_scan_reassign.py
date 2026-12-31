@@ -15,6 +15,7 @@ from kata_core.scan.resolve import resolve_item
 from kata_core.storage.concepts import create_concept, set_concept_mark
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
 from kata_core.storage.users import create_user
+from support.learning import all_marks
 from support.oidc import bearer_and_user
 from support.scratch_db import ScratchDatabase
 
@@ -50,10 +51,6 @@ def _aliases(conn: psycopg.Connection[Any], concept_id: int) -> list[tuple[str, 
         (concept_id,),
     ).fetchall()
     return [(str(alias), None if owner is None else int(owner)) for alias, owner in rows]
-
-
-def _marks(conn: psycopg.Connection[Any]) -> list[tuple[Any, ...]]:
-    return conn.execute("SELECT * FROM concept_marks ORDER BY 1, 2").fetchall()
 
 
 def test_private_alias_moves_to_the_new_concept(conn: psycopg.Connection[Any]) -> None:
@@ -130,9 +127,9 @@ def test_marks_are_not_touched(conn: psycopg.Connection[Any]) -> None:
     new = create_concept(conn, topic, "Plug", None)
     _alias(conn, old, "port", alice)
     set_concept_mark(conn, alice, old, "known")
-    before = _marks(conn)
+    before = all_marks(conn)
     reassign_word(conn, alice, topic, "port", old, new)
-    assert _marks(conn) == before
+    assert all_marks(conn) == before
 
 
 def test_other_users_private_alias_on_same_concept_survives(conn: psycopg.Connection[Any]) -> None:

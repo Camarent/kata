@@ -11,10 +11,23 @@ from typing import Any, NamedTuple
 
 import psycopg
 
+from kata_core.storage.learning_record import (
+    NEW_STATE,
+    SET_OUTCOME,
+    TRAINER_SOURCE,
+    USER_SOURCE,
+    Evidence,
+    clear_mark,
+    record_evidence,
+    record_mark,
+)
 from kata_core.storage.taxonomy import topic_visible
 
 CONCEPT_STATES = ("known", "learning", "new")
 MARK_SOURCES = ("user", "trainer")
+# A trainer's mark is course evidence: it raises a state and never lowers a Known one.
+COURSE_KIND = "course"
+COURSE_BASIS = "course"
 
 
 def create_concept(
@@ -70,21 +83,34 @@ def set_concept_mark(
         raise ValueError(f"unknown mark source {source!r}")
     if not concept_visible(conn, user_id, concept_id):
         raise LookupError(f"concept {concept_id} is not visible to user {user_id}")
-    conn.execute(
-        "INSERT INTO concept_marks (user_id, concept_id, state, evidence, source) VALUES (%s, %s, %s, %s, %s) "
-        "ON CONFLICT (user_id, concept_id) DO UPDATE SET "
-        "state = EXCLUDED.state, evidence = EXCLUDED.evidence, source = EXCLUDED.source, updated_at = now()",
-        (user_id, concept_id, state, evidence, source),
-    )
+    if source == "user":
+        record_mark(conn, user_id, concept_id, state, note=evidence)
+    else:
+        record_evidence(
+            conn,
+            user_id,
+            concept_id,
+            Evidence(
+                kind=COURSE_KIND,
+                outcome=SET_OUTCOME,
+                state=state,
+                basis=COURSE_BASIS,
+                source=TRAINER_SOURCE,
+                detail=evidence,
+                may_lower=state == NEW_STATE,
+            ),
+        )
 
 
 def concept_mark_source(
     conn: psycopg.Connection[Any], user_id: int, concept_id: int
 ) -> tuple[str, str] | None:
-    """Return (state, source) of the mark of `user_id` on `concept_id`, or None when there is no mark."""
+    """Return (state, source) of the mark of `user_id` on `concept_id`, or None when there is no mark.
+    A state raised by study evidence alone (source evidence) is no mark and returns None."""
     row = conn.execute(
-        "SELECT state, source FROM concept_marks WHERE user_id = %s AND concept_id = %s",
-        (user_id, concept_id),
+        "SELECT state, source FROM concept_state WHERE user_id = %s AND concept_id = %s "
+        "AND source IN (%s, %s)",
+        (user_id, concept_id, USER_SOURCE, TRAINER_SOURCE),
     ).fetchone()
     if row is None:
         return None
@@ -94,12 +120,13 @@ def concept_mark_source(
 def list_concept_marks_detail(
     conn: psycopg.Connection[Any], user_id: int
 ) -> list[tuple[int, str, str, str, datetime, datetime]]:
-    """Return (concept_id, label, state, evidence, created_at, updated_at) for every concept mark of `user_id`,
-    ordered by concept id."""
+    """Return (concept_id, label, state, evidence, created_at, updated_at) for every concept of `user_id`
+    that has its own learning row, ordered by concept id. A merge adds no line: only the own row counts."""
     rows = conn.execute(
-        "SELECT m.concept_id, c.label, m.state, m.evidence, m.created_at, m.updated_at FROM concept_marks m "
-        "JOIN concepts c ON c.id = m.concept_id "
-        "WHERE m.user_id = %s ORDER BY m.concept_id",
+        "SELECT s.concept_id, c.label, s.state, s.evidence, s.created_at, s.updated_at FROM concept_state s "
+        "JOIN concepts c ON c.id = s.concept_id "
+        "WHERE s.user_id = %s AND EXISTS (SELECT 1 FROM study_known k "
+        "WHERE k.user_id = s.user_id AND k.concept_id = s.concept_id) ORDER BY s.concept_id",
         (user_id,),
     ).fetchall()
     return [
@@ -111,11 +138,12 @@ def list_concept_marks_detail(
 def get_concept_mark_detail(
     conn: psycopg.Connection[Any], user_id: int, concept_id: int
 ) -> tuple[int, str, str, str, datetime, datetime] | None:
-    """Return (concept_id, label, state, evidence, created_at, updated_at) of one mark of `user_id`, or None."""
+    """Return (concept_id, label, state, evidence, created_at, updated_at) of the state `user_id` sees on
+    `concept_id`, or None. A merged concept shows the state of its canonical concept."""
     row = conn.execute(
-        "SELECT m.concept_id, c.label, m.state, m.evidence, m.created_at, m.updated_at FROM concept_marks m "
-        "JOIN concepts c ON c.id = m.concept_id "
-        "WHERE m.user_id = %s AND m.concept_id = %s",
+        "SELECT s.concept_id, c.label, s.state, s.evidence, s.created_at, s.updated_at FROM concept_state s "
+        "JOIN concepts c ON c.id = s.concept_id "
+        "WHERE s.user_id = %s AND s.concept_id = %s",
         (user_id, concept_id),
     ).fetchone()
     if row is None:
@@ -125,12 +153,8 @@ def get_concept_mark_detail(
 
 
 def clear_concept_mark(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> bool:
-    """Remove the mark of `user_id` on `concept_id`. Returns True when a mark was removed."""
-    cur = conn.execute(
-        "DELETE FROM concept_marks WHERE user_id = %s AND concept_id = %s",
-        (user_id, concept_id),
-    )
-    return cur.rowcount > 0
+    """Remove the state of `user_id` on `concept_id`. Returns True when a state was removed."""
+    return clear_mark(conn, user_id, concept_id)
 
 
 def concept_label(conn: psycopg.Connection[Any], concept_id: int) -> str:
@@ -286,7 +310,7 @@ def list_visible_concepts(
     rows = conn.execute(
         "SELECT c.id, c.label, m.state, c.added_at, v.last_viewed_at FROM concepts c "
         "JOIN topics t ON t.id = c.topic_id "
-        "LEFT JOIN concept_marks m ON m.concept_id = c.id AND m.user_id = %s "
+        "LEFT JOIN concept_state m ON m.concept_id = c.id AND m.user_id = %s "
         "LEFT JOIN concept_views v ON v.concept_id = c.id AND v.user_id = %s "
         "WHERE (c.owner_user_id IS NULL OR c.owner_user_id = %s) "
         "AND (t.owner_user_id IS NULL OR t.owner_user_id = %s) "
@@ -306,7 +330,7 @@ def gap_concept_rows(conn: psycopg.Connection[Any], user_id: int) -> list[tuple[
     return conn.execute(
         "SELECT c.id, c.label, COALESCE(m.state, 'new'), ms.score FROM concepts c "
         "JOIN topics t ON t.id = c.topic_id "
-        "LEFT JOIN concept_marks m ON m.concept_id = c.id AND m.user_id = %s "
+        "LEFT JOIN concept_state m ON m.concept_id = c.id AND m.user_id = %s "
         "LEFT JOIN concept_mastery ms ON ms.concept_id = c.id AND ms.user_id = %s "
         "WHERE (t.owner_user_id IS NULL OR t.owner_user_id = %s) "
         "AND (c.owner_user_id IS NULL OR c.owner_user_id = %s) ORDER BY c.id",
@@ -321,7 +345,7 @@ def concept_mark_states(
     if not concept_ids:
         return {}
     rows = conn.execute(
-        "SELECT concept_id, state FROM concept_marks WHERE user_id = %s AND concept_id = ANY(%s)",
+        "SELECT concept_id, state FROM concept_state WHERE user_id = %s AND concept_id = ANY(%s)",
         (user_id, concept_ids),
     ).fetchall()
     return {int(cid): str(state) for cid, state in rows}

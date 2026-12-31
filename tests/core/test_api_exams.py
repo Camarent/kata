@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from kata_core.config import Config
 from kata_core.storage.concepts import create_concept, set_concept_mark
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
+from support.learning import exam_evidence, mark_of, marks_of_user, open_lower_question_detail
 from support.oidc import bearer_for
 from support.scratch_db import ScratchDatabase
 
@@ -56,10 +57,7 @@ def _marks(db: ScratchDatabase, name: str) -> dict[int, str]:
     """The caller's concept marks as {concept_id: state}, read straight from the table."""
     uid = _user_id(db, name)
     with db.connect() as conn:
-        rows = conn.execute(
-            "SELECT concept_id, state FROM concept_marks WHERE user_id = %s", (uid,)
-        ).fetchall()
-    return {int(cid): str(state) for cid, state in rows}
+        return marks_of_user(conn, uid)
 
 
 def _payload(concepts: list[tuple[str, bool]]) -> str:
@@ -271,3 +269,117 @@ def test_import_bad_utf8_is_422(client: TestClient, db: ScratchDatabase, cfg: Co
     a = _token_for(client, db, cfg, "ana")
     resp = client.post("/exams/import", content=b"\xff\xfe{}", headers=a)
     assert resp.status_code == 422
+
+
+def test_confirm_marks_right_concept_known_by_user_with_one_exam_row(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    a = _token_for(client, db, cfg, "ana")
+    topic = _shared_topic(client, a, "python")
+    right = _concept(client, a, topic, "loops")
+    imported = _import(client, a, [("loops", True)]).json()
+
+    resp = client.post(f"/exams/{imported['id']}/confirm", json={"concept_ids": [right]}, headers=a)
+
+    assert resp.status_code == 200
+    uid = _user_id(db, "ana")
+    with db.connect() as conn:
+        assert mark_of(conn, uid, right) == ("known", "user")
+        assert [outcome for outcome, _ in exam_evidence(conn, uid, right)] == ["correct"]
+
+
+def test_confirm_known_right_concept_still_gets_one_exam_row_and_user_source(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    a = _token_for(client, db, cfg, "ana")
+    topic = _shared_topic(client, a, "python")
+    right = _concept(client, a, topic, "loops")
+    uid = _user_id(db, "ana")
+    with db.connect() as conn:
+        set_concept_mark(conn, uid, right, "known", source="trainer")
+    imported = _import(client, a, [("loops", True)]).json()
+
+    resp = client.post(f"/exams/{imported['id']}/confirm", json={"concept_ids": [right]}, headers=a)
+
+    assert resp.status_code == 200
+    with db.connect() as conn:
+        assert mark_of(conn, uid, right) == ("known", "user")
+        assert len(exam_evidence(conn, uid, right)) == 1
+
+
+def test_confirm_wrong_concept_gets_exam_row_with_date_and_keeps_its_state(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    a = _token_for(client, db, cfg, "ana")
+    topic = _shared_topic(client, a, "python")
+    right = _concept(client, a, topic, "loops")
+    wrong = _concept(client, a, topic, "generators")
+    imported = _import(client, a, [("loops", True), ("generators", False)]).json()
+
+    resp = client.post(f"/exams/{imported['id']}/confirm", json={"concept_ids": [right]}, headers=a)
+
+    assert resp.status_code == 200
+    uid = _user_id(db, "ana")
+    with db.connect() as conn:
+        evidence = exam_evidence(conn, uid, wrong)
+        assert mark_of(conn, uid, wrong) is None
+    assert [outcome for outcome, _ in evidence] == ["wrong"]
+    assert "2026-11-20" in evidence[0][1]
+
+
+def test_confirm_known_wrong_concept_stays_known_and_gets_lowering_question(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    a = _token_for(client, db, cfg, "ana")
+    topic = _shared_topic(client, a, "python")
+    right = _concept(client, a, topic, "loops")
+    wrong = _concept(client, a, topic, "generators")
+    uid = _user_id(db, "ana")
+    with db.connect() as conn:
+        set_concept_mark(conn, uid, wrong, "known", source="trainer")
+    imported = _import(client, a, [("loops", True), ("generators", False)]).json()
+
+    resp = client.post(f"/exams/{imported['id']}/confirm", json={"concept_ids": [right]}, headers=a)
+
+    assert resp.status_code == 200
+    with db.connect() as conn:
+        assert mark_of(conn, uid, wrong) == ("known", "trainer")
+        question = open_lower_question_detail(conn, uid, wrong)
+    assert question is not None
+    assert "2026-11-20" in question
+
+
+def test_import_and_dismiss_write_no_exam_evidence(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    a = _token_for(client, db, cfg, "ana")
+    topic = _shared_topic(client, a, "python")
+    right = _concept(client, a, topic, "loops")
+    wrong = _concept(client, a, topic, "generators")
+    imported = _import(client, a, [("loops", True), ("generators", False)]).json()
+    uid = _user_id(db, "ana")
+
+    resp = client.post(f"/exams/{imported['id']}/dismiss", headers=a)
+
+    assert resp.status_code == 200
+    with db.connect() as conn:
+        assert exam_evidence(conn, uid, right) == []
+        assert exam_evidence(conn, uid, wrong) == []
+
+
+def test_repeated_confirm_adds_no_second_exam_row(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    a = _token_for(client, db, cfg, "ana")
+    topic = _shared_topic(client, a, "python")
+    right = _concept(client, a, topic, "loops")
+    imported = _import(client, a, [("loops", True)]).json()
+    confirm_url = f"/exams/{imported['id']}/confirm"
+    first = client.post(confirm_url, json={"concept_ids": [right]}, headers=a)
+    assert first.status_code == 200
+
+    second = client.post(confirm_url, json={"concept_ids": [right]}, headers=a)
+
+    assert second.status_code == 409
+    with db.connect() as conn:
+        assert len(exam_evidence(conn, _user_id(db, "ana"), right)) == 1

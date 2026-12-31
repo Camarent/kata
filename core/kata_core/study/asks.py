@@ -49,6 +49,7 @@ class Ask:
     purpose: str
     prompt: str
     ref_ids: dict[str, int]
+    answer: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,22 +68,26 @@ def queue_ask(
     purpose: str,
     prompt: str,
     ref_ids: Mapping[str, int],
+    *,
+    answer: str | None = None,
 ) -> int:
     """Queue a study ask for `user_id` and return the job id.
 
+    `answer` is the learner's own text the ask is about; it is stored in the payload only when given,
+    and `ask_from_job` reads it back as `Ask.answer` (empty when the payload has none).
     Raises ValueError when `task_class` is not one of TASK_CLASSES: nothing is queued then.
     """
     if task_class not in TASK_CLASSES:
         raise ValueError(f"study ask task class {task_class!r} is not one of {TASK_CLASSES}")
-    payload = json.dumps(
-        {
-            "task_class": task_class,
-            "purpose": purpose,
-            "prompt": prompt,
-            "ref_ids": dict(ref_ids),
-        }
-    )
-    return enqueue(conn, user_id, payload, kind=STUDY_ASK_KIND)
+    body: dict[str, Any] = {
+        "task_class": task_class,
+        "purpose": purpose,
+        "prompt": prompt,
+        "ref_ids": dict(ref_ids),
+    }
+    if answer is not None:
+        body["answer"] = answer
+    return enqueue(conn, user_id, json.dumps(body), kind=STUDY_ASK_KIND)
 
 
 def ask_from_job(job: Job) -> Ask:
@@ -102,11 +107,12 @@ def ask_from_job(job: Job) -> Ask:
         purpose=_text(job, payload, "purpose"),
         prompt=_text(job, payload, "prompt"),
         ref_ids=dict(refs),
+        answer=_text(job, payload, "answer", default=""),
     )
 
 
-def _text(job: Job, payload: dict[str, Any], key: str) -> str:
-    value = payload.get(key)
+def _text(job: Job, payload: dict[str, Any], key: str, default: str | None = None) -> str:
+    value = payload.get(key, default)
     if not isinstance(value, str):
         raise TypeError(f"study ask job {job.id}: payload field {key!r} must be text")
     return value

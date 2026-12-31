@@ -36,7 +36,7 @@ def _topic(conn: psycopg.Connection[Any], label: str, owner_user_id: int | None 
 
 def _marks_times(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> tuple[Any, Any]:
     row = conn.execute(
-        "SELECT created_at, updated_at FROM concept_marks WHERE user_id = %s AND concept_id = %s",
+        "SELECT created_at, updated_at FROM concept_state WHERE user_id = %s AND concept_id = %s",
         (user_id, concept_id),
     ).fetchone()
     assert row is not None
@@ -49,7 +49,7 @@ def test_upsert_keeps_created_at_and_bumps_updated_at(conn: psycopg.Connection[A
     set_concept_mark(conn, alice, concept, "learning", "read the docs")
     # Move both stamps into the past by hand: now() is fixed inside one transaction.
     conn.execute(
-        "UPDATE concept_marks SET created_at = '2000-01-01', updated_at = '2000-01-01' "
+        "UPDATE study_known SET created_at = '2000-01-01', updated_at = '2000-01-01' "
         "WHERE user_id = %s AND concept_id = %s",
         (alice, concept),
     )

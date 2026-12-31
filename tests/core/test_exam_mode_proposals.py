@@ -16,9 +16,10 @@ from kata_core.exam_mode.proposals import (
     dismiss,
     list_proposals,
 )
-from kata_core.storage.concepts import create_concept
+from kata_core.storage.concepts import create_concept, set_concept_mark
 from kata_core.storage.exam_mode import end_session, insert_signal, mark_signal, open_session
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
+from support.learning import mark_note, mark_of, open_lower_question_detail
 from support.scratch_db import ScratchDatabase
 
 NOW = datetime(2026, 11, 28, 10, 0, tzinfo=UTC)
@@ -82,11 +83,7 @@ def _concept_count(conn: psycopg.Connection[Any], topic_id: int, label: str) -> 
 
 
 def _mark(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> tuple[str, str] | None:
-    row = conn.execute(
-        "SELECT state, source FROM concept_marks WHERE user_id = %s AND concept_id = %s",
-        (user_id, concept_id),
-    ).fetchone()
-    return None if row is None else (str(row[0]), str(row[1]))
+    return mark_of(conn, user_id, concept_id)
 
 
 def _concept_for(conn: psycopg.Connection[Any], topic_id: int, label: str) -> int:
@@ -166,12 +163,7 @@ def test_confirm_known_proposal_sets_known_with_session_evidence(
 
     assert first == second
     assert _mark(conn, user, existing) == ("known", "user")
-    row = conn.execute(
-        "SELECT evidence FROM concept_marks WHERE user_id = %s AND concept_id = %s",
-        (user, existing),
-    ).fetchone()
-    assert row is not None
-    assert row[0] == f"exam mode session {session_id}"
+    assert mark_note(conn, user, existing) == f"exam mode session {session_id}"
 
 
 def test_confirm_existing_concept_sets_learning(conn: psycopg.Connection[Any]) -> None:
@@ -186,6 +178,27 @@ def test_confirm_existing_concept_sets_learning(conn: psycopg.Connection[Any]) -
     assert stored.decision == "confirmed"
     assert stored.concept_id == existing
     assert _mark(conn, user, existing) == ("learning", "user")
+
+
+def test_confirm_weak_proposal_on_known_concept_keeps_known_and_asks_lower(
+    conn: psycopg.Connection[Any],
+) -> None:
+    user = _user(conn, "lowerer")
+    topic = _topic(conn)
+    existing = create_concept(conn, topic, "Ownership", owner_user_id=None)
+    set_concept_mark(conn, user, existing, "known", source="trainer")
+    session_id = _closed_session(conn, user)
+    _signal(conn, session_id, 1, "likely_wrong", topic, [existing], [])
+    _signal(conn, session_id, 2, "unsure", topic, [existing], [])
+    _signal(conn, session_id, 3, "likely_wrong", topic, [existing], [])
+
+    confirm(conn, user, session_id, f"concept:{existing}")
+
+    assert _mark(conn, user, existing) == ("known", "trainer")
+    assert (
+        open_lower_question_detail(conn, user, existing)
+        == "exam mode at exam.example.test: 3 questions answered wrong, positions 1, 2, 3"
+    )
 
 
 def test_confirm_new_name_twice_creates_one_concept(conn: psycopg.Connection[Any]) -> None:

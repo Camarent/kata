@@ -20,7 +20,6 @@ from kata_core.study.assistant import (
     start_conversation,
 )
 from kata_core.study.assistant_reply import apply_reply, queue_reply
-from kata_core.study.known import set_known
 from kata_core.study.lines import parse_reply
 from kata_core.study.prompts import (
     DATA_BEGIN,
@@ -31,6 +30,7 @@ from kata_core.study.prompts import (
 )
 from kata_core.text_fit import json_bytes
 from support.concepts import seed_concept
+from support.learning import seed_known
 from support.oidc import bearer_and_user
 from support.scratch_db import ScratchDatabase
 from fakes.study_replies import ASSISTANT_REPLY
@@ -99,7 +99,7 @@ def test_prompt_holds_title_capped_selection_and_known_anchor(db: ScratchDatabas
     with db.connect() as conn:
         alice = _user(conn, "alice")
         ids = _seed(conn, alice)
-        set_known(conn, alice, ids["membrane"], "known", "confirmed", None, "seed")
+        seed_known(conn, alice, ids["membrane"], "known", "confirmed", None)
         conversation = start_conversation(conn, alice, "assistant", "https://e.test/a", "Cells")
         ask = _queue_turn(conn, alice, conversation, "s" * (SELECTION_CHAR_CAP + 40), ids["cell"])
     assert ask.purpose == ASSISTANT

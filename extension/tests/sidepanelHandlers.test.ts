@@ -72,6 +72,20 @@ describe("clearPanelSession", () => {
     expect(state.sourceAddStatus).toBeUndefined();
     expect(state.trackScreen).toBeNull();
   });
+
+  it("drops the lower questions, their last refusal and the open concept evidence of the dropped session", () => {
+    const state: PanelState = {
+      session: null,
+      status: { kind: "idle" },
+      lowerQuestions: [],
+      lowerQuestionError: "refused text",
+      conceptEvidence: { conceptId: 10, record: null, error: null },
+    };
+    clearPanelSession(state);
+    expect(state.lowerQuestions).toBeUndefined();
+    expect(state.lowerQuestionError).toBeUndefined();
+    expect(state.conceptEvidence).toBeNull();
+  });
 });
 
 /** Settings page handlers with a given open; the other calls are never reached by these tests. */

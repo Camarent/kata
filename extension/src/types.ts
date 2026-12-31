@@ -67,6 +67,10 @@ export interface ReviewHandlers {
   onSort?: (choice: ReviewSortChoice) => void | Promise<void>;
   /** The owner pressed Quiz me; the panel opens the quiz run as the track detail does. */
   onQuiz?: () => void;
+  /** The owner pressed a row's evidence toggle: the panel opens or closes that row's evidence. */
+  onToggleEvidence?: (conceptId: number) => void | Promise<void>;
+  /** The evidence of a row loads again: after its state was set, or on Retry. */
+  onReloadEvidence?: (conceptId: number) => void | Promise<void>;
 }
 
 /** Values typed into the sign-in form: the server URL only. */
@@ -102,6 +106,14 @@ export interface PanelHandlers {
   onUndoMerge?: (mergeId: number) => void | Promise<void>;
   /** Loads the open match questions and their merge rows for the Scan tab; signed out does nothing. */
   loadMatchQuestions?: () => Promise<void>;
+  /** Today tab: loads the open lower questions; signed out or in exam mode the list stays empty. */
+  loadLowerQuestions?: () => Promise<void>;
+  /** Answers one open lower question (true sets Learning, false keeps Known); a refused answer keeps it and sets its message. */
+  onAnswerLowerQuestion?: (questionId: number, lower: boolean) => Promise<void>;
+  /** Opens a concept's evidence, or closes it when it is the open one. */
+  onToggleConceptEvidence?: (conceptId: number) => Promise<void>;
+  /** Loads a review row's evidence again (after a state change, or Retry). */
+  onReloadConceptEvidence?: (conceptId: number) => Promise<void>;
   onSignIn: (input: ServerFormInput) => void | Promise<void>;
   onDisconnect: () => void | Promise<void>;
   onChangeServer: () => void;

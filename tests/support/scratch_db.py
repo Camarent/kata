@@ -133,12 +133,10 @@ def open_scratch_database(cfg: Config) -> ScratchDatabase:
     return ScratchDatabase(cfg, name)
 
 
-def open_scratch_database_at(cfg: Config, version: str) -> ScratchDatabase:
-    """A fresh database migrated only up to and including `version`; no later migration is applied.
+def migrations_dir_through(version: str) -> tempfile.TemporaryDirectory[str]:
+    """A temp migrations folder holding the real migrations up to and including `version`, with their downs.
 
-    The migrations up to `version` and their down scripts are copied into a temp directory,
-    which is `migrations_dir` of the result and is removed by close_scratch_database.
-    Raises ValueError when `version` is not a migration in the real migrations folder.
+    The caller removes it with cleanup(). Raises ValueError when `version` is not a real migration.
     """
     names = [path.stem for path in sorted(MIGRATIONS_DIR.glob(MIGRATION_GLOB))]
     if version not in names:
@@ -152,6 +150,22 @@ def open_scratch_database_at(cfg: Config, version: str) -> ScratchDatabase:
             down = MIGRATIONS_DIR / MIGRATIONS_DOWN_DIR / f"{name}.sql"
             if down.is_file():
                 shutil.copy2(down, root / MIGRATIONS_DOWN_DIR / f"{name}.sql")
+    except BaseException:
+        scratch.cleanup()
+        raise
+    return scratch
+
+
+def open_scratch_database_at(cfg: Config, version: str) -> ScratchDatabase:
+    """A fresh database migrated only up to and including `version`; no later migration is applied.
+
+    The migrations up to `version` and their down scripts are copied into a temp directory,
+    which is `migrations_dir` of the result and is removed by close_scratch_database.
+    Raises ValueError when `version` is not a migration in the real migrations folder.
+    """
+    scratch = migrations_dir_through(version)
+    try:
+        root = Path(scratch.name)
         database_name = _new_database_name(cfg)
         CREATED_DB_NAMES.append(database_name)
         create_database(cfg, database_name)

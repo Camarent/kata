@@ -7,13 +7,19 @@ real migrations dir, then rolled back and reapplied.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import psycopg
 import pytest
 from kata_core.config import Config
-from kata_core.storage.provision import MIGRATIONS_DIR, MIGRATIONS_TABLE, migrate, rollback
-from support.scratch_db import ScratchDatabase, close_scratch_database, open_scratch_database_at
+from kata_core.storage.provision import MIGRATIONS_TABLE, migrate, rollback
+from support.scratch_db import (
+    ScratchDatabase,
+    close_scratch_database,
+    migrations_dir_through,
+    open_scratch_database_at,
+)
 
 PREVIOUS_VERSION = "0040_quiz_question_owner"
 VERSION = "0041_one_concept_store"
@@ -105,10 +111,16 @@ DROPPED = {"kg_aliases", "kg_concept_topics", "kg_concepts", "kg_merges", "kg_to
 
 @pytest.fixture
 def db(cfg: Config) -> Iterator[ScratchDatabase]:
-    """A scratch database migrated up to 0040 only; 0041 is applied by the tests from the real dir."""
+    """A scratch database migrated up to 0040 only; 0041 is applied by the tests from a dir ending at 0041.
+
+    Later migrations (0042 onwards) are left out of the dir, so migrate applies 0041 and nothing after it.
+    """
     database = open_scratch_database_at(cfg, PREVIOUS_VERSION)
+    scratch = migrations_dir_through(VERSION)
+    database.migrations_dir = Path(scratch.name)
     yield database
     close_scratch_database(database)
+    scratch.cleanup()
 
 
 def _tables(conn: psycopg.Connection[Any]) -> set[str]:
@@ -274,8 +286,8 @@ def _seed_kept(conn: psycopg.Connection[Any], user_id: int) -> None:
     )
 
 
-def _apply_0041(conn: psycopg.Connection[Any]) -> None:
-    applied = migrate(conn, MIGRATIONS_DIR)
+def _apply_0041(conn: psycopg.Connection[Any], db: ScratchDatabase) -> None:
+    applied = migrate(conn, db.migrations_dir)
     assert applied == [VERSION]
 
 
@@ -284,7 +296,7 @@ def test_0041_empties_learning_tables_and_keeps_settings_rows(db: ScratchDatabas
         ids = _seed_learning(conn)
         _seed_kept(conn, ids["user"])
         kept_before = _rows(conn, KEPT)
-        _apply_0041(conn)
+        _apply_0041(conn, db)
         emptied_counts = _row_counts(conn, EMPTIED)
         kept_after = _rows(conn, KEPT)
     assert set(emptied_counts.values()) == {0}
@@ -294,7 +306,7 @@ def test_0041_empties_learning_tables_and_keeps_settings_rows(db: ScratchDatabas
 
 def test_0041_table_lists_cover_the_live_table_set(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        _apply_0041(conn)
+        _apply_0041(conn, db)
         live = _tables(conn)
     assert DROPPED.isdisjoint(live)
     assert live == EMPTIED | KEPT
@@ -302,7 +314,7 @@ def test_0041_table_lists_cover_the_live_table_set(db: ScratchDatabase) -> None:
 
 def test_0041_drops_kg_identity_tables_and_adds_new_columns(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        _apply_0041(conn)
+        _apply_0041(conn, db)
         assert {"trust"} <= _columns(conn, "concepts")
         assert {"quote", "model", "prompt_version"} <= _columns(conn, "concept_merges")
         category = conn.execute(
@@ -322,7 +334,7 @@ def test_0041_drops_kg_identity_tables_and_adds_new_columns(db: ScratchDatabase)
 
 def test_0041_repoints_kept_concept_and_topic_keys(db: ScratchDatabase) -> None:
     with db.connect() as conn:
-        _apply_0041(conn)
+        _apply_0041(conn, db)
         rows = conn.execute(
             "SELECT conrelid::regclass::text, confrelid::regclass::text FROM pg_constraint "
             "WHERE contype = 'f' AND conrelid IN ('kg_points'::regclass, 'kg_contexts'::regclass, "
@@ -342,7 +354,7 @@ def test_0041_does_not_reset_id_sequences(db: ScratchDatabase) -> None:
         ids = _seed_learning(conn)
         old_concept = ids["concept"]
         old_point = ids["kg_point"]
-        _apply_0041(conn)
+        _apply_0041(conn, db)
         category = conn.execute(
             "INSERT INTO categories (name) VALUES ('New area') RETURNING id"
         ).fetchone()
@@ -371,8 +383,8 @@ def test_0041_rollback_restores_old_tables_and_keys_then_migrate_works(
     with db.connect() as conn:
         ids = _seed_learning(conn)
         _seed_kept(conn, ids["user"])
-        _apply_0041(conn)
-        assert rollback(conn, MIGRATIONS_DIR) == VERSION
+        _apply_0041(conn, db)
+        assert rollback(conn, db.migrations_dir) == VERSION
         # Old identity tables are back, empty; the new columns are gone.
         assert _tables(conn) & DROPPED == DROPPED
         assert "trust" not in _columns(conn, "concepts")
@@ -385,6 +397,6 @@ def test_0041_rollback_restores_old_tables_and_keys_then_migrate_works(
         ).fetchall()
         assert rows == [("kg_concepts",)]
         # Reapply works and empties again.
-        _apply_0041(conn)
+        _apply_0041(conn, db)
         assert DROPPED.isdisjoint(_tables(conn))
         assert set(_row_counts(conn, EMPTIED).values()) == {0}

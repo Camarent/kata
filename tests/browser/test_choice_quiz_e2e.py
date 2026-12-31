@@ -31,6 +31,7 @@ from kata_core.storage.quiz_sources import ensure_seeded
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
 from kata_core.storage.users import create_user
 from support.fake_idp import FakeIdp
+from support.learning import mark_of
 from support.scratch_db import ScratchDatabase
 
 from browser import oidc_harness, scan_e2e_support
@@ -274,12 +275,9 @@ def _walk_quiz(driver: Any, root: str, wrong: str | None = None) -> list[str]:
 
 
 def _mark_state(db: ScratchDatabase, user_id: int, concept_id: int) -> str | None:
-    rows = _query(
-        db,
-        "SELECT state FROM concept_marks WHERE user_id = %s AND concept_id = %s",
-        (user_id, concept_id),
-    )
-    return None if not rows else str(rows[0][0])
+    with db.connect() as conn:
+        mark = mark_of(conn, user_id, concept_id)
+    return None if mark is None else mark[0]
 
 
 def test_added_source_is_quizzed_on_its_page(
@@ -331,8 +329,15 @@ def test_added_source_is_quizzed_on_its_page(
         _open_card_quiz(driver, page, PAGE_URL)
         shown = _walk_quiz(driver, CARD, wrong=GENERATOR_QUESTION)
         assert sorted(shown) == sorted(RIGHT_CHOICES), shown
-        # C6: the wrong pick turned the Known concept to Learning.
-        assert _mark_state(db, user_id, generator) == "learning"
+        # C8: the wrong pick kept the Known concept Known and opened one lower question.
+        assert _mark_state(db, user_id, generator) == "known"
+        open_questions = _query(
+            db,
+            "SELECT 1 FROM study_lower_questions WHERE user_id = %s AND concept_id = %s "
+            "AND status = 'open'",
+            (user_id, generator),
+        )
+        assert len(open_questions) == 1, open_questions
         assert _mark_state(db, user_id, iterator) == "learning"
         # C2: Mark as Known on the result screen.
         _mark_known(driver, "Iterator")

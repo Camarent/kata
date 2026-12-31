@@ -14,4 +14,12 @@ export const REVIEW_CSS = `
 .review-toolbar .filter-learning::before { border-style: dashed; }
 .review-tree .review-area { margin-bottom: var(--space-2); padding: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius); }
 .review-toolbar .only-page { font-size: var(--font-size); }
+.review-row .evidence-toggle { min-height: var(--touch-min); }
+.concept-evidence { margin: var(--space-1) 0 var(--space-2) var(--space-2); padding-left: var(--space-2); border-left: 2px solid var(--color-border); }
+.concept-evidence .evidence-list { margin: 0; padding: 0; list-style: none; }
+.concept-evidence .evidence-item { margin-bottom: var(--space-1); }
+.concept-evidence .evidence-date { margin-right: var(--space-1); }
+.concept-evidence .evidence-change { margin-left: var(--space-1); }
+.concept-evidence .evidence-question, .concept-evidence .evidence-answer { margin: 0; }
+.concept-evidence .evidence-retry { min-height: var(--touch-min); }
 `;

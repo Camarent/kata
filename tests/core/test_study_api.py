@@ -6,10 +6,11 @@ import json
 from typing import Any
 
 from fastapi.testclient import TestClient
+from kata_core.storage.lower_questions import open_questions
 from kata_core.study.asks import GRADE, REWRITE, STUDY_QUICK, queue_ask
-from kata_core.study.known import set_known
 from kata_core.study.profile import DEFAULT_PROFILE
 from support.concepts import seed_concept
+from support.learning import seed_known
 from support.oidc import bearer_and_user
 from support.scratch_db import ScratchDatabase
 
@@ -172,7 +173,7 @@ def test_known_lists_only_own_states(client: TestClient, db: ScratchDatabase) ->
     _, headers_b = bearer_and_user(db, "bob")
     ids = _seed_point(db, user_a)
     with db.connect() as conn:
-        set_known(conn, user_a, ids["concept"], "known", "provisional", "quiz", "first answer")
+        seed_known(conn, user_a, ids["concept"], "known", "provisional", "quiz")
     listed = client.get(f"{STUDY_PREFIX}/known", headers=headers_a).json()
     assert [row["concept_id"] for row in listed] == [ids["concept"]]
     assert listed[0]["state"] == "known"
@@ -266,35 +267,49 @@ def test_grade_read_of_foreign_private_point_is_404_without_quote(
     assert private_quote not in response.text
 
 
-def test_wrong_attempt_on_point_lowers_known_to_learning(
+def test_wrong_attempt_on_point_keeps_known_and_opens_lower_question(
     client: TestClient, db: ScratchDatabase
 ) -> None:
     user, headers = bearer_and_user(db, "alice")
     ids = _seed_point(db, user)
     with db.connect() as conn:
-        set_known(conn, user, ids["concept"], "known", "provisional", "quiz", "seed")
+        seed_known(conn, user, ids["concept"], "known", "provisional", "quiz")
     wrong = client.post(
-        f"{STUDY_PREFIX}/attempts", json=_attempt_body(ids, verdict="wrong"), headers=headers
+        f"{STUDY_PREFIX}/attempts",
+        json=_attempt_body(ids, verdict="wrong", asked="what is a cell?", answer="a tissue"),
+        headers=headers,
     )
     assert wrong.status_code == 201
     known = client.get(f"{STUDY_PREFIX}/known", headers=headers).json()
-    assert [(row["concept_id"], row["state"]) for row in known] == [(ids["concept"], "learning")]
+    assert [(row["concept_id"], row["state"]) for row in known] == [(ids["concept"], "known")]
+    with db.connect() as conn:
+        questions = open_questions(conn, user)
+    assert [(q.concept_id, q.asked, q.answer) for q in questions] == [
+        (ids["concept"], "what is a cell?", "a tissue")
+    ]
 
 
-def test_wrong_attempt_on_concept_lowers_known_to_learning(
+def test_wrong_attempt_on_concept_keeps_known_and_opens_lower_question(
     client: TestClient, db: ScratchDatabase
 ) -> None:
     user, headers = bearer_and_user(db, "alice")
     ids = _seed_point(db, user)
     with db.connect() as conn:
-        set_known(conn, user, ids["concept"], "known", "provisional", "quiz", "seed")
+        seed_known(conn, user, ids["concept"], "known", "provisional", "quiz")
     body = {
         "mode": "quiz",
         "qtype": "recall",
         "verdict": "wrong",
         "grader": "exact",
         "concept_id": ids["concept"],
+        "asked": "what is a cell?",
+        "answer": "a tissue",
     }
     assert client.post(f"{STUDY_PREFIX}/attempts", json=body, headers=headers).status_code == 201
     known = client.get(f"{STUDY_PREFIX}/known", headers=headers).json()
-    assert [(row["concept_id"], row["state"]) for row in known] == [(ids["concept"], "learning")]
+    assert [(row["concept_id"], row["state"]) for row in known] == [(ids["concept"], "known")]
+    with db.connect() as conn:
+        questions = open_questions(conn, user)
+    assert [(q.concept_id, q.asked, q.answer) for q in questions] == [
+        (ids["concept"], "what is a cell?", "a tissue")
+    ]

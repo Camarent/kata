@@ -26,6 +26,7 @@ from kata_core.storage.quiz_sources import (
     request_pending,
     set_source_status,
 )
+from support.learning import mark_of
 from support.oidc import FakeOidcValidator, bearer_for
 from support.scratch_db import ScratchDatabase
 
@@ -109,11 +110,8 @@ def _seed_question(
 
 def _mark_state(db: ScratchDatabase, user_id: int, concept_id: int) -> str | None:
     with db.connect() as conn:
-        row = conn.execute(
-            "SELECT state FROM concept_marks WHERE user_id = %s AND concept_id = %s",
-            (user_id, concept_id),
-        ).fetchone()
-    return None if row is None else str(row[0])
+        mark = mark_of(conn, user_id, concept_id)
+    return None if mark is None else mark[0]
 
 
 def _quiz_jobs(db: ScratchDatabase) -> list[tuple[str, str]]:
@@ -549,7 +547,7 @@ def test_answer_with_no_tested_concept_writes_nothing(
     assert _mark_state(db, _user_id(db, "ana"), concept) is None
 
 
-def test_wrong_answer_lowers_known_to_learning(
+def test_wrong_answer_on_known_keeps_known_and_opens_a_question(
     client: TestClient, db: ScratchDatabase, cfg: Config
 ) -> None:
     a = _token_for(client, db, cfg, "ana")
@@ -562,8 +560,15 @@ def test_wrong_answer_lowers_known_to_learning(
         "/quiz/answer", json={"question_id": qid, "choice": 0, "concept_id": concept}, headers=a
     )
     assert resp.json()["correct"] is False
-    assert resp.json()["state"] == "learning"
-    assert _mark_state(db, uid, concept) == "learning"
+    assert resp.json()["state"] == "known"
+    assert _mark_state(db, uid, concept) == "known"
+    with db.connect() as conn:
+        open_questions = conn.execute(
+            "SELECT COUNT(*) FROM study_lower_questions WHERE user_id = %s AND concept_id = %s "
+            "AND status = 'open'",
+            (uid, concept),
+        ).fetchone()
+    assert open_questions == (1,)
 
 
 def test_wrong_answer_leaves_learning_alone(
