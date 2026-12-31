@@ -43,7 +43,7 @@ def _concept(conn: psycopg.Connection[Any], label: str, owner_user_id: int | Non
 
 
 def _apply(conn: psycopg.Connection[Any], user: int, concept: int, d_ok: int, d_bad: int) -> str:
-    return apply_evidence_delta(conn, user, concept, d_ok, d_bad, at=AT, **RULES)
+    return apply_evidence_delta(conn, user, concept, d_ok, d_bad, at=AT, **RULES).state
 
 
 def _mark(conn: psycopg.Connection[Any], user: int, concept: int) -> tuple[str, str]:

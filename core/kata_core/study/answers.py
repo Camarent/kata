@@ -14,15 +14,16 @@ import psycopg
 
 from kata_core.study.attempts import NewAttempt, point_concept_id, write_attempt
 from kata_core.study.misconceptions import DEFAULT_RETEST_DAYS
-from kata_core.study.scheduler import DEFAULT_TARGET_RETENTION
+from kata_core.study.scheduler import DEFAULT_TARGET_RETENTION, Verdict
 from kata_core.storage.learning_record import (
+    EVIDENCE_SOURCE,
     NEW_STATE,
     Evidence,
     record_evidence,
 )
 
-CORRECT_VERDICT = "correct"
-WRONG_VERDICT = "wrong"
+CORRECT_VERDICT: Verdict = "correct"
+WRONG_VERDICT: Verdict = "wrong"
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,14 +45,18 @@ def record_answer(
     confidence: str | None = None,
     basis: str | None = None,
     asks_lower: bool = True,
+    asks_lower_any_verdict: bool = False,
+    source: str = EVIDENCE_SOURCE,
+    may_lower: bool = False,
     target_retention: float = DEFAULT_TARGET_RETENTION,
     retest_days: int = DEFAULT_RETEST_DAYS,
 ) -> RecordedAnswer:
     """Store `attempt` and record its evidence in one transaction.
 
     `state`, `confidence` and `basis` apply to a correct verdict only; any other verdict raises the
-    state nowhere. A wrong verdict asks to lower a Known concept when `asks_lower` is set: the
-    concept stays Known and an open lower question points at this attempt. The evidence goes to
+    state nowhere. A wrong verdict asks to lower a Known concept when `asks_lower` is set; with
+    `asks_lower_any_verdict` set, any verdict asks. The concept then stays Known and an open lower
+    question points at this attempt. The evidence goes to
     `attempt.concept_id`, or to the concept of `attempt.point_id` when no concept is named.
     Raises ValueError from `write_attempt` or `record_evidence` before the transaction commits, so
     nothing is stored.
@@ -76,7 +81,10 @@ def record_answer(
                 basis=basis if correct else None,
                 attempt_id=attempt_id,
                 at=attempt.at,
-                asks_lower=asks_lower and attempt.verdict == WRONG_VERDICT,
+                asks_lower=asks_lower
+                and (asks_lower_any_verdict or attempt.verdict == WRONG_VERDICT),
+                source=source,
+                may_lower=may_lower,
             ),
         )
     return RecordedAnswer(

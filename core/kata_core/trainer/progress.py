@@ -20,6 +20,21 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from kata_core.knowledge.store import apply_evidence_delta
+from kata_core.storage.concepts import COURSE_KIND
+from kata_core.storage.learning_record import (
+    KNOWN_STATE,
+    NEW_STATE,
+    TRAINER_SOURCE,
+    lock_user,
+)
+from kata_core.study.answers import CORRECT_VERDICT, WRONG_VERDICT, record_answer
+from kata_core.study.attempts import NewAttempt
+from kata_core.study.scheduler import Verdict
+
+PARTIAL_VERDICT: Verdict = "partial"
+COURSE_MODE = "course"
+COURSE_ITEM_QTYPE = "course_item"
+COURSE_GRADER = "check"
 
 
 class RevisionConflict(Exception):
@@ -36,6 +51,24 @@ class SaveResult:
     revision: int
     evidence_written: int
     skipped_items: int
+
+
+@dataclass(frozen=True)
+class ItemResult:
+    """One course item whose counters rose: the counters, the trainer's state for its concept and
+    whether the result asks the lowering question. `state` is None while a person's mark holds."""
+
+    user_id: int
+    course_id: int
+    concept_id: int
+    item_id: str
+    ok: int
+    bad: int
+    d_ok: int
+    d_bad: int
+    state: str | None
+    asks_lower: bool
+    at: datetime
 
 
 def get_progress(
@@ -124,13 +157,70 @@ def _write_evidence(
         ).fetchone()
         if inserted is None:
             continue
-        apply_evidence_delta(
+        delta = apply_evidence_delta(
             conn, user_id, concept_id, d_ok, d_bad,
             at=at, step=step, max_step=max_step, known=known, learning=learning,
             hold=hold, bases=bases,
         )  # fmt: skip
+        _record_item_answer(
+            conn,
+            ItemResult(
+                user_id=user_id,
+                course_id=course_id,
+                concept_id=concept_id,
+                item_id=item_id,
+                ok=ok,
+                bad=bad,
+                d_ok=d_ok,
+                d_bad=d_bad,
+                state=None if delta.held else delta.state,
+                asks_lower=delta.state != KNOWN_STATE and not delta.held,
+                at=at,
+            ),
+        )
         written += 1
     return written, skipped
+
+
+def _course_verdict(d_ok: int, d_bad: int) -> Verdict:
+    """correct for only right answers, wrong for only wrong ones, partial for a mix."""
+    if d_ok > 0 and d_bad == 0:
+        return CORRECT_VERDICT
+    if d_bad > 0 and d_ok == 0:
+        return WRONG_VERDICT
+    return PARTIAL_VERDICT
+
+
+def _record_item_answer(conn: psycopg.Connection[Any], result: ItemResult) -> None:
+    """Record one course answer through `record_answer`, with the trainer's state for the concept.
+
+    `result.state` is None while a person's mark holds, so a held mark is not raised. `asks_lower`
+    is set when the course result is below Known and no mark holds; the lowering question is then
+    opened instead of lowering Known, whatever the verdict.
+    """
+    row = conn.execute("SELECT title FROM course WHERE id = %s", (result.course_id,)).fetchone()
+    title = "" if row is None else str(row[0])
+    record_answer(
+        conn,
+        NewAttempt(
+            user_id=result.user_id,
+            mode=COURSE_MODE,
+            qtype=COURSE_ITEM_QTYPE,
+            verdict=_course_verdict(result.d_ok, result.d_bad),
+            grader=COURSE_GRADER,
+            at=result.at,
+            concept_id=result.concept_id,
+            asked=f"{title}: item {result.item_id}",
+            answer=f"right {result.ok}, wrong {result.bad}",
+        ),
+        COURSE_KIND,
+        state=result.state,
+        asks_lower=result.asks_lower,
+        asks_lower_any_verdict=True,
+        source=TRAINER_SOURCE,
+        # Only a trainer state of New lowers a stored trainer Learning row; an equal one does not.
+        may_lower=result.state == NEW_STATE,
+    )
 
 
 def save_progress(
@@ -155,6 +245,7 @@ def save_progress(
     Raises RevisionConflict when the revision differs, LookupError when the course is not the user's.
     """
     with conn.transaction():
+        lock_user(conn, user_id)
         owned = conn.execute(
             "SELECT 1 FROM course WHERE id = %s AND user_id = %s", (course_id, user_id)
         ).fetchone()
@@ -199,6 +290,7 @@ def save_delta(
     differs, LookupError when the course is not the user's.
     """
     with conn.transaction():
+        lock_user(conn, user_id)
         owned = conn.execute(
             "SELECT 1 FROM course WHERE id = %s AND user_id = %s", (course_id, user_id)
         ).fetchone()

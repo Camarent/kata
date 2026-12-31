@@ -43,6 +43,7 @@ NEW_STATE = "new"
 LEARNING_STATE = "learning"
 KNOWN_STATE = "known"
 TRAINER_SOURCE = "trainer"
+EVIDENCE_SOURCE = "evidence"
 USER_SOURCE = "user"
 USER_BASIS = "user"
 DEFAULT_CONFIDENCE = "provisional"
@@ -118,7 +119,11 @@ def _check_evidence(evidence: Evidence) -> None:
         raise ValueError(f"unknown learning source {evidence.source!r}")
 
 
-def _lock_user(conn: psycopg.Connection[Any], user_id: int) -> None:
+def lock_user(conn: psycopg.Connection[Any], user_id: int) -> None:
+    """Take the per-user advisory lock of the learning record (same key as study.known.set_known).
+
+    Every writer that also takes row locks must take this lock first, so all writers share one order.
+    """
     conn.execute(
         "SELECT pg_advisory_xact_lock(hashtextextended(%s, %s))",
         (f"{LOCK_KEY_PREFIX}{user_id}", LOCK_KEY_SEED),
@@ -264,7 +269,7 @@ def record_evidence(
     """
     _check_evidence(evidence)
     with conn.transaction():
-        _lock_user(conn, user_id)
+        lock_user(conn, user_id)
         canonical = canonical_of(conn, user_id, concept_id)
         stored = _stored(conn, user_id, canonical)
         after = _lower_trainer_learning(stored, _raise_state(stored, evidence), evidence)
@@ -309,7 +314,7 @@ def record_mark(
         kind=MARK_KIND, outcome=SET_OUTCOME, state=state, source=USER_SOURCE, detail=note
     )
     with conn.transaction():
-        _lock_user(conn, user_id)
+        lock_user(conn, user_id)
         canonical = canonical_of(conn, user_id, concept_id)
         stored = _stored(conn, user_id, canonical)
         new = _Row(state, USER_MARK_CONFIDENCE, USER_SOURCE, note)
@@ -343,7 +348,7 @@ def clear_mark(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> 
     question is closed. Without a row nothing is written and False is returned.
     """
     with conn.transaction():
-        _lock_user(conn, user_id)
+        lock_user(conn, user_id)
         canonical = canonical_of(conn, user_id, concept_id)
         stored = _stored(conn, user_id, canonical)
         if stored is None:
@@ -388,7 +393,7 @@ def settle_lower_question(
     concurrent answer has one effect.
     """
     with conn.transaction():
-        _lock_user(conn, user_id)
+        lock_user(conn, user_id)
         question = conn.execute(
             "SELECT concept_id, status FROM study_lower_questions WHERE id = %s AND user_id = %s",
             (question_id, user_id),

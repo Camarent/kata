@@ -1,7 +1,8 @@
 """Read the evidence of a concept and answer its open lower questions.
 
-The reads query the learning tables directly. `answer_question` writes only through
-`learning_record.settle_lower_question`.
+The reads query the learning tables directly. `answer_question` writes through
+`learning_record.settle_lower_question` and, on a keep, resets the contrary count through
+`knowledge.store.reset_contrary_count`.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from typing import Any
 
 import psycopg
 
+from kata_core.knowledge.store import reset_contrary_count
 from kata_core.storage.canonical import canonical_of
 from kata_core.storage.learning_record import Recorded, settle_lower_question
 
@@ -183,7 +185,23 @@ def answer_question(
 ) -> Recorded:
     """Answer lower question `question_id` of `user_id`: lower the concept, or keep it Known.
 
-    Raises LookupError for another user's or an unknown question, and LowerQuestionClosedError
-    for a question that is not open. The write happens in learning_record.
+    A keep answer also sets the concept's contrary count back to 0: the person confirmed the mark,
+    so the hold starts over. The count resets on the canonical concept and on every concept merged
+    into it, because a course may map a merged id while the question sits on the canonical one.
+    Raises LookupError for another user's or an unknown question, and LowerQuestionClosedError for
+    a question that is not open. The writes happen in one transaction.
     """
-    return settle_lower_question(conn, user_id, question_id, lower=lower)
+    with conn.transaction():
+        concept_id = question_concept_id(conn, user_id, question_id)
+        recorded = settle_lower_question(conn, user_id, question_id, lower=lower)
+        if not lower and concept_id is not None:
+            canonical = canonical_of(conn, user_id, concept_id)
+            reset_contrary_count(conn, user_id, canonical)
+            merged_rows = conn.execute(
+                "SELECT merged_id FROM concept_merges "
+                "WHERE user_id = %s AND canonical_id = %s AND undone_at IS NULL",
+                (user_id, canonical),
+            ).fetchall()
+            for merged_row in merged_rows:
+                reset_contrary_count(conn, user_id, int(merged_row[0]))
+    return recorded

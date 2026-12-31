@@ -8,8 +8,11 @@ from typing import Any
 
 import psycopg
 import pytest
-from kata_core.knowledge.store import get_mastery
-from kata_core.storage.concepts import create_concept
+from kata_core.knowledge.store import get_mastery, set_mastery
+from kata_core.storage.concepts import create_concept, set_concept_mark
+from kata_core.storage.concept_merges import record_merge
+from kata_core.storage.learning_record import Evidence, record_evidence
+from kata_core.storage.lower_questions import answer_question
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
 from kata_core.trainer.progress import (
     RevisionConflict,
@@ -240,3 +243,216 @@ def test_delta_without_stored_doc_conflicts(conn: psycopg.Connection[Any]) -> No
         _delta_save(conn, user, course, 0, _doc(i1=(1, 0)))
     assert (err.value.revision, err.value.doc) == (0, None)
     assert get_progress(conn, user, course) == (0, None)
+
+
+def _verdicts(conn: psycopg.Connection[Any], user: int) -> list[str]:
+    rows = conn.execute(
+        "SELECT verdict FROM study_attempts WHERE user_id = %s ORDER BY id", (user,)
+    ).fetchall()
+    return [str(row[0]) for row in rows]
+
+
+def _known_row(conn: psycopg.Connection[Any], user: int, concept: int) -> tuple[str, str]:
+    row = conn.execute(
+        "SELECT state, source FROM study_known WHERE user_id = %s AND concept_id = %s",
+        (user, concept),
+    ).fetchone()
+    assert row is not None
+    return (str(row[0]), str(row[1]))
+
+
+def _seed_row(
+    conn: psycopg.Connection[Any], user: int, concept: int, state: str, source: str
+) -> None:
+    """Write the learning row of `concept` through the record, as a prior write would have."""
+    record_evidence(
+        conn, user, concept, Evidence(kind="course", outcome="correct", state=state, source=source)
+    )
+
+
+def _lower_questions(conn: psycopg.Connection[Any], user: int) -> int:
+    row = conn.execute(
+        "SELECT count(*) FROM study_lower_questions WHERE user_id = %s", (user,)
+    ).fetchone()
+    assert row is not None
+    return int(row[0])
+
+
+def test_each_rose_item_records_one_course_answer(conn: psycopg.Connection[Any]) -> None:
+    user, course, _ = _setup(conn)
+    _save(conn, user, course, 0, _doc(i1=(1, 0)))
+    rows = conn.execute(
+        "SELECT mode, qtype, grader, asked, answer FROM study_attempts WHERE user_id = %s",
+        (user,),
+    ).fetchall()
+    assert rows == [("course", "course_item", "check", "course: item i1", "right 1, wrong 0")]
+
+
+def test_item_verdict_is_correct_wrong_or_partial(conn: psycopg.Connection[Any]) -> None:
+    user, course, _ = _setup(conn)
+    rev = _save(conn, user, course, 0, _doc(i1=(1, 0))).revision
+    rev = _save(conn, user, course, rev, _doc(i1=(2, 1))).revision
+    _save(conn, user, course, rev, _doc(i1=(2, 2)))
+    assert _verdicts(conn, user) == ["correct", "partial", "wrong"]
+
+
+def test_raised_state_is_written_with_trainer_source(conn: psycopg.Connection[Any]) -> None:
+    user, course, concept = _setup(conn)
+    set_mastery(conn, user, concept, 0.35, 0, AT)
+    _save(conn, user, course, 0, _doc(i1=(1, 0)))
+    assert _known_row(conn, user, concept) == ("learning", "trainer")
+
+
+def test_wrong_item_below_known_opens_lower_question_for_trainer_row(
+    conn: psycopg.Connection[Any],
+) -> None:
+    user, course, concept = _setup(conn)
+    _seed_row(conn, user, concept, "known", "trainer")
+    set_mastery(conn, user, concept, 0.85, 0, AT)
+    _save(conn, user, course, 0, _doc(i1=(0, 1)))
+    assert _known_row(conn, user, concept) == ("known", "trainer")
+    assert _lower_questions(conn, user) == 1
+
+
+def test_single_wrong_item_still_known_opens_no_question(conn: psycopg.Connection[Any]) -> None:
+    user, course, concept = _setup(conn)
+    _seed_row(conn, user, concept, "known", "trainer")
+    set_mastery(conn, user, concept, 0.95, 0, AT)
+    _save(conn, user, course, 0, _doc(i1=(0, 1)))
+    assert _known_row(conn, user, concept) == ("known", "trainer")
+    assert _lower_questions(conn, user) == 0
+
+
+def test_person_mark_opens_lower_question_only_after_hold(conn: psycopg.Connection[Any]) -> None:
+    user, course, concept = _setup(conn)
+    set_concept_mark(conn, user, concept, "known", "I know this")
+    _seed_row(conn, user, concept, "known", "user")
+    rev = _save(conn, user, course, 0, _doc(i1=(0, 2))).revision
+    assert _lower_questions(conn, user) == 0
+    _save(conn, user, course, rev, _doc(i1=(0, 4)))
+    assert _lower_questions(conn, user) == 1
+
+
+def test_keep_answer_resets_contrary_count(conn: psycopg.Connection[Any]) -> None:
+    user, course, concept = _setup(conn)
+    _seed_row(conn, user, concept, "known", "trainer")
+    set_mastery(conn, user, concept, 0.85, 1, AT)
+    opened = record_evidence(
+        conn, user, concept, Evidence(kind="course", outcome="wrong", asks_lower=True)
+    )
+    assert opened.question_id is not None
+    answer_question(conn, user, opened.question_id, lower=False)
+    stored = get_mastery(conn, user, concept)
+    assert stored is not None
+    assert stored.contrary_rows == 0
+    assert _known_row(conn, user, concept) == ("known", "user")
+
+
+def test_course_lowers_trainer_learning_to_new(conn: psycopg.Connection[Any]) -> None:
+    user, course, concept = _setup(conn)
+    _seed_row(conn, user, concept, "learning", "trainer")
+    set_mastery(conn, user, concept, 0.0, 0, AT)
+    _save(conn, user, course, 0, _doc(i1=(1, 0)))
+    assert _known_row(conn, user, concept) == ("new", "trainer")
+
+
+def test_course_keeps_trainer_learning_while_the_result_is_learning(
+    conn: psycopg.Connection[Any],
+) -> None:
+    user, course, concept = _setup(conn)
+    _seed_row(conn, user, concept, "learning", "trainer")
+    set_mastery(conn, user, concept, 0.6, 0, AT)
+    _save(conn, user, course, 0, _doc(i1=(0, 1)))
+    assert _known_row(conn, user, concept) == ("learning", "trainer")
+
+
+def test_course_never_lowers_evidence_learning(conn: psycopg.Connection[Any]) -> None:
+    user, course, concept = _setup(conn)
+    _seed_row(conn, user, concept, "learning", "evidence")
+    set_mastery(conn, user, concept, 0.0, 0, AT)
+    _save(conn, user, course, 0, _doc(i1=(1, 0)))
+    assert _known_row(conn, user, concept) == ("learning", "evidence")
+
+
+def test_repeat_save_records_no_second_answer(conn: psycopg.Connection[Any]) -> None:
+    user, course, _ = _setup(conn)
+    rev = _save(conn, user, course, 0, _doc(i1=(1, 0))).revision
+    _save(conn, user, course, rev, _doc(i1=(1, 0)))
+    assert _verdicts(conn, user) == ["correct"]
+
+
+def test_import_without_evidence_records_no_answer(conn: psycopg.Connection[Any]) -> None:
+    user, course, _ = _setup(conn)
+    save_progress(conn, user, course, 0, _doc(i1=(1, 0)), at=AT, write_evidence=False, **RULES)
+    assert _verdicts(conn, user) == []
+
+
+def test_person_mark_keeps_hold_when_a_right_answer_would_raise_it(
+    conn: psycopg.Connection[Any],
+) -> None:
+    user, course, concept = _setup(conn)
+    set_concept_mark(conn, user, concept, "new", "not yet")
+    set_mastery(conn, user, concept, 0.9, 0, AT)
+    _save(conn, user, course, 0, _doc(i1=(1, 0)))
+    assert _known_row(conn, user, concept) == ("new", "user")
+    stored = get_mastery(conn, user, concept)
+    assert stored is not None
+    assert stored.contrary_rows == 1
+
+
+def test_evidence_row_is_raised_like_a_trainer_row(conn: psycopg.Connection[Any]) -> None:
+    user, course, concept = _setup(conn)
+    _seed_row(conn, user, concept, "learning", "evidence")
+    set_mastery(conn, user, concept, 0.75, 0, AT)
+    _save(conn, user, course, 0, _doc(i1=(1, 0)))
+    assert _known_row(conn, user, concept) == ("known", "trainer")
+
+
+def test_correct_result_below_known_opens_lower_question_at_once_for_evidence_row(
+    conn: psycopg.Connection[Any],
+) -> None:
+    user, course, concept = _setup(conn)
+    _seed_row(conn, user, concept, "known", "evidence")
+    _save(conn, user, course, 0, _doc(i1=(1, 0)))
+    assert _known_row(conn, user, concept) == ("known", "evidence")
+    assert _lower_questions(conn, user) == 1
+
+
+def test_partial_result_below_known_opens_lower_question_for_trainer_row(
+    conn: psycopg.Connection[Any],
+) -> None:
+    user, course, concept = _setup(conn)
+    _seed_row(conn, user, concept, "known", "trainer")
+    set_mastery(conn, user, concept, 0.85, 0, AT)
+    _save(conn, user, course, 0, _doc(i1=(1, 3)))
+    assert _known_row(conn, user, concept) == ("known", "trainer")
+    assert _lower_questions(conn, user) == 1
+
+
+def test_new_course_result_never_lowers_known_row(conn: psycopg.Connection[Any]) -> None:
+    user, course, concept = _setup(conn)
+    _seed_row(conn, user, concept, "known", "trainer")
+    set_mastery(conn, user, concept, 0.1, 0, AT)
+    _save(conn, user, course, 0, _doc(i1=(0, 5)))
+    assert _known_row(conn, user, concept) == ("known", "trainer")
+
+
+def test_keep_answer_resets_contrary_count_of_a_merged_alias(
+    conn: psycopg.Connection[Any],
+) -> None:
+    user, course, concept = _setup(conn)
+    topic_row = conn.execute("SELECT topic_id FROM concepts WHERE id = %s", (concept,)).fetchone()
+    assert topic_row is not None
+    alias = create_concept(conn, int(topic_row[0]), "alias", None)
+    record_merge(conn, user, concept, alias, 0.9)
+    add_item_map(conn, user, course, {"i2": alias})
+    _seed_row(conn, user, alias, "known", "trainer")
+    set_mastery(conn, user, alias, 0.85, 1, AT)
+    opened = record_evidence(
+        conn, user, alias, Evidence(kind="course", outcome="wrong", asks_lower=True)
+    )
+    assert opened.question_id is not None
+    answer_question(conn, user, opened.question_id, lower=False)
+    stored = get_mastery(conn, user, alias)
+    assert stored is not None
+    assert stored.contrary_rows == 0

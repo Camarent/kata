@@ -26,6 +26,14 @@ class Mastery:
     contrary_rows: int
 
 
+@dataclass(frozen=True)
+class EvidenceDelta:
+    """What one evidence delta left: the new state, and whether a person's mark held against it."""
+
+    state: str
+    held: bool
+
+
 def get_mastery(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> Mastery | None:
     """Stored mastery of `user_id` on `concept_id`, or None when the trainer has not scored it."""
     row = conn.execute(
@@ -57,6 +65,16 @@ def set_mastery(
     )
 
 
+def reset_contrary_count(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> bool:
+    """Set the contrary count of `user_id` on `concept_id` back to 0. True when a mastery row existed."""
+    row = conn.execute(
+        "UPDATE concept_mastery SET contrary_rows = 0 WHERE user_id = %s AND concept_id = %s "
+        "RETURNING user_id",
+        (user_id, concept_id),
+    ).fetchone()
+    return row is not None
+
+
 def apply_evidence_delta(
     conn: psycopg.Connection[Any],
     user_id: int,
@@ -71,8 +89,9 @@ def apply_evidence_delta(
     learning: float,
     hold: int,
     bases: Mapping[str, float],
-) -> str:
-    """Score one concept from evidence, then set its state. Returns the new state.
+) -> EvidenceDelta:
+    """Score one concept from evidence, then set its state. Returns the new state and whether a
+    person's mark held against it.
 
     Writes the mastery first, then the concept state. With no user mark, or a trainer mark, the
     trainer writes the state. A user mark that disagrees holds until `hold` contrary trainer updates
@@ -118,4 +137,4 @@ def apply_evidence_delta(
         {"concept_id": concept_id, "score": score, "state": state, "held": held},
         at,
     )
-    return state
+    return EvidenceDelta(state, held)

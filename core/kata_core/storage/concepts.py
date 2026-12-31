@@ -12,6 +12,7 @@ from typing import Any, NamedTuple
 import psycopg
 
 from kata_core.storage.learning_record import (
+    NEW_STATE,
     SET_OUTCOME,
     TRAINER_SOURCE,
     USER_SOURCE,
@@ -96,7 +97,7 @@ def set_concept_mark(
                 basis=COURSE_BASIS,
                 source=TRAINER_SOURCE,
                 detail=evidence,
-                may_lower=True,
+                may_lower=state == NEW_STATE,
             ),
         )
 
