@@ -18,6 +18,7 @@ from kata_core.events.store import ingest
 from kata_core.study.known import get_known
 from kata_core.study.project_check import record_project_check
 from support.concepts import count_concepts, seed_concept
+from support.learning import seed_known
 from support.oidc import FAKE_PREFIX, bearer_and_user
 from support.scratch_db import ScratchDatabase
 
@@ -85,6 +86,16 @@ def test_passed_check_sets_known_built_with_history_row(conn: psycopg.Connection
     assert history == 1
 
 
+def test_passed_check_raises_provisional_known_to_built(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "alice")
+    cell = _concept(conn, alice, "Cell")
+    seed_known(conn, alice, cell, "known", "provisional", "build")
+    assert ingest(conn, alice, _envelope(_payload(["Cell"])), NOW) == "accepted"
+    known = get_known(conn, alice, cell)
+    assert known is not None
+    assert (known.state, known.confidence) == ("known", "built")
+
+
 def test_failed_check_writes_attempt_and_never_lowers_known(conn: psycopg.Connection[Any]) -> None:
     alice = _user(conn, "alice")
     cell = _concept(conn, alice, "Cell")
@@ -103,6 +114,42 @@ def test_failed_check_writes_attempt_and_never_lowers_known(conn: psycopg.Connec
         (alice, cell),
     )
     assert wrong == 1
+
+
+def test_failed_check_on_known_opens_a_lower_question_showing_the_check(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "alice")
+    cell = _concept(conn, alice, "Cell")
+    ingest(conn, alice, _envelope(_payload(["Cell"])), NOW)
+    ingest(conn, alice, _envelope(_payload(["Cell"], passed=False, exit_code=1), "evt-2"), NOW)
+    shown = conn.execute(
+        "SELECT a.asked, a.answer FROM study_lower_questions q "
+        "JOIN study_known_history h ON h.id = q.history_id "
+        "JOIN study_attempts a ON a.id = h.attempt_id "
+        "WHERE q.user_id = %s AND q.concept_id = %s AND q.status = 'open'",
+        (alice, cell),
+    ).fetchall()
+    assert shown == [("pytest -q", "exit code 1")]
+
+
+def test_failed_check_on_unknown_concept_leaves_evidence_and_no_question(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "alice")
+    cell = _concept(conn, alice, "Cell")
+    ingest(conn, alice, _envelope(_payload(["Cell"], passed=False, exit_code=1)), NOW)
+    known = get_known(conn, alice, cell)
+    assert known is None
+    evidence = _count(
+        conn,
+        "SELECT count(*) FROM study_known_history WHERE user_id = %s AND kind = 'project'",
+        (alice,),
+    )
+    questions = _count(
+        conn, "SELECT count(*) FROM study_lower_questions WHERE user_id = %s", (alice,)
+    )
+    assert (evidence, questions) == (1, 0)
 
 
 def test_unknown_concept_name_is_counted_and_creates_no_kg_row(

@@ -35,7 +35,8 @@ OUTCOMES = frozenset(
     {"correct", "partial", "wrong", "skipped", "set", "cleared", "kept", "lowered"}
 )
 STATE_RANK: dict[str, int] = {"new": 0, "learning": 1, "known": 2}
-CONFIDENCES = frozenset({"provisional", "confirmed", "built"})
+CONFIDENCE_RANK: dict[str, int] = {"provisional": 0, "confirmed": 1, "built": 2}
+CONFIDENCES = frozenset(CONFIDENCE_RANK)
 SOURCES = frozenset({"user", "trainer", "evidence"})
 NEW_STATE = "new"
 LEARNING_STATE = "learning"
@@ -204,7 +205,11 @@ def _open_question(
 
 
 def _raise_state(stored: _Row | None, evidence: Evidence) -> _Row | None:
-    """Apply the evidence's state when it is higher than the stored one. A lower or equal one is ignored."""
+    """Apply the evidence's state when it is higher than the stored one. A lower state is ignored.
+
+    An equal state keeps its row, but the confidence rises when the evidence ranks higher: a passed
+    check on a provisional Known row makes it built. A lower confidence never applies.
+    """
     if evidence.state is None:
         return stored
     if stored is None:
@@ -213,6 +218,12 @@ def _raise_state(stored: _Row | None, evidence: Evidence) -> _Row | None:
     if STATE_RANK[evidence.state] > STATE_RANK[stored.state]:
         confidence = evidence.confidence or stored.confidence
         return _Row(evidence.state, confidence, evidence.source, evidence.detail)
+    if (
+        evidence.state == stored.state
+        and evidence.confidence is not None
+        and CONFIDENCE_RANK[evidence.confidence] > CONFIDENCE_RANK[stored.confidence]
+    ):
+        return _Row(stored.state, evidence.confidence, stored.source, stored.evidence)
     return stored
 
 
