@@ -480,6 +480,31 @@ def clear_mark(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> 
         return True
 
 
+# The state concept_state shows for the concept of lower question `q` is Known. Takes one parameter:
+# the Known state. A merged concept shows the state of its canonical concept, so this is the state
+# that stored_row and settle_lower_question read.
+QUESTION_CONCEPT_KNOWN_SQL = (
+    "EXISTS (SELECT 1 FROM concept_state s WHERE s.user_id = q.user_id "
+    "AND s.concept_id = q.concept_id AND s.state = %s)"
+)
+
+
+def close_unanswerable_questions(
+    conn: psycopg.Connection[Any], user_id: int, group: list[int]
+) -> None:
+    """Close the open lower questions of `group` whose concept is no longer Known in concept_state.
+
+    An answer settles a question only through the Known state of its concept, so a question
+    without one can never be answered. The caller holds lock_user.
+    """
+    conn.execute(
+        "UPDATE study_lower_questions q SET status = %s, answered_at = now() "
+        "WHERE q.user_id = %s AND q.concept_id = ANY(%s) AND q.status = %s "
+        "AND NOT " + QUESTION_CONCEPT_KNOWN_SQL,
+        (CLOSED_STATUS, user_id, group, OPEN_STATUS, KNOWN_STATE),
+    )
+
+
 def delete_learning_record(conn: psycopg.Connection[Any], user_id: int) -> None:
     """Delete the state rows, history and lower questions of `user_id`. Other users are untouched."""
     conn.execute("DELETE FROM study_lower_questions WHERE user_id = %s", (user_id,))

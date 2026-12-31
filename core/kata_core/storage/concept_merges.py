@@ -13,6 +13,11 @@ import psycopg
 
 from kata_core.storage.canonical import canonical_of as canonical_of  # re-exported for importers
 from kata_core.storage.concepts import concept_topic_id, concept_visible
+from kata_core.storage.learning_record import (
+    close_unanswerable_questions,
+    lock_user,
+    merge_group,
+)
 
 
 def _is_canonical_of_active_merge(
@@ -98,25 +103,31 @@ def record_merge(
 def undo_merge(conn: psycopg.Connection[Any], user_id: int, merge_id: int) -> None:
     """Undo merge `merge_id` of `user_id`: set undone_at and reject the pair. Idempotent.
 
-    Raises LookupError when the merge does not exist or belongs to another user.
+    Raises LookupError when the merge does not exist or belongs to another user. The open lower
+    questions of the merge group whose concept is no longer Known in concept_state are closed in
+    the same transaction, so no answer is left that cannot settle.
     """
-    row = conn.execute(
-        "SELECT canonical_id, merged_id FROM concept_merges WHERE id = %s AND user_id = %s",
-        (merge_id, user_id),
-    ).fetchone()
-    if row is None:
-        raise LookupError(f"merge {merge_id} does not exist for user {user_id}")
-    canonical_id, merged_id = int(row[0]), int(row[1])
-    conn.execute(
-        "UPDATE concept_merges SET undone_at = now() WHERE id = %s AND undone_at IS NULL",
-        (merge_id,),
-    )
-    low_id, high_id = min(canonical_id, merged_id), max(canonical_id, merged_id)
-    conn.execute(
-        "INSERT INTO concept_merge_rejected (user_id, low_id, high_id) VALUES (%s, %s, %s) "
-        "ON CONFLICT (user_id, low_id, high_id) DO NOTHING",
-        (user_id, low_id, high_id),
-    )
+    with conn.transaction():
+        lock_user(conn, user_id)
+        row = conn.execute(
+            "SELECT canonical_id, merged_id FROM concept_merges WHERE id = %s AND user_id = %s",
+            (merge_id, user_id),
+        ).fetchone()
+        if row is None:
+            raise LookupError(f"merge {merge_id} does not exist for user {user_id}")
+        canonical_id, merged_id = int(row[0]), int(row[1])
+        group = merge_group(conn, user_id, canonical_id)
+        conn.execute(
+            "UPDATE concept_merges SET undone_at = now() WHERE id = %s AND undone_at IS NULL",
+            (merge_id,),
+        )
+        low_id, high_id = min(canonical_id, merged_id), max(canonical_id, merged_id)
+        conn.execute(
+            "INSERT INTO concept_merge_rejected (user_id, low_id, high_id) VALUES (%s, %s, %s) "
+            "ON CONFLICT (user_id, low_id, high_id) DO NOTHING",
+            (user_id, low_id, high_id),
+        )
+        close_unanswerable_questions(conn, user_id, group)
 
 
 def active_merges_of(

@@ -7,7 +7,7 @@ from typing import Any
 
 import psycopg
 import pytest
-from kata_core.storage.concept_merges import record_merge
+from kata_core.storage.concept_merges import record_merge, undo_merge
 from kata_core.storage.concepts import create_concept
 from kata_core.storage.learning_record import (
     Evidence,
@@ -16,7 +16,11 @@ from kata_core.storage.learning_record import (
     record_evidence,
     record_mark,
 )
-from kata_core.storage.lower_questions import settle_lower_question
+from kata_core.storage.lower_questions import (
+    LowerQuestionClosedError,
+    open_questions,
+    settle_lower_question,
+)
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
 from kata_core.storage.users import delete_user
 from support.scratch_db import ScratchDatabase
@@ -718,3 +722,76 @@ def test_delete_user_clears_its_learning_record(conn: psycopg.Connection[Any]) -
     assert _history(conn, alice) == []
     assert _questions(conn, alice) == []
     assert _known(conn, bob, concept) is not None
+
+
+def _ask_lower(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> int:
+    """Record a failed answer that asks to lower a Known concept. Return the open question id."""
+    recorded = record_evidence(
+        conn, user_id, concept_id, Evidence(kind="study_quiz", outcome="wrong", asks_lower=True)
+    )
+    assert recorded.question_id is not None
+    return recorded.question_id
+
+
+def _question_closed(conn: psycopg.Connection[Any], question_id: int) -> bool:
+    """Whether the lower question is stored as closed with its answered_at set."""
+    row = conn.execute(
+        "SELECT status = 'closed' AND answered_at IS NOT NULL FROM study_lower_questions "
+        "WHERE id = %s",
+        (question_id,),
+    ).fetchone()
+    assert row is not None
+    return bool(row[0])
+
+
+@pytest.mark.parametrize("canonical_state", [None, "learning"], ids=["no-row", "learning-row"])
+def test_undo_merge_closes_question_of_concept_no_longer_known(
+    conn: psycopg.Connection[Any], canonical_state: str | None
+) -> None:
+    alice = _user(conn, "alice")
+    canonical = _concept(conn, "IP address")
+    merged = _concept(conn, "IPv4 address")
+    _seed_known(conn, alice, merged)
+    merge_id = record_merge(conn, alice, canonical, merged, 0.95)
+    question = _ask_lower(conn, alice, canonical)
+    if canonical_state is not None:
+        record_evidence(
+            conn,
+            alice,
+            canonical,
+            Evidence(kind="study_quiz", outcome="correct", state=canonical_state),
+        )
+
+    undo_merge(conn, alice, merge_id)
+
+    assert _question_closed(conn, question)
+    assert open_questions(conn, alice) == []
+    for lower in (True, False):
+        with pytest.raises(LowerQuestionClosedError):
+            settle_lower_question(conn, alice, question, lower=lower)
+
+
+def test_open_questions_omits_question_of_concept_no_longer_known(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "alice")
+    concept = _concept(conn, "IP address")
+    _seed_known(conn, alice, concept)
+    _ask_lower(conn, alice, concept)
+    conn.execute("UPDATE study_known SET state = 'learning' WHERE user_id = %s", (alice,))
+
+    assert open_questions(conn, alice) == []
+
+
+@pytest.mark.parametrize("lower", [True, False], ids=["lower", "keep"])
+def test_settle_question_of_concept_without_state_raises_closed(
+    conn: psycopg.Connection[Any], lower: bool
+) -> None:
+    alice = _user(conn, "alice")
+    concept = _concept(conn, "IP address")
+    _seed_known(conn, alice, concept)
+    question = _ask_lower(conn, alice, concept)
+    conn.execute("DELETE FROM study_known WHERE user_id = %s", (alice,))
+
+    with pytest.raises(LowerQuestionClosedError):
+        settle_lower_question(conn, alice, question, lower=lower)

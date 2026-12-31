@@ -26,6 +26,7 @@ from kata_core.storage.learning_record import (
     USER_BASIS,
     USER_SOURCE,
     Recorded,
+    QUESTION_CONCEPT_KNOWN_SQL,
     Row,
     lock_user,
     merge_group,
@@ -158,8 +159,9 @@ def open_questions(conn: psycopg.Connection[Any], user_id: int) -> list[OpenQues
         "JOIN concepts c ON c.id = q.concept_id "
         "JOIN study_known_history h ON h.id = q.history_id "
         "LEFT JOIN study_attempts a ON a.id = h.attempt_id "
-        "WHERE q.user_id = %s AND q.status = %s ORDER BY q.created_at, q.id",
-        (user_id, OPEN_STATUS),
+        "WHERE q.user_id = %s AND q.status = %s AND " + QUESTION_CONCEPT_KNOWN_SQL + " "
+        "ORDER BY q.created_at, q.id",
+        (user_id, OPEN_STATUS, KNOWN_STATE),
     ).fetchall()
     return [
         OpenQuestion(
@@ -230,7 +232,9 @@ def settle_lower_question(
         group = merge_group(conn, user_id, canonical)
         stored = stored_row(conn, user_id, canonical)
         if stored is None:
-            raise RuntimeError(f"open lower question {question_id} has no learning row")
+            raise LowerQuestionClosedError(
+                f"lower question {question_id} has no state on its concept; answer ignored"
+            )
         if lower:
             after = Row(LEARNING_STATE, stored.confidence, USER_SOURCE, stored.evidence)
             outcome = LOWERED_OUTCOME

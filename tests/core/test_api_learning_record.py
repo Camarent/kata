@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from kata_core.storage.concept_merges import record_merge, undo_merge
 from kata_core.storage.concepts import create_concept
 from kata_core.storage.learning_record import Evidence, record_evidence
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
@@ -258,6 +259,64 @@ def test_answer_twice_is_409(client: TestClient, db: ScratchDatabase, cfg: Any) 
     resp = client.post(url, json={"lower": False}, headers=ana)
     assert resp.status_code == 409
     assert _concept_state(db, ana_id, concept_id) == "learning"
+
+
+def test_answer_after_undo_of_merge_is_409_not_500(
+    client: TestClient, db: ScratchDatabase, cfg: Any
+) -> None:
+    ana_id, ana = bearer_and_user(db, "ana")
+    with db.connect() as conn:
+        topic = ensure_topic(
+            conn, ensure_category(conn, "learning-record-api"), "merge topic", owner_user_id=ana_id
+        )
+        canonical = create_concept(conn, topic, "IP address", owner_user_id=ana_id)
+        merged = create_concept(conn, topic, "IPv4 address", owner_user_id=ana_id)
+        record_evidence(
+            conn,
+            ana_id,
+            merged,
+            Evidence(
+                kind="study_quiz", outcome="correct", state="known", confidence="built", at=_at(0)
+            ),
+        )
+        merge_id = record_merge(conn, ana_id, canonical, merged, 0.95)
+        attempt = conn.execute(
+            "INSERT INTO study_attempts (user_id, concept_id, mode, qtype, asked, answer, verdict, "
+            "grader) VALUES (%s, %s, 'quiz', 'recall', 'What does TCP guarantee?', 'order only', "
+            "'wrong', 'exact') RETURNING id",
+            (ana_id, canonical),
+        ).fetchone()
+        assert attempt is not None
+        recorded = record_evidence(
+            conn,
+            ana_id,
+            canonical,
+            Evidence(
+                kind="study_quiz",
+                outcome="wrong",
+                asks_lower=True,
+                attempt_id=int(attempt[0]),
+                at=_at(1),
+            ),
+        )
+        assert recorded.question_id is not None
+        undo_merge(conn, ana_id, merge_id)
+    url = f"/v1/learning-record/questions/{recorded.question_id}/answer"
+    resp = client.post(url, json={"lower": True}, headers=ana)
+    assert resp.status_code == 409
+
+
+@pytest.mark.parametrize("lower", [True, False], ids=["lower", "keep"])
+def test_answer_for_concept_without_state_is_409_not_500(
+    client: TestClient, db: ScratchDatabase, cfg: Any, lower: bool
+) -> None:
+    ana_id, ana = bearer_and_user(db, "ana")
+    _, question_id = _open_lower_question(db, ana_id, "tcp ordering")
+    with db.connect() as conn:
+        conn.execute("DELETE FROM study_known WHERE user_id = %s", (ana_id,))
+    url = f"/v1/learning-record/questions/{question_id}/answer"
+    resp = client.post(url, json={"lower": lower}, headers=ana)
+    assert resp.status_code == 409
 
 
 @pytest.mark.parametrize(

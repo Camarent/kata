@@ -107,6 +107,16 @@ def _state(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> tupl
     ).fetchone()
 
 
+def _question_status(conn: psycopg.Connection[Any], question_id: int) -> tuple[str, bool]:
+    """The stored status of a lower question and whether its answered_at is set."""
+    row = conn.execute(
+        "SELECT status, answered_at IS NOT NULL FROM study_lower_questions WHERE id = %s",
+        (question_id,),
+    ).fetchone()
+    assert row is not None
+    return str(row[0]), bool(row[1])
+
+
 def test_concept_record_returns_label_state_and_source_of_known_concept(
     conn: psycopg.Connection[Any],
 ) -> None:
@@ -205,6 +215,54 @@ def test_concept_record_includes_evidence_of_merged_concepts(conn: psycopg.Conne
     undo_merge(conn, alice, merge_id)
     separated = concept_record(conn, alice, canonical)
     assert separated.evidence == []
+
+
+def test_open_question_lists_when_only_merged_concept_holds_known(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "alice")
+    canonical = _concept(conn, "IP address")
+    merged = _concept(conn, "IPv4 address")
+    _seed_known(conn, alice, merged)
+    record_merge(conn, alice, canonical, merged, 0.95)
+    question = _ask_lower(conn, alice, canonical, minute=5)
+
+    assert [row.id for row in open_questions(conn, alice)] == [question]
+    recorded = answer_question(conn, alice, question, lower=False)
+    assert recorded.question_id == question
+
+
+def test_undo_merge_keeps_question_when_another_merged_concept_holds_known(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "alice")
+    canonical = _concept(conn, "IP address")
+    first = _concept(conn, "IPv4 address")
+    second = _concept(conn, "IPv6 address")
+    _seed_known(conn, alice, second)
+    first_merge = record_merge(conn, alice, canonical, first, 0.95)
+    record_merge(conn, alice, canonical, second, 0.95)
+    question = _ask_lower(conn, alice, canonical, minute=5)
+
+    undo_merge(conn, alice, first_merge)
+
+    assert _question_status(conn, question) == ("open", False)
+    assert [row.id for row in open_questions(conn, alice)] == [question]
+
+
+def test_undo_merge_keeps_question_when_canonical_stays_known(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "alice")
+    canonical = _concept(conn, "IP address")
+    merged = _concept(conn, "IPv4 address")
+    _seed_known(conn, alice, canonical)
+    merge_id = record_merge(conn, alice, canonical, merged, 0.95)
+    question = _ask_lower(conn, alice, canonical, minute=5)
+
+    undo_merge(conn, alice, merge_id)
+
+    assert [row.id for row in open_questions(conn, alice)] == [question]
 
 
 def test_open_questions_lists_oldest_first_with_the_failed_answer(
