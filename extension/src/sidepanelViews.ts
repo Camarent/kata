@@ -11,6 +11,7 @@ import { SCAN_EXTRACT_WINDOW } from "./conceptScan";
 import type { GraphPageOut, GraphTopicOut } from "./coreClient";
 import { renderGraphView, type GraphViewData } from "./ui/panel/graphView";
 import { renderReviewQuiz } from "./sidepanelReviewView";
+import { examLocked } from "./sidepanelExamMode";
 import { CLOUD_LEVELS } from "./cloudSetups";
 import { answeredByText } from "./ui/answeredByStrings";
 import { MatchSection } from "./ui/panel/matchQuestion";
@@ -154,7 +155,7 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
   const toolbar = el("div", undefined, "scan-toolbar");
   toolbar.append(button(TEXT_SCAN_RESULTS[1], () => void handlers.onScan(), "primary scan-page", serverDown));
   // Quiz me is a list action too: exam mode shows none of them.
-  if (state.examMode !== true && handlers.onScanQuiz !== undefined) {
+  if (!examLocked(state) && handlers.onScanQuiz !== undefined) {
     const onScanQuiz = handlers.onScanQuiz;
     toolbar.append(button(TEXT_SCAN_QUIZ, () => void onScanQuiz(), "scan-quiz", serverDown));
   }
@@ -172,7 +173,7 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
   if (serverDown) screenNodes.push(el("span", SCAN_STATUS_COPY.scanPageDisabledHint, "scan-page-hint"));
   // A loaded page graph stays on the tab under a failed scan's banner.
   // The Quiz me run replaces the rows on this tab until Stop closes it.
-  if (state.reviewQuiz != null && handlers.quizRun !== undefined) {
+  if (!examLocked(state) && state.reviewQuiz != null && handlers.quizRun !== undefined) {
     screenNodes.push(renderReviewQuiz(state.reviewQuiz, handlers.quizRun));
   } else if (state.graph != null) {
     const graphHost = keptElement("scan-graph", () => el("div", undefined, "scan-graph"));

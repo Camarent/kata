@@ -15,6 +15,7 @@ import type { PanelHandlers, PanelTab } from "./types";
 import type { PanelState } from "./sidepanelState";
 import { renderGoalsCourses, renderLibraryLists } from "./sidepanelCoursesView";
 import { renderReviewQuiz } from "./sidepanelReviewView";
+import { examLocked } from "./sidepanelExamMode";
 import { statusText } from "./ui/panel/statusText";
 import { isExamModeError, renderSettingsView } from "./sidepanelSettingsView";
 import { renderTracksView } from "./trackViews";
@@ -160,7 +161,7 @@ function renderLibraryTab(state: PanelState, handlers: PanelHandlers): HTMLEleme
 
 /** The concept tree of the Library tab: its quiz run when one is open, else the tree; a failed load adds its line above. */
 function conceptTreeNodes(state: PanelState, handlers: PanelHandlers): HTMLElement[] {
-  if (state.reviewQuiz != null && handlers.quizRun !== undefined) {
+  if (!examLocked(state) && state.reviewQuiz != null && handlers.quizRun !== undefined) {
     return [renderReviewQuiz(state.reviewQuiz, handlers.quizRun)];
   }
   const tree = routeScreen(

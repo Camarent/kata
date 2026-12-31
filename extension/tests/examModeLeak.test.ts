@@ -6,6 +6,12 @@ import { watchExamQuestion } from "../src/content";
 import { PAGE_TEXT_MIN_INTERVAL_MS } from "../src/examModePageText";
 import type { ExamReadingMessage } from "../src/messages";
 import type { StorageArea } from "../src/tokenStore";
+import type { PanelHandlers } from "../src/types";
+import type { PanelState } from "../src/sidepanelState";
+import { examModeWiring } from "../src/sidepanelExamMode";
+import { renderPanel } from "../src/sidepanel";
+import { renderScanTab } from "../src/sidepanelViews";
+import { REVIEW_QUIZ_EMPTY } from "../src/ui/strings";
 
 const T0 = 1_700_000_000_000;
 const SENTINEL_QUESTION = "SENTINEL-QUESTION-7f3a";
@@ -261,5 +267,82 @@ describe("exam mode leak: question text stays out of storage and the console", (
     document.body.dispatchEvent(new Event("change", { bubbles: true }));
     vi.advanceTimersByTime(1000);
     expect(sendPage).toHaveBeenCalledTimes(2);
+  });
+});
+
+/** A panel state with an open Quiz me run on Review, a Today daily session and a track quiz screen. */
+function studyOpenState(): PanelState {
+  return {
+    session: null,
+    status: { kind: "idle" },
+    tab: "scan",
+    reviewQuiz: { status: "loading" },
+    todaySession: true,
+    trackScreen: { kind: "quiz", trackId: 3 },
+  };
+}
+
+/** Exam-mode handlers over the state; the state read answers per `reply`. */
+function wiringOver(state: PanelState, reply: unknown) {
+  return examModeWiring({
+    state,
+    send: vi.fn(async () => undefined) as never,
+    sendMessage: vi.fn(async () => reply) as never,
+    listConceptAliases: vi.fn(async () => []),
+    draw: vi.fn(),
+  });
+}
+
+describe("exam mode clears open study views on the panel", () => {
+  it("loadExamMode with exam mode on clears the quiz run, the daily session and the track quiz screen", async () => {
+    const state = studyOpenState();
+    await wiringOver(state, { ok: true, data: { sessionId: "7" } }).loadExamMode();
+    expect(state.examMode).toBe(true);
+    expect(state.reviewQuiz).toBeNull();
+    expect(state.todaySession).toBe(false);
+    expect(state.trackScreen).toEqual({ kind: "detail", trackId: 3 });
+  });
+
+  it("loadExamMode with a failed read clears the same views and hides the Quiz me button", async () => {
+    const state = studyOpenState();
+    await wiringOver(state, { ok: false, error: "relay_offline" }).loadExamMode();
+    expect(state.examReadFailed).toBe(true);
+    expect(state.examMode).not.toBe(true);
+    expect(state.reviewQuiz).toBeNull();
+    expect(state.todaySession).toBe(false);
+    expect(state.trackScreen).toEqual({ kind: "detail", trackId: 3 });
+    const onScanQuiz = vi.fn();
+    const tab = renderScanTab({ ...state, examReadFailed: true }, { onScanQuiz } as unknown as PanelHandlers);
+    expect(tab.querySelector(".scan-quiz")).toBeNull();
+  });
+
+  it("renderScanTab draws no open quiz run while exam mode or a failed read is set", () => {
+    const quizRun = {} as unknown as PanelHandlers["quizRun"];
+    const withRun = { ...studyOpenState(), examReadFailed: true, reviewQuiz: { status: "empty" as const } };
+    const withoutRun = { ...studyOpenState(), examReadFailed: true, reviewQuiz: null };
+    const handlers = { quizRun } as unknown as PanelHandlers;
+    expect(renderScanTab(withRun, handlers).textContent).toBe(renderScanTab(withoutRun, handlers).textContent);
+  });
+
+  it("the Library concept tree draws no open quiz run while exam mode is on", () => {
+    const quizRun = {} as unknown as PanelHandlers["quizRun"];
+    const handlers = { quizRun } as unknown as PanelHandlers;
+    // A fresh root per draw: the panel keeps its screen by key, so a second draw into one root would not redraw.
+    const draw = (state: PanelState): string => {
+      const root = document.createElement("main");
+      document.body.append(root);
+      renderPanel(root, { ...state, tab: "review" }, handlers);
+      const text = root.textContent ?? "";
+      root.remove();
+      return text;
+    };
+    // A review row gives the tree a distinct text, so a quiz run drawn in its place changes the output.
+    const review = [{ conceptId: 1, label: "SENTINEL-CONCEPT-3d9b", state: null, evidence: "" }];
+    const session = { baseUrl: "https://example.test" } as never;
+    const withRun = draw({ session, status: { kind: "idle" }, examMode: true, review, reviewQuiz: { status: "empty" } });
+    const withoutRun = draw({ session, status: { kind: "idle" }, examMode: true, review, reviewQuiz: null });
+    expect(withoutRun).toContain("SENTINEL-CONCEPT-3d9b");
+    expect(withRun).not.toContain(REVIEW_QUIZ_EMPTY);
+    expect(withRun).toBe(withoutRun);
   });
 });
