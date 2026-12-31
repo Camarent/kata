@@ -276,8 +276,17 @@ export function listPickerRowLabel(name: string, count: number): string {
   return `${name} (${count})`;
 }
 
+/** Today tab: its label and the one suggestion copy per rule (the buttons reuse the scan results labels). Not in the approved inventory yet (screen-inventory.json), so kept out of the TEXT_ guards like the other pending copy. */
+export const TODAY_COPY = {
+  tab: "Today",
+  daily: (due: number) => `Five minutes: ${due} due.`,
+  newConcepts: (count: number) => `${count} new ${count === 1 ? "concept" : "concepts"} on this page.`,
+  noGoals: "No goals yet. Add one to start a track.",
+  rest: "Nothing is due today. Rest.",
+} as const;
+
 export const TEXT_SCAN_RESULTS = [
-  "Scan results",
+  "This page",
   "Scan page",
   "Sort by",
   "Name",
@@ -300,9 +309,8 @@ export const TEXT_SCAN_RESULTS = [
   "Quiz this topic",
   "Knowledge summary",
   "Focus mode",
-  "Review",
-  "Courses",
-  "Tracks",
+  "Library",
+  "Goals",
   "Settings",
   "Scan a page to see its concepts.",
   "Scanning...",
@@ -316,9 +324,8 @@ export const TEXT_SCAN_RESULTS = [
 export const SCAN_RESULTS_TEXT = {
   scan: TEXT_SCAN_RESULTS[0],
   review: TEXT_SCAN_RESULTS[23],
-  courses: TEXT_SCAN_RESULTS[24],
-  tracks: TEXT_SCAN_RESULTS[25],
-  settings: TEXT_SCAN_RESULTS[26],
+  tracks: TEXT_SCAN_RESULTS[24],
+  settings: TEXT_SCAN_RESULTS[25],
 } as const;
 
 export const TEXT_SUMMARY_PANEL = [

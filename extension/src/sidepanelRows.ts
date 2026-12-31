@@ -4,10 +4,48 @@ import type { PanelChromeLike } from "./sidepanelBoot";
 import type { PanelState } from "./sidepanelState";
 
 /** The core calls the stored page rows are read through. */
-export type RowsClient = Pick<CoreClient, "graphPage" | "graphTopics">;
+export type RowsClient = Pick<CoreClient, "graphPage" | "graphTopics" | "listConceptMarks" | "getPageMarks">;
 
 /** Outcome of one stored-rows load: rows loaded, the load failed (the rows shown stay), or nothing was read. */
 export type RowLoadResult = "loaded" | "failed" | "skipped";
+
+/** The concept marks and definitions the page rows show, keyed by concept id. */
+export interface PageStates {
+  /** Mark state by concept id; a concept with no entry is New. */
+  conceptStates: ReadonlyMap<number, string>;
+  /** Definition by concept id, from the page's stored blocks; empty when the page has none. */
+  definitions: ReadonlyMap<number, string>;
+}
+
+/** Reads the caller's concept marks and the page's definitions. A failed read throws, so the caller keeps what it shows. */
+export async function readPageStates(client: RowsClient, pageKey: string): Promise<PageStates> {
+  const [marks, page] = await Promise.all([client.listConceptMarks(), client.getPageMarks(pageKey)]);
+  const definitions = (page?.blocks ?? []).flatMap((block) =>
+    block.concepts.map((concept): [number, string] => [concept.concept_id, concept.definition]),
+  );
+  return {
+    conceptStates: new Map(marks.map((mark): [number, string] => [mark.concept_id, mark.state])),
+    definitions: new Map(definitions),
+  };
+}
+
+/**
+ * The concept states a stored-rows load lands with. `before` is the map when the load began; `current` is the
+ * map at landing. A write accepted meanwhile replaces the map, so each state that differs from `before` is kept
+ * over the loaded one. No map at landing (a scan reset it) keeps the loaded states.
+ */
+export function keepAcceptedStates(
+  loaded: ReadonlyMap<number, string>,
+  before: ReadonlyMap<number, string> | undefined,
+  current: ReadonlyMap<number, string> | undefined,
+): ReadonlyMap<number, string> {
+  if (current === undefined || current === before) return loaded;
+  const kept = new Map(loaded);
+  for (const [conceptId, mark] of current) {
+    if (before?.get(conceptId) !== mark) kept.set(conceptId, mark);
+  }
+  return kept;
+}
 
 /** The coalescing row loader of one panel: at most one load in flight and one more waiting. */
 export interface RowLoader {
@@ -56,6 +94,7 @@ export function createRowLoader(deps: {
   const loadPageRows = async (): Promise<RowLoadResult> => {
     if (graph === undefined || examOn()) return "skipped";
     const strip = state.stripRun;
+    const statesBefore = state.conceptStates;
     let client: RowsClient | null = null;
     try {
       client = graph.client();
@@ -82,6 +121,8 @@ export function createRowLoader(deps: {
         throw err;
       });
       const graphTopics = await topics;
+      // A failed marks read throws here: the rows and states already shown stay.
+      const states = await readPageStates(client, pageKey);
       if (strip !== state.stripRun || examOn()) return "skipped";
       if (graphPage === null) {
         state.graph = null;
@@ -90,6 +131,12 @@ export function createRowLoader(deps: {
         state.graph = graphPage;
         state.graphTopics = graphTopics;
       }
+      state.conceptStates = keepAcceptedStates(
+        states.conceptStates,
+        statesBefore,
+        state.conceptStates,
+      );
+      state.definitions = states.definitions;
       draw();
       return "loaded";
     } catch {

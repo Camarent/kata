@@ -10,12 +10,13 @@ import type { PanelState, PanelStatus, ScanFailure } from "./sidepanelState";
 import { SCAN_EXTRACT_WINDOW } from "./conceptScan";
 import type { GraphPageOut, GraphTopicOut } from "./coreClient";
 import { renderGraphView, type GraphViewData } from "./ui/panel/graphView";
+import { renderReviewQuiz } from "./sidepanelReviewView";
+import { examLocked } from "./sidepanelExamMode";
 import { CLOUD_LEVELS } from "./cloudSetups";
 import { answeredByText } from "./ui/answeredByStrings";
 import { MatchSection } from "./ui/panel/matchQuestion";
 import { mountPreact } from "./ui/jsx/mount";
 import { keptElement, syncChildren } from "./ui/jsx/keptHosts";
-import type { ReportSend } from "./ui/reportWrong";
 import { renderSortControl, type SortKey, type SortOrder } from "./ui/sortControl";
 import type { FailureDetailsContext } from "./ui/panel/failureDetails";
 
@@ -84,10 +85,10 @@ function topicsOnPage(topics: readonly GraphTopicOut[], conceptIds: ReadonlySet<
   });
 }
 
-/** The graph view data of a loaded page graph: its topics on the page, its concept refs as concepts with their page contexts, plus its mentions. */
-function graphViewDataOf(page: GraphPageOut, topics: readonly GraphTopicOut[], order?: SortOrder, reportWrong?: ReportSend): GraphViewData {
+/** The graph view data of a loaded page graph: its topics on the page, its concept refs as concepts with their page contexts, the page's points and mentions, and the rows' marks, definitions and detail read. */
+function graphViewDataOf(state: PanelState, page: GraphPageOut, handlers: PanelHandlers): GraphViewData {
   return {
-    topics: topicsOnPage(topics, new Set(page.concepts.map((ref) => ref.id))),
+    topics: topicsOnPage(state.graphTopics ?? [], new Set(page.concepts.map((ref) => ref.id))),
     concepts: page.concepts.map((ref) => ({
       ...ref,
       edges: [],
@@ -96,13 +97,20 @@ function graphViewDataOf(page: GraphPageOut, topics: readonly GraphTopicOut[], o
     })),
     points: page.points,
     mentions: page.mentions,
-    ...(order === undefined ? {} : { order }),
-    reportWrong,
+    listActions: state.examMode === true || handlers.pickList === undefined ? undefined : { pickList: handlers.pickList },
+    conceptStates: state.conceptStates,
+    definitions: state.definitions,
+    sort: state.graphSort ?? "relevance",
+    order: state.graphSortOrder ?? "direct",
+    readConcept: handlers.onGraphConcept,
+    reportWrong: handlers.onReportWrong,
   };
 }
 
-/** Sort keys the graph points cannot offer: a point has only its priority, so only relevance sorts. */
-const GRAPH_HIDDEN_SORT_KEYS: readonly SortKey[] = ["name", "topic", "added", "viewed"];
+/** Sort keys the graph rows cannot offer: a row has no date of its add or view, so only relevance, name and topic sort. */
+const GRAPH_HIDDEN_SORT_KEYS: readonly SortKey[] = ["added", "viewed"];
+
+const TEXT_SCAN_QUIZ = "Quiz me";
 
 /** Runs one match handler call. A rejection is caught here: the handler shows its own message and the rows stay as they are. */
 function settledMatchCall(call: () => void | Promise<void>): void {
@@ -156,17 +164,29 @@ export function renderScanTab(state: PanelState, handlers: PanelHandlers): HTMLE
     }),
   );
   toolbar.append(sortRow);
+  // Quiz me is a list action too: exam mode shows none of them. It follows the sort row, so at compact width
+  // it wraps to the second line and the Tab order stays the visual order.
+  if (!examLocked(state) && handlers.onScanQuiz !== undefined) {
+    const onScanQuiz = handlers.onScanQuiz;
+    toolbar.append(button(TEXT_SCAN_QUIZ, () => void onScanQuiz(), "scan-quiz", serverDown));
+  }
   const screenNodes: HTMLElement[] = [toolbar];
   if (serverDown) screenNodes.push(el("span", SCAN_STATUS_COPY.scanPageDisabledHint, "scan-page-hint"));
   // A loaded page graph stays on the tab under a failed scan's banner.
-  if (state.graph != null) screenNodes.push(renderGraphView(graphViewDataOf(state.graph, state.graphTopics ?? [], state.graphSortOrder, handlers.onReportWrong)));
+  // The Quiz me run replaces the rows on this tab until Stop closes it.
+  if (!examLocked(state) && state.reviewQuiz != null && handlers.quizRun !== undefined) {
+    screenNodes.push(renderReviewQuiz(state.reviewQuiz, handlers.quizRun));
+  } else if (state.graph != null) {
+    const graphHost = keptElement("scan-graph", () => el("div", undefined, "scan-graph"));
+    screenNodes.push(renderGraphView(graphViewDataOf(state, state.graph, handlers), graphHost));
+  }
   screenNodes.push(...matchBlockOf(state, handlers));
   // The usage line appears once the scan has finished: no line while a scan runs or before its first end.
   if (state.scanUsage !== undefined) screenNodes.push(el("p", scanUsageText(state.scanUsage), "scan-usage"));
   if (failure !== null && !stripShowsError) {
     screenNodes.push(el("p", failure.message, failure.status === "offline" ? "banner warn" : "banner err"));
   } else if (state.graph == null && !scanning && state.scan?.running !== true && state.status.kind === "idle") {
-    screenNodes.push(el("p", state.graphLoading === true ? SCAN_STATE_STRINGS.loadingConcepts : TEXT_SCAN_RESULTS[27], "empty"));
+    screenNodes.push(el("p", state.graphLoading === true ? SCAN_STATE_STRINGS.loadingConcepts : TEXT_SCAN_RESULTS[26], "empty"));
   }
   syncChildren(screen, screenNodes);
   // The one status slot: the scan strip while a scan has chunks, and the server-unreachable banner. It is the first child, above the Scan page button.

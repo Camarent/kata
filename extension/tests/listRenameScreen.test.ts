@@ -7,7 +7,7 @@ import type { TokenStore } from "../src/tokenStore";
 import type { ExamModeWiring } from "../src/sidepanelExamMode";
 import { buildPanelHandlers } from "../src/sidepanelHandlers";
 import { courseHandlers } from "../src/sidepanelCourse";
-import { renderCoursesView } from "../src/sidepanelCoursesView";
+import { renderCoursesAndLists } from "./helpers/coursesTabParts";
 import type { PanelState } from "../src/sidepanelState";
 import { TEXT_LIST_EDIT } from "../src/ui/strings";
 
@@ -30,7 +30,7 @@ function listPanel(reply: (message: PanelMessage) => PanelReply) {
 function render(state: PanelState, handlers: PanelHandlers = {}): HTMLElement {
   const root = document.createElement("div");
   document.body.append(root);
-  root.append(renderCoursesView(state, handlers));
+  root.append(renderCoursesAndLists(state, handlers));
   return root;
 }
 
@@ -121,8 +121,8 @@ describe("list counts", () => {
   });
 });
 
-describe("Courses tab reload", () => {
-  it("opening the Courses tab reloads the lists and the courses, so counts changed on another page are right", async () => {
+describe("Goals tab reload", () => {
+  it("opening Goals reloads the lists and the courses, so counts changed on another page are right", async () => {
     const sendMessage = vi.fn((message: PanelMessage): Promise<PanelReply> =>
       Promise.resolve(
         message.type === "panel:lists"
@@ -142,7 +142,7 @@ describe("Courses tab reload", () => {
       send: (message: PanelMessage) => sendMessage(message).then((reply) => reply.data),
       examMode: { handlers: {}, loadExamMode: () => Promise.resolve(), endInFlight: () => false } as unknown as ExamModeWiring,
     });
-    await handlers.onTab("courses");
+    await handlers.onTab("tracks");
     const types = sendMessage.mock.calls.map(([message]) => message.type);
     expect(types).toContain("panel:courses");
     expect(types).toContain("panel:lists");

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPanel, type PanelHandlers, type PanelState } from "../src/sidepanel";
+import { fakeDailyApi } from "./helpers/dailyApiFake";
 import { h } from "preact";
 import { useLayoutEffect } from "preact/hooks";
 import { drawInScope, keptElement, syncChildren } from "../src/ui/jsx/keptHosts";
@@ -11,6 +12,7 @@ const session = { baseUrl: "http://localhost:8000", token: "t" };
 function handlers(): PanelHandlers {
   return {
     onTab: vi.fn(),
+    dailyApi: fakeDailyApi(),
     onSignIn: vi.fn(),
     onDisconnect: vi.fn(),
     onChangeServer: vi.fn(),
@@ -29,12 +31,11 @@ function handlers(): PanelHandlers {
   };
 }
 
-type TabName = "scan" | "courses" | "review" | "tracks" | "settings";
+type TabName = "scan" | "review" | "tracks" | "settings";
 
 /** The screen root each tab draws under the tab bar. */
 const TAB_SCREENS: Record<TabName, string> = {
   scan: ".scan-tab",
-  courses: ".courses-tab",
   review: ".review-toolbar",
   tracks: ".tracks-tab",
   settings: ".settings-tab",
@@ -45,7 +46,6 @@ const TABS = Object.keys(TAB_SCREENS) as TabName[];
 function stateFor(tab: TabName): PanelState {
   const base: PanelState = { session, status: { kind: "idle" } };
   if (tab === "scan") return { ...base, tab: "scan" };
-  if (tab === "courses") return { ...base, tab: "courses", courses: [], lists: [] };
   if (tab === "review") {
     return { ...base, tab: "review", review: [{ conceptId: 1, label: "Recursion", state: null, evidence: "" }] };
   }

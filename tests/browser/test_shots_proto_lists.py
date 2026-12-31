@@ -29,8 +29,12 @@ GROUP_IDS: frozenset[str] = frozenset(
 # Button text of the Courses tab (extension/src/ui/strings.ts TEXT_COURSES_TAB).
 GENERATE_TEXT = "Generate course"
 
-COURSES_TAB_SELECTOR = "nav.tabs wa-tab.tab-courses"
+# Goals tab holds the courses; the Library tab holds the lists (extension/src/ui/panel/TabBar.tsx TABS).
+COURSES_TAB_SELECTOR = "nav.tabs wa-tab.tab-tracks"
+LIBRARY_TAB_SELECTOR = "nav.tabs wa-tab.tab-review"
 COURSES_SECTION_SELECTOR = "section.courses-tab"
+LISTS_SECTION_SELECTOR = "section.lists-section"
+LISTS_TAB_SELECTOR = "section.lists-tab"
 COURSE_GENERATE_SELECTOR = "form.course-generate"
 
 # A course list with no courses: the Courses tab still draws its generate button.
@@ -121,18 +125,24 @@ def _open_courses_tab(driver: Any, wait: Any) -> None:
     wait.until(lambda d: d.execute_script(_present(COURSES_SECTION_SELECTOR)))
 
 
+def _open_library_tab(driver: Any, wait: Any) -> None:
+    """Show the Library tab and wait for its lists section."""
+    _click(driver, LIBRARY_TAB_SELECTOR)
+    wait.until(lambda d: d.execute_script(_present(LISTS_SECTION_SELECTOR)))
+
+
 def _open_list_detail(driver: Any, wait: Any) -> None:
-    """Courses tab, the list name opens the list detail screen."""
-    _open_courses_tab(driver, wait)
+    """Library tab, the list name opens the list detail screen."""
+    _open_library_tab(driver, wait)
     wait.until(lambda d: d.execute_script(_present(LIST_TITLE_SELECTOR)))
     _click(driver, LIST_TITLE_SELECTOR)
     wait.until(lambda d: d.execute_script(_present(LIST_DETAIL_SELECTOR)))
 
 
 def _open_list_edit(driver: Any, wait: Any) -> None:
-    """Courses tab, the New list button opens the list edit form."""
-    _open_courses_tab(driver, wait)
-    _click_text(driver, f"{COURSES_SECTION_SELECTOR} button", NEW_LIST_TEXT)
+    """Library tab, the New list button opens the list edit form."""
+    _open_library_tab(driver, wait)
+    _click_text(driver, f"{LISTS_TAB_SELECTOR} button", NEW_LIST_TEXT)
     wait.until(lambda d: d.execute_script(_present(LIST_EDIT_SELECTOR)))
 
 
@@ -193,6 +203,10 @@ def test_proto_lists_shot(browser_name: str, color_scheme: str, screen: str, dri
         # The panel probes the server on open; an unanswered probe disables the server actions (Generate course).
         "/v1/health/deep": {"status": "ok", "checks": {}},
         "/v1/courses": STUB_COURSES,
+        # The Library tab's load starts with GET /concepts/marks; a 404 there fails the whole review load and the tab
+        # never switches. The review rows come from /v1/review/concepts, empty here: the lists are the screen under test.
+        "/concepts/marks": [],
+        "/v1/review/concepts": [],
     }
     routes.update(SCREEN_ROUTES.get(screen, {}))
     with signed_in_panel(driver, browser_name, color_scheme, routes) as (_, wait, _):

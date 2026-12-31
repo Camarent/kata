@@ -29,14 +29,16 @@ return {
   height: head ? head.getBoundingClientRect().height : -1,
   text: head ? head.textContent : '',
   connectedLeaves: [...document.body.querySelectorAll('*')].filter(
-    (el) => el.children.length === 0 && el.textContent.trim() === arguments[2]
+    (el) => (el.children.length === 0 && el.textContent.trim() === arguments[2])
+      || el.getAttribute('aria-label') === arguments[2]
   ).length,
   appNameCount: document.querySelectorAll(arguments[1]).length,
 };
 """
+# The status is the connection dot's accessible name (aria-label): the dot draws no text.
 CONNECTED_WAIT_SCRIPT = (
     "const el = document.querySelector(arguments[0]);"
-    "return !!el && el.textContent.trim() === arguments[1];"
+    "return !!el && el.getAttribute('aria-label') === arguments[1];"
 )
 
 

@@ -38,9 +38,15 @@ export function reviewHandlers(deps: {
     });
     if (!isCurrent()) return reply.ok === true;
     if (!reply.ok) {
+      // The Library tab shows the load-failed line; leave Settings and exam screens so it is visible.
+      state.tab = "review";
+      state.settingsPage = null;
+      state.examScreen = null;
+      state.reviewFailed = true;
       state.status = { kind: "error", reason: "failed" };
       return false;
     }
+    state.reviewFailed = false;
     state.review = reply.data as ReviewRow[];
     state.tab = "review";
     return true;

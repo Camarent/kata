@@ -18,7 +18,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from browser.panel_page import deep_exists, open_panel, panel_url
+from browser.panel_page import deep_exists, open_header_menu, open_panel, panel_url
 from browser.signed_in import grant_host_permission, seed_session
 from browser.stub_core import stub_core
 
@@ -100,6 +100,7 @@ def test_exam_mode_recorder_pin_signal_and_end(
 
         # A real click on the switch turns exam mode on; the stub core gets the start.
         wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, SWITCH_SELECTOR))
+        open_header_menu(driver)
         driver.find_element(By.CSS_SELECTOR, SWITCH_SELECTOR).click()
         wait.until(lambda d: START_REQUEST in received)
 
@@ -119,6 +120,7 @@ def test_exam_mode_recorder_pin_signal_and_end(
         wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, SCAN_TAB_SELECTOR))
         driver.find_element(By.CSS_SELECTOR, SCAN_TAB_SELECTOR).click()
         wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, SWITCH_SELECTOR))
+        open_header_menu(driver)
         driver.find_element(By.CSS_SELECTOR, SWITCH_SELECTOR).click()
         wait.until(lambda d: END_REQUEST in received)
         wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, RESULT_HEADING_SELECTOR))
@@ -145,6 +147,7 @@ def _set_exam_mode(
     wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, SCAN_TAB_SELECTOR))
     driver.find_element(By.CSS_SELECTOR, SCAN_TAB_SELECTOR).click()
     wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, SWITCH_SELECTOR))
+    open_header_menu(driver)
     driver.find_element(By.CSS_SELECTOR, SWITCH_SELECTOR).click()
     wanted = START_REQUEST if switch_on else END_REQUEST
     wait.until(lambda d: wanted in received)

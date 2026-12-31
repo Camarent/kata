@@ -1,6 +1,6 @@
 import type { ModelhostRequest, ModelhostResult, ReviewState, ScanProgressMessage } from "./messages";
 import type { ReviewSortChoice } from "./coreClientTypes";
-import type { BearerSource } from "./coreClient";
+import type { BearerSource, GraphConceptOut } from "./coreClient";
 import type {
   ConceptAlias,
   DecisionPoint,
@@ -32,9 +32,11 @@ import type { TrackSortKey } from "./ui/panel/tracksTab";
 import type { SortKey, SortOrder } from "./ui/sortControl";
 import type { TrackDetailHandlers } from "./ui/panel/trackDetail";
 import type { TrackCreateHandlers } from "./ui/panel/trackCreate";
+import type { DailyApi } from "./ui/card/cardDaily";
 import type { SourceAddHandlers } from "./ui/panel/sourceAdd";
 import type { SourceConfirmHandlers } from "./ui/panel/sourceConfirm";
 import type { QuizRunActions } from "./ui/panel/quizRun";
+import type { GraphListActions } from "./ui/panel/graphView";
 
 /** Handlers of the Allowed sources add form; `add` sends the trimmed address and reports the outcome in state. */
 export type QuizSourceAddHandlers = {
@@ -75,17 +77,27 @@ export interface SignInInput {
 /** Sign-in form values with the typed server URL. */
 export type ServerFormInput = SignInInput;
 
-/** Tabs of the signed-in panel. Lists is a section inside the Courses tab (design note D10). */
-export type PanelTab = "scan" | "review" | "courses" | "tracks" | "settings";
+/** Tabs of the signed-in panel: Today (one suggestion), This page (scan), Goals (tracks and courses), Library (lists and concept tree). Lists is a section of Library (design note D10). */
+export type PanelTab = "today" | "scan" | "review" | "tracks" | "settings";
 
 /** User actions the panel reports back to the caller. */
 export interface PanelHandlers {
   /** The user chose a tab. */
   onTab: (tab: PanelTab) => void | Promise<void>;
+  /** Today tab: the daily suggestion's button starts the daily session in the tab. */
+  onStartDaily?: () => void | Promise<void>;
+  /** Today tab: Back from the daily session; the count is read again and the suggestion returns. */
+  onEndDaily?: () => void | Promise<void>;
+  /** The daily client the Today tab session runs over; buildPanelHandlers always sets it. */
+  dailyApi: DailyApi;
   /** The header's Focus mode button: turns focus on for the default hours, or off when it is on. */
   onFocusToggle?: () => void | Promise<void>;
   /** Sends a Report wrong from the panel graph view to the core; unset when no client is open. */
   onReportWrong?: ReportSend | undefined;
+  /** Opens the list picker for concepts in a graph row or the Learn the N new button; unset when no client is open. */
+  pickList?: GraphListActions["pickList"];
+  /** This page's Quiz me: loads the mini quiz for the open page and draws its run on This page. */
+  onScanQuiz?: () => Promise<void>;
   /** Undoes one concept merge shown on the scan tab; unset when no client is open. */
   onUndoMerge?: (mergeId: number) => void | Promise<void>;
   /** Loads the open match questions and their merge rows for the Scan tab; signed out does nothing. */
@@ -189,6 +201,8 @@ export interface PanelHandlers {
   onSortCourses?: (sort: SortKey, order: SortOrder) => void;
   /** Scan tab: the user changed the sort of the graph points; the panel keeps it and redraws the graph. */
   onGraphSort?: (sort: SortKey, order: SortOrder) => void;
+  /** Scan tab: the user expanded a concept row the first time; reads the concept's points and contexts from the core. */
+  onGraphConcept?: (conceptId: number) => Promise<GraphConceptOut>;
   /** Panel open: reads the stored graph of the active page into the Scan tab. Queues no job. */
   loadStoredGraph?: () => Promise<void>;
   /** Courses tab Lists section: the user opened one list; the panel draws its list-detail screen. */

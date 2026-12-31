@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PanelMessage, PanelReply } from "../src/messages";
 import type { PanelHandlers } from "../src/types";
 import { courseHandlers } from "../src/sidepanelCourse";
-import { renderCoursesView } from "../src/sidepanelCoursesView";
+import { renderCoursesAndLists } from "./helpers/coursesTabParts";
 import type { PanelState } from "../src/sidepanelState";
 import { renderListDetail } from "../src/ui/panel/listDetail";
 import { TEXT_LIST_DETAIL } from "../src/ui/strings";
@@ -27,7 +27,7 @@ async function openWeekOne(
   const root = document.createElement("div");
   document.body.append(root);
   const handlers: PanelHandlers = {};
-  root.append(renderCoursesView(state, handlers));
+  root.append(renderCoursesAndLists(state, handlers));
   return { root, state, sendMessage };
 }
 
@@ -79,7 +79,7 @@ describe("list detail items", () => {
     await onOpenList("Week 9");
     const root = document.createElement("div");
     document.body.append(root);
-    root.append(renderCoursesView(state, {}));
+    root.append(renderCoursesAndLists(state, {}));
     expect(sendMessage).not.toHaveBeenCalled();
     expect(root.querySelector("p.status")?.textContent).toBe(TEXT_LIST_DETAIL[9]);
     expect(root.querySelector("li.concept")).toBeNull();
@@ -98,7 +98,7 @@ describe("list detail items", () => {
     const opening = onOpenList("Week 1");
     const root = document.createElement("div");
     document.body.append(root);
-    root.append(renderCoursesView(state, {}));
+    root.append(renderCoursesAndLists(state, {}));
     expect(root.querySelector("ul.concepts")).toBeNull();
     expect(root.querySelector("p.status")).toBeNull();
     expect(root.querySelector("p.empty")).toBeNull();

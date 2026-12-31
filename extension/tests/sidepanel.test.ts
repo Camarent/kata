@@ -423,7 +423,7 @@ describe("renderPanel", () => {
       },
       handlers(),
     );
-    expect(root.querySelector("div.panel-head .connind")?.textContent).toBe(
+    expect(root.querySelector("div.panel-head .connind")?.getAttribute("aria-label")).toBe(
       TEXT_CONN_DETAIL[0],
     );
   });
@@ -438,7 +438,7 @@ describe("renderPanel", () => {
       },
       handlers(),
     );
-    expect(root.querySelector("div.panel-head .connind")?.textContent).toBe(
+    expect(root.querySelector("div.panel-head .connind")?.getAttribute("aria-label")).toBe(
       INLINE_PENDING_COPY.serverDownUnsynced.replace("{n}", "3"),
     );
   });
@@ -584,7 +584,7 @@ describe("renderPanel", () => {
       handlers(),
     );
     expect(root.querySelector("p.empty")?.textContent).toBe(
-      TEXT_SCAN_RESULTS[27],
+      TEXT_SCAN_RESULTS[26],
     );
     expect(root.querySelector("section.group")).toBeNull();
   });
@@ -609,10 +609,10 @@ describe("renderPanel", () => {
       [...root.querySelectorAll("nav.tabs wa-tab")].map((b) => b.textContent),
     ).toEqual([
       // Literal labels: a reorder of the inventory must fail here, not rename a tab silently.
-      "Scan results",
-      "Courses",
-      "Tracks",
-      "Review",
+      "Today",
+      "This page",
+      "Goals",
+      "Library",
     ]);
     expect(
       root
@@ -680,11 +680,11 @@ describe("renderPanel", () => {
   it("calls onTab with the tab of the clicked tab button", () => {
     const h = handlers();
     renderPanel(root, { session, status: { kind: "idle" } }, h);
-    for (const tab of ["review", "courses", "tracks", "scan"]) {
+    for (const tab of ["review", "tracks", "scan"]) {
       root.querySelector<HTMLElement>(`nav.tabs wa-tab.tab-${tab}`)!.click();
       expect(h.onTab).toHaveBeenLastCalledWith(tab);
     }
-    expect(h.onTab).toHaveBeenCalledTimes(4);
+    expect(h.onTab).toHaveBeenCalledTimes(3);
   });
 
   it("draws the review rows when state.review is set and marks the Review tab", () => {
@@ -880,9 +880,9 @@ describe("renderPanel", () => {
     expect(h.onSetConcept).toHaveBeenCalledWith(5, "learning");
   });
 
-  it("draws the screen of the stored tab: courses, tracks, settings", () => {
+  it("draws the screen of the stored tab: tracks, settings", () => {
     const base = { session, status: { kind: "idle" } } as const;
-    renderPanel(root, { ...base, tab: "courses" }, handlers());
+    renderPanel(root, { ...base, tab: "tracks" }, handlers());
     expect(root.querySelector("section.courses-tab")).not.toBeNull();
     renderPanel(root, { ...base, tab: "tracks" }, handlers());
     expect(root.querySelector("section.tracks-tab")).not.toBeNull();
@@ -1134,7 +1134,7 @@ describe("renderPanel", () => {
   const coursesState = (extra: Partial<PanelState> = {}): PanelState => ({
     session,
     status: { kind: "idle" },
-    tab: "courses",
+    tab: "tracks",
     courses,
     ...extra,
   });

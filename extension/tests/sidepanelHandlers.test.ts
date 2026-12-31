@@ -7,6 +7,7 @@ import type {
 } from "../src/messages";
 import type {
   AllowedSource,
+  ExamResult,
   Goal,
   GoalSource,
   MatchQuestion,
@@ -14,6 +15,8 @@ import type {
   MiniQuestion,
   Track,
 } from "../src/coreClientTypes";
+import type { GraphConceptOut } from "../src/coreClient";
+import type { ScanPageInfo } from "../src/messages";
 import type { PanelState } from "../src/sidepanel";
 import type { PanelChromeLike } from "../src/sidepanelBoot";
 import type { ExamModeWiring } from "../src/sidepanelExamMode";
@@ -837,20 +840,40 @@ describe("examResult onOpenItems", () => {
         endInFlight: () => false,
       } as unknown as ExamModeWiring,
     });
-    return { api, handlers };
+    return { api, handlers, state };
   }
 
-  it("opens the first listed course that covers a wrong concept, through the open course path", () => {
-    const { api, handlers } = examHarness([
+  const examResultScreen = {
+    kind: "result" as const,
+    result: {
+      id: 7,
+      origin: "web",
+      taken_at: "2026-11-26T10:00:00Z",
+      passed: false,
+      score: 0.2,
+      status: "pending",
+      concepts: [{ concept_id: 3, correct: false, confirmed: false }],
+    } satisfies ExamResult,
+  };
+
+  it("opens the first listed course that covers a wrong concept, through the open course path", async () => {
+    const { api, handlers, state } = examHarness([
       course(4, [1]),
       course(5, [3, 9]),
       course(6, [3]),
     ]);
+    state.examScreen = { ...examResultScreen };
     handlers.examResult?.onOpenItems?.([3]);
     expect(api.runtime.sendMessage).toHaveBeenCalledWith({
       type: "panel:openCourse",
       courseId: 5,
     });
+    // The open lands on Goals with the course page: the tab is tracks and the exam result is gone.
+    await vi.waitFor(() => {
+      expect(state.tab).toBe("tracks");
+    });
+    expect(state.trackScreen).toBeNull();
+    expect(state.examScreen).toBeNull();
   });
 
   it("opens nothing when no listed course covers a wrong concept", () => {
@@ -1547,7 +1570,77 @@ describe("match merges on the scan tab", () => {
   });
 });
 
-describe("Courses tab poll", () => {
+describe("graph and scan quiz wiring", () => {
+  const CORE_URL = "http://core.test";
+  const GRAPH: GraphConceptOut = { id: 5, name: "Heap", trust: "high", contexts: [], edges: [], points: [] };
+  const PAGE: ScanPageInfo = { pageKey: "page-1", url: "https://a.example/page", title: "A", text: "text", secretBlocks: 0 };
+
+  /** Panel handlers over a panel whose runtime answers each message with the reply the test names by type. */
+  function wiredPanel(replies: Record<string, unknown>) {
+    const sendMessage = vi.fn((message: PanelMessage) => {
+      const reply = replies[message.type];
+      if (reply === undefined) throw new Error(`unexpected message ${message.type}`);
+      return Promise.resolve(reply);
+    });
+    const api = { runtime: { sendMessage } } as unknown as PanelChromeLike;
+    const state: PanelState = { session: { baseUrl: CORE_URL }, status: { kind: "idle" } };
+    const draw = vi.fn();
+    const handlers = buildPanelHandlers({
+      api,
+      state,
+      tokens: {} as unknown as TokenStore,
+      draw,
+      send: <T>(message: PanelMessage) => panelSend<T>(api, message),
+      examMode: {
+        handlers: {},
+        loadExamMode: () => Promise.resolve(),
+        endInFlight: () => false,
+      } as unknown as ExamModeWiring,
+    });
+    return { handlers, state, draw, sendMessage };
+  }
+
+  it("sends the concept to the background and resolves its graph reply", async () => {
+    const { handlers, sendMessage } = wiredPanel({
+      "panel:graphConcept": { ok: true, data: GRAPH },
+    });
+
+    const graph = await handlers.onGraphConcept?.(5);
+
+    expect(sendMessage).toHaveBeenCalledWith({ type: "panel:graphConcept", conceptId: 5 });
+    expect(graph).toEqual(GRAPH);
+  });
+
+  it("sets the error status and starts no quiz when no page is open", async () => {
+    const { handlers, state, draw, sendMessage } = wiredPanel({
+      "panel:scanPage": { ok: false, error: "no page" },
+    });
+
+    await handlers.onScanQuiz?.();
+
+    expect(state.status).toEqual({ kind: "error", reason: "failed" });
+    expect(state.reviewQuiz).toBeUndefined();
+    expect(draw).toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "panel:miniQuiz" }));
+  });
+
+  it("loads the mini quiz scoped to the open page", async () => {
+    const { handlers, state, sendMessage } = wiredPanel({
+      "panel:scanPage": { ok: true, data: PAGE },
+      "panel:miniQuiz": { ok: true, data: [] },
+    });
+
+    await handlers.onScanQuiz?.();
+
+    expect(sendMessage).toHaveBeenCalledWith({
+      type: "panel:miniQuiz",
+      scope: { kind: "page", pageUrl: PAGE.url },
+    });
+    expect(state.reviewQuiz).toEqual({ status: "empty", scope: { kind: "page", pageUrl: PAGE.url } });
+  });
+});
+
+describe("Goals tab poll", () => {
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -1579,8 +1672,21 @@ describe("Courses tab poll", () => {
       } as unknown as ExamModeWiring,
       startCoursePoll: () => poll.start(),
     });
-    await handlers.onTab("courses");
+    await handlers.onTab("tracks");
     expect(vi.getTimerCount()).toBe(1);
     poll.stop();
+  });
+});
+
+describe("track detail generate course", () => {
+  it("generating a course from a track leaves the Goals tab with the course generate page", () => {
+    const { state, handlers, draw } = trackPanel({});
+    state.trackScreen = { kind: "detail", trackId: 7 };
+    state.tab = "tracks";
+    handlers.trackDetail?.onGenerateCourse();
+    expect(state.tab).toBe("tracks");
+    expect(state.trackScreen).toBeNull();
+    expect(state.courseGenerate).toBe(true);
+    expect(draw).toHaveBeenCalled();
   });
 });

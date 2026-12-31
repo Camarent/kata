@@ -10,6 +10,7 @@ import { trackHandlers } from "../src/sidepanelTracks";
 import { JOBS_LINE_TEXT } from "../src/ui/panel/jobsLine";
 import { SCAN_RESULTS_TEXT } from "../src/ui/strings";
 import type { PanelTab } from "../src/types";
+import { fakeDailyApi } from "./helpers/dailyApiFake";
 import type { TrackTreeInput } from "../src/trackTree";
 
 const session = { baseUrl: "http://localhost:8000", token: "t" };
@@ -39,6 +40,7 @@ const CONTROL_SELECTOR = "button, wa-button, wa-tab";
 function handlers(overrides: Partial<PanelHandlers> = {}): PanelHandlers {
   return {
     onTab: vi.fn(),
+    dailyApi: fakeDailyApi(),
     onSignIn: vi.fn(),
     onDisconnect: vi.fn(),
     onChangeServer: vi.fn(),
@@ -64,7 +66,6 @@ function handlers(overrides: Partial<PanelHandlers> = {}): PanelHandlers {
 /** The panel tabs the jobs line must reach from every one of them. */
 const TABS: readonly PanelTab[] = [
   "scan",
-  "courses",
   "tracks",
   "review",
   "settings",
@@ -195,7 +196,8 @@ describe("background jobs line", () => {
     const state: PanelState = {
       session,
       status: { kind: "idle" },
-      tab: "courses",
+      // Library tab, not Goals: the jobs line shows only off the job's tab, and this source-add screen sits on Goals.
+      tab: "review",
       trackScreen: { kind: "source-add", trackId: 7 },
     };
     const track = trackHandlers({
@@ -220,7 +222,8 @@ describe("background jobs line", () => {
     const state: PanelState = {
       session,
       status: { kind: "idle" },
-      tab: "courses",
+      // Library tab, not Goals: the jobs line shows only off the job's tab, and this source-add screen sits on Goals.
+      tab: "review",
       trackScreen: { kind: "source-add", trackId: 7 },
       trackGoalIds: { 7: 3 },
     };
@@ -254,7 +257,8 @@ describe("background jobs line", () => {
     const state: PanelState = {
       session,
       status: { kind: "idle" },
-      tab: "courses",
+      // Library tab, not Goals: the jobs line shows only off the job's tab, and this source-add screen sits on Goals.
+      tab: "review",
       trackScreen: { kind: "source-add", trackId: 7 },
       trackGoalIds: { 7: 3 },
     };
@@ -293,7 +297,8 @@ describe("background jobs line", () => {
     const state: PanelState = {
       session,
       status: { kind: "idle" },
-      tab: "courses",
+      // Library tab, not Goals: the jobs line shows only off the job's tab, and this source-add screen sits on Goals.
+      tab: "review",
       trackScreen: { kind: "source-add", trackId: 7 },
       trackGoalIds: { 7: 3 },
     };

@@ -1,6 +1,6 @@
 [project]
 name = "kata"
-version = "0.6.25"
+version = "0.6.26"
 requires-python = ">=3.11"
 license = "MIT"
 # stdlib only: tomllib ships with Python 3.11+, so no tomli dependency.
@@ -52,6 +52,10 @@ markers = [
     "firefox: a browser case that runs in Firefox, set by tests/browser/conftest.py",
     "chrome: a browser case that runs in Chrome, set by tests/browser/conftest.py",
 ]
+
+[tool.coverage.run]
+# The Python 3.14 default core (sysmon) roughly doubled the pytest job's memory, over the run memory limit.
+core = "ctrace"
 
 [tool.vulture]
 # FastAPI calls route handlers by decorator, so nothing in code calls them.

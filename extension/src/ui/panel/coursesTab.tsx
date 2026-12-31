@@ -40,8 +40,8 @@ async function openCourse(
   }
 }
 
-/** Props of the courses tab: the courses in any build state and the state of the core connection. */
-interface CoursesTabProps {
+/** Props of the courses sections: the courses in any build state and the state of the core connection. */
+export interface CoursesTabProps {
   courses: Pick<CourseLink, "id" | "title" | "version" | "state" | "error" | "created_at">[];
   /** True when the courses could not be loaded; shows the could-not-load text instead of the list. */
   loadFailed: boolean;
@@ -108,8 +108,8 @@ function ListsSection(props: CoursesTabProps): JSX.Element {
 
 type CoursesTabViewProps = CoursesTabProps & { readonly handlers: PanelHandlers };
 
-/** Courses tab markup: Generate course and New list, the notices, one wa-card per course, then the Lists section. */
-function CoursesTab(props: CoursesTabViewProps): JSX.Element {
+/** Courses part markup: heading, Generate course (and New list when withNewList), the notices, one wa-card per course. */
+function CoursesBody(props: CoursesTabViewProps & { readonly withNewList: boolean }): JSX.Element {
   const [error, setError] = useState("");
   const order = props.order ?? "direct";
   const { handlers } = props;
@@ -160,15 +160,13 @@ function CoursesTab(props: CoursesTabViewProps): JSX.Element {
     );
   }
   return (
-    <section class="courses-tab">
+    <>
       <h2>{COURSES}</h2>
       <div class="row">
         <button type="button" class="btn primary" disabled={props.serverDown} onClick={() => props.onGenerate()}>
           {GENERATE}
         </button>
-        <button type="button" class="btn" onClick={() => props.onNewList?.()}>
-          {NEW_LIST}
-        </button>
+        {props.withNewList ? <NewListButton onNewList={props.onNewList} /> : null}
       </div>
       {props.serverDown && <p class="notice">{SERVER_DOWN}</p>}
       {waitEnded ? (
@@ -180,18 +178,46 @@ function CoursesTab(props: CoursesTabViewProps): JSX.Element {
         </p>
       ) : null}
       {body}
+    </>
+  );
+}
+
+/** New list button: opens the New list screen. */
+function NewListButton(props: { readonly onNewList?: () => void }): JSX.Element {
+  return (
+    <button type="button" class="btn" onClick={() => props.onNewList?.()}>
+      {NEW_LIST}
+    </button>
+  );
+}
+
+/** Goals part markup: the courses section with Generate course; no New list button and no Lists section. */
+function GoalsTab(props: CoursesTabViewProps): JSX.Element {
+  return (
+    <section class="courses-tab">
+      <CoursesBody {...props} withNewList={false} />
+    </section>
+  );
+}
+
+/** Library part markup: the New list button, then the Lists section. */
+function LibraryTab(props: CoursesTabViewProps): JSX.Element {
+  return (
+    <section class="lists-tab">
+      <div class="row">
+        <NewListButton onNewList={props.onNewList} />
+      </div>
       <ListsSection {...props} />
     </section>
   );
 }
 
-/**
- * Courses tab: every course with its build state; queued and running courses have no open button, ready and failed ones
- * have Open course (handlers.onOpenCoursePreview), and the top row with
- * Generate course and New list (props.onNewList). Below them the Lists section lists the named
- * lists as drafts, each named by its open button (props.onOpenList). Delete is on the course preview.
- * With no courses the tab shows the empty text; with a failed load it shows the could-not-load text.
- */
-export function renderCoursesTab(handlers: PanelHandlers, props: CoursesTabProps): HTMLElement {
-  return mountPreactRoot(CoursesTab,{ ...props, handlers });
+/** Goals part alone: the courses section with Generate course, no New list button and no Lists section. */
+export function renderGoalsCoursesTab(handlers: PanelHandlers, props: CoursesTabProps): HTMLElement {
+  return mountPreactRoot(GoalsTab, { ...props, handlers });
+}
+
+/** Library part alone: the New list button and the Lists section. */
+export function renderLibraryListsTab(handlers: PanelHandlers, props: CoursesTabProps): HTMLElement {
+  return mountPreactRoot(LibraryTab, { ...props, handlers });
 }

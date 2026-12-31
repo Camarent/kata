@@ -7,7 +7,8 @@ import { userMessage } from "./userMessage";
 /** Menu order: New, Learning, Known. */
 export const STATE_ORDER: readonly ReviewState[] = ["new", "learning", "known"];
 
-const STATE_LABEL: Record<ReviewState, string> = { new: "New", learning: "Learning", known: "Known" };
+/** The state names New, Learning and Known, as the menu and the graph rows show them. */
+export const STATE_LABEL: Record<ReviewState, string> = { new: "New", learning: "Learning", known: "Known" };
 
 /** Icon paths per state (24 px grid, stroked); the button shows the icon only, the name is in title and aria-label. */
 const STATE_ICON_PATH: Record<ReviewState, string> = {

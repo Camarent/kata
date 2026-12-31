@@ -5,6 +5,7 @@ import type { MatchQuestion, MergeReason } from "../src/coreClientTypes";
 import type { PanelState } from "../src/sidepanelState";
 import { renderScanTab } from "../src/sidepanelViews";
 import type { PanelHandlers } from "../src/types";
+import { fakeDailyApi } from "./helpers/dailyApiFake";
 import { mountPreact } from "../src/ui/jsx/mount";
 import { MergeReasonRow } from "../src/ui/panel/matchQuestion";
 import { TEXT_MATCH } from "../src/ui/strings";
@@ -81,6 +82,7 @@ describe("merge detail", () => {
 function tabHandlers(overrides: Partial<PanelHandlers>): PanelHandlers {
   return {
     onTab: vi.fn(),
+    dailyApi: fakeDailyApi(),
     onSignIn: vi.fn(),
     onDisconnect: vi.fn(),
     onChangeServer: vi.fn(),

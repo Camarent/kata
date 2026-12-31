@@ -38,6 +38,8 @@ function rowsClient() {
   return {
     graphPage: vi.fn(async (_pageKey: string) => GRAPH_PAGE),
     graphTopics: vi.fn(async () => [] as GraphTopicOut[]),
+    listConceptMarks: vi.fn(async () => []),
+    getPageMarks: vi.fn(async () => null),
   };
 }
 

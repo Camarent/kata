@@ -3,8 +3,12 @@
  * draws one screen from its props and its actions (ctx); the props and ctx types come from the
  * render function itself, so a render signature change reaches this file at compile time.
  */
-import type { ReviewHandlers } from "../../types";
+import type { PanelHandlers, PanelTab, ReviewHandlers } from "../../types";
+import type { PanelState } from "../../sidepanelState";
 import { keptElement } from "../jsx/keptHosts";
+import { mountPreact } from "../jsx/mount";
+import { renderScanTab } from "../../sidepanelViews";
+import { TodayTab, type TodaySuggestion } from "./todayTab";
 import { renderReview, type ReviewScreenProps } from "./review";
 import { renderConnectionDetail } from "./connection";
 import { renderSignIn, renderSignedOut } from "./signin";
@@ -13,7 +17,6 @@ import { renderSummaryPanel } from "./summaryPanel";
 import { renderCourseDetail, renderCourseRegenerate } from "./courseDetail";
 import { renderCourseGenerate } from "./courseGenerate";
 import { renderCoursePage } from "./coursePage";
-import { renderCoursesTab } from "./coursesTab";
 import { renderExamEntry } from "./examEntry";
 import { renderExamProposals } from "./examProposals";
 import {
@@ -63,7 +66,11 @@ interface ScreenArgs {
   "offline-queue": { props: Arg<typeof renderOfflineQueue, 0>; ctx: Arg<typeof renderOfflineQueue, 1> };
   "summary-panel": { props: Arg<typeof renderSummaryPanel, 0>; ctx: undefined };
   review: { props: ReviewScreenProps; ctx: ReviewHandlers };
-  "courses-tab": { props: Arg<typeof renderCoursesTab, 1>; ctx: Arg<typeof renderCoursesTab, 0> };
+  today: {
+    props: { suggestion: TodaySuggestion | null; error?: string };
+    ctx: { onOpen: (tab: PanelTab) => void | Promise<void>; onStartDaily?: () => void | Promise<void> };
+  };
+  "scan-tab": { props: PanelState; ctx: PanelHandlers };
   "list-detail": { props: Arg<typeof renderListDetail, 0>; ctx: Arg<typeof renderListDetail, 1> };
   "list-edit": { props: Arg<typeof renderListEdit, 0>; ctx: Arg<typeof renderListEdit, 1> };
   "list-delete": { props: Arg<typeof renderListDelete, 0>; ctx: Arg<typeof renderListDelete, 1> };
@@ -119,7 +126,14 @@ export const SCREENS: InventoryRegistry = {
     renderReview(root, props.rows, handlers, props.sort, props.serverDown ?? false);
     return root;
   },
-  "courses-tab": (props, handlers) => renderCoursesTab(handlers, props),
+  today: (props, handlers) =>
+    mountPreact(TodayTab, {
+      suggestion: props.suggestion,
+      error: props.error,
+      onOpen: handlers.onOpen,
+      onStartDaily: handlers.onStartDaily,
+    }),
+  "scan-tab": (props, handlers) => renderScanTab(props, handlers),
   "list-detail": (props, actions) => renderListDetail(props, actions),
   "list-edit": (props, actions) => renderListEdit(props, actions),
   "list-delete": (props, actions) => renderListDelete(props, actions),

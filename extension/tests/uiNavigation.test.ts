@@ -63,7 +63,7 @@ function mapLabels(section: string): string[] {
     .trim()
     .replace(/\.$/, "");
   return body
-    .replace(/\s*\(with ([^)]*)\)/g, ", $1")
+    .replace(/\s*\((?:with )?([^)]*)\)/g, ", $1")
     .split(/,| and /)
     .map((label) => label.trim())
     .filter((label) => label !== "");
@@ -76,9 +76,13 @@ function mapLabels(section: string): string[] {
 const MAPPED_SCREENS: ReadonlyArray<
   readonly [string, string, InventoryScreenId]
 > = [
-  ["Review tree", "Panel screens", "review"],
-  ["Courses", "Panel screens", "courses-tab"],
-  ["Lists", "Panel screens", "list-detail"],
+  ["Today", "Panel screens", "today"],
+  ["This page", "Panel screens", "scan-tab"],
+  ["Goals", "Panel screens", "tracks-tab"],
+  ["courses", "Panel screens", "tracks-tab"],
+  ["Library", "Panel screens", "review"],
+  ["lists", "Panel screens", "list-detail"],
+  ["concept tree", "Panel screens", "review"],
   ["Course preview", "Panel screens", "course-page"],
   ["Generate course", "Panel screens", "course-generate"],
   ["Track progress", "Panel screens", "track-detail"],
@@ -96,15 +100,20 @@ const MAPPED_SCREENS: ReadonlyArray<
  * until its opener exists; the test below fails when an entry gets an opener, so the list stays exact.
  * Every mapped screen is mounted now, so the set is empty.
  */
-const NOT_MOUNTED: ReadonlySet<InventoryScreenId> = new Set<InventoryScreenId>([]);
+const NOT_MOUNTED: ReadonlySet<InventoryScreenId> = new Set<InventoryScreenId>(
+  [],
+);
 
 /**
- * The PanelHandlers key that opens each mounted screen. Typed as keyof PanelHandlers, so a key
- * removed from PanelHandlers fails to compile here.
+ * The PanelHandlers key that opens each mounted screen. This file is @ts-nocheck, so the type
+ * annotation is not checked at compile time. A key removed from PanelHandlers is caught at run time
+ * by the "opens every mounted screen" test below, which checks each opener against the handler keys.
  */
 const OPENER: Partial<Record<InventoryScreenId, keyof PanelHandlers>> = {
+  today: "onTab",
+  "scan-tab": "onTab",
+  "tracks-tab": "onTab",
   review: "onReview",
-  "courses-tab": "onTab",
   "list-detail": "onOpenList",
   "course-page": "onOpenCourse",
   "course-generate": "onOpenGenerate",
@@ -131,7 +140,8 @@ describe("navigation map", () => {
     for (const section of ["Panel screens", "Settings pages"]) {
       for (const label of mapLabels(section)) {
         const row = MAPPED_SCREENS.find(
-          ([rowLabel, rowSection]) => rowLabel === label && rowSection === section,
+          ([rowLabel, rowSection]) =>
+            rowLabel === label && rowSection === section,
         );
         expect(row, `${section}: ${label}`).toBeDefined();
         expect(Object.keys(SCREENS), label).toContain(row?.[2]);
@@ -146,7 +156,7 @@ describe("navigation map", () => {
   });
 
   it("opens every mounted screen from a PanelHandlers handler", () => {
-    // The keys come from the handlers buildPanelHandlers returns, so a removed key fails here, not only in tsc.
+    // The keys come from the handlers buildPanelHandlers returns, so a removed key fails here at run time.
     const keys = Object.keys(wire(baseState()).handlers);
     for (const [label, , id] of MAPPED_SCREENS) {
       if (NOT_MOUNTED.has(id)) continue;
@@ -169,8 +179,13 @@ const session = { baseUrl: "http://localhost:8000", token: "t" };
  * Real handlers from buildPanelHandlers over `state`. The fakes only satisfy its deps; the sub-screen
  * tests below never reach the backend. Clicking a Back control then changes `state` through production code.
  */
-function wire(state: PanelState): { api: PanelChromeLike; handlers: PanelHandlers } {
-  const api = { runtime: { sendMessage: vi.fn() } } as unknown as PanelChromeLike;
+function wire(state: PanelState): {
+  api: PanelChromeLike;
+  handlers: PanelHandlers;
+} {
+  const api = {
+    runtime: { sendMessage: vi.fn() },
+  } as unknown as PanelChromeLike;
   const handlers = buildPanelHandlers({
     api,
     state,
@@ -359,10 +374,10 @@ describe("sub-screens have a way back", () => {
     }
   });
 
-  it("returns to the Courses list from the course page", () => {
+  it("returns to the Goals list from the course page", () => {
     const state: PanelState = {
       ...baseState(),
-      tab: "courses",
+      tab: "tracks",
       coursePage: { title: "Algebra", version: 2 },
     };
     const { handlers } = wire(state);
@@ -370,8 +385,12 @@ describe("sub-screens have a way back", () => {
     expect(state.coursePage).toBeNull();
   });
 
-  it("returns to the Courses tab from the generate-course screen", () => {
-    const state: PanelState = { ...baseState(), tab: "courses", courseGenerate: true };
+  it("returns to the Goals tab from the generate-course screen", () => {
+    const state: PanelState = {
+      ...baseState(),
+      tab: "tracks",
+      courseGenerate: true,
+    };
     const { handlers } = wire(state);
     clickBack(state, handlers, '.course-generate button[type="button"]');
     expect(state.courseGenerate).toBe(false);
@@ -400,10 +419,10 @@ describe("sub-screens have a way back", () => {
     expect(api.runtime.sendMessage).not.toHaveBeenCalled();
   });
 
-  it("returns to the Courses tab from the list detail the panel mounts", () => {
+  it("returns to the Library tab from the list detail the panel mounts", () => {
     const state: PanelState = {
       ...baseState(),
-      tab: "courses",
+      tab: "review",
       listScreen: { name: "Week 1" },
     };
     const { handlers } = wire(state);

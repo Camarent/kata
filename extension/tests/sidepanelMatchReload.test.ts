@@ -6,6 +6,7 @@ import { buildMatchHandlers } from "../src/sidepanelMatch";
 import type { PanelState } from "../src/sidepanelState";
 import { renderScanTab } from "../src/sidepanelViews";
 import type { PanelHandlers } from "../src/types";
+import { fakeDailyApi } from "./helpers/dailyApiFake";
 import type { StorageArea } from "../src/tokenStore";
 import { fakeCoreFetch } from "./helpers/coreMocks";
 
@@ -286,6 +287,7 @@ describe("match rows on reopen", () => {
 function scanTabHandlers(): PanelHandlers {
   return {
     onTab: vi.fn(),
+    dailyApi: fakeDailyApi(),
     onSignIn: vi.fn(),
     onDisconnect: vi.fn(),
     onChangeServer: vi.fn(),

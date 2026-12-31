@@ -101,7 +101,7 @@ describe("panel server link probe", () => {
   const scan = (): HTMLButtonElement | null =>
     root.querySelector<HTMLButtonElement>("button.scan-page");
   const indicator = (): string | undefined =>
-    root.querySelector(".connind")?.textContent ?? undefined;
+    root.querySelector(".connind")?.getAttribute("aria-label") ?? undefined;
   const clickTab = async (name: string): Promise<void> => {
     root.querySelector(`.tab-${name}`)!.dispatchEvent(new MouseEvent("click"));
     await vi.advanceTimersByTimeAsync(0);
@@ -126,7 +126,7 @@ describe("panel server link probe", () => {
     expect(root.querySelector<HTMLButtonElement>("button.quiz")?.disabled).toBe(
       true,
     );
-    await clickTab("courses");
+    await clickTab("tracks");
     const generate = [
       ...root.querySelectorAll<HTMLButtonElement>("section.courses-tab button"),
     ].find((b) => b.textContent === TEXT_COURSES_TAB[8]);

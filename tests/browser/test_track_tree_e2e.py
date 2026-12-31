@@ -1,6 +1,6 @@
 """End-to-end browser proof against the built panel: a list shows its items, and a pasted source shows its tree.
 
-The list part opens a named list from the Courses tab and reads its concepts through the list items route
+The list part opens a named list from the Library tab and reads its concepts through the list items route
 (GET /v1/lists/{id}/items). The track part pastes a source into a track with a goal: the stub core queues the
 source read and answers its job from a fake model reply, so the confirm screen shows the area, topic and concept
 tree. Add to track sends the pasted text with the concept ids; a failed read shows its reason and blocks Add to
@@ -39,8 +39,8 @@ SOURCES_PATH = f"/v1/tracks/{TRACK_ID}/goals/{GOAL_ID}/sources"
 SOURCE_POST = f"POST {SOURCES_PATH}"
 SOURCE_TEXT = "hello world"
 
-TAB_COURSES = "nav.tabs wa-tab.tab-courses"
-COURSES_SECTION = "section.courses-tab"
+TAB_LIBRARY = "nav.tabs wa-tab.tab-review"
+LIBRARY_SECTION = "section.lists-tab"
 LIST_OPEN_BUTTON = "section.lists-section ul.lists-list button.btn"
 LIST_DETAIL = "section.list-detail"
 LIST_CONCEPT = "section.list-detail ul.concepts li.concept span.label"
@@ -145,12 +145,15 @@ def test_list_shows_its_items(browser_name: str, color_scheme: str, driver: Any)
         "/v1/health/deep": {"status": "ok", "checks": {}},
         LISTS_PATH: STUB_LISTS,
         LIST_ITEMS_PATH: STUB_LIST_ITEMS,
+        # The Library tab's load starts with GET /concepts/marks; a 404 there fails the whole review load and the tab never switches.
+        "/concepts/marks": [],
+        "/v1/review/concepts": [],
     }
     with signed_in_panel(driver, browser_name, color_scheme, routes) as (_, wait, received):
         driver.get(panel_url(browser_name))
         wait.until(lambda d: d.execute_script(_present("nav.tabs")))
-        _click(driver, TAB_COURSES)
-        wait.until(lambda d: d.execute_script(_present(COURSES_SECTION)))
+        _click(driver, TAB_LIBRARY)
+        wait.until(lambda d: d.execute_script(_present(LIBRARY_SECTION)))
         _click(driver, LIST_OPEN_BUTTON)
         wait.until(lambda d: d.execute_script(_present(LIST_DETAIL)))
         wait.until(

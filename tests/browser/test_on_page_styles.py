@@ -24,6 +24,7 @@ from browser.panel_page import (
     deep_click_collapsed_icon,
     deep_exists,
     deep_find,
+    open_header_menu,
     open_panel,
     panel_url,
 )
@@ -279,6 +280,7 @@ def _reach_exam_unreadable(ctx: Ctx) -> None:
     """Turn exam mode on from the panel, then open the page whose answers the reader cannot read."""
     ctx.driver.get(panel_url(ctx.browser_name))
     ctx.wait.until(lambda d: d.execute_script(EXISTS_SCRIPT, SWITCH_SELECTOR))
+    open_header_menu(ctx.driver)
     is_on = ctx.driver.execute_script(
         "const s = document.querySelector(arguments[0]); return s.checked === true || s.hasAttribute('checked');",
         SWITCH_SELECTOR,
@@ -351,8 +353,10 @@ def test_on_page_surface_has_background(
         background = WebDriverWait(
             driver, WAIT_SECONDS, ignored_exceptions=[StaleElementReferenceException]
         ).until(
-            lambda d: (element := deep_find(d, selector)) is not None
-            and d.execute_script(BACKGROUND_SCRIPT, element),
+            lambda d: (
+                (element := deep_find(d, selector)) is not None
+                and d.execute_script(BACKGROUND_SCRIPT, element)
+            ),
             f"{surface} is not on the page after its steps: {selector}",
         )
         assert background not in TRANSPARENT_BACKGROUNDS, (

@@ -6,14 +6,16 @@ import { isFocusOn } from "./ui/card/focus";
 import { renderJobsLine } from "./ui/panel/jobsLine";
 import { routeScreen } from "./ui/panel/router";
 import { TabBar } from "./ui/panel/TabBar";
+import { todaySuggestion } from "./ui/panel/todayTab";
+import { CardDaily } from "./ui/card/cardDaily";
 import { mountPreact } from "./ui/jsx/mount";
 import { drawInScope, syncChildren } from "./ui/jsx/keptHosts";
-import { EXAM_MODE_TEXT } from "./ui/strings";
+import { EXAM_MODE_TEXT, REVIEW_TEXT } from "./ui/strings";
 import type { PanelHandlers, PanelTab } from "./types";
 import type { PanelState } from "./sidepanelState";
-import { renderCoursesView } from "./sidepanelCoursesView";
+import { renderGoalsCourses, renderLibraryLists } from "./sidepanelCoursesView";
 import { renderReviewQuiz } from "./sidepanelReviewView";
-import { renderScanTab } from "./sidepanelViews";
+import { examLocked } from "./sidepanelExamMode";
 import { statusText } from "./ui/panel/statusText";
 import { isExamModeError, renderSettingsView } from "./sidepanelSettingsView";
 import { renderTracksView } from "./trackViews";
@@ -79,6 +81,7 @@ function screenKey(state: PanelState): string {
     state.listScreen?.name ?? null,
     state.coursePage != null,
     state.queue != null,
+    state.todaySession === true,
   ]);
 }
 
@@ -121,34 +124,51 @@ function drawPanel(state: PanelState, handlers: PanelHandlers): HTMLElement[] {
   const examToggle = !examScoped || onExamModeToggle === undefined ? undefined : { on: state.examMode === true, onToggle: onExamModeToggle };
   const onSettingsHome = tab === "settings" && state.settingsPage == null;
   const monthUse = state.monthUse == null ? undefined : monthUseOf(state.monthUse);
-  out.push(renderConnection(state.link, () => void handlers.onTab("settings"), focusToggle, examToggle, onSettingsHome, monthUse));
+  state.headerMenu ??= { open: false };
+  out.push(renderConnection(state.link, () => void handlers.onTab("settings"), focusToggle, examToggle, onSettingsHome, monthUse, state.headerMenu));
   if (state.link !== undefined) out.push(routeScreen("conn-detail", state.link, handlers));
   drawExamControls(out, state, handlers.onOpenExamImport, examScoped);
   out.push(mountPreact(TabBar, { current: tab, onTab: handlers.onTab }));
   // The jobs line sits under the tab bar on every other tab, so a running job stays visible and reachable.
   const jobs = renderJobsLine(state, handlers, tab);
   if (jobs !== null) out.push(jobs);
-  if (tab === "review") {
-    const serverDown = state.link?.serverUp === false;
-    if (state.reviewQuiz != null && handlers.quizRun !== undefined) {
-      out.push(renderReviewQuiz(state.reviewQuiz, handlers.quizRun));
-    } else {
-      out.push(
-        routeScreen(
-          "review",
-          { rows: state.review ?? [], sort: state.reviewSort ?? DEFAULT_REVIEW_SORT, serverDown },
-          { onSet: handlers.onSetConcept, onSort: handlers.onReviewSort, onQuiz: handlers.onReviewQuiz },
-        ),
-      );
-    }
-  } else if (tab === "courses") {
-    out.push(renderCoursesView(state, handlers));
-  } else if (tab === "tracks") {
-    out.push(renderTracksView(state, handlers));
-  } else if (tab === "settings") {
-    out.push(renderSettingsView(state, handlers));
-  } else {
-    out.push(renderScanTab(state, handlers));
+  if (tab === "today" && state.todaySession === true) {
+    // The daily session replaces the suggestion; its kept host keeps the typed answer across redraws.
+    out.push(mountPreact(CardDaily, { api: handlers.dailyApi, onBack: () => void handlers.onEndDaily?.() }));
+  } else if (tab === "today") {
+    out.push(routeScreen("today", { suggestion: todaySuggestion(state), error: state.today?.dailyError }, { onOpen: handlers.onTab, onStartDaily: handlers.onStartDaily }));
   }
+  else if (tab === "review") out.push(...renderLibraryTab(state, handlers));
+  else if (tab === "tracks") out.push(...renderGoalsTab(state, handlers));
+  else if (tab === "settings") out.push(renderSettingsView(state, handlers));
+  else out.push(routeScreen("scan-tab", state, handlers));
   return out;
+}
+
+/** Goals tab: an open track screen replaces the tracks list and the courses section; an open course screen replaces both too. */
+function renderGoalsTab(state: PanelState, handlers: PanelHandlers): HTMLElement[] {
+  if (state.trackScreen != null) return [renderTracksView(state, handlers)];
+  const courses = renderGoalsCourses(state, handlers);
+  if (courses.subScreenOpen) return [courses.element];
+  return [renderTracksView(state, handlers), courses.element];
+}
+
+/** Library tab: an open list screen replaces the lists and the concept tree; the tree shows its quiz run, or its load-failed line. */
+function renderLibraryTab(state: PanelState, handlers: PanelHandlers): HTMLElement[] {
+  const lists = renderLibraryLists(state, handlers);
+  if (lists.subScreenOpen) return [lists.element];
+  return [lists.element, ...conceptTreeNodes(state, handlers)];
+}
+
+/** The concept tree of the Library tab: its quiz run when one is open, else the tree; a failed load adds its line above. */
+function conceptTreeNodes(state: PanelState, handlers: PanelHandlers): HTMLElement[] {
+  if (!examLocked(state) && state.reviewQuiz != null && handlers.quizRun !== undefined) {
+    return [renderReviewQuiz(state.reviewQuiz, handlers.quizRun)];
+  }
+  const tree = routeScreen(
+    "review",
+    { rows: state.review ?? [], sort: state.reviewSort ?? DEFAULT_REVIEW_SORT, serverDown: state.link?.serverUp === false },
+    { onSet: handlers.onSetConcept, onSort: handlers.onReviewSort, onQuiz: handlers.onReviewQuiz },
+  );
+  return state.reviewFailed === true ? [el("p", REVIEW_TEXT.loadFailed, "status"), tree] : [tree];
 }

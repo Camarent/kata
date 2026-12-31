@@ -22,7 +22,7 @@ NARROW_WIDTH = 390
 DESKTOP_WIDTH = 1280
 VIEWPORT_HEIGHT = 844
 ACTIVE_TAB_SELECTOR = "nav.tabs wa-tab[aria-current]"
-TAB_CLASSES = ("tab-scan", "tab-courses", "tab-tracks")
+TAB_CLASSES = ("tab-scan", "tab-tracks", "tab-review")
 SCAN_HEADER_TEXTS = ("Scan results", "Scanning", "Open")
 # Elements above the tab bar whose own text is one of the scan header texts. The tab bar itself is excluded.
 SCAN_HEADER_SCRIPT = """

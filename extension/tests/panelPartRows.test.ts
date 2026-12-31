@@ -76,6 +76,8 @@ function rowsClient(
     cancelJob: vi.fn(async () => undefined),
     graphPage: vi.fn(graphPageImpl ?? (async (_pageKey: string) => GRAPH_PAGE)),
     graphTopics: vi.fn(async () => GRAPH_TOPICS as GraphTopicOut[]),
+    listConceptMarks: vi.fn(async () => []),
+    getPageMarks: vi.fn(async () => null),
   };
 }
 
@@ -187,7 +189,7 @@ describe("C1: a panel scan reloads the stored rows after each done chunk through
       draw: () => {},
       graph: {
         client: () =>
-          client as unknown as Pick<CoreClient, "graphPage" | "graphTopics">,
+          client as unknown as Pick<CoreClient, "graphPage" | "graphTopics" | "listConceptMarks" | "getPageMarks">,
       },
     });
     const running = scan.onScan();
@@ -242,7 +244,7 @@ describe("C1: a panel scan reloads the stored rows after each done chunk through
       draw: () => {},
       graph: {
         client: () =>
-          client as unknown as Pick<CoreClient, "graphPage" | "graphTopics">,
+          client as unknown as Pick<CoreClient, "graphPage" | "graphTopics" | "listConceptMarks" | "getPageMarks">,
       },
     });
     void scan.onScan();
@@ -277,7 +279,7 @@ describe("C2: a card-started scan reloads the stored rows after each done chunk"
       draw: () => {},
       graph: {
         client: () =>
-          client as unknown as Pick<CoreClient, "graphPage" | "graphTopics">,
+          client as unknown as Pick<CoreClient, "graphPage" | "graphTopics" | "listConceptMarks" | "getPageMarks">,
       },
     });
     progress(scan, state, {
@@ -316,7 +318,7 @@ describe("C3: a rescan on page change reloads the stored rows after each done ch
       draw: () => {},
       graph: {
         client: () =>
-          client as unknown as Pick<CoreClient, "graphPage" | "graphTopics">,
+          client as unknown as Pick<CoreClient, "graphPage" | "graphTopics" | "listConceptMarks" | "getPageMarks">,
       },
     });
     progress(scan, state, {
@@ -381,7 +383,7 @@ describe("C4: the strip and the jobs line read Done only after the last part's r
       draw: () => {},
       graph: {
         client: () =>
-          client as unknown as Pick<CoreClient, "graphPage" | "graphTopics">,
+          client as unknown as Pick<CoreClient, "graphPage" | "graphTopics" | "listConceptMarks" | "getPageMarks">,
       },
     });
     const running = scan.onScan();
@@ -417,7 +419,7 @@ describe("C4: the strip and the jobs line read Done only after the last part's r
         client: () =>
           refusedClient as unknown as Pick<
             CoreClient,
-            "graphPage" | "graphTopics"
+            "graphPage" | "graphTopics" | "listConceptMarks" | "getPageMarks"
           >,
       },
     });
@@ -457,7 +459,7 @@ describe("C4: the strip and the jobs line read Done only after the last part's r
       draw: () => {},
       graph: {
         client: () =>
-          client as unknown as Pick<CoreClient, "graphPage" | "graphTopics">,
+          client as unknown as Pick<CoreClient, "graphPage" | "graphTopics" | "listConceptMarks" | "getPageMarks">,
       },
     });
     const running = scan.onScan();
@@ -496,7 +498,7 @@ describe("C5: a chunk retry reloads the rows; a failed part keeps its Retry", ()
       draw: () => {},
       graph: {
         client: () =>
-          client as unknown as Pick<CoreClient, "graphPage" | "graphTopics">,
+          client as unknown as Pick<CoreClient, "graphPage" | "graphTopics" | "listConceptMarks" | "getPageMarks">,
       },
     });
     await scan.onScan();
@@ -541,7 +543,7 @@ describe("C6: Stop loads what is stored", () => {
       draw: () => {},
       graph: {
         client: () =>
-          client as unknown as Pick<CoreClient, "graphPage" | "graphTopics">,
+          client as unknown as Pick<CoreClient, "graphPage" | "graphTopics" | "listConceptMarks" | "getPageMarks">,
       },
     });
     void scan.onScan();
@@ -569,7 +571,7 @@ describe("C7: a fatal failure keeps one message and one retry button and shows t
       draw: () => {},
       graph: {
         client: () =>
-          client as unknown as Pick<CoreClient, "graphPage" | "graphTopics">,
+          client as unknown as Pick<CoreClient, "graphPage" | "graphTopics" | "listConceptMarks" | "getPageMarks">,
       },
     });
     const running = scan.onScan();
@@ -641,7 +643,7 @@ describe("C9: exam mode loads no rows", () => {
       draw: () => {},
       graph: {
         client: () =>
-          client as unknown as Pick<CoreClient, "graphPage" | "graphTopics">,
+          client as unknown as Pick<CoreClient, "graphPage" | "graphTopics" | "listConceptMarks" | "getPageMarks">,
       },
     });
     progress(scan, state, {
@@ -681,7 +683,7 @@ describe("C10: a late load of an older scan changes nothing", () => {
       draw: () => {},
       graph: {
         client: () =>
-          client as unknown as Pick<CoreClient, "graphPage" | "graphTopics">,
+          client as unknown as Pick<CoreClient, "graphPage" | "graphTopics" | "listConceptMarks" | "getPageMarks">,
       },
     });
     // Scan A's done chunk starts a row load that is held.

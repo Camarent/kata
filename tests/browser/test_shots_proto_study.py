@@ -110,7 +110,7 @@ def _open_quiz_run_loading(driver: Any, wait: Any) -> None:
 
 def _open_course_page(driver: Any, wait: Any) -> None:
     """Courses tab, the course row opens the preview, its Open page button shows the course page."""
-    _click(driver, "nav.tabs wa-tab.tab-courses")
+    _click(driver, "nav.tabs wa-tab.tab-tracks")
     _wait_present(wait, "section.courses-tab li button")
     _click(driver, "section.courses-tab li button")
     _wait_present(wait, "section.course-detail li.course-concept")

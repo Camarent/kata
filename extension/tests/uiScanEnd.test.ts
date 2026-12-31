@@ -87,10 +87,17 @@ describe("scan end outcome", () => {
 });
 
 /** A rows client whose page read and topic tree answer the stored rows. */
-function rowsClient(): { graphPage: Mock; graphTopics: Mock } {
+function rowsClient(): {
+  graphPage: Mock;
+  graphTopics: Mock;
+  listConceptMarks: Mock;
+  getPageMarks: Mock;
+} {
   return {
     graphPage: vi.fn().mockResolvedValue(STORED_GRAPH),
     graphTopics: vi.fn().mockResolvedValue([]),
+    listConceptMarks: vi.fn().mockResolvedValue([]),
+    getPageMarks: vi.fn().mockResolvedValue(null),
   };
 }
 

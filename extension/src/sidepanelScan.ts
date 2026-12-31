@@ -9,7 +9,15 @@ import {
 import type { GraphPageOut, GraphTopicOut } from "./coreClient";
 import { scanEnded, startsScan, type PanelReply, type ScanPageInfo, type ScanProgressMessage } from "./messages";
 import { isScanStatePart } from "./scanStateStore";
-import { createRowLoader, isScanPageInfo, type RowLoadResult, type RowsClient } from "./sidepanelRows";
+import {
+  createRowLoader,
+  isScanPageInfo,
+  keepAcceptedStates,
+  readPageStates,
+  type PageStates,
+  type RowLoadResult,
+  type RowsClient,
+} from "./sidepanelRows";
 import type { PanelHandlers } from "./types";
 import { loadEngineMissing } from "./engineStatus";
 import { clearResolvedFatal, scanFatalOf } from "./scanFatal";
@@ -377,6 +385,7 @@ export function scanHandlers(deps: {
     if (client === null) return;
     const run = ++storedRun;
     const strip = state.stripRun;
+    const statesBefore = state.conceptStates;
     const page = await readScanPage(api);
     const pageKey = page?.pageKey ?? null;
     // Exam mode may have turned on during the read: the stored answers stay hidden.
@@ -399,21 +408,38 @@ export function scanHandlers(deps: {
     if (stored !== null) {
       state.graph = stored.graphPage;
       state.graphTopics = stored.graphTopics;
+      // A failed marks read leaves the states and definitions as they are.
+      if (stored.pageStates !== null) {
+        state.conceptStates = keepAcceptedStates(
+          stored.pageStates.conceptStates,
+          statesBefore,
+          state.conceptStates,
+        );
+        state.definitions = stored.pageStates.definitions;
+      }
     }
     const restored = restoredStrip(state, page?.parts);
     // A late read with nothing to show or to clear must not redraw an open screen.
     if (stored !== null || wasLoading || restored) draw();
   };
 
-  /** The page's stored graph and topic tree, or null when the page has no stored concepts. */
+  /**
+   * The page's stored graph and topic tree, or null when the page has no stored concepts. `pageStates` is
+   * null when the marks read fails: the graph still shows.
+   */
   const readStoredGraph = async (
     client: RowsClient,
     pageKey: string,
-  ): Promise<{ graphPage: GraphPageOut; graphTopics: GraphTopicOut[] } | null> => {
+  ): Promise<{
+    graphPage: GraphPageOut;
+    graphTopics: GraphTopicOut[];
+    pageStates: PageStates | null;
+  } | null> => {
     try {
       const topics = client.graphTopics().catch(() => []);
       const graphPage = await client.graphPage(pageKey);
-      return { graphPage, graphTopics: await topics };
+      const pageStates = await readPageStates(client, pageKey).catch(() => null);
+      return { graphPage, graphTopics: await topics, pageStates };
     } catch {
       // A page with no stored graph answers 404 and reads as no concepts; the empty copy shows.
       return null;
@@ -435,6 +461,8 @@ export function scanHandlers(deps: {
       // The rows of an earlier scan go too: this scan loads its own.
       state.graph = undefined;
       state.graphTopics = undefined;
+      state.conceptStates = undefined;
+      state.definitions = undefined;
       // The left-out lines and fatal failure of an earlier scan go too: this scan's reply sets their own.
       clearScanReadState(state);
       // The loading line of an earlier read goes too.

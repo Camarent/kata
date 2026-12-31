@@ -4,6 +4,7 @@ import { scanHandlers } from "../src/sidepanelScan";
 import type { PanelState } from "../src/sidepanelState";
 import { renderScanTab } from "../src/sidepanelViews";
 import type { PanelHandlers } from "../src/types";
+import { fakeDailyApi } from "./helpers/dailyApiFake";
 import { renderFailureDetails } from "../src/ui/panel/failureDetails";
 import { errorDetailLine, hasFailureCopy } from "../src/ui/failureMessages";
 import { scanFailureCopy } from "../src/ui/panel/statusText";
@@ -67,6 +68,7 @@ function panelState(): PanelState {
 function tabHandlers(): PanelHandlers {
   return {
     onTab: vi.fn(),
+    dailyApi: fakeDailyApi(),
     onSignIn: vi.fn(),
     onDisconnect: vi.fn(),
     onChangeServer: vi.fn(),

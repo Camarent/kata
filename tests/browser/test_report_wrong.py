@@ -23,6 +23,8 @@ CONCEPT_ID = 0
 CONCEPT_NAME = "pan"
 SCAN_BUTTON_SELECTOR = "section.scan-results button.scan-page"
 CONCEPT_ROW_SELECTOR = "section.scan-results li.graph-concept"
+SHOW_BUTTON_SELECTOR = f"{CONCEPT_ROW_SELECTOR} button.graph-toggle"
+MORE_SELECTOR = f"{CONCEPT_ROW_SELECTOR} details.graph-more > summary"
 REPORT_BUTTON_SELECTOR = f"{CONCEPT_ROW_SELECTOR} button.report-wrong-button"
 REPORT_SEND_SELECTOR = f"{CONCEPT_ROW_SELECTOR} button.report-wrong-send"
 REPORT_STATUS_SELECTOR = f"{CONCEPT_ROW_SELECTOR} span.report-wrong-status"
@@ -108,12 +110,22 @@ def test_report_wrong_in_graph_view_sends_the_concept_report(
             driver,
             PANEL_WAIT_SECONDS,
             lambda d: d.execute_script(
-                f"return !!document.querySelector('{REPORT_BUTTON_SELECTOR}')"
+                f"return !!document.querySelector('{SHOW_BUTTON_SELECTOR}')"
             ),
         )
         row = driver.find_element("css selector", CONCEPT_ROW_SELECTOR)
         row_height = driver.execute_script(ROW_HEIGHT_SCRIPT, row)
         assert row_height <= ROW_MAX_HEIGHT_PX, row_height
+        # The report control is under More in the row's details, which open on Show.
+        driver.find_element("css selector", SHOW_BUTTON_SELECTOR).click()
+        wait_until(
+            driver,
+            PANEL_WAIT_SECONDS,
+            lambda d: d.execute_script(
+                f"return !!document.querySelector('{REPORT_BUTTON_SELECTOR}')"
+            ),
+        )
+        driver.find_element("css selector", MORE_SELECTOR).click()
         driver.find_element("css selector", REPORT_BUTTON_SELECTOR).click()
         wait_until(
             driver,

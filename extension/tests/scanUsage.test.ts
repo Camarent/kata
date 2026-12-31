@@ -6,6 +6,7 @@ import { renderScanTab } from "../src/sidepanelViews";
 import { scanUsageText } from "../src/ui/scanStateStrings";
 import type { StorageArea } from "../src/tokenStore";
 import type { PanelHandlers } from "../src/types";
+import { fakeDailyApi } from "./helpers/dailyApiFake";
 
 /** An in-memory storage area: the usage record only needs get, set and remove. */
 function memoryArea(): StorageArea {
@@ -25,6 +26,7 @@ function memoryArea(): StorageArea {
 function tabHandlers(): PanelHandlers {
   return {
     onTab: vi.fn(),
+    dailyApi: fakeDailyApi(),
     onSignIn: vi.fn(),
     onDisconnect: vi.fn(),
     onChangeServer: vi.fn(),

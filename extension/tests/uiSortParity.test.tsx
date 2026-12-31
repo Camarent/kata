@@ -4,8 +4,9 @@ import type { ReviewRow } from "../src/messages";
 import { renderScanTab } from "../src/sidepanelViews";
 import type { PanelState } from "../src/sidepanelState";
 import type { PanelHandlers } from "../src/types";
+import { fakeDailyApi } from "./helpers/dailyApiFake";
 import { renderReview } from "../src/ui/panel/review";
-import { renderCoursesTab } from "../src/ui/panel/coursesTab";
+import { renderCoursesTabParts } from "./helpers/coursesTabParts";
 import { renderTracksTab, type TrackRowView } from "../src/ui/panel/tracksTab";
 import { renderTrackDetail, type TrackDetailView } from "../src/ui/panel/trackDetail";
 import { renderSortControl, type SortKey, type SortOrder } from "../src/ui/sortControl";
@@ -13,6 +14,7 @@ import { renderSortControl, type SortKey, type SortOrder } from "../src/ui/sortC
 function handlers(overrides: Partial<PanelHandlers> = {}): PanelHandlers {
   return {
     onTab: vi.fn(),
+    dailyApi: fakeDailyApi(),
     onSignIn: vi.fn(),
     onDisconnect: vi.fn(),
     onChangeServer: vi.fn(),
@@ -101,7 +103,7 @@ describe("one sort control everywhere, same markup as renderSortControl", () => 
     if (toolbar === null) throw new Error("no .scan-toolbar");
     expect(toolbar.firstElementChild?.classList.contains("scan-page")).toBe(true);
     expect(toolbar.lastElementChild?.classList.contains("sort-row")).toBe(true);
-    expectParity(root, { sort: "relevance", order: "direct", hidden: ["name", "topic", "added", "viewed"] });
+    expectParity(root, { sort: "relevance", order: "direct", hidden: ["added", "viewed"] });
     const orderSelect = root.querySelector<HTMLSelectElement>(".sort-row .sort-order");
     if (orderSelect === null) throw new Error("no sort order select");
     orderSelect.value = "inverse";
@@ -120,7 +122,7 @@ describe("one sort control everywhere, same markup as renderSortControl", () => 
     };
     root.append(renderScanTab(state, handlers()));
     expect(root.querySelector<HTMLSelectElement>(".sort-row .sort-order")?.value).toBe("inverse");
-    expectParity(root, { sort: "relevance", order: "inverse", hidden: ["name", "topic", "added", "viewed"] });
+    expectParity(root, { sort: "relevance", order: "inverse", hidden: ["added", "viewed"] });
   });
 
   it("review tab mounts the same control in the shared sort row", () => {
@@ -133,7 +135,7 @@ describe("one sort control everywhere, same markup as renderSortControl", () => 
   it("courses tab mounts the same control in the shared sort row", () => {
     root = document.createElement("div");
     document.body.append(root);
-    root.append(renderCoursesTab(handlers(), { courses: [{ ...course, state: "ready" }], loadFailed: false, serverDown: false, onGenerate: vi.fn() }));
+    root.append(renderCoursesTabParts(handlers(), { courses: [{ ...course, state: "ready" }], loadFailed: false, serverDown: false, onGenerate: vi.fn() }));
     expectParity(root, { sort: "name", order: "direct", hidden: ["added", "viewed", "relevance"] });
   });
 

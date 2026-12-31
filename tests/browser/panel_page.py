@@ -93,6 +93,23 @@ def wait_for_signed_in_panel(driver: Any, seconds: float = PANEL_WAIT_SECONDS) -
     )
 
 
+# Opens the header menu (Focus mode and exam mode) when it is closed: its items are hidden until then.
+# Module state in the panel keeps the menu open across a redraw, so a second call is a no-op.
+OPEN_HEADER_MENU_JS = """
+const toggle = document.querySelector('.panel-head .header-menu-toggle');
+if (toggle && toggle.getAttribute('aria-expanded') !== 'true') toggle.click();
+return toggle !== null;
+"""
+
+
+def open_header_menu(driver: Any) -> None:
+    """Open the header menu so its Focus mode and exam mode controls are shown; raise if the panel has no menu."""
+    if not driver.execute_script(OPEN_HEADER_MENU_JS):
+        raise AssertionError(
+            "no header menu (.header-menu-toggle) on the panel; Focus or Exam mode is not given"
+        )
+
+
 # Walks the light DOM and every open shadow root, collecting elements that match the CSS selector
 # passed as the first script argument. Runs through the driver's execute_script; no page gets the script.
 _DEEP_COLLECT_JS = """

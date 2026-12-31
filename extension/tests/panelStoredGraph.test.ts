@@ -10,6 +10,7 @@ import type { PanelState } from "../src/sidepanelState";
 import { scanHandlers } from "../src/sidepanelScan";
 import { examModeWiring } from "../src/sidepanelExamMode";
 import { renderScanTab } from "../src/sidepanelViews";
+import { recordConceptState } from "../src/sidepanelMiniQuiz";
 
 const session = { baseUrl: "http://localhost:8000" };
 
@@ -77,7 +78,12 @@ const GRAPH_TOPICS: GraphTopicOut[] = [
 
 type GraphClient = Pick<
   CoreClient,
-  "jobStatus" | "cancelJob" | "graphPage" | "graphTopics"
+  | "jobStatus"
+  | "cancelJob"
+  | "graphPage"
+  | "graphTopics"
+  | "listConceptMarks"
+  | "getPageMarks"
 >;
 
 /** A fake graph client whose calls are recorded; jobStatus answers "done" unless a test replaces it. */
@@ -92,6 +98,8 @@ function graphClient(): GraphClient & {
     })),
     graphPage: vi.fn(async (_pageKey: string) => GRAPH_PAGE),
     graphTopics: vi.fn(async () => GRAPH_TOPICS),
+    listConceptMarks: vi.fn(async () => []),
+    getPageMarks: vi.fn(async () => null),
     cancelJob: vi.fn(),
   };
 }
@@ -179,6 +187,26 @@ describe("panel stored graph", () => {
     expect(drawn[1]).not.toContain(LOADING_LINE);
   });
 
+  it("draws the stored graph on open when the marks read fails", async () => {
+    const state = stateWith();
+    const client = graphClient();
+    client.listConceptMarks = vi.fn(async () => {
+      throw new Error("500");
+    });
+    const scan = scanHandlers({
+      api: apiWith(),
+      state,
+      draw: () => {},
+      graph: { client: () => client },
+    });
+    await scan.loadStoredGraph();
+    expect(state.graph).toEqual(GRAPH_PAGE);
+    expect(state.conceptStates).toBeUndefined();
+    const tab = renderScanTab(state, handlers).textContent ?? "";
+    expect(tab).toContain("Pregel");
+    expect(tab).not.toContain(EMPTY_LINE);
+  });
+
   it("a page with no stored concepts keeps the empty copy", async () => {
     const state = stateWith();
     const client = graphClient();
@@ -229,6 +257,33 @@ describe("panel stored graph", () => {
     release();
     await job;
     expect(state.graphLoading).toBe(false);
+  });
+
+  it("a stored read keeps a concept write accepted while it runs", async () => {
+    const state = stateWith();
+    const client = graphClient();
+    let releaseMarks: () => void = () => {};
+    const marksReleased = new Promise<void>((resolve) => {
+      releaseMarks = resolve;
+    });
+    client.listConceptMarks = vi.fn(async () => {
+      await marksReleased;
+      return [];
+    });
+    const scan = scanHandlers({
+      api: apiWith(),
+      state,
+      draw: () => {},
+      graph: { client: () => client },
+    });
+    const stored = scan.loadStoredGraph();
+    await vi.waitFor(() => {
+      expect(client.listConceptMarks).toHaveBeenCalled();
+    });
+    recordConceptState(state, 7, "known");
+    releaseMarks();
+    await stored;
+    expect(state.conceptStates?.get(7)).toBe("known");
   });
 
   it("a stored read that returns after a newer scan started changes nothing", async () => {

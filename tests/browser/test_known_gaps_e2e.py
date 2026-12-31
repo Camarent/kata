@@ -159,7 +159,7 @@ def test_course_preview(browser_name: str, driver: Any) -> None:
         }
         driver.get(panel_url(browser_name))
         _waiter(wait, driver, "nav.tabs")
-        _click(driver, "nav.tabs wa-tab.tab-courses")
+        _click(driver, "nav.tabs wa-tab.tab-tracks")
         _waiter(wait, driver, "section.courses-tab li button")
         panel_window = driver.current_window_handle
 

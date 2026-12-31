@@ -174,7 +174,7 @@ def test_offline_probe_disables_server_actions_and_shows_the_reason(
         wait_until(driver, PANEL_WAIT_SECONDS, _is_enabled(SCAN_BUTTON_SELECTOR))
         assert driver.execute_script(STATE_SCRIPT, SCAN_REASON_SELECTOR) is None
         # Opening Review and Courses needs the server, so load them now while it is up.
-        _open_tab(driver, "courses")
+        _open_tab(driver, "tracks")
         wait_until(driver, PANEL_WAIT_SECONDS, _is_enabled(GENERATE_BUTTON_SELECTOR))
         _open_tab(driver, "review")
         wait_until(driver, PANEL_WAIT_SECONDS, _is_enabled(QUIZ_BUTTON_SELECTOR))
@@ -189,7 +189,7 @@ def test_offline_probe_disables_server_actions_and_shows_the_reason(
         _open_tab(driver, "review")
         wait_until(driver, PANEL_WAIT_SECONDS, _is_disabled(QUIZ_BUTTON_SELECTOR))
         wait_until(driver, PANEL_WAIT_SECONDS, _has_reason(REVIEW_REASON_SELECTOR))
-        _open_tab(driver, "courses")
+        _open_tab(driver, "tracks")
         wait_until(driver, PANEL_WAIT_SECONDS, _is_disabled(GENERATE_BUTTON_SELECTOR))
         wait_until(driver, PANEL_WAIT_SECONDS, _has_reason(COURSES_REASON_SELECTOR))
 
@@ -216,15 +216,15 @@ def test_courses_sort_control_reorders_the_courses(browser_name: str, driver: An
     routes: dict[str, Any] = {HEALTH_PATH: HEALTH_OK, "/v1/courses": COURSES}
     with stub_core(routes) as base_url:
         _sign_in(driver, browser_name, base_url)
-        _open_tab(driver, "courses")
+        _open_tab(driver, "tracks")
         wait_until(
             driver, PANEL_WAIT_SECONDS, lambda d: len(_course_titles(d)) == len(COURSES["items"])
         )
         assert _course_titles(driver) == ["Alpha", "Zeta"]
         wait_until(driver, PANEL_WAIT_SECONDS, _present(SORT_ORDER_SELECTOR))
-        select_support.Select(driver.find_element("css selector", SORT_ORDER_SELECTOR)).select_by_value(
-            "inverse"
-        )
+        select_support.Select(
+            driver.find_element("css selector", SORT_ORDER_SELECTOR)
+        ).select_by_value("inverse")
         wait_until(driver, PANEL_WAIT_SECONDS, lambda d: _course_titles(d) == ["Zeta", "Alpha"])
 
 

@@ -20,10 +20,13 @@
 #   scripts/dev/check-all.sh --final  the merge jobs plus one browser job per engine selecting the core
 #                                     marker (-m 'browser and firefox and core', -m 'browser and chrome and
 #                                     core'). Same build and browser deps as merge; the core cases add to
-#                                     the smoke, so the final gate runs more of the browser tier than merge.
+#                                     the smoke, so the final gate runs more of the browser tier than merge. The
+#                                     two engine jobs run concurrently with each other, and start only after every
+#                                     merge job passed (memory limit): a red merge job ends the run before them.
 #   merge, final and full: the extension build runs once, and the browser deps install once, before the
 #                                     jobs start. The jobs (pytest, extension tests and js audit, browser
-#                                     tests, editor tests) run concurrently. The browser tests read a
+#                                     tests, editor tests) run concurrently, except the final engine jobs
+#                                     (--final). The browser tests read a
 #                                     private copy of the built extension/dist, so the extension tests'
 #                                     rebuild cannot race them. The script waits for every
 #                                     job and exits 1 with CHECK-ALL FAILED at <job> for the first red one.
@@ -404,10 +407,10 @@ run_final_browser_chrome() {
   if [ "$SHOTS_RUN" = 1 ]; then run_browser_engine chrome 'browser and chrome and (core or shots)'; else run_browser_engine chrome 'browser and chrome and core'; fi
 }
 
-# The merge jobs after the shared build, plus any extra job passed as label=function (final adds
-# its engine jobs this way). The browser tier of merge is the smoke alone, whatever the diff touches.
+# The merge jobs after the shared build. The browser tier of merge is the smoke alone, whatever the
+# diff touches.
 run_merge_jobs() {
-  run_parallel pytest=run_merge_tests extension=run_extension_tests browser_smoke=run_browser_smoke editor=run_editor "$@"
+  run_parallel pytest=run_merge_tests extension=run_extension_tests browser_smoke=run_browser_smoke editor=run_editor
 }
 
 # --browser mode: the firefox job prints its skip line when browsers are missing. Chrome runs
@@ -459,6 +462,12 @@ run_parallel() {
   fi
 }
 
+# The final-gate engine jobs: parallel with each other, and started only after the merge jobs pass.
+# Beside the merge jobs they took the run over its memory limit.
+run_final_engine_jobs() {
+  run_parallel browser_firefox=run_final_browser_firefox browser_chrome=run_final_browser_chrome
+}
+
 run_merge_tests() { run_tests -m 'not e2e and not browser'; }
 run_full_tests() { run_tests -m 'not flaky and not browser'; }
 
@@ -476,7 +485,7 @@ case "$MODE" in
   unit)  run_lint; run_tests -m 'not integration and not e2e and not smoke and not browser' ;;
   py)    start_postgres; run_python ;;
   merge) start_postgres; run_lint; build_extension; prepare_browser; run_merge_jobs ;;
-  final) select_shots; start_postgres; run_lint; build_extension; prepare_browser; run_merge_jobs browser_firefox=run_final_browser_firefox browser_chrome=run_final_browser_chrome ;;
+  final) select_shots; start_postgres; run_lint; build_extension; prepare_browser; run_merge_jobs; run_final_engine_jobs ;;
   ext)   run_extension; run_editor ;;
   editor) run_editor ;;
   browser) select_shots; if scripts/dev/install-browsers.sh --status; then start_postgres; build_extension; prepare_browser; run_browser; else run_browser_firefox; fi ;;

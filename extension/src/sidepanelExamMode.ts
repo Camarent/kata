@@ -16,6 +16,11 @@ import type { ExamModeProposalRow, ProposalEmptyReason } from "./ui/panel/examMo
 import type { ExamModeResultProps } from "./ui/panel/examModeResult";
 import { EXAM_MODE_TEXT } from "./ui/strings";
 
+/** True while exam mode is on or its state read failed: study views (Quiz me runs, the Scan quiz button) stay closed. */
+export function examLocked(state: PanelState): boolean {
+  return state.examMode === true || state.examReadFailed === true;
+}
+
 /** The user's local calendar day as YYYY-MM-DD (not the UTC day). */
 export function localDateIso(now: Date): string {
   const month = String(now.getMonth() + 1).padStart(2, "0");
@@ -188,9 +193,16 @@ export function examModeWiring(deps: ExamModeDeps): ExamModeWiring {
     }
     state.examReadFailed = readFailed;
     // Exam mode on, or the read failed: the page's stored answers go, so a later panel open draws none until a read succeeds.
-    if (state.examMode || readFailed) {
+    if (examLocked(state)) {
       state.graph = null;
       state.graphTopics = null;
+      // An open quiz run (Review, track or page) goes too: it is study content the exam must not show.
+      state.reviewQuiz = null;
+      if (state.trackScreen?.kind === "quiz") {
+        state.trackScreen = { kind: "detail", trackId: state.trackScreen.trackId };
+      }
+      // A daily session in the Today tab ends whichever path locked the exam.
+      state.todaySession = false;
     }
     if (expired && !userEnded) state.status = { kind: "notice", text: EXAM_MODE_TEXT.errorIdle };
   };

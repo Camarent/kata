@@ -1131,18 +1131,13 @@
         "target": "focus-confirm"
       },
       {
-        "label": "Review",
-        "action": "open Review tab",
+        "label": "Library",
+        "action": "open Library tab",
         "target": "review"
       },
       {
-        "label": "Courses",
-        "action": "open Courses tab",
-        "target": "courses-tab"
-      },
-      {
-        "label": "Tracks",
-        "action": "open Tracks tab",
+        "label": "Goals",
+        "action": "open Goals tab",
         "target": "tracks-tab"
       },
       {
@@ -1207,7 +1202,7 @@
       "New (reset)"
     ],
     "text": [
-      "Scan results",
+      "This page",
       "Scan page",
       "Sort by",
       "Name",
@@ -1230,9 +1225,8 @@
       "Quiz this topic",
       "Knowledge summary",
       "Focus mode",
-      "Review",
-      "Courses",
-      "Tracks",
+      "Library",
+      "Goals",
       "Settings",
       "Scan a page to see its concepts.",
       "Scanning...",
@@ -1471,8 +1465,8 @@
   },
   {
     "id": "courses-tab",
-    "surface": "panel tab",
-    "title": "Courses",
+    "surface": "panel view",
+    "title": "Courses and lists sections",
     "journeys": [
       4
     ],

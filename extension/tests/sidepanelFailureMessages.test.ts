@@ -7,6 +7,7 @@ import { renderLocalModel, localModelHandlers } from "../src/sidepanelLocalModel
 import type { PanelState } from "../src/sidepanelState";
 import type { StorageArea } from "../src/tokenStore";
 import type { PanelHandlers } from "../src/types";
+import { reviewHandlers } from "../src/sidepanelReview";
 import { scanHandlers } from "../src/sidepanelScan";
 import { renderScanTab } from "../src/sidepanelViews";
 import { failureMessage } from "../src/ui/failureMessages";
@@ -197,6 +198,43 @@ describe("each failure code has its own copy", () => {
   ])("%s shows its own copy", (code, copy) => {
     expect(failureMessage(code).message).toBe(copy);
     expect(failureMessage(code).message).not.toBe(failureMessage("unknown").message);
+  });
+});
+
+/** Runtime fake whose panel:review replies come from `replies`, one per call in order. */
+function reviewReplies(...replies: unknown[]) {
+  const queue = [...replies];
+  return { runtime: { sendMessage: vi.fn(async () => queue.shift()) } };
+}
+
+describe("review load producer", () => {
+  it("sets reviewFailed and an error status when panel:review is refused", async () => {
+    const state = panelState();
+    state.tab = "scan";
+    state.settingsPage = "connection";
+    state.examScreen = { kind: "entry", failed: false };
+    const handlers = reviewHandlers({ api: reviewReplies({ ok: false, error: "refused" }), state, draw: () => {} });
+    await handlers.onReview();
+    expect(state.reviewFailed).toBe(true);
+    expect(state.status).toEqual({ kind: "error", reason: "failed" });
+    expect(state.tab).toBe("review");
+    expect(state.settingsPage).toBeNull();
+    expect(state.examScreen).toBeNull();
+  });
+
+  it("clears reviewFailed and loads the rows when panel:review then answers ok", async () => {
+    const state = panelState();
+    const rows = [{ id: "r1" }];
+    const handlers = reviewHandlers({
+      api: reviewReplies({ ok: false, error: "refused" }, { ok: true, data: rows }),
+      state,
+      draw: () => {},
+    });
+    await handlers.onReview();
+    expect(state.reviewFailed).toBe(true);
+    await handlers.onReview();
+    expect(state.reviewFailed).toBe(false);
+    expect(state.review).toEqual(rows);
   });
 });
 

@@ -40,12 +40,17 @@ const GRAPH_PAGE: GraphPageOut = {
 
 const GRAPH_TOPICS: GraphTopicOut[] = [];
 
-type GraphClient = Pick<CoreClient, "graphPage" | "graphTopics">;
+type GraphClient = Pick<
+  CoreClient,
+  "graphPage" | "graphTopics" | "listConceptMarks" | "getPageMarks"
+>;
 
 function graphClient(): GraphClient {
   return {
     graphPage: vi.fn(async () => GRAPH_PAGE),
     graphTopics: vi.fn(async () => GRAPH_TOPICS),
+    listConceptMarks: vi.fn(async () => []),
+    getPageMarks: vi.fn(async () => null),
   };
 }
 

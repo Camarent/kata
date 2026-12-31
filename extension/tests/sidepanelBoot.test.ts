@@ -30,6 +30,7 @@ import { MONTH_LIMIT_KEY } from "../src/prices";
 import {
   COURSE_VERSION_LABEL,
   PIN_TEXT,
+  REVIEW_TEXT,
   SCAN_STATUS_COPY,
   TEXT_COURSE_DETAIL,
   TEXT_COURSE_PAGE,
@@ -281,7 +282,7 @@ describe("bootPanel", () => {
     await bootPanel(mountPoint(), api);
     expect(root.querySelector("form.signin")).toBeNull();
     expect(root.querySelector(".empty")?.textContent).toBe(
-      TEXT_SCAN_RESULTS[27],
+      TEXT_SCAN_RESULTS[26],
     );
   });
 
@@ -609,10 +610,9 @@ describe("bootPanel", () => {
   };
 
   describe("tab bar", () => {
-    // Lists is a section of the Courses tab (design note D10); Settings opens from the header, so the bar has four tabs.
+    // Lists is a section of the Library tab (design note D10); Settings opens from the header, so the bar has three tabs.
     it.each([
       ["review", "li.review-row"],
-      ["courses", "section.courses-tab"],
       ["tracks", "section.tracks-tab"],
       ["scan", "section.scan-results"],
     ])(
@@ -661,14 +661,14 @@ describe("bootPanel", () => {
       },
     );
 
-    it("draws the four tabs of the bar in order, with no Settings tab", async () => {
+    it("draws the three tabs of the bar in order, with no Settings tab", async () => {
       const { api } = fakeChrome({ ok: true }, signedIn);
       await bootPanel(mountPoint(), api);
       expect(
         [...root.querySelectorAll("nav.tabs wa-tab")].map((b) =>
           [...b.classList].find((c) => c.startsWith("tab-")),
         ),
-      ).toEqual(["tab-scan", "tab-courses", "tab-tracks", "tab-review"]);
+      ).toEqual(["tab-today", "tab-scan", "tab-tracks", "tab-review"]);
     });
   });
 
@@ -1141,6 +1141,12 @@ describe("bootPanel", () => {
         .mockResolvedValue([
           { id: 1, name: "Systems", concepts: [concept], children: [] },
         ]);
+      const listConceptMarks = vi
+        .spyOn(CoreClient.prototype, "listConceptMarks")
+        .mockResolvedValue([]);
+      const getPageMarks = vi
+        .spyOn(CoreClient.prototype, "getPageMarks")
+        .mockResolvedValue(null);
       try {
         const { api } = fakeChrome({ ok: true }, connected);
         const sendMessage = vi.fn(async (message: PanelMessage) =>
@@ -1163,6 +1169,8 @@ describe("bootPanel", () => {
       } finally {
         graphPage.mockRestore();
         graphTopics.mockRestore();
+        listConceptMarks.mockRestore();
+        getPageMarks.mockRestore();
       }
     });
 
@@ -1412,17 +1420,16 @@ describe("bootPanel", () => {
     expect(root.querySelector("button.scan-page")).toBeNull();
   });
 
-  it("a refused review sets the error status and stays on the scan tab", async () => {
+  it("a refused review shows the load-failed line on the Library tab", async () => {
     const { api } = fakeChrome({ ok: false, error: "core down" }, signedIn);
     await bootPanel(mountPoint(), api);
     openTab("review");
     await vi.waitFor(() =>
-      expect(root.querySelector(".banner.err")?.textContent).toBe(
-        failureMessage("unknown").message,
+      expect(root.querySelector("p.status")?.textContent).toBe(
+        REVIEW_TEXT.loadFailed,
       ),
     );
     expect(root.querySelector("li.review-row")).toBeNull();
-    expect(root.querySelector("button.scan-page")).not.toBeNull();
   });
 
   it("a state button sends panel:setConcept with the concept id and state", async () => {
@@ -1470,7 +1477,7 @@ describe("bootPanel", () => {
     );
     await bootPanel(mountPoint(), api);
     expect(sendMessage).toHaveBeenCalledWith({ type: "panel:courses" });
-    openTab("courses");
+    openTab("tracks");
     await vi.waitFor(() =>
       expect(
         root.querySelector("section.courses-tab li button"),
@@ -1487,7 +1494,7 @@ describe("bootPanel", () => {
   it("a refused course list shows the could-not-load text on the Courses tab", async () => {
     const { api } = fakeChrome({ ok: false, error: "core down" }, signedIn);
     await bootPanel(mountPoint(), api);
-    openTab("courses");
+    openTab("tracks");
     await vi.waitFor(() =>
       expect(root.querySelector("section.courses-tab p.error")).not.toBeNull(),
     );
@@ -1496,14 +1503,14 @@ describe("bootPanel", () => {
     );
   });
 
-  it("loads the named lists at boot, so the Lists section shows them on a warm panel", async () => {
+  it("loads the named lists at boot, so the Library Lists section shows them on a warm panel", async () => {
     const lists = [{ id: 1, name: "Networking basics", item_count: 3 }];
     const { api, sendMessage } = courseChrome((message) =>
       message.type === "panel:lists" ? { ok: true, data: lists } : { ok: true },
     );
     await bootPanel(mountPoint(), api);
     expect(sendMessage).toHaveBeenCalledWith({ type: "panel:lists" });
-    openTab("courses");
+    openTab("review");
     await vi.waitFor(() =>
       expect(root.querySelector(".lists-list .list-count")).not.toBeNull(),
     );
@@ -1546,7 +1553,7 @@ describe("bootPanel", () => {
   it("Open course sends panel:courseConcepts with the course id", async () => {
     const { api, sendMessage } = courseChrome(() => ({ ok: true }));
     await bootPanel(mountPoint(), api);
-    openTab("courses");
+    openTab("tracks");
     await vi.waitFor(() =>
       expect(
         root.querySelector("section.courses-tab li button"),
@@ -1574,7 +1581,7 @@ describe("bootPanel", () => {
       () => versioned,
     );
     await bootPanel(mountPoint(), api);
-    openTab("courses");
+    openTab("tracks");
     await vi.waitFor(() =>
       expect(
         root.querySelector("section.courses-tab li button"),
@@ -1612,7 +1619,7 @@ describe("bootPanel", () => {
         : { ok: true },
     );
     await bootPanel(mountPoint(), api);
-    openTab("courses");
+    openTab("tracks");
     await vi.waitFor(() =>
       expect(
         root.querySelector("section.courses-tab li button"),
@@ -1632,14 +1639,14 @@ describe("bootPanel", () => {
   it("the Courses tab draws no n of limit line", async () => {
     const { api } = courseChrome(() => ({ ok: true }));
     await bootPanel(mountPoint(), api);
-    openTab("courses");
+    openTab("tracks");
     expect(root.querySelector("section.courses-tab p.course-limit")).toBeNull();
   });
 
   it("the course preview draws no Delete button, so no delete request is sent from it", async () => {
     const { api, sendMessage } = courseChrome(() => ({ ok: true }));
     await bootPanel(mountPoint(), api);
-    openTab("courses");
+    openTab("tracks");
     await vi.waitFor(() =>
       expect(
         root.querySelector("section.courses-tab li button"),
@@ -1679,7 +1686,7 @@ describe("bootPanel", () => {
       () => listed,
     );
     await bootPanel(mountPoint(), api);
-    openTab("courses");
+    openTab("tracks");
     await captured.handlers!.onCreateCourse("Rust basics");
     expect(sendMessage).toHaveBeenCalledWith({
       type: "panel:createCourse",

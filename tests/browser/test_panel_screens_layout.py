@@ -1,5 +1,5 @@
 """Panel screens at 390px, light and dark: the scan results tab does not scroll sideways, the header buttons share
-one row, the tabs sit in order scan, courses, tracks, review, the courses tab shows the shared sort control and no
+one row, the tabs sit in order today, scan, tracks, review, the tracks tab shows the shared sort control and no
 select, and the sign-out confirm danger button has at least 4.5:1 contrast against its background.
 
 Runs once per browser (browser_name param, see conftest.py) and per colour scheme (color_scheme param). The panel
@@ -42,7 +42,7 @@ STUB_COURSES = {
     "total": 1,
 }
 STUB_ROUTES = {"/concepts/marks": [], "/v1/courses": STUB_COURSES}
-TAB_ORDER = ["scan", "courses", "tracks", "review"]
+TAB_ORDER = ["today", "scan", "tracks", "review"]
 TAB_SELECTOR = "nav.tabs wa-tab.tab-{name}"
 HEADER_BUTTONS_JS = """
 const out = [];
@@ -171,7 +171,7 @@ def test_courses_tab_sort_control_uses_only_its_two_selects_at_390(
     force_scheme(driver, browser_name, color_scheme)
     with stub_core(STUB_ROUTES) as base_url:
         _open_signed_in(driver, browser_name, base_url)
-        _click_tab(driver, "courses")
+        _click_tab(driver, "tracks")
         wait_until(driver, WAIT_SECONDS, lambda d: deep_find(d, ".sort-control") is not None)
         # One page call: a redraw between finding the selects and reading them staled the elements.
         classes: list[str] = []

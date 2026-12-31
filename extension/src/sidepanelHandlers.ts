@@ -9,7 +9,7 @@
 import type { ModelhostRequest, ModelhostResult, PanelMessage, ReviewState } from "./messages";
 import type { PanelState, QuizSourceAddState, QuizSourceNotice } from "./sidepanelState";
 import { CoreHttpError } from "./coreClientErrors";
-import { loadMiniQuiz } from "./sidepanelMiniQuiz";
+import { loadMiniQuiz, recordConceptState } from "./sidepanelMiniQuiz";
 import type { LocalModelHandlers } from "./sidepanelLocalModel";
 import type { CloudSetupsPanelHandlers } from "./sidepanelCloudSetups";
 import type { PanelHandlers, PanelTab, QuizSourceAddHandlers, SettingsPageHandlers } from "./types";
@@ -24,14 +24,17 @@ import type { SortKey, SortOrder } from "./ui/sortControl";
 import { CoreClient, createStudyReport, type BearerSource } from "./coreClient";
 export { panelSend } from "./panelSend";
 import { REQUEST_TIMEOUT_MS } from "./config";
+import { dailyApi } from "./cardRequests";
 import { ignoredClientHandlers } from "./ui/panel/ignoredList";
 import { studyMessage, userMessage } from "./ui/userMessage";
 import { ignoredClient, openIgnoredPage, refreshIgnored } from "./sidepanelIgnored";
 import { signInHandlers } from "./sidepanelSignIn";
 import { trackHandlers } from "./sidepanelTracks";
 import type { TrackTreeInput } from "./trackTree";
-import { courseForConcepts, courseHandlers, loadPanelCourses, loadPanelLists } from "./sidepanelCourse";
+import { courseHandlers, loadPanelCourses, loadPanelLists } from "./sidepanelCourse";
 import { reviewHandlers } from "./sidepanelReview";
+import { loadToday, todayHandlers } from "./sidepanelToday";
+import { resultsHandlers } from "./sidepanelResults";
 import { listAllowedSources, removeAllowedSource, trustAllowedSource } from "./coreClientTracks";
 import { clearScanReadState, scanHandlers } from "./sidepanelScan";
 import { SettingsStore } from "./settingsStore";
@@ -108,6 +111,9 @@ function queuedMarkView(mark: QueuedMark): QueuedMarkView {
 /** Builds every handler the side panel renders with; the closures share deps.state and redraw with deps.draw. */
 export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
   const { api, state, tokens, bearer, draw, send, examMode, localModel, cloudKey, settingsPages, onRetry, startCoursePoll } = deps;
+
+  // Counts every tab change, before any await: a quiz started before a change compares the count and stays off the new tab.
+  let tabChanges = 0;
 
   /** Shows a sign-in or server message on the status line. */
   const notice = (text: string): void => {
@@ -237,6 +243,8 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     localModel,
     cloudKey,
     settingsPages,
+    dailyApi: dailyApi(api.runtime),
+    ...todayHandlers({ api, state, draw, reloadTracks }),
     ...(bearer === undefined ? {} : { bearer }),
     ...(onRetry === undefined ? {} : { onRetry }),
     ...examMode.handlers,
@@ -300,28 +308,37 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     },
 
     async onTab(tab: PanelTab) {
+      tabChanges += 1;
+      // A daily session belongs to the Today tab: any tab change ends it.
+      state.todaySession = false;
       // A track quiz run keeps no state once the tab changes (reviewQuiz is cleared below): its screen goes back to the track detail, so returning to Tracks never shows the loading line.
       if (state.trackScreen?.kind === "quiz") {
         state.trackScreen = { kind: "detail", trackId: state.trackScreen.trackId };
       }
+      state.reviewQuiz = null;
       if (tab === "review") {
         await handlers.onReview();
+        // The Library lists come from the core: a page change may have moved them, so they reload here.
+        await loadPanelLists(api, state);
+        draw();
         return;
       }
       state.review = null;
-      state.reviewQuiz = null;
       state.tab = tab;
       state.settingsPage = null;
       state.examScreen = null;
-      if (tab === "tracks") {
-        await reloadTracks();
+      if (tab === "today") {
+        await loadToday(api, state, reloadTracks);
+        draw();
         return;
       }
-      // The Courses tab counts come from the core: a page change may have moved them, so both lists reload.
-      if (tab === "courses") {
+      if (tab === "tracks") {
+        // Goals shows the courses too: the counts come from the core, so the courses and lists reload, and the course poll starts.
         await loadPanelCourses(api, state);
         startCoursePoll?.();
         await loadPanelLists(api, state);
+        await reloadTracks();
+        return;
       }
       if (tab === "scan") void matchHandlers.loadMatchQuestions();
       draw();
@@ -391,79 +408,15 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       }
     },
 
-    examEntry: {
-      async onSave(input) {
-        // The score field is a percentage from 0 to 100 ("85"); the core takes a fraction from 0 to 1.
-        // A blank score is refused: Number("") is 0, which would store a 0% result.
-        const trimmed = input.score.trim();
-        const percent = trimmed === "" ? Number.NaN : Number(trimmed);
-        if (!Number.isFinite(percent) || percent < 0 || percent > 100 || input.date === "") {
-          throw new Error("invalid exam result");
-        }
-        const payload = JSON.stringify({
-          origin: "page",
-          taken_at: `${input.date}T00:00:00Z`,
-          passed: input.passed,
-          score: percent / 100,
-          concepts: [],
-        });
-        const result = await send<ExamResult>({
-          type: "panel:importExamResult",
-          payload,
-        });
-        state.examScreen = { kind: "result", result };
-        draw();
-      },
-      onCancel: closeExam,
-    },
-
-    examResult: {
-      // Back leaves the result without marking anything; the settings home shows again.
-      onBack: closeExam,
-      // Opens the first listed course that covers a wrong concept, through the Courses tab's open path.
-      // On success the Courses tab shows the course page; a refused open keeps the result with its message.
-      onOpenItems(conceptIds) {
-        const course = courseForConcepts(state.courses, conceptIds);
-        if (course === undefined) return;
-        const shown = state.examScreen?.kind === "result" ? state.examScreen : null;
-        // The result is only touched while it is still the one on screen.
-        const stillShown = (): boolean =>
-          shown !== null && state.examScreen?.kind === "result" && state.examScreen.result === shown.result;
-        courses.onOpenCourse(course.id).then(
-          () => {
-            if (!stillShown()) return;
-            state.tab = "courses";
-            state.examScreen = null;
-            state.courseGenerate = false;
-            state.listScreen = null;
-            state.settingsPage = null;
-            draw();
-          },
-          (err: unknown) => {
-            if (shown === null || !stillShown()) return;
-            state.examScreen = { ...shown, openError: userMessage(err) };
-            draw();
-          },
-        );
-      },
-      onConfirm(conceptIds) {
-        const shown = state.examScreen;
-        if (shown?.kind !== "result") return;
-        // A refused confirm keeps the result screen with an error line; Done can be pressed again.
-        void send<ExamResult>({
-          type: "panel:confirmExamResult",
-          resultId: shown.result.id,
-          conceptIds,
-        }).then(closeExam, () => {
-          state.examScreen = {
-            kind: "result",
-            result: shown.result,
-            confirmFailed: true,
-          };
-          draw();
-        });
-      },
-    },
+    ...resultsHandlers({
+      api,
+      state,
+      send,
+      draw,
+      tabChanges: () => tabChanges,
+      closeExam,
+      openCourse: (courseId) => courses.onOpenCourse(courseId),
+    }),
 
     ...review,
 
@@ -479,6 +432,8 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
         state: conceptState,
       });
       if (!reply.ok) throw new Error(reply.error);
+      recordConceptState(state, conceptId, conceptState);
+      draw();
     },
 
     onCloseReview() {

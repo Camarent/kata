@@ -119,7 +119,13 @@ STUB_LIST_ITEMS = {
         }
     ]
 }
-LIST_ROUTES = {"/v1/lists": STUB_LISTS, f"/v1/lists/{LIST_ID}/items": STUB_LIST_ITEMS}
+LIST_ROUTES = {
+    "/v1/lists": STUB_LISTS,
+    f"/v1/lists/{LIST_ID}/items": STUB_LIST_ITEMS,
+    # The Library tab's load starts with GET /concepts/marks; a 404 there fails the whole review load.
+    "/concepts/marks": [],
+    "/v1/review/concepts": [],
+}
 SCREEN_ROUTES: dict[str, dict[str, Any]] = {"list-rename": LIST_ROUTES}
 # Per screen: the selector that must lie inside the window at every size (the element the case is about).
 INSIDE_WINDOW: dict[str, tuple[str, ...]] = {
@@ -272,7 +278,7 @@ def _wait_present(wait: Any, selector: str) -> None:
 
 
 def _open_courses(driver: Any, wait: Any) -> None:
-    _click(driver, "nav.tabs wa-tab.tab-courses")
+    _click(driver, "nav.tabs wa-tab.tab-tracks")
     _wait_present(wait, "section.courses-tab li button")
 
 
@@ -362,7 +368,7 @@ def _open_courses_wait_ended(driver: Any, wait: Any) -> None:
     # The running course keeps the list poll waiting; with Date.now moved past COURSE_POLL_MAX_WAIT_MS the
     # next tick ends the wait and the tab draws the notice with its Check again button. The list has no
     # ready course, so no row has a button to wait for.
-    _click(driver, "nav.tabs wa-tab.tab-courses")
+    _click(driver, "nav.tabs wa-tab.tab-tracks")
     _wait_present(wait, "section.courses-tab span.course-state")
     driver.execute_script(MOVE_DATE_NOW_PAST_WAIT)
     _wait_present(wait, WAIT_ENDED_SELECTOR)
@@ -374,8 +380,8 @@ def _open_track_delete(driver: Any, wait: Any) -> None:
 
 
 def _open_list_rename(driver: Any, wait: Any) -> None:
-    # The list name on the Courses tab opens the list detail, which has the Rename button.
-    _click(driver, "nav.tabs wa-tab.tab-courses")
+    # The list name on the Library tab opens the list detail, which has the Rename button.
+    _click(driver, "nav.tabs wa-tab.tab-review")
     _wait_present(wait, "section.lists-section button.list-title")
     _click(driver, "section.lists-section button.list-title")
     _wait_present(wait, ".rename")

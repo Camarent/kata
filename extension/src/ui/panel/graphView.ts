@@ -1,96 +1,28 @@
 import { Fragment, h, type JSX } from "preact";
+import { useRef, useState } from "preact/hooks";
 import { mountPreact } from "../jsx/mount";
 import type { GraphConceptOut, GraphTopicOut } from "../../coreClient";
-import type { Schemas } from "../../generated/coreApi";
-import type { SortOrder } from "../sortControl";
-import { ConceptTooltip } from "../conceptTooltip";
-import type { ReportSend } from "../reportWrong";
+import type { GraphViewData } from "./graphViewTypes";
+import {
+  ConceptRow,
+  byNameInOrder,
+  countStates,
+  renderPoint,
+  sortConcepts,
+  sortPoints,
+  stateOf,
+} from "./graphRows";
 
-type GraphMentionOut = Schemas["GraphMentionOut"];
-type GraphPointOut = Schemas["GraphPointOut"];
+export type { GraphListActions, GraphViewData } from "./graphViewTypes";
 
 const TEXT_EMPTY = "No topics or concepts on this page yet.";
-const TEXT_CONTEXT = "Context";
 const TEXT_MENTIONED = "Mentioned";
-const CORE_PRIORITY = "core";
 
-/** The graph the view shows: the topic tree, the concepts with their points and contexts, and the mentions. */
-export interface GraphViewData {
-  topics: GraphTopicOut[];
-  concepts: GraphConceptOut[];
-  /** The page's own points (the claims the page makes), listed after the concepts. */
-  points: GraphPointOut[];
-  mentions: GraphMentionOut[];
-  /** Sort direction of the point lists; unset means direct. */
-  order?: SortOrder;
-  /** Sends a Report wrong for a concept; unset means the concepts carry no control. */
-  reportWrong?: ReportSend | undefined;
-}
-
-/** Core points come first in direct order and last in inverse; inverse reverses the whole sorted list, so the input order inside each group is reversed too. */
-function sortPoints(points: GraphPointOut[], order: SortOrder = "direct"): GraphPointOut[] {
-  const sorted = [...points].sort((a, b) => corePriority(a) - corePriority(b));
-  return order === "inverse" ? sorted.reverse() : sorted;
-}
-
-function corePriority(point: GraphPointOut): number {
-  return point.priority === CORE_PRIORITY ? 0 : 1;
-}
-
-/** A claim point (it has a claim_source) reads "According to <source>: <answer>"; a plain point is the answer. */
-function pointAnswer(point: GraphPointOut): string {
-  return point.claim_source === null
-    ? point.answer
-    : `According to ${point.claim_source}: ${point.answer}`;
-}
-
-function renderPoint(point: GraphPointOut): JSX.Element {
-  return h(
-    "li",
-    { class: "graph-point" },
-    h("span", { class: "graph-q" }, point.question),
-    h("span", { class: "graph-a" }, pointAnswer(point)),
-  );
-}
-
-function renderConcept(concept: GraphConceptOut, order?: SortOrder, reportWrong?: ReportSend): JSX.Element {
-  const points = sortPoints(concept.points, order);
-  return h(
-    "li",
-    { key: concept.id, class: "graph-concept" },
-    h("span", { class: "nm" }, concept.name),
-    // References only: the explanation is already printed by renderPoint under each point.
-    h(ConceptTooltip, {
-      explanation: "",
-      sources: points.flatMap((point) => (point.claim_source === null ? [] : [point.claim_source])),
-      reportWrong: reportWrong === undefined ? undefined : { entity: "concept", entityId: concept.id, send: reportWrong },
-    }),
-    h(
-      "ul",
-      { class: "graph-points" },
-      points.map(renderPoint),
-    ),
-    concept.contexts.length > 0
-      ? h(
-          "div",
-          { class: "graph-ctx" },
-          h("h4", null, TEXT_CONTEXT),
-          h(
-            "ul",
-            null,
-            concept.contexts.map((context) => h("li", null, context.text)),
-          ),
-        )
-      : null,
-  );
-}
-
-/** One topic: its heading, its concepts (full detail when the payload has it), then its child topics. */
+/** One topic: its heading, its concept rows in name order, then its child topics. */
 function renderTopic(
   topic: GraphTopicOut,
   conceptsById: ReadonlyMap<number, GraphConceptOut>,
-  order?: SortOrder,
-  reportWrong?: ReportSend,
+  view: GraphViewData,
 ): JSX.Element {
   return h(
     "section",
@@ -99,14 +31,14 @@ function renderTopic(
     h(
       "ul",
       null,
-      topic.concepts.map((ref) => {
+      byNameInOrder(topic.concepts, view.order).map((ref) => {
         const concept = conceptsById.get(ref.id);
         return concept
-          ? renderConcept(concept, order, reportWrong)
+          ? h(ConceptRow, { key: ref.id, concept, view })
           : h("li", { key: ref.id, class: "nm" }, ref.name);
       }),
     ),
-    topic.children.map((child) => renderTopic(child, conceptsById, order, reportWrong)),
+    topic.children.map((child) => renderTopic(child, conceptsById, view)),
   );
 }
 
@@ -119,31 +51,85 @@ function topicConceptIds(topics: GraphTopicOut[]): Set<number> {
   return ids;
 }
 
-function GraphView(data: GraphViewData): JSX.Element {
+/** The list picker's outcome line after Learn the N new: the list the concepts went to. */
+interface LearnAdded {
+  listName: string;
+  count: number;
+}
+
+function GraphView(view: GraphViewData): JSX.Element {
+  const [learning, setLearning] = useState(false);
+  const [added, setAdded] = useState<LearnAdded | null>(null);
+  const learnPickerRef = useRef<HTMLDivElement>(null);
   if (
-    data.topics.length === 0 &&
-    data.concepts.length === 0 &&
-    data.points.length === 0 &&
-    data.mentions.length === 0
+    view.topics.length === 0 &&
+    view.concepts.length === 0 &&
+    view.points.length === 0 &&
+    view.mentions.length === 0
   ) {
     return h("p", { class: "note graph-empty" }, TEXT_EMPTY);
   }
-  const conceptsById = new Map(
-    data.concepts.map((concept) => [concept.id, concept] as const),
-  );
-  const inTopic = topicConceptIds(data.topics);
-  const orphans = data.concepts.filter((concept) => !inTopic.has(concept.id));
+  const conceptsById = new Map(view.concepts.map((concept) => [concept.id, concept] as const));
+  const byTopic = view.sort === "topic";
+  const inTopic = topicConceptIds(view.topics);
+  const orphans = view.concepts.filter((concept) => !inTopic.has(concept.id));
+  const { listActions } = view;
+  const counts = countStates(view.concepts, view.conceptStates);
+  const newIds = view.concepts
+    .filter((concept) => stateOf(view.conceptStates, concept.id) === "new")
+    .map((concept) => concept.id);
+  const learnNew = (): void => {
+    const body = learnPickerRef.current;
+    if (listActions === undefined || body === null) return;
+    setLearning(true);
+    listActions.pickList(
+      body,
+      newIds,
+      () => setLearning(false),
+      (listName) => setAdded({ listName, count: newIds.length }),
+    );
+  };
+  const countsLine =
+    listActions === undefined
+      ? null
+      : h(
+          Fragment,
+          null,
+          h(
+            "p",
+            { class: "graph-counts" },
+            `${view.concepts.length} concepts: ${counts.new} new, ${counts.learning} learning, ${counts.known} known`,
+          ),
+          newIds.length === 0
+            ? null
+            : h("button", { type: "button", class: "graph-learn", onClick: learnNew }, `Learn the ${newIds.length} new`),
+          h("div", { class: "graph-picker", ref: learnPickerRef, hidden: !learning }),
+          added === null
+            ? null
+            : h(
+                "p",
+                { class: "note graph-added" },
+                `Added ${added.count} concepts to ${added.listName}. The course is made under Goals.`,
+              ),
+        );
   return h(
     Fragment,
     null,
-    data.topics.map((topic) => renderTopic(topic, conceptsById, data.order, data.reportWrong)),
-    orphans.length > 0
-      ? h("ul", { class: "graph-orphans" }, orphans.map((concept) => renderConcept(concept, data.order, data.reportWrong)))
+    countsLine,
+    byTopic
+      ? [
+          view.topics.map((topic) => renderTopic(topic, conceptsById, view)),
+          orphans.length > 0
+            ? h("ul", { class: "graph-orphans" }, orphans.map((concept) => h(ConceptRow, { key: concept.id, concept, view })))
+            : null,
+        ]
+      : view.concepts.length > 0
+        ? h("ul", { class: "graph-concepts" }, sortConcepts(view).map((concept) => h(ConceptRow, { key: concept.id, concept, view })))
+        : null,
+    view.points.length > 0
+      ? h("ul", { class: "graph-points" }, sortPoints(view.points, view.order).map(renderPoint))
       : null,
-    data.points.length > 0
-      ? h("ul", { class: "graph-points" }, sortPoints(data.points, data.order).map(renderPoint))
-      : null,
-    data.mentions.length > 0
+    view.mentions.length > 0
       ? h(
           "section",
           { class: "graph-mentions" },
@@ -151,14 +137,17 @@ function GraphView(data: GraphViewData): JSX.Element {
           h(
             "ul",
             null,
-            data.mentions.map((mention) => h("li", null, mention.name)),
+            view.mentions.map((mention) => h("li", null, mention.name)),
           ),
         )
       : null,
   );
 }
 
-/** Graph view of one page: topics, concepts, points (core first), contexts and mentions. Text is escaped by Preact. */
-export function renderGraphView(data: GraphViewData): HTMLElement {
-  return mountPreact(GraphView, data);
+/**
+ * Graph view of one page: concept rows (relevance, name or topic order), the page's points (core first) and the mentions.
+ * Text is escaped by Preact. Pass the host kept from an earlier draw to keep the open rows across the redraw.
+ */
+export function renderGraphView(data: GraphViewData, host?: HTMLElement): HTMLElement {
+  return mountPreact(GraphView, data, host);
 }

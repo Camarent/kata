@@ -3,6 +3,7 @@ import type { MonthUseLoad } from "./monthUse";
 import type { PriceEdits } from "./prices";
 import type { AnsweredByLevels } from "./answeredBy";
 import type { ListEditError } from "./ui/panel/listEdit";
+import type { HeaderMenuState } from "./ui/panel/connection";
 import type { ProposalEmptyReason } from "./ui/panel/examModeProposals";
 import type { ScanUsage } from "./scanUsage";
 import type { CourseLink, ReviewRow } from "./messages";
@@ -167,6 +168,12 @@ export type TrackScreen =
     }
   | { kind: "quiz"; trackId: number };
 
+/** Today tab state: the daily item count, or the text of a failed daily read; both unset when exam mode skipped the read. */
+export interface TodayState {
+  dailyDue?: number;
+  dailyError?: string;
+}
+
 /** Review tab Quiz me run: its status and the choice run with its picks, answers and marks. */
 export interface ReviewQuizRun {
   status: "loading" | "ready" | "empty" | "error";
@@ -194,6 +201,10 @@ export interface PanelState {
   graph?: GraphPageOut | null;
   /** Topic tree of the knowledge graph, loaded with the graph; the graph view keeps its concepts. Unset until the graph loads. */
   graphTopics?: GraphTopicOut[] | null;
+  /** Concept mark state by concept id, loaded with the page rows; a concept with no entry is New. Unset until a load. */
+  conceptStates?: ReadonlyMap<number, string>;
+  /** Definition by concept id, loaded with the page rows. Unset until a load. */
+  definitions?: ReadonlyMap<number, string>;
   /** True while the stored page rows are read on panel open; the Scan tab shows the loading line. */
   graphLoading?: boolean;
   /**
@@ -214,6 +225,8 @@ export interface PanelState {
   answeredBy?: AnsweredByLevels;
   /** The last background job that ended, done or failed; the jobs line shows it on every tab until the next job starts. */
   lastJob?: JobEnd | null;
+  /** Open state of the header menu; the panel sets it on the first draw and keeps it across redraws. */
+  headerMenu?: HeaderMenuState;
   /** Model calls and tokens of the last scan, the difference of the totals before the scan and after its rows load; unset until that load ends. */
   scanUsage?: ScanUsage;
   changing?: boolean;
@@ -221,6 +234,8 @@ export interface PanelState {
   pendingUrl?: string;
   tab?: PanelTab;
   review?: ReviewRow[] | null;
+  /** True when the last concept tree load failed; the Library tab then shows its load-failed line. */
+  reviewFailed?: boolean;
   /** Quiz me run opened from the Review tab; null or unset when no such run is open. */
   reviewQuiz?: ReviewQuizRun | null;
   /** Sort of the review list; unset means DEFAULT_REVIEW_SORT. */
@@ -296,6 +311,10 @@ export interface PanelState {
     | null;
   /** Ignored concepts for the ignored list page. */
   ignored?: IgnoredRowView[];
+  /** Today tab: the daily item count or its error text, read when the tab opens; unset until then. */
+  today?: TodayState;
+  /** Today tab: the daily session is open in the tab in place of the suggestion. Ends on another tab, Back, or exam mode on. */
+  todaySession?: boolean;
   /** Exam mode is on; the settings tab draws its switch in this state. */
   examMode?: boolean;
   /** True while the last exam-mode state read was refused or threw; the stored graph stays hidden until a read succeeds. */
