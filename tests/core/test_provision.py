@@ -89,6 +89,8 @@ SCHEMA_TABLES = {
     "study_attempts",
     "study_known",
     "study_known_history",
+    "concept_state",
+    "study_lower_questions",
     "study_point_state",
     "study_profile",
     "study_reports",
