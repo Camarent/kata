@@ -164,6 +164,12 @@ def test_concept_record_missing_concept_is_404(
     assert resp.status_code == 404
 
 
+def test_concept_record_schema_declares_404(client: TestClient) -> None:
+    schema = client.app.openapi()
+    responses = schema["paths"]["/v1/learning-record/concepts/{concept_id}"]["get"]["responses"]
+    assert "404" in responses
+
+
 # C2: GET /v1/learning-record/questions
 
 

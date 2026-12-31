@@ -79,7 +79,11 @@ class AnswerOut(BaseModel):
     state: str | None
 
 
-@router.get("/concepts/{concept_id}", response_model=ConceptRecordOut)
+@router.get(
+    "/concepts/{concept_id}",
+    response_model=ConceptRecordOut,
+    responses={404: {"description": CONCEPT_NOT_FOUND}},
+)
 def get_concept_record(
     concept_id: int,
     ctx: Caller,

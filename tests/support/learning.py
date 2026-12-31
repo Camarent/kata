@@ -1,4 +1,4 @@
-"""Learning-record test helpers: the one test place that reads the learning record.
+"""Learning-record test helpers: the helpers tests use to read and seed the learning record.
 
 Each helper takes the connection of the test. The readers go through the concept_state view, the
 state each concept shows. Every row it reads or writes lives in the scratch database of that test,

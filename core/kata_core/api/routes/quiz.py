@@ -2,7 +2,7 @@
 
 The user id always comes from `current_user`, never from the body or the query. The answer is
 checked here against the stored `answer_index`; the client sends only its choice. A correct answer
-moves a New concept to Learning (D19); it never sets Known (D40) and a wrong answer moves a Known concept to Learning and changes nothing else.
+moves a New concept to Learning (D19); it never sets Known (D40). A wrong answer on a Known concept keeps it Known and opens a lower question.
 """
 
 from __future__ import annotations
@@ -236,8 +236,9 @@ def get_mini_quiz(
 def post_answer(body: AnswerIn, ctx: Caller, conn: Conn) -> AnswerOut:
     """Check one answer in core and move the concept's mark on the answer.
 
-    A correct answer moves the concept from New to Learning only; a wrong answer moves a Known
-    concept to Learning. Neither ever sets Known. With no concept, nothing is written and state is new.
+    A correct answer moves the concept from New to Learning only; a wrong answer on a Known concept
+    keeps it Known and opens a lower question. Neither ever sets Known. With no concept, nothing is
+    written and state is new.
     The answer shows the right choice index, the quote and the concept.
 
     404 when the question is not the caller's or the concept is not visible to the caller; 422 when

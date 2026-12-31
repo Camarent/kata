@@ -10567,7 +10567,7 @@
     },
     "/quiz/answer": {
       "post": {
-        "description": "Check one answer in core and move the concept's mark on the answer.\n\nA correct answer moves the concept from New to Learning only; a wrong answer moves a Known\nconcept to Learning. Neither ever sets Known. With no concept, nothing is written and state is new.\nThe answer shows the right choice index, the quote and the concept.\n\n404 when the question is not the caller's or the concept is not visible to the caller; 422 when\nthe choice is not one of the question's choices.",
+        "description": "Check one answer in core and move the concept's mark on the answer.\n\nA correct answer moves the concept from New to Learning only; a wrong answer on a Known concept\nkeeps it Known and opens a lower question. Neither ever sets Known. With no concept, nothing is\nwritten and state is new.\nThe answer shows the right choice index, the quote and the concept.\n\n404 when the question is not the caller's or the concept is not visible to the caller; 422 when\nthe choice is not one of the question's choices.",
         "operationId": "post_answer_quiz_answer_post",
         "parameters": [
           {
@@ -14346,6 +14346,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "concept not found"
           },
           "422": {
             "content": {
