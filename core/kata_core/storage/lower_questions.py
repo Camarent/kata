@@ -157,6 +157,23 @@ def open_questions(conn: psycopg.Connection[Any], user_id: int) -> list[OpenQues
     ]
 
 
+def question_concept_id(
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    question_id: int,
+) -> int | None:
+    """Return the concept of lower question `question_id` of `user_id`, open or closed.
+
+    None when the question does not exist for `user_id`. A question's concept never changes, so
+    the id read here is still the one of the question when it is answered.
+    """
+    row = conn.execute(
+        "SELECT concept_id FROM study_lower_questions WHERE id = %s AND user_id = %s",
+        (question_id, user_id),
+    ).fetchone()
+    return None if row is None else int(row[0])
+
+
 def answer_question(
     conn: psycopg.Connection[Any],
     user_id: int,
