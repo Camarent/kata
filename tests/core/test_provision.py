@@ -33,7 +33,6 @@ SCHEMA_TABLES = {
     "marks",
     "jobs",
     "concepts",
-    "concept_marks",
     "concept_aliases",
     "concept_merges",
     "concept_merge_rejected",
