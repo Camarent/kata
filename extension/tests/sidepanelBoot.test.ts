@@ -30,6 +30,7 @@ import { MONTH_LIMIT_KEY } from "../src/prices";
 import {
   COURSE_VERSION_LABEL,
   PIN_TEXT,
+  REVIEW_TEXT,
   SCAN_STATUS_COPY,
   TEXT_COURSE_DETAIL,
   TEXT_COURSE_PAGE,
@@ -1419,17 +1420,16 @@ describe("bootPanel", () => {
     expect(root.querySelector("button.scan-page")).toBeNull();
   });
 
-  it("a refused review sets the error status and stays on the scan tab", async () => {
+  it("a refused review shows the load-failed line on the Library tab", async () => {
     const { api } = fakeChrome({ ok: false, error: "core down" }, signedIn);
     await bootPanel(mountPoint(), api);
     openTab("review");
     await vi.waitFor(() =>
-      expect(root.querySelector(".banner.err")?.textContent).toBe(
-        failureMessage("unknown").message,
+      expect(root.querySelector("p.status")?.textContent).toBe(
+        REVIEW_TEXT.loadFailed,
       ),
     );
     expect(root.querySelector("li.review-row")).toBeNull();
-    expect(root.querySelector("button.scan-page")).not.toBeNull();
   });
 
   it("a state button sends panel:setConcept with the concept id and state", async () => {
