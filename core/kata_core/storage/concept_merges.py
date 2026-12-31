@@ -11,6 +11,7 @@ from typing import Any
 
 import psycopg
 
+from kata_core.storage.canonical import canonical_of as canonical_of  # re-exported for importers
 from kata_core.storage.concepts import concept_topic_id, concept_visible
 
 
@@ -116,15 +117,6 @@ def undo_merge(conn: psycopg.Connection[Any], user_id: int, merge_id: int) -> No
         "ON CONFLICT (user_id, low_id, high_id) DO NOTHING",
         (user_id, low_id, high_id),
     )
-
-
-def canonical_of(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> int:
-    """Return the canonical concept of `concept_id` for `user_id`: its active merge target, or itself."""
-    row = conn.execute(
-        "SELECT canonical_id FROM concept_merges WHERE user_id = %s AND merged_id = %s AND undone_at IS NULL",
-        (user_id, concept_id),
-    ).fetchone()
-    return concept_id if row is None else int(row[0])
 
 
 def active_merges_of(
