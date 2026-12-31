@@ -20,7 +20,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from kata_core.knowledge.store import apply_evidence_delta
-from kata_core.storage.concepts import COURSE_KIND
+from kata_core.storage.concepts import COURSE_BASIS, COURSE_KIND
 from kata_core.storage.learning_record import (
     KNOWN_STATE,
     NEW_STATE,
@@ -56,10 +56,12 @@ class SaveResult:
 @dataclass(frozen=True)
 class ItemResult:
     """One course item whose counters rose: the counters, the trainer's state for its concept and
-    whether the result asks the lowering question. `state` is None while a person's mark holds."""
+    whether the result asks the lowering question. `state` is None while a person's mark holds.
+    `asks_lower` is set only when the item had a wrong answer (`d_bad` > 0)."""
 
     user_id: int
     course_id: int
+    title: str
     concept_id: int
     item_id: str
     ok: int
@@ -139,6 +141,8 @@ def _write_evidence(
         "SELECT item_id, concept_id FROM course_item_map WHERE course_id = %s", (course_id,)
     ).fetchall()
     concept_of = {str(row[0]): int(row[1]) for row in rows}
+    title_row = conn.execute("SELECT title FROM course WHERE id = %s", (course_id,)).fetchone()
+    title = "" if title_row is None else str(title_row[0])
     written = skipped = 0
     for item_id in sorted(item_ids):
         ok, bad = after[item_id]
@@ -167,6 +171,7 @@ def _write_evidence(
             ItemResult(
                 user_id=user_id,
                 course_id=course_id,
+                title=title,
                 concept_id=concept_id,
                 item_id=item_id,
                 ok=ok,
@@ -174,7 +179,7 @@ def _write_evidence(
                 d_ok=d_ok,
                 d_bad=d_bad,
                 state=None if delta.held else delta.state,
-                asks_lower=delta.state != KNOWN_STATE and not delta.held,
+                asks_lower=d_bad > 0 and delta.state != KNOWN_STATE and not delta.held,
                 at=at,
             ),
         )
@@ -192,14 +197,13 @@ def _course_verdict(d_ok: int, d_bad: int) -> Verdict:
 
 
 def _record_item_answer(conn: psycopg.Connection[Any], result: ItemResult) -> None:
-    """Record one course answer through `record_answer`, with the trainer's state for the concept.
+    """Record one course answer through `record_answer`: the one write of the concept state.
 
-    `result.state` is None while a person's mark holds, so a held mark is not raised. `asks_lower`
-    is set when the course result is below Known and no mark holds; the lowering question is then
-    opened instead of lowering Known, whatever the verdict.
+    `result.state` is None while a person's mark holds, so a held mark is not raised. It applies on
+    every verdict, a partial one included. `asks_lower` is set when the item had a wrong answer, the
+    course result is below Known and no mark holds; the lowering question is then opened instead of
+    lowering Known.
     """
-    row = conn.execute("SELECT title FROM course WHERE id = %s", (result.course_id,)).fetchone()
-    title = "" if row is None else str(row[0])
     record_answer(
         conn,
         NewAttempt(
@@ -210,11 +214,13 @@ def _record_item_answer(conn: psycopg.Connection[Any], result: ItemResult) -> No
             grader=COURSE_GRADER,
             at=result.at,
             concept_id=result.concept_id,
-            asked=f"{title}: item {result.item_id}",
+            asked=f"{result.title}: item {result.item_id}",
             answer=f"right {result.ok}, wrong {result.bad}",
         ),
         COURSE_KIND,
         state=result.state,
+        basis=COURSE_BASIS,
+        state_on_any_verdict=True,
         asks_lower=result.asks_lower,
         asks_lower_any_verdict=True,
         source=TRAINER_SOURCE,

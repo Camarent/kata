@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 import psycopg
 import pytest
@@ -408,12 +408,24 @@ def test_evidence_row_is_raised_like_a_trainer_row(conn: psycopg.Connection[Any]
     assert _known_row(conn, user, concept) == ("known", "trainer")
 
 
-def test_correct_result_below_known_opens_lower_question_at_once_for_evidence_row(
+def test_correct_result_on_known_evidence_row_opens_no_question(
     conn: psycopg.Connection[Any],
 ) -> None:
     user, course, concept = _setup(conn)
     _seed_row(conn, user, concept, "known", "evidence")
+    set_mastery(conn, user, concept, 0.5, 0, AT)
     _save(conn, user, course, 0, _doc(i1=(1, 0)))
+    assert _known_row(conn, user, concept) == ("known", "evidence")
+    assert _lower_questions(conn, user) == 0
+
+
+def test_wrong_result_on_known_evidence_row_opens_lower_question(
+    conn: psycopg.Connection[Any],
+) -> None:
+    user, course, concept = _setup(conn)
+    _seed_row(conn, user, concept, "known", "evidence")
+    set_mastery(conn, user, concept, 0.85, 0, AT)
+    _save(conn, user, course, 0, _doc(i1=(0, 1)))
     assert _known_row(conn, user, concept) == ("known", "evidence")
     assert _lower_questions(conn, user) == 1
 
@@ -456,3 +468,52 @@ def test_keep_answer_resets_contrary_count_of_a_merged_alias(
     stored = get_mastery(conn, user, alias)
     assert stored is not None
     assert stored.contrary_rows == 0
+
+
+def test_right_course_answer_writes_the_trainer_state_once(conn: psycopg.Connection[Any]) -> None:
+    user, course, concept = _setup(conn)
+    set_mastery(conn, user, concept, 0.55, 0, AT)
+    _save(conn, user, course, 0, _doc(i1=(1, 0)))
+    assert _known_row(conn, user, concept) == ("learning", "trainer")
+    assert _verdicts(conn, user) == ["correct"]
+
+
+def test_partial_course_answer_still_writes_the_trainer_state(conn: psycopg.Connection[Any]) -> None:
+    user, course, concept = _setup(conn)
+    set_mastery(conn, user, concept, 0.75, 0, AT)
+    _save(conn, user, course, 0, _doc(i1=(2, 1)))
+    assert _known_row(conn, user, concept) == ("known", "trainer")
+    assert _verdicts(conn, user) == ["partial"]
+
+
+def test_course_title_is_read_once_for_two_risen_items(conn: psycopg.Connection[Any]) -> None:
+    user, course, concept = _setup(conn)
+    add_item_map(conn, user, course, {"i2": concept})
+    counting = _CountingConnection(conn)
+    save_progress(
+        cast(psycopg.Connection[Any], counting),
+        user,
+        course,
+        0,
+        _doc(i1=(1, 0), i2=(0, 1)),
+        at=AT,
+        **RULES,
+    )
+    assert _verdicts(conn, user) == ["correct", "wrong"]
+    assert counting.title_reads == 1
+
+
+class _CountingConnection:
+    """Forwards every call to a real connection and counts the reads of a course title."""
+
+    def __init__(self, conn: psycopg.Connection[Any]) -> None:
+        self._conn = conn
+        self.title_reads = 0
+
+    def execute(self, query: str, *args: Any, **kwargs: Any) -> Any:
+        if "SELECT title FROM course" in query:
+            self.title_reads += 1
+        return self._conn.execute(query, *args, **kwargs)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._conn, name)

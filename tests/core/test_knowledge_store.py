@@ -15,6 +15,7 @@ from kata_core.knowledge.store import (
     set_mastery,
 )
 from kata_core.storage.concepts import create_concept, set_concept_mark
+from kata_core.storage.learning_record import Evidence, record_evidence
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
 from support.learning import mark_of
 from support.scratch_db import ScratchDatabase
@@ -72,21 +73,29 @@ def test_set_mastery_round_trip_and_range(conn: psycopg.Connection[Any]) -> None
         set_mastery(conn, alice, concept, 1.5, 0, AT)
 
 
-def test_trainer_raises_own_mark_but_never_lowers_known(conn: psycopg.Connection[Any]) -> None:
+def test_update_returns_the_state_and_writes_no_mark(conn: psycopg.Connection[Any]) -> None:
     alice = _user(conn, "alice")
     concept = _concept(conn, "closures")
     # Base 0.1 (new) + 0.5 -> 0.6 is learning; + 0.5 -> 1.0 is known.
     assert _apply(conn, alice, concept, 1, 0) == "learning"
-    assert _mark(conn, alice, concept) == ("learning", "trainer")
+    assert mark_of(conn, alice, concept) is None
     assert _apply(conn, alice, concept, 1, 0) == "known"
-    assert _mark(conn, alice, concept) == ("known", "trainer")
-    # 1.0 - 0.5 -> 0.5 is learning again: the score moves, but course evidence never lowers
-    # a Known row, so the mark stays known.
+    assert mark_of(conn, alice, concept) is None
+    # 1.0 - 0.5 -> 0.5 is learning again: the score moves and the state returned follows it.
     assert _apply(conn, alice, concept, 0, 1) == "learning"
-    assert _mark(conn, alice, concept) == ("known", "trainer")
+    assert mark_of(conn, alice, concept) is None
     stored = get_mastery(conn, alice, concept)
     assert stored is not None
     assert stored.score == pytest.approx(0.5)
+
+
+def test_new_score_starts_from_the_state_of_any_source(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "alice")
+    concept = _concept(conn, "closures")
+    evidence = Evidence(kind="course", outcome="correct", state="known", source="evidence")
+    record_evidence(conn, alice, concept, evidence)
+    # Base 0.9 (known, from the evidence row) + 0.5 -> known. From the New base it would be learning.
+    assert _apply(conn, alice, concept, 1, 0) == "known"
 
 
 def test_user_mark_holds_and_trainer_write_cannot_lower_known(

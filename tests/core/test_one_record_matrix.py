@@ -217,7 +217,9 @@ def _course_progress(world: World, correct: bool) -> None:
         course = create_course(conn, world.user, "Cells", [world.concept])
         add_item_map(conn, world.user, course.id, {"i1": world.concept})
         set_status(conn, world.user, course.id, "ready")
-    item = {"ok": int(correct), "bad": int(not correct), "stage": 0}
+    # One wrong item moves a Known score only to the Known line (0.9 - step 0.1 = 0.8), so a failure
+    # sends two wrong items: the score drops to learning and the lower question opens.
+    item = {"ok": int(correct), "bad": 0 if correct else 2, "stage": 0}
     url = f"/v1/courses/{course.id}/progress"
     _send(world, "PUT", url, {"items": {"i1": item}}, **{"If-Match": '"0"'})
 
@@ -270,7 +272,7 @@ WRITERS = {
     "exam_mode_proposal": Writer(
         _exam_mode_proposal, "exam", "wrong", LEARNING, "exam mode at exam.example", False
     ),
-    "course_progress": Writer(_course_progress, "course", "correct", NEW, "right 0, wrong 1"),
+    "course_progress": Writer(_course_progress, "course", "correct", NEW, "right 0, wrong 2"),
     "project_check": Writer(_project_check, "project", "correct", KNOWN, "exit code 1"),
     "cold_test": Writer(_cold_test, "cold_test", "correct", KNOWN, WRONG_WORDS),
 }
@@ -340,15 +342,22 @@ def _record(world: World) -> dict[str, Any]:
     return record
 
 
+def _rows_of_kind(record: dict[str, Any], kind: str) -> int:
+    return sum(1 for row in record["evidence"] if row["kind"] == kind)
+
+
 @pytest.mark.parametrize("name", list(WRITERS))
 def test_writer_evidence_reaches_the_record_and_every_reader(world: World, name: str) -> None:
     writer = WRITERS[name]
     track = _track(world)
     goal = _goal(world, track, "goal", world.concept)
+    # Some writers seed a known concept inside `run` with a row of another kind, so the count is per kind.
+    before = _rows_of_kind(_record(world), writer.kind)
 
     writer.run(world, writer.succeeds)
 
     record = _record(world)
+    assert _rows_of_kind(record, writer.kind) == before + 1
     assert (writer.kind, writer.outcome) in [
         (row["kind"], row["outcome"]) for row in record["evidence"]
     ]
