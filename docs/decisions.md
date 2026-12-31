@@ -65,7 +65,22 @@ There is no update or delete route. Every read filters by the user from the toke
 `study_known` holds the state (new, learning or known) and the confidence (provisional, confirmed or built) of each
 concept, per user. Each change also writes a `study_known_history` row in the same transaction, with the reason and
 the attempt id. Old concept marks are neither read nor written. Merged concepts resolve through `merged_into` on
-read. A state or confidence never goes down, except a wrong verdict on a study answer, choice question or cold test, which lowers Known to Learning (see "Cold tests: a wrong study answer lowers known (L19)" below; exams keep the never-lowered rule).
+read. A state or confidence never goes down, except a wrong verdict on a study answer, choice question or cold test, which lowers Known to Learning (see "Cold tests: a wrong study answer lowers known (L19)" below; exams keep the never-lowered rule). Note: this lowering is replaced: a wrong verdict now opens a lower question and only the person lowers Known; see "One learning record: evidence raises, only the person lowers Known" above.
+
+## One learning record: evidence raises, only the person lowers Known (0042, 0043)
+
+One record holds each user's state of a concept: `study_known` (state, confidence, source, evidence), its evidence log `study_known_history`, the open lower questions `study_lower_questions`, and the view `concept_state`. Only `core/kata_core/storage/learning_record.py` writes them, under one per-user lock.
+
+- **Evidence raises, never lowers Known.** Every answer and result (study answers, cold tests, calibration, transcripts, course results, exam results, exam mode) goes through `record_evidence`. It raises a state or a confidence and writes one history row. Evidence that does not raise a state writes only that row.
+- **Only the person lowers Known.** When evidence says a Known concept is wrong, `record_evidence` with `asks_lower` opens the one open lower question of that concept and changes nothing. The person answers it (`settle_lower_question`): Learning, or Known kept. Both write one `lower_answer` row. The route is `POST /v1/learning-record/questions/{question_id}/answer`.
+- **A person's mark sets the state exactly**, up or down (`record_mark`, source `user`). It settles an open question: kept when the mark is Known, else lowered. `clear_mark` removes the row and closes the question.
+- **Trainer Learning can drop to New.** Only a trainer's Learning row lowers, to New, on a trainer result of New (`_lower_trainer_learning`). A user row never drops from evidence.
+- **Conflict rule of migration 0043.** `concept_marks` is carried into the record and dropped. With a `study_known` row too, the higher state wins, so no Known is lowered. On a tie a user mark's source, basis and note take over; its time does not. Every carried mark keeps one history row (reason `carried_0043`), also when it lost. Past attempts, trainer evidence and confirmed exam answers become history rows that change no state.
+- **Exam results keep no question text.** Confirmed results write Known (source user) and one exam row per concept; a wrong Known concept gets a lower question, never a lowered state. The question text stays transient (see "Exam mode: no question text stored").
+- **Outside the record.** Topic marks (`marks`) stay as they are. LearnHouse statistics stay outside the record too.
+- **Reads.** Every read goes through `concept_state`: a merged concept shows its canonical concept's state. `study/known.py` writes nothing.
+
+Older entries on `study_known` and `concept_marks` (sections "Study table: known concepts and history", "Marks" in the scan decisions, and "Cold tests: a wrong study answer lowers known (L19)") are kept for their history. Where they say that a wrong verdict lowers Known or that `concept_marks` is a live table, this section is current.
 
 ## Study table: point state and profile
 
@@ -122,6 +137,8 @@ lowest R among those due or near due, plus 1 new core point toward an active goa
 The floating card shows the plan. The optional notifications permission is requested only on the user's click in Settings. Reason: an import counts and returns unmatched labels instead of creating them, so a track import never adds kg rows the owner did not choose.
 
 ## Cold tests: a wrong study answer lowers known (L19)
+
+Note: superseded. A wrong verdict now opens a lower question; nothing is lowered until the person answers it. See "One learning record: evidence raises, only the person lowers Known" above.
 
 A cold test checks a concept that is known but has not been tested for 30 days. It is picked lazily, when
 `daily_items` builds the day, and never by a timer. The pick is deterministic by user and year-month, and it
@@ -271,7 +288,7 @@ Choose models per task, not globally:
   click. Background prefetch for a user without a worker is a setting, off by default.
 - **Scan target.** 30 seconds counts the card (all blocks tagged, counts and top gaps); the
   summary appears when ready, with no deadline.
-- **Marks.** Topic marks (`marks`) stay as they are. Concept marks (`concept_marks`): each user marks a concept `known`, `learning` or `new`, with optional evidence. Concept marks are private to their user.
+- **Marks.** Topic marks (`marks`) stay as they are. Concept marks (`concept_marks`): each user marks a concept `known`, `learning` or `new`, with optional evidence. Concept marks are private to their user. Note: `concept_marks` was dropped by migration 0043; the state now lives in the one learning record (see "One learning record" above).
 - **Chunk sharing.** Chunks are shared by content hash; the user-to-chunk link is kept private so
   the store does not reveal who studies what.
 - **Language.** The vector table is built for a multilingual embedding model from the start.
@@ -565,7 +582,7 @@ Table `trainer_progress(course_id PK FK CASCADE, user_id, revision int NOT NULL,
 
 ## Knowledge update (decisions in code only)
 
-Table `trainer_evidence(id, user_id, course_id FK SET NULL, item_id, concept_id, ok, bad, delta real, created_at, UNIQUE(user_id, course_id, item_id, ok, bad))` is append-only; ON CONFLICT DO NOTHING means a repeated or merged save adds nothing. Per accepted save, each item whose `ok` or `bad` rose versus the previous revision is mapped through `course_item_map`; unmapped items are skipped and counted. Falling counters (reset) write nothing. Table `concept_mastery(user_id, concept_id, score real CHECK 0..1, updated_at, PK)`. Base score when absent comes from concept_marks state (known 0.9, learning 0.5, new or none 0.1, all from config). Step: `delta = clamp(step * (d_ok - d_bad), -max_step, +max_step)`, score clamped to [0,1]; config `[knowledge] trainer_step=0.1, trainer_max_step=0.3`; items applied in item-id order. State: score >= `known_threshold` (0.8) is known; >= `learning_threshold` (0.4) is learning; otherwise new. `concept_marks` gets `source text NOT NULL DEFAULT 'user' CHECK (user|trainer)` in 0010. When the mark is absent or its source is trainer, write the new state (source trainer) when it changes. When the source is user and the trainer disagrees, keep the user mark until `[knowledge] assertion_hold` (3) contrary trainer evidence rows exist since the mark's updated_at, then overwrite it. Every state change by the trainer writes journal `knowledge.trainer_update {concept_id, from, to, score}`: nothing changes silently. Deleting a course keeps evidence and mastery (course_id becomes NULL). The full 7.5 model (weights, decay, other evidence types, recompute) is out of scope.
+Table `trainer_evidence(id, user_id, course_id FK SET NULL, item_id, concept_id, ok, bad, delta real, created_at, UNIQUE(user_id, course_id, item_id, ok, bad))` is append-only; ON CONFLICT DO NOTHING means a repeated or merged save adds nothing. Per accepted save, each item whose `ok` or `bad` rose versus the previous revision is mapped through `course_item_map`; unmapped items are skipped and counted. Falling counters (reset) write nothing. Table `concept_mastery(user_id, concept_id, score real CHECK 0..1, updated_at, PK)`. Base score when absent comes from concept_marks state (known 0.9, learning 0.5, new or none 0.1, all from config). Step: `delta = clamp(step * (d_ok - d_bad), -max_step, +max_step)`, score clamped to [0,1]; config `[knowledge] trainer_step=0.1, trainer_max_step=0.3`; items applied in item-id order. State: score >= `known_threshold` (0.8) is known; >= `learning_threshold` (0.4) is learning; otherwise new. `concept_marks` gets `source text NOT NULL DEFAULT 'user' CHECK (user|trainer)` in 0010. When the mark is absent or its source is trainer, write the new state (source trainer) when it changes. When the source is user and the trainer disagrees, keep the user mark until `[knowledge] assertion_hold` (3) contrary trainer evidence rows exist since the mark's updated_at, then overwrite it. Every state change by the trainer writes journal `knowledge.trainer_update {concept_id, from, to, score}`: nothing changes silently. Deleting a course keeps evidence and mastery (course_id becomes NULL). Note: the `concept_marks` rules above are history: `concept_marks` was dropped by migration 0043, and the state now lives in the one learning record (see "One learning record" above). The full 7.5 model (weights, decay, other evidence types, recompute) is out of scope.
 
 ## Syllabus import and triage (past decision, removed 2026-12-20)
 
