@@ -112,8 +112,8 @@ def _link_needed_tools(bin_dir: Path) -> None:
     """Symlink the tools the script needs into bin_dir, so PATH can hold only bin_dir."""
     for tool in NEEDED_TOOLS:
         found = shutil.which(tool)
-        if found:
-            (bin_dir / tool).symlink_to(found)
+        assert found, f"{tool} not found on PATH"
+        (bin_dir / tool).symlink_to(found)
 
 
 def _chrome_bin(bin_dir: Path) -> Path:
@@ -454,3 +454,19 @@ def test_no_home_path_in_tracked_files(test_subprocess_env_home: dict[str, str])
         if path.is_file() and home in path.read_text(encoding="utf-8", errors="ignore"):
             hits.append(rel)
     assert hits == []
+
+
+def test_link_needed_tools_rejects_missing_tool_by_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real_which = shutil.which
+    missing = "flock"
+
+    def which_without_flock(name: str, *args: Any, **kwargs: Any) -> str | None:
+        return None if name == missing else real_which(name, *args, **kwargs)
+
+    monkeypatch.setattr(shutil, "which", which_without_flock)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    with pytest.raises(AssertionError, match=missing):
+        _link_needed_tools(bin_dir)
