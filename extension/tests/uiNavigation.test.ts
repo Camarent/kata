@@ -105,8 +105,9 @@ const NOT_MOUNTED: ReadonlySet<InventoryScreenId> = new Set<InventoryScreenId>(
 );
 
 /**
- * The PanelHandlers key that opens each mounted screen. Typed as keyof PanelHandlers, so a key
- * removed from PanelHandlers fails the "opens every mounted screen" test below.
+ * The PanelHandlers key that opens each mounted screen. This file is @ts-nocheck, so the type
+ * annotation is not checked at compile time. A key removed from PanelHandlers is caught at run time
+ * by the "opens every mounted screen" test below, which checks each opener against the handler keys.
  */
 const OPENER: Partial<Record<InventoryScreenId, keyof PanelHandlers>> = {
   today: "onTab",
@@ -156,7 +157,7 @@ describe("navigation map", () => {
   });
 
   it("opens every mounted screen from a PanelHandlers handler", () => {
-    // The keys come from the handlers buildPanelHandlers returns, so a removed key fails here, not only in tsc.
+    // The keys come from the handlers buildPanelHandlers returns, so a removed key fails here at run time.
     const keys = Object.keys(wire(baseState()).handlers);
     for (const [label, , id] of MAPPED_SCREENS) {
       if (NOT_MOUNTED.has(id)) continue;
