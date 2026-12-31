@@ -6,9 +6,7 @@
  * helper and exam-mode wiring.
  */
 
-import type { ModelhostRequest, ModelhostResult, PanelMessage, RuntimeLike, ReviewState } from "./messages";
-import { openListPicker } from "./overlayBlockMenu";
-import { isScanPageInfo } from "./sidepanelRows";
+import type { ModelhostRequest, ModelhostResult, PanelMessage, ReviewState } from "./messages";
 import type { PanelState, QuizSourceAddState, QuizSourceNotice } from "./sidepanelState";
 import { CoreHttpError } from "./coreClientErrors";
 import { loadMiniQuiz, recordConceptState } from "./sidepanelMiniQuiz";
@@ -23,7 +21,7 @@ import type { PanelChromeLike } from "./sidepanelBoot";
 import type { TokenStore } from "./tokenStore";
 import type { SettingsPage } from "./ui/panel/settingsHome";
 import type { SortKey, SortOrder } from "./ui/sortControl";
-import { CoreClient, createStudyReport, type BearerSource, type GraphConceptOut } from "./coreClient";
+import { CoreClient, createStudyReport, type BearerSource } from "./coreClient";
 export { panelSend } from "./panelSend";
 import { REQUEST_TIMEOUT_MS } from "./config";
 import { dailyApi } from "./cardRequests";
@@ -33,8 +31,10 @@ import { ignoredClient, openIgnoredPage, refreshIgnored } from "./sidepanelIgnor
 import { signInHandlers } from "./sidepanelSignIn";
 import { trackHandlers } from "./sidepanelTracks";
 import type { TrackTreeInput } from "./trackTree";
-import { courseForConcepts, courseHandlers, loadPanelCourses, loadPanelLists } from "./sidepanelCourse";
+import { courseHandlers, loadPanelCourses, loadPanelLists } from "./sidepanelCourse";
 import { reviewHandlers } from "./sidepanelReview";
+import { loadToday, todayHandlers } from "./sidepanelToday";
+import { resultsHandlers } from "./sidepanelResults";
 import { listAllowedSources, removeAllowedSource, trustAllowedSource } from "./coreClientTracks";
 import { clearScanReadState, scanHandlers } from "./sidepanelScan";
 import { SettingsStore } from "./settingsStore";
@@ -106,52 +106,6 @@ export function clearPanelSession(state: PanelState): void {
 /** One queue row: a queued mark keeps no name, so its kind and id label it; it is not synced yet. */
 function queuedMarkView(mark: QueuedMark): QueuedMarkView {
   return { label: `${mark.kind} ${mark.id}`, state: mark.state, time: "", synced: false };
-}
-
-/**
- * Today tab read: the daily item count through the daily API, plus the tracks so the no-goals rule fires
- * on a fresh open, before Goals ever opened in the session. Exam mode on, or its read failed, sends no daily read;
- * a failed daily read keeps its error text for the tab.
- */
-async function loadToday(api: PanelChromeLike, state: PanelState, loadTracks: () => Promise<void>): Promise<void> {
-  if (state.examMode === true || state.examReadFailed === true) {
-    state.today = {};
-    return;
-  }
-  // Unset while the reads run, so the tab claims nothing from an earlier or skipped read.
-  state.today = undefined;
-  await loadTracks();
-  try {
-    const daily = await dailyApi(api.runtime).getStudyDaily();
-    state.today = { dailyDue: daily.items.length };
-  } catch (err) {
-    state.today = { dailyError: studyMessage(err) };
-  }
-}
-
-/**
- * The runtime the list picker sends through: the panel's sendMessage, and a successful panel:addToList reports its
- * list name to onAdded. The picker reads no messages, so its listener is a no-op.
- */
-function pickListRuntime(api: PanelChromeLike, onAdded: (listName: string) => void): RuntimeLike {
-  return {
-    onMessage: { addListener: () => undefined },
-    sendMessage: async (message: PanelMessage) => {
-      const reply = await api.runtime.sendMessage(message);
-      if (message.type === "panel:addToList" && reply.ok) onAdded(message.listName);
-      return reply;
-    },
-  };
-}
-
-/** The open page's URL from the background's scan page read; null when the read fails or names no page. */
-async function openPageUrl(api: PanelChromeLike): Promise<string | null> {
-  try {
-    const reply = await api.runtime.sendMessage({ type: "panel:scanPage" });
-    return reply.ok && isScanPageInfo(reply.data) ? reply.data.url : null;
-  } catch {
-    return null;
-  }
 }
 
 /** Builds every handler the side panel renders with; the closures share deps.state and redraw with deps.draw. */
@@ -290,16 +244,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     cloudKey,
     settingsPages,
     dailyApi: dailyApi(api.runtime),
-    async onStartDaily() {
-      state.todaySession = true;
-      draw();
-    },
-    async onEndDaily() {
-      // Back ends the session and reads the count again, so the suggestion shows the current number.
-      state.todaySession = false;
-      await loadToday(api, state, reloadTracks);
-      draw();
-    },
+    ...todayHandlers({ api, state, draw, reloadTracks }),
     ...(bearer === undefined ? {} : { bearer }),
     ...(onRetry === undefined ? {} : { onRetry }),
     ...examMode.handlers,
@@ -438,10 +383,6 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       draw();
     },
 
-    onGraphConcept(conceptId: number): Promise<GraphConceptOut> {
-      return deps.send<GraphConceptOut>({ type: "panel:graphConcept", conceptId });
-    },
-
     async onOpenSettingsPage(page: SettingsPage) {
       // The Open Settings button sits on the Scan tab: the Settings tab must show, or the page stays hidden.
       state.tab = "settings";
@@ -467,80 +408,15 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       }
     },
 
-    examEntry: {
-      async onSave(input) {
-        // The score field is a percentage from 0 to 100 ("85"); the core takes a fraction from 0 to 1.
-        // A blank score is refused: Number("") is 0, which would store a 0% result.
-        const trimmed = input.score.trim();
-        const percent = trimmed === "" ? Number.NaN : Number(trimmed);
-        if (!Number.isFinite(percent) || percent < 0 || percent > 100 || input.date === "") {
-          throw new Error("invalid exam result");
-        }
-        const payload = JSON.stringify({
-          origin: "page",
-          taken_at: `${input.date}T00:00:00Z`,
-          passed: input.passed,
-          score: percent / 100,
-          concepts: [],
-        });
-        const result = await send<ExamResult>({
-          type: "panel:importExamResult",
-          payload,
-        });
-        state.examScreen = { kind: "result", result };
-        draw();
-      },
-      onCancel: closeExam,
-    },
-
-    examResult: {
-      // Back leaves the result without marking anything; the settings home shows again.
-      onBack: closeExam,
-      // Opens the first listed course that covers a wrong concept, through the Goals tab's open path.
-      // On success the Goals tab shows the course page; a refused open keeps the result with its message.
-      onOpenItems(conceptIds) {
-        const course = courseForConcepts(state.courses, conceptIds);
-        if (course === undefined) return;
-        const shown = state.examScreen?.kind === "result" ? state.examScreen : null;
-        // The result is only touched while it is still the one on screen.
-        const stillShown = (): boolean =>
-          shown !== null && state.examScreen?.kind === "result" && state.examScreen.result === shown.result;
-        courses.onOpenCourse(course.id).then(
-          () => {
-            if (!stillShown()) return;
-            state.tab = "tracks";
-            state.trackScreen = null;
-            state.examScreen = null;
-            state.courseGenerate = false;
-            state.listScreen = null;
-            state.settingsPage = null;
-            draw();
-          },
-          (err: unknown) => {
-            if (shown === null || !stillShown()) return;
-            state.examScreen = { ...shown, openError: userMessage(err) };
-            draw();
-          },
-        );
-      },
-      onConfirm(conceptIds) {
-        const shown = state.examScreen;
-        if (shown?.kind !== "result") return;
-        // A refused confirm keeps the result screen with an error line; Done can be pressed again.
-        void send<ExamResult>({
-          type: "panel:confirmExamResult",
-          resultId: shown.result.id,
-          conceptIds,
-        }).then(closeExam, () => {
-          state.examScreen = {
-            kind: "result",
-            result: shown.result,
-            confirmFailed: true,
-          };
-          draw();
-        });
-      },
-    },
+    ...resultsHandlers({
+      api,
+      state,
+      send,
+      draw,
+      tabChanges: () => tabChanges,
+      closeExam,
+      openCourse: (courseId) => courses.onOpenCourse(courseId),
+    }),
 
     ...review,
 
@@ -548,25 +424,6 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     async onReviewQuiz() {
       await loadMiniQuiz(state, send, draw);
     },
-
-    // Quiz me on This page loads the mini quiz for the open page and draws its run there; Retry keeps the page scope.
-    async onScanQuiz() {
-      const changesBefore = tabChanges;
-      const pageUrl = await openPageUrl(api);
-      // The tab changed while the page was read (even one still loading its reply): the quiz belongs to the old tab, so no run starts.
-      if (tabChanges !== changesBefore) return;
-      if (pageUrl === null) {
-        // No open page to scope the quiz: the error banner shows while any open reviewQuiz run is not cleared, so Retry cannot open a scopeless quiz over the rows.
-        state.status = { kind: "error", reason: "failed" };
-        draw();
-        return;
-      }
-      await loadMiniQuiz(state, send, draw, { kind: "page", pageUrl });
-    },
-
-    // Add to list rows and Learn the N new: the list picker sends panel:addToList through the panel's runtime.
-    pickList: (body, conceptIds, close, onAdded) =>
-      openListPicker(body.ownerDocument, pickListRuntime(api, onAdded), body, conceptIds, close),
 
     async onSetConcept(conceptId: number, conceptState: ReviewState) {
       const reply = await api.runtime.sendMessage({
