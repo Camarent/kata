@@ -139,8 +139,7 @@ MODE="${MODE:-full}"
 # test scripts. The extension's vitest minimum applies wherever its test:cov runs. The editor's vitest
 # minimum (85 percent lines) applies wherever the editor test:cov runs (final, full, ext, editor).
 # The --ci-* modes enforce the same pytest 90 percent minimum (ci-python) and the same extension and
-# editor vitest minimums (ci-js) as final and full. Wiring them into the CI workflow is pending:
-# ci.yml runs the steps directly today and does not call the --ci-* modes yet.
+# editor vitest minimums (ci-js) as final and full. The ci.yml gate jobs run these modes.
 case "$MODE" in
   ci-python) PY_COV_ARGS=(--cov=core --cov=worker --cov-report=term --cov-fail-under=90); JS_TEST_SCRIPT=test:cov ;;
   unit|merge) PY_COV_ARGS=(); JS_TEST_SCRIPT=test ;;
