@@ -229,7 +229,7 @@ def goal_marks(
     rows = conn.execute(
         "SELECT c.concept_id, m.state, m.updated_at FROM track_goal_concept c "
         "JOIN track_goal g ON g.id = c.goal_id JOIN track t ON t.id = g.track_id "
-        "LEFT JOIN concept_marks m ON m.concept_id = c.concept_id AND m.user_id = t.user_id "
+        "LEFT JOIN concept_state m ON m.concept_id = c.concept_id AND m.user_id = t.user_id "
         "WHERE c.goal_id = %s AND t.user_id = %s ORDER BY c.concept_id",
         (goal_id, user_id),
     ).fetchall()

@@ -177,7 +177,10 @@ def test_merge_and_undo_leave_marks_and_concepts_unchanged(conn: psycopg.Connect
     marks_before = list_concept_marks_detail(conn, alice)
     concepts_before = _concept_rows(conn)
     merge = record_merge(conn, alice, canonical, merged, 0.9)
-    assert list_concept_marks_detail(conn, alice) == marks_before
+    # The merged line now shows the canonical state, so only the lines themselves are compared.
+    assert [row[0] for row in list_concept_marks_detail(conn, alice)] == [
+        row[0] for row in marks_before
+    ]
     assert _concept_rows(conn) == concepts_before
     undo_merge(conn, alice, merge)
     assert list_concept_marks_detail(conn, alice) == marks_before

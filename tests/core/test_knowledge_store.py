@@ -72,7 +72,7 @@ def test_set_mastery_round_trip_and_range(conn: psycopg.Connection[Any]) -> None
         set_mastery(conn, alice, concept, 1.5, 0, AT)
 
 
-def test_trainer_overwrites_trainer_mark(conn: psycopg.Connection[Any]) -> None:
+def test_trainer_raises_own_mark_but_never_lowers_known(conn: psycopg.Connection[Any]) -> None:
     alice = _user(conn, "alice")
     concept = _concept(conn, "closures")
     # Base 0.1 (new) + 0.5 -> 0.6 is learning; + 0.5 -> 1.0 is known.
@@ -80,15 +80,16 @@ def test_trainer_overwrites_trainer_mark(conn: psycopg.Connection[Any]) -> None:
     assert _mark(conn, alice, concept) == ("learning", "trainer")
     assert _apply(conn, alice, concept, 1, 0) == "known"
     assert _mark(conn, alice, concept) == ("known", "trainer")
-    # 1.0 - 0.5 -> 0.5 is learning again: the trainer overwrites its own mark at once.
+    # 1.0 - 0.5 -> 0.5 is learning again: the score moves, but course evidence never lowers
+    # a Known row, so the mark stays known.
     assert _apply(conn, alice, concept, 0, 1) == "learning"
-    assert _mark(conn, alice, concept) == ("learning", "trainer")
+    assert _mark(conn, alice, concept) == ("known", "trainer")
     stored = get_mastery(conn, alice, concept)
     assert stored is not None
     assert stored.score == pytest.approx(0.5)
 
 
-def test_user_mark_holds_then_trainer_overwrites_at_hold_count(
+def test_user_mark_holds_and_trainer_write_cannot_lower_known(
     conn: psycopg.Connection[Any],
 ) -> None:
     alice = _user(conn, "alice")
@@ -100,9 +101,10 @@ def test_user_mark_holds_then_trainer_overwrites_at_hold_count(
     stored = get_mastery(conn, alice, concept)
     assert stored is not None
     assert stored.contrary_rows == 1
-    # 0.4 - 0.5 clamps to 0 which is new: second contrary row reaches hold (2), overwrite.
+    # 0.4 - 0.5 clamps to 0 which is new: second contrary row reaches hold (2), but the
+    # trainer's write would lower a Known row and is ignored.
     assert _apply(conn, alice, concept, 0, 1) == "new"
-    assert _mark(conn, alice, concept) == ("new", "trainer")
+    assert _mark(conn, alice, concept) == ("known", "user")
     stored = get_mastery(conn, alice, concept)
     assert stored is not None
     assert stored.contrary_rows == 0

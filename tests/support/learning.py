@@ -1,7 +1,8 @@
-"""Learning-record test helpers: the one test place that names the concept_marks table.
+"""Learning-record test helpers: the one test place that reads the learning record.
 
-Each helper takes the connection of the test. Every row it reads or writes lives in the scratch
-database of that test, so the helpers clean up nothing of their own.
+Each helper takes the connection of the test. The readers go through the concept_state view, the
+state each concept shows. Every row it reads or writes lives in the scratch database of that test,
+so the helpers clean up nothing of their own.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ SEED_REASON = "test seed"
 def mark_of(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> tuple[str, str] | None:
     """Return (state, source) of the concept mark of `user_id` on `concept_id`, or None."""
     row = conn.execute(
-        "SELECT state, source FROM concept_marks WHERE user_id = %s AND concept_id = %s",
+        "SELECT state, source FROM concept_state WHERE user_id = %s AND concept_id = %s",
         (user_id, concept_id),
     ).fetchone()
     return None if row is None else (str(row[0]), str(row[1]))
@@ -27,7 +28,7 @@ def mark_of(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> tup
 def mark_note(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> str | None:
     """Return the evidence text of the concept mark of `user_id` on `concept_id`, or None."""
     row = conn.execute(
-        "SELECT evidence FROM concept_marks WHERE user_id = %s AND concept_id = %s",
+        "SELECT evidence FROM concept_state WHERE user_id = %s AND concept_id = %s",
         (user_id, concept_id),
     ).fetchone()
     return None if row is None else str(row[0])
@@ -36,26 +37,26 @@ def mark_note(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> s
 def marks_of_user(conn: psycopg.Connection[Any], user_id: int) -> dict[int, str]:
     """Return the concept marks of `user_id` as {concept_id: state}."""
     rows = conn.execute(
-        "SELECT concept_id, state FROM concept_marks WHERE user_id = %s", (user_id,)
+        "SELECT concept_id, state FROM concept_state WHERE user_id = %s", (user_id,)
     ).fetchall()
     return {int(concept_id): str(state) for concept_id, state in rows}
 
 
 def all_marks(conn: psycopg.Connection[Any]) -> list[tuple[Any, ...]]:
     """Return every concept mark row in full, ordered by its first two columns."""
-    return conn.execute("SELECT * FROM concept_marks ORDER BY 1, 2").fetchall()
+    return conn.execute("SELECT * FROM concept_state ORDER BY 1, 2").fetchall()
 
 
 def mark_count(conn: psycopg.Connection[Any]) -> int:
     """Return the number of concept mark rows."""
-    row = conn.execute("SELECT count(*) FROM concept_marks").fetchone()
+    row = conn.execute("SELECT count(*) FROM concept_state").fetchone()
     assert row is not None
     return int(row[0])
 
 
 def backdate_mark(conn: psycopg.Connection[Any], concept_id: int, at: datetime) -> None:
-    """Set `updated_at` of every concept mark on `concept_id` to `at`, and commit."""
-    conn.execute("UPDATE concept_marks SET updated_at = %s WHERE concept_id = %s", (at, concept_id))
+    """Set `updated_at` of every learning row on `concept_id` to `at`, and commit."""
+    conn.execute("UPDATE study_known SET updated_at = %s WHERE concept_id = %s", (at, concept_id))
     conn.commit()
 
 

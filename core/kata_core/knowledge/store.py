@@ -76,7 +76,8 @@ def apply_evidence_delta(
 
     Writes the mastery first, then the concept state. With no user mark, or a trainer mark, the
     trainer writes the state. A user mark that disagrees holds until `hold` contrary trainer updates
-    exist; then the trainer overwrites it. Every call writes one journal row of kind TRAINER_UPDATE_KIND.
+    exist; then the trainer writes again. The write is course evidence: it raises a state and never
+    lowers a Known row. Every call writes one journal row of kind TRAINER_UPDATE_KIND.
     Raises LookupError when the concept is not visible to `user_id`.
     """
     if not concept_visible(conn, user_id, concept_id):

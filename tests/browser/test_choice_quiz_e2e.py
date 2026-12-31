@@ -276,7 +276,7 @@ def _walk_quiz(driver: Any, root: str, wrong: str | None = None) -> list[str]:
 def _mark_state(db: ScratchDatabase, user_id: int, concept_id: int) -> str | None:
     rows = _query(
         db,
-        "SELECT state FROM concept_marks WHERE user_id = %s AND concept_id = %s",
+        "SELECT state FROM concept_state WHERE user_id = %s AND concept_id = %s",
         (user_id, concept_id),
     )
     return None if not rows else str(rows[0][0])

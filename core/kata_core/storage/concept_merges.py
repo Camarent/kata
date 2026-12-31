@@ -134,16 +134,11 @@ def active_merges_of(
 def effective_state(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> str | None:
     """Return the state `user_id` sees for `concept_id` through merges.
 
-    The mark of the canonical concept wins. Without one, the mark of `concept_id` itself counts
-    when it is merged. None when neither has a mark.
+    Reads the concept_state view, which holds the state of the canonical concept for a merged one.
+    None when the concept has no state.
     """
-    canonical_id = canonical_of(conn, user_id, concept_id)
-    candidates = [canonical_id] if canonical_id == concept_id else [canonical_id, concept_id]
-    for mark_concept_id in candidates:
-        row = conn.execute(
-            "SELECT state FROM concept_marks WHERE user_id = %s AND concept_id = %s",
-            (user_id, mark_concept_id),
-        ).fetchone()
-        if row is not None:
-            return str(row[0])
-    return None
+    row = conn.execute(
+        "SELECT state FROM concept_state WHERE user_id = %s AND concept_id = %s",
+        (user_id, concept_id),
+    ).fetchone()
+    return None if row is None else str(row[0])
