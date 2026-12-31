@@ -187,6 +187,26 @@ describe("panel stored graph", () => {
     expect(drawn[1]).not.toContain(LOADING_LINE);
   });
 
+  it("draws the stored graph on open when the marks read fails", async () => {
+    const state = stateWith();
+    const client = graphClient();
+    client.listConceptMarks = vi.fn(async () => {
+      throw new Error("500");
+    });
+    const scan = scanHandlers({
+      api: apiWith(),
+      state,
+      draw: () => {},
+      graph: { client: () => client },
+    });
+    await scan.loadStoredGraph();
+    expect(state.graph).toEqual(GRAPH_PAGE);
+    expect(state.conceptStates).toBeUndefined();
+    const tab = renderScanTab(state, handlers).textContent ?? "";
+    expect(tab).toContain("Pregel");
+    expect(tab).not.toContain(EMPTY_LINE);
+  });
+
   it("a page with no stored concepts keeps the empty copy", async () => {
     const state = stateWith();
     const client = graphClient();

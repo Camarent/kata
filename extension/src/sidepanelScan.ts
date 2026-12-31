@@ -408,28 +408,38 @@ export function scanHandlers(deps: {
     if (stored !== null) {
       state.graph = stored.graphPage;
       state.graphTopics = stored.graphTopics;
-      state.conceptStates = keepAcceptedStates(
-        stored.conceptStates,
-        statesBefore,
-        state.conceptStates,
-      );
-      state.definitions = stored.definitions;
+      // A failed marks read leaves the states and definitions as they are.
+      if (stored.pageStates !== null) {
+        state.conceptStates = keepAcceptedStates(
+          stored.pageStates.conceptStates,
+          statesBefore,
+          state.conceptStates,
+        );
+        state.definitions = stored.pageStates.definitions;
+      }
     }
     const restored = restoredStrip(state, page?.parts);
     // A late read with nothing to show or to clear must not redraw an open screen.
     if (stored !== null || wasLoading || restored) draw();
   };
 
-  /** The page's stored graph and topic tree, or null when the page has no stored concepts. */
+  /**
+   * The page's stored graph and topic tree, or null when the page has no stored concepts. `pageStates` is
+   * null when the marks read fails: the graph still shows.
+   */
   const readStoredGraph = async (
     client: RowsClient,
     pageKey: string,
-  ): Promise<({ graphPage: GraphPageOut; graphTopics: GraphTopicOut[] } & PageStates) | null> => {
+  ): Promise<{
+    graphPage: GraphPageOut;
+    graphTopics: GraphTopicOut[];
+    pageStates: PageStates | null;
+  } | null> => {
     try {
       const topics = client.graphTopics().catch(() => []);
       const graphPage = await client.graphPage(pageKey);
-      const states = await readPageStates(client, pageKey);
-      return { graphPage, graphTopics: await topics, ...states };
+      const pageStates = await readPageStates(client, pageKey).catch(() => null);
+      return { graphPage, graphTopics: await topics, pageStates };
     } catch {
       // A page with no stored graph answers 404 and reads as no concepts; the empty copy shows.
       return null;
