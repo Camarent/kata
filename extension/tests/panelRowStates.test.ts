@@ -4,6 +4,9 @@ import type { PageMarks, ConceptMark } from "../src/coreClientTypes";
 import { createRowLoader, type RowsClient } from "../src/sidepanelRows";
 import type { PanelState } from "../src/sidepanelState";
 import { scanHandlers } from "../src/sidepanelScan";
+import { markQuizConceptKnown, recordConceptState } from "../src/sidepanelMiniQuiz";
+import type { PanelMessage } from "../src/messages";
+import { startRun } from "../src/ui/choiceQuizRun";
 
 /**
  * The concept marks and definitions the panel loads with the page rows: the row loader (queue) and the
@@ -250,5 +253,37 @@ describe("C4: exam mode reads neither marks nor definitions, and a scan clears b
 
     expect(state.conceptStates).toBeUndefined();
     expect(state.definitions).toBeUndefined();
+  });
+});
+
+describe("an accepted concept write puts its state into the panel states, so the counts exclude it", () => {
+  it("recordConceptState_sets_the_written_state_and_keeps_the_other_states", () => {
+    const state = stateWith();
+    state.conceptStates = new Map([[7, "learning"]]);
+    const before = state.conceptStates;
+
+    recordConceptState(state, 8, "known");
+
+    expect(state.conceptStates?.get(7)).toBe("learning");
+    expect(state.conceptStates?.get(8)).toBe("known");
+    expect(before.has(8)).toBe(false);
+  });
+
+  it("markQuizConceptKnown_records_known_after_the_write_is_accepted", async () => {
+    const state = stateWith();
+    state.reviewQuiz = { status: "ready", run: startRun([]) };
+    const sent: PanelMessage[] = [];
+    // The reply carries no value: setConcept resolves void.
+    const send = async <T,>(message: PanelMessage): Promise<T> => {
+      sent.push(message);
+      return undefined as T;
+    };
+
+    markQuizConceptKnown(state, send, () => {}, 8);
+
+    await vi.waitFor(() => {
+      expect(state.conceptStates?.get(8)).toBe("known");
+    });
+    expect(sent).toEqual([{ type: "panel:setConcept", conceptId: 8, state: "known" }]);
   });
 });

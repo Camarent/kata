@@ -1,6 +1,6 @@
 import type { MiniQuizAnswerOut, MiniQuizScope } from "./coreClientTracks";
 import type { MiniQuestion } from "./coreClientTypes";
-import type { PanelMessage } from "./messages";
+import type { PanelMessage, ReviewState } from "./messages";
 import type { ReviewQuizRun, PanelState } from "./sidepanelState";
 import { MINI_QUIZ_TIMEOUT_MS } from "./ui/quizStrings";
 import { startRun } from "./ui/choiceQuizRun";
@@ -69,12 +69,20 @@ function panelStore(state: PanelState, draw: () => void): ChoiceQuizStore {
   };
 }
 
+/** Records one accepted concept mark in the panel states, so This page and Today count it without a reload. */
+export function recordConceptState(state: PanelState, conceptId: number, mark: ReviewState): void {
+  state.conceptStates = new Map<number, string>([...(state.conceptStates ?? []), [conceptId, mark]]);
+}
+
 /** The panel's sends for the quiz run: one answer request and one Mark as Known request. */
-function panelSends(send: <T>(message: PanelMessage) => Promise<T>): ChoiceQuizSend {
+function panelSends(state: PanelState, send: <T>(message: PanelMessage) => Promise<T>): ChoiceQuizSend {
   return {
     answer: (questionId, choice) =>
       send<MiniQuizAnswerOut>({ type: "panel:miniQuizAnswer", questionId, choice }),
-    markKnown: (conceptId) => send<void>({ type: "panel:setConcept", conceptId, state: "known" }),
+    markKnown: async (conceptId) => {
+      await send<void>({ type: "panel:setConcept", conceptId, state: "known" });
+      recordConceptState(state, conceptId, "known");
+    },
   };
 }
 
@@ -85,7 +93,7 @@ export function chooseQuizAnswer(
   draw: () => void,
   choice: number,
 ): void {
-  chooseAnswer(panelStore(state, draw), panelSends(send), choice);
+  chooseAnswer(panelStore(state, draw), panelSends(state, send), choice);
 }
 
 /** Goes on from an answered question to the next one, or to the result screen. */
@@ -100,5 +108,5 @@ export function markQuizConceptKnown(
   draw: () => void,
   conceptId: number,
 ): void {
-  markKnown(panelStore(state, draw), panelSends(send), conceptId);
+  markKnown(panelStore(state, draw), panelSends(state, send), conceptId);
 }

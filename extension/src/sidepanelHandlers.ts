@@ -11,7 +11,7 @@ import { openListPicker } from "./overlayBlockMenu";
 import { isScanPageInfo } from "./sidepanelRows";
 import type { PanelState, QuizSourceAddState, QuizSourceNotice } from "./sidepanelState";
 import { CoreHttpError } from "./coreClientErrors";
-import { loadMiniQuiz } from "./sidepanelMiniQuiz";
+import { loadMiniQuiz, recordConceptState } from "./sidepanelMiniQuiz";
 import type { LocalModelHandlers } from "./sidepanelLocalModel";
 import type { CloudSetupsPanelHandlers } from "./sidepanelCloudSetups";
 import type { PanelHandlers, PanelTab, QuizSourceAddHandlers, SettingsPageHandlers } from "./types";
@@ -568,6 +568,8 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
         state: conceptState,
       });
       if (!reply.ok) throw new Error(reply.error);
+      recordConceptState(state, conceptId, conceptState);
+      draw();
     },
 
     onCloseReview() {
