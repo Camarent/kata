@@ -4,6 +4,7 @@ import type { ReviewRow } from "../src/messages";
 import { renderScanTab } from "../src/sidepanelViews";
 import type { PanelState } from "../src/sidepanelState";
 import type { PanelHandlers } from "../src/types";
+import { fakeDailyApi } from "./helpers/dailyApiFake";
 import { renderReview } from "../src/ui/panel/review";
 import { renderCoursesTab } from "../src/ui/panel/coursesTab";
 import { renderTracksTab, type TrackRowView } from "../src/ui/panel/tracksTab";
@@ -13,6 +14,7 @@ import { renderSortControl, type SortKey, type SortOrder } from "../src/ui/sortC
 function handlers(overrides: Partial<PanelHandlers> = {}): PanelHandlers {
   return {
     onTab: vi.fn(),
+    dailyApi: fakeDailyApi(),
     onSignIn: vi.fn(),
     onDisconnect: vi.fn(),
     onChangeServer: vi.fn(),

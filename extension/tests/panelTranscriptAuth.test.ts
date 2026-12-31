@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPanel, type PanelHandlers } from "../src/sidepanel";
+import { fakeDailyApi } from "./helpers/dailyApiFake";
 import type { PanelState } from "../src/sidepanelState";
 
 const session = { baseUrl: "http://localhost:8000" };
@@ -9,6 +10,7 @@ const bearer = { accessToken: async () => "access-token-1", refresh: async () =>
 function handlers(overrides: Partial<PanelHandlers> = {}): PanelHandlers {
   return {
     onTab: vi.fn(),
+    dailyApi: fakeDailyApi(),
     onSignIn: vi.fn(),
     onDisconnect: vi.fn(),
     onChangeServer: vi.fn(),

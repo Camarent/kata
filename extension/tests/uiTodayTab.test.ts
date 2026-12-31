@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPanel, type PanelHandlers, type PanelState } from "../src/sidepanel";
+import { fakeDailyApi } from "./helpers/dailyApiFake";
 import { buildPanelHandlers, panelSend } from "../src/sidepanelHandlers";
 import type { PanelChromeLike } from "../src/sidepanelBoot";
 import type { ExamModeWiring } from "../src/sidepanelExamMode";
@@ -17,6 +18,7 @@ const DUE_ITEMS = { items: [{}, {}, {}] };
 function panelHandlers(): PanelHandlers {
   return {
     onTab: vi.fn(),
+    dailyApi: fakeDailyApi(),
     onSignIn: vi.fn(),
     onDisconnect: vi.fn(),
     onChangeServer: vi.fn(),

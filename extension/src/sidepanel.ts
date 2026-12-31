@@ -130,7 +130,7 @@ function drawPanel(state: PanelState, handlers: PanelHandlers): HTMLElement[] {
   // The jobs line sits under the tab bar on every other tab, so a running job stays visible and reachable.
   const jobs = renderJobsLine(state, handlers, tab);
   if (jobs !== null) out.push(jobs);
-  if (tab === "today" && state.todaySession === true && handlers.dailyApi !== undefined) {
+  if (tab === "today" && state.todaySession === true) {
     // The daily session replaces the suggestion; its kept host keeps the typed answer across redraws.
     out.push(mountPreact(CardDaily, { api: handlers.dailyApi, onBack: () => void handlers.onEndDaily?.() }));
   } else if (tab === "today") {

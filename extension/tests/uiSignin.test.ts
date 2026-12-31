@@ -2,6 +2,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { renderSignIn, renderSignedOut } from "../src/ui/panel/signin";
 import { TEXT_APP_NAME, TEXT_CONN_DETAIL } from "../src/ui/strings";
 import type { PanelHandlers } from "../src/types";
+import { fakeDailyApi } from "./helpers/dailyApiFake";
 
 /** Web Awesome form controls render as custom elements: the value is a property. */
 type WaInput = HTMLElement & { value: string };
@@ -23,6 +24,7 @@ if (!customElements.get("wa-button")) {
 function handlers(overrides: Partial<PanelHandlers> = {}): PanelHandlers {
   return {
     onTab: vi.fn(),
+    dailyApi: fakeDailyApi(),
     onSignIn: vi.fn(),
     onDisconnect: vi.fn(),
     onChangeServer: vi.fn(),

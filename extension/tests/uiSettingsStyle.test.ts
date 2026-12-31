@@ -5,6 +5,7 @@ import { renderSettingsAppearance } from "../src/ui/panel/settingsPages";
 import { renderSettingsConnection, renderSignOutConfirm } from "../src/ui/panel/settingsAccount";
 import { renderSignIn, renderSignedOut } from "../src/ui/panel/signin";
 import type { PanelHandlers } from "../src/types";
+import { fakeDailyApi } from "./helpers/dailyApiFake";
 
 const hosts: HTMLElement[] = [];
 
@@ -29,6 +30,7 @@ function connectionScreen(): HTMLElement {
 function signInHandlers(): PanelHandlers {
   return {
     onTab: vi.fn(),
+    dailyApi: fakeDailyApi(),
     onSignIn: vi.fn(),
     onDisconnect: vi.fn(),
     onChangeServer: vi.fn(),

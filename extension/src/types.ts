@@ -88,8 +88,8 @@ export interface PanelHandlers {
   onStartDaily?: () => void | Promise<void>;
   /** Today tab: Back from the daily session; the count is read again and the suggestion returns. */
   onEndDaily?: () => void | Promise<void>;
-  /** The daily client the Today tab session runs over; unset when no client is open. */
-  dailyApi?: DailyApi;
+  /** The daily client the Today tab session runs over; buildPanelHandlers always sets it. */
+  dailyApi: DailyApi;
   /** The header's Focus mode button: turns focus on for the default hours, or off when it is on. */
   onFocusToggle?: () => void | Promise<void>;
   /** Sends a Report wrong from the panel graph view to the core; unset when no client is open. */
