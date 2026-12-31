@@ -101,6 +101,10 @@ export function clearPanelSession(state: PanelState): void {
   state.settingsPage = null;
   state.tab = "scan";
   state.allowlist = undefined;
+  // The Today tab's questions, last refusal and open evidence belong to the dropped account too.
+  state.lowerQuestions = undefined;
+  state.lowerQuestionError = undefined;
+  state.conceptEvidence = null;
   state.status = { kind: "idle" };
 }
 

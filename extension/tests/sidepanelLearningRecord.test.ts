@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { CoreClient } from "../src/coreClient";
 import type { ConceptRecord, OpenQuestion } from "../src/coreClientLearningRecord";
+import { clearPanelSession } from "../src/sidepanelHandlers";
 import { buildLearningRecordHandlers } from "../src/sidepanelLearningRecord";
 import type { PanelState } from "../src/sidepanelState";
 import { fakeCoreFetch, type CoreHandlers } from "./helpers/coreMocks";
@@ -51,6 +52,19 @@ function handlersOver(state: PanelState, fetchImpl: typeof fetch | null, userMes
   const client = fetchImpl === null ? null : new CoreClient({ baseUrl: BASE, timeoutMs: 1000, fetchImpl });
   const handlers = buildLearningRecordHandlers({ state, draw, client: () => client, userMessage });
   return { handlers, draw };
+}
+
+/** A fake core whose every call waits until `release` runs: the reply stays in flight until then. */
+function heldFetch(inner: typeof fetch): { fetchImpl: typeof fetch; release: () => void } {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const fetchImpl: typeof fetch = async (input, init) => {
+    await gate;
+    return inner(input, init);
+  };
+  return { fetchImpl, release };
 }
 
 describe("sidepanelLearningRecord", () => {
@@ -260,5 +274,94 @@ describe("sidepanelLearningRecord", () => {
 
     expect(state.conceptEvidence?.conceptId).toBe(11);
     expect(fetchImpl.calls).toHaveLength(2);
+  });
+
+  it("loadLowerQuestions_read_in_flight_when_the_session_is_dropped_writes_no_questions", async () => {
+    const state = stateWith();
+    const held = heldFetch(fakeCoreFetch(routes()));
+    const { handlers } = handlersOver(state, held.fetchImpl);
+
+    const loading = handlers.loadLowerQuestions();
+    clearPanelSession(state);
+    held.release();
+    await loading;
+
+    expect(state.lowerQuestions).toBeUndefined();
+  });
+
+  it("loadLowerQuestions_read_in_flight_when_the_session_is_replaced_writes_no_questions", async () => {
+    const state = stateWith();
+    const held = heldFetch(fakeCoreFetch(routes()));
+    const { handlers } = handlersOver(state, held.fetchImpl);
+
+    const loading = handlers.loadLowerQuestions();
+    clearPanelSession(state);
+    state.session = { baseUrl: BASE };
+    held.release();
+    await loading;
+
+    expect(state.lowerQuestions).toBeUndefined();
+  });
+
+  it("onAnswerLowerQuestion_success_in_flight_when_the_session_is_dropped_writes_nothing", async () => {
+    const state = stateWith({ lowerQuestions: [QUESTION, OTHER_QUESTION] });
+    const held = heldFetch(fakeCoreFetch(routes()));
+    const { handlers } = handlersOver(state, held.fetchImpl);
+
+    const answering = handlers.onAnswerLowerQuestion(5, false);
+    clearPanelSession(state);
+    held.release();
+    await answering;
+
+    expect(state.lowerQuestions).toBeUndefined();
+    expect(state.lowerQuestionError).toBeUndefined();
+  });
+
+  it("onAnswerLowerQuestion_refusal_in_flight_when_the_session_is_dropped_sets_no_message", async () => {
+    const state = stateWith({ lowerQuestions: [QUESTION] });
+    const held = heldFetch(
+      fakeCoreFetch(
+        routes({ "POST /v1/learning-record/questions/{question_id}/answer": () => new Response(null, { status: 422 }) }),
+      ),
+    );
+    const { handlers } = handlersOver(state, held.fetchImpl);
+
+    const answering = handlers.onAnswerLowerQuestion(5, false);
+    clearPanelSession(state);
+    held.release();
+    await answering;
+
+    expect(state.lowerQuestionError).toBeUndefined();
+  });
+
+  it("onAnswerLowerQuestion_409_in_flight_when_the_session_is_dropped_writes_no_list", async () => {
+    const state = stateWith({ lowerQuestions: [QUESTION] });
+    const held = heldFetch(
+      fakeCoreFetch(
+        routes({ "POST /v1/learning-record/questions/{question_id}/answer": () => new Response(null, { status: 409 }) }),
+      ),
+    );
+    const { handlers } = handlersOver(state, held.fetchImpl);
+
+    const answering = handlers.onAnswerLowerQuestion(5, false);
+    clearPanelSession(state);
+    held.release();
+    await answering;
+
+    expect(state.lowerQuestions).toBeUndefined();
+    expect(state.lowerQuestionError).toBeUndefined();
+  });
+
+  it("onToggleConceptEvidence_reply_in_flight_when_the_session_is_dropped_changes_nothing", async () => {
+    const state = stateWith();
+    const held = heldFetch(fakeCoreFetch(routes()));
+    const { handlers } = handlersOver(state, held.fetchImpl);
+
+    const opening = handlers.onToggleConceptEvidence(10);
+    clearPanelSession(state);
+    held.release();
+    await opening;
+
+    expect(state.conceptEvidence).toBeNull();
   });
 });

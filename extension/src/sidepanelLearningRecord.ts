@@ -39,10 +39,12 @@ export function buildLearningRecordHandlers(deps: LearningRecordHandlerDeps): {
   /** Counts each evidence open and close: a reply whose number is no longer the current one changes nothing. */
   let evidenceSeq = 0;
 
-  /** Reads the open lower questions into the state; a fresh list drops the last refused answer's message, which named a question that may be gone. A failed read keeps the last list and throws nothing. */
-  const readLowerQuestions = async (client: CoreClient): Promise<void> => {
+  /** Reads the open lower questions into the state; a fresh list drops the last refused answer's message, which named a question that may be gone. A failed read keeps the last list and throws nothing. A reply after the session was dropped or replaced writes nothing. */
+  const readLowerQuestions = async (client: CoreClient, session: PanelState["session"]): Promise<void> => {
     try {
-      state.lowerQuestions = await listLowerQuestions(client);
+      const questions = await listLowerQuestions(client);
+      if (state.session !== session) return;
+      state.lowerQuestions = questions;
       state.lowerQuestionError = undefined;
     } catch {
       // The list keeps its last value; the Today tab's daily suggestion does not depend on it.
@@ -51,29 +53,33 @@ export function buildLearningRecordHandlers(deps: LearningRecordHandlerDeps): {
 
   /** Loads the open lower questions when the session is open and exam mode is off; otherwise the state holds none. */
   const loadLowerQuestions = async (): Promise<void> => {
+    const session = state.session;
     const client = deps.client();
     if (client === null || examLocked(state)) {
       state.lowerQuestions = [];
       draw();
       return;
     }
-    await readLowerQuestions(client);
+    await readLowerQuestions(client, session);
     draw();
   };
 
-  /** Answers one open lower question, then removes it and reloads the list. A refused answer keeps the question and sets its message; a 409 reloads the list instead. */
+  /** Answers one open lower question, then removes it and reloads the list. A refused answer keeps the question and sets its message; a 409 reloads the list instead. A reply after the session was dropped or replaced writes nothing. */
   const onAnswerLowerQuestion = async (questionId: number, lower: boolean): Promise<void> => {
+    const session = state.session;
     const client = deps.client();
     if (client === null || answersInFlight.has(questionId)) return;
     answersInFlight.add(questionId);
     try {
       await postLowerAnswer(client, questionId, lower);
+      if (state.session !== session) return;
       state.lowerQuestions = (state.lowerQuestions ?? []).filter((question) => question.id !== questionId);
       state.lowerQuestionError = undefined;
-      await readLowerQuestions(client);
+      await readLowerQuestions(client, session);
     } catch (err) {
+      if (state.session !== session) return;
       if (err instanceof CoreHttpError && err.status === QUESTION_SETTLED_STATUS) {
-        await readLowerQuestions(client);
+        await readLowerQuestions(client, session);
       } else {
         state.lowerQuestionError = userMessage(err);
       }
@@ -83,15 +89,17 @@ export function buildLearningRecordHandlers(deps: LearningRecordHandlerDeps): {
     }
   };
 
-  /** Loads a concept's evidence into the state, showing the loading line first. A reply for a concept closed or reloaded meanwhile changes nothing. */
+  /** Loads a concept's evidence into the state, showing the loading line first. A reply for a concept closed or reloaded meanwhile, or after the session was dropped or replaced, changes nothing. */
   const loadConceptEvidence = async (conceptId: number): Promise<void> => {
     evidenceSeq += 1;
     const seq = evidenceSeq;
+    const session = state.session;
     const client = deps.client();
     if (client === null) return;
     state.conceptEvidence = { conceptId, record: null, error: null };
     draw();
-    const current = (): boolean => seq === evidenceSeq && state.conceptEvidence?.conceptId === conceptId;
+    const current = (): boolean =>
+      seq === evidenceSeq && state.conceptEvidence?.conceptId === conceptId && state.session === session;
     try {
       const record = await getConceptRecord(client, conceptId);
       if (current()) state.conceptEvidence = { conceptId, record, error: null };
