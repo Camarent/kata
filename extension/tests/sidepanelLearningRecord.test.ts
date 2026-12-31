@@ -232,4 +232,33 @@ describe("sidepanelLearningRecord", () => {
 
     expect(state.conceptEvidence).toBeNull();
   });
+
+  it("onReloadConceptEvidence_loads_the_open_concept_again", async () => {
+    const state = stateWith();
+    const fetchImpl = fakeCoreFetch(routes());
+    const { handlers } = handlersOver(state, fetchImpl);
+    await handlers.onToggleConceptEvidence(10);
+
+    await handlers.onReloadConceptEvidence(10);
+
+    expect(fetchImpl.calls).toHaveLength(2);
+    expect(state.conceptEvidence).toEqual({ conceptId: 10, record: RECORD, error: null });
+  });
+
+  it("onReloadConceptEvidence_leaves_closed_or_other_evidence_alone", async () => {
+    const state = stateWith();
+    const fetchImpl = fakeCoreFetch(routes());
+    const { handlers } = handlersOver(state, fetchImpl);
+    await handlers.onToggleConceptEvidence(10);
+    await handlers.onToggleConceptEvidence(10);
+
+    await handlers.onReloadConceptEvidence(10);
+    expect(state.conceptEvidence).toBeNull();
+
+    await handlers.onToggleConceptEvidence(11);
+    await handlers.onReloadConceptEvidence(10);
+
+    expect(state.conceptEvidence?.conceptId).toBe(11);
+    expect(fetchImpl.calls).toHaveLength(2);
+  });
 });

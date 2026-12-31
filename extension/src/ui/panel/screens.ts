@@ -133,7 +133,7 @@ export const SCREENS: InventoryRegistry = {
     // renderReview fills a root element rather than returning one: draw into a kept div, so the
     // kept review host inside it is not moved on a redraw.
     const root = keptElement("review-screen", () => document.createElement("div"));
-    renderReview(root, props.rows, handlers, props.sort, props.serverDown ?? false);
+    renderReview(root, props.rows, handlers, props.sort, props.serverDown ?? false, props.evidence ?? null);
     return root;
   },
   today: (props, handlers) =>

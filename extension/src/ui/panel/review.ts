@@ -6,7 +6,14 @@ import { useRef, useState } from "preact/hooks";
 import { mountPreact } from "../jsx/mount";
 import { SortControl, type SortOrder } from "../sortControl";
 import { STATE_ORDER, renderStateMenu } from "../stateMenu";
-import { QUIZ_RUN_TEXT, REVIEW_PENDING_COPY, REVIEW_TEXT } from "../strings";
+import {
+  CONCEPT_EVIDENCE_COPY,
+  QUIZ_RUN_TEXT,
+  REVIEW_PENDING_COPY,
+  REVIEW_TEXT,
+} from "../strings";
+import { ConceptEvidence } from "./conceptEvidence";
+import type { ConceptEvidenceView } from "../../sidepanelState";
 import type { ReviewRow, ReviewState } from "../../messages";
 import type { ReviewHandlers } from "../../types";
 import {
@@ -41,6 +48,8 @@ export interface ReviewScreenProps {
   sort: ReviewSortChoice;
   /** True while the server is down: Quiz me is disabled and says why. */
   serverDown?: boolean;
+  /** The evidence open under one row, or null when no row has its evidence open. */
+  evidence?: ConceptEvidenceView | null;
 }
 
 /** Direct is the ascending order of the core; inverse is descending. */
@@ -56,8 +65,15 @@ export function renderReview(
   handlers: ReviewHandlers,
   sort: ReviewSortChoice = DEFAULT_REVIEW_SORT,
   serverDown = false,
+  evidence: ConceptEvidenceView | null = null,
 ): void {
-  const host = mountPreact(ReviewView, { rows, handlers, sort, serverDown });
+  const host = mountPreact(ReviewView, {
+    rows,
+    handlers,
+    sort,
+    serverDown,
+    evidence,
+  });
   // A kept host already in place is not detached and re-appended, so it keeps its focus.
   if (root.firstElementChild !== host) root.replaceChildren(host);
 }
@@ -74,15 +90,19 @@ interface ReviewRowItemProps {
   state: ReviewState | null;
   handlers: ReviewHandlers;
   onSaved: (conceptId: number, state: ReviewState) => void;
+  /** The evidence open under the review screen; it shows here only when it is this row's. */
+  evidence: ConceptEvidenceView | null;
 }
 
-/** One concept row: its label, and the state menu drawn once into the menu host. */
+/** One concept row: its label, the state menu drawn once into the menu host, and its evidence toggle. */
 function ReviewRowItem({
   row,
   state,
   handlers,
   onSaved,
+  evidence,
 }: ReviewRowItemProps): JSX.Element {
+  const shown = evidence !== null && evidence.conceptId === row.conceptId ? evidence : null;
   const itemRef = useRef<HTMLLIElement>(null);
   const saving = useRef(false);
   const current = useRef(state);
@@ -96,6 +116,9 @@ function ReviewRowItem({
       await handlers.onSet(row.conceptId, next);
       current.current = next;
       onSaved(row.conceptId, next);
+      // An open evidence shows the state the row was set to, so it loads again. Asked at save end, since
+      // the owner may open this row's evidence during the save. The handler ignores a closed evidence.
+      void handlers.onReloadEvidence?.(row.conceptId);
     } finally {
       saving.current = false;
       for (const button of buttons) {
@@ -139,11 +162,31 @@ function ReviewRowItem({
     }
   };
 
+  const stateWord =
+    state === null ? CONCEPT_EVIDENCE_COPY.noState : STATE_TEXT[state];
   return h(
     "li",
     { class: "review-row", ref: itemRef, onKeyDown },
     h("span", { class: "label" }, row.label),
     h("div", { class: "review-menu", ref: attachMenu }),
+    h(
+      "button",
+      {
+        type: "button",
+        class: "evidence-toggle",
+        "aria-expanded": String(shown !== null),
+        "aria-label": CONCEPT_EVIDENCE_COPY.toggleName(row.label),
+        onClick: () => void handlers.onToggleEvidence?.(row.conceptId),
+      },
+      CONCEPT_EVIDENCE_COPY.toggle(stateWord),
+    ),
+    shown === null
+      ? null
+      : h(ConceptEvidence, {
+          record: shown.record,
+          error: shown.error,
+          onRetry: () => void handlers.onReloadEvidence?.(row.conceptId),
+        }),
   );
 }
 
@@ -157,6 +200,7 @@ interface ReviewViewProps {
   handlers: ReviewHandlers;
   sort: ReviewSortChoice;
   serverDown: boolean;
+  evidence: ConceptEvidenceView | null;
 }
 
 /** Review tree: toolbar (search, quiz, collapse and expand, state filters, only-on-page), total, then one details per area. */
@@ -165,6 +209,7 @@ function ReviewView({
   handlers,
   sort,
   serverDown,
+  evidence,
 }: ReviewViewProps): JSX.Element {
   const [query, setQuery] = useState("");
   const [stateFilter, setStateFilter] = useState<ReadonlySet<ReviewState>>(
@@ -358,6 +403,7 @@ function ReviewView({
                 state: stateOf(row),
                 handlers,
                 onSaved,
+                evidence,
               }),
             ),
           ),

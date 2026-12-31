@@ -31,6 +31,7 @@ export function buildLearningRecordHandlers(deps: LearningRecordHandlerDeps): {
   loadLowerQuestions: () => Promise<void>;
   onAnswerLowerQuestion: (questionId: number, lower: boolean) => Promise<void>;
   onToggleConceptEvidence: (conceptId: number) => Promise<void>;
+  onReloadConceptEvidence: (conceptId: number) => Promise<void>;
 } {
   const { state, draw, userMessage } = deps;
   /** The question ids with an answer call in flight: a second press on one of them sends nothing. */
@@ -82,15 +83,10 @@ export function buildLearningRecordHandlers(deps: LearningRecordHandlerDeps): {
     }
   };
 
-  /** Opens a concept's evidence and loads it, or closes it when it is the open one. A reply for a concept closed meanwhile changes nothing. */
-  const onToggleConceptEvidence = async (conceptId: number): Promise<void> => {
+  /** Loads a concept's evidence into the state, showing the loading line first. A reply for a concept closed or reloaded meanwhile changes nothing. */
+  const loadConceptEvidence = async (conceptId: number): Promise<void> => {
     evidenceSeq += 1;
     const seq = evidenceSeq;
-    if (state.conceptEvidence?.conceptId === conceptId) {
-      state.conceptEvidence = null;
-      draw();
-      return;
-    }
     const client = deps.client();
     if (client === null) return;
     state.conceptEvidence = { conceptId, record: null, error: null };
@@ -105,5 +101,27 @@ export function buildLearningRecordHandlers(deps: LearningRecordHandlerDeps): {
     draw();
   };
 
-  return { loadLowerQuestions, onAnswerLowerQuestion, onToggleConceptEvidence };
+  /** Opens a concept's evidence and loads it, or closes it when it is the open one. A reply for a concept closed meanwhile changes nothing. */
+  const onToggleConceptEvidence = async (conceptId: number): Promise<void> => {
+    if (state.conceptEvidence?.conceptId !== conceptId) {
+      await loadConceptEvidence(conceptId);
+      return;
+    }
+    evidenceSeq += 1;
+    state.conceptEvidence = null;
+    draw();
+  };
+
+  /** Loads the evidence again only while this concept is still the open one, so a late reload never reopens it. */
+  const onReloadConceptEvidence = async (conceptId: number): Promise<void> => {
+    if (state.conceptEvidence?.conceptId !== conceptId) return;
+    await loadConceptEvidence(conceptId);
+  };
+
+  return {
+    loadLowerQuestions,
+    onAnswerLowerQuestion,
+    onToggleConceptEvidence,
+    onReloadConceptEvidence,
+  };
 }

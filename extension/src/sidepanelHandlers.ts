@@ -288,6 +288,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     loadLowerQuestions: learningRecordHandlers.loadLowerQuestions,
     onAnswerLowerQuestion: learningRecordHandlers.onAnswerLowerQuestion,
     onToggleConceptEvidence: learningRecordHandlers.onToggleConceptEvidence,
+    onReloadConceptEvidence: learningRecordHandlers.onReloadConceptEvidence,
     // The panel reloads the stored page rows after each done chunk of a scan, over the open session's core.
     ...scanHandlers({
       api,

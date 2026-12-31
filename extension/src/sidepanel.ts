@@ -182,8 +182,19 @@ function conceptTreeNodes(state: PanelState, handlers: PanelHandlers): HTMLEleme
   }
   const tree = routeScreen(
     "review",
-    { rows: state.review ?? [], sort: state.reviewSort ?? DEFAULT_REVIEW_SORT, serverDown: state.link?.serverUp === false },
-    { onSet: handlers.onSetConcept, onSort: handlers.onReviewSort, onQuiz: handlers.onReviewQuiz },
+    {
+      rows: state.review ?? [],
+      sort: state.reviewSort ?? DEFAULT_REVIEW_SORT,
+      serverDown: state.link?.serverUp === false,
+      evidence: state.conceptEvidence ?? null,
+    },
+    {
+      onSet: handlers.onSetConcept,
+      onSort: handlers.onReviewSort,
+      onQuiz: handlers.onReviewQuiz,
+      onToggleEvidence: handlers.onToggleConceptEvidence,
+      onReloadEvidence: handlers.onReloadConceptEvidence,
+    },
   );
   return state.reviewFailed === true ? [el("p", REVIEW_TEXT.loadFailed, "status"), tree] : [tree];
 }

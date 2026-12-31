@@ -412,6 +412,46 @@ export const REVIEW_TEXT = {
 } as const;
 
 /**
+ * Concept evidence under a review row: the toggle, the load lines, and the plain-words evidence lines.
+ * Kind and outcome words are looked up by the core's value; a value with no entry shows the general line.
+ * English only.
+ */
+export const CONCEPT_EVIDENCE_COPY = {
+  toggleName: (label: string) => `Evidence for ${label}`,
+  toggle: (stateWord: string) => `${stateWord} evidence`,
+  noState: "Not set",
+  loading: "Loading the evidence.",
+  empty: "No evidence yet.",
+  loadFailed: "The evidence did not load.",
+  retry: "Retry",
+  question: "Question",
+  yourAnswer: "Your answer",
+  changed: (from: string, to: string) => `Changed from ${from} to ${to}.`,
+  general: "Recorded evidence.",
+  markedAs: (stateWord: string) => `You marked it ${stateWord}`,
+  markCleared: "You cleared the mark.",
+  lowerLowered: "Answered a lower question: moved to Learning.",
+  lowerKept: "Answered a lower question: kept as Known.",
+  kinds: {
+    explain_back: "Explained it",
+    cold_test: "Cold test",
+    source_quiz: "Quiz on the source",
+    study_quiz: "Study quiz",
+    course: "Course check",
+    exam: "Exam",
+    project: "Project",
+    calibration: "Calibration",
+    transcript: "Transcript",
+  },
+  outcomes: {
+    correct: "passed",
+    partial: "partly passed",
+    wrong: "failed",
+    skipped: "skipped",
+  },
+} as const;
+
+/**
  * Scan-status copy of the panel strip and jobs line. English only; panels read these keys and hold no literal.
  * State words are one case (capital first letter); `{done}`, `{total}`, `{n}`, `{m}` are filled by the caller.
  * Declared before FAILURE_PENDING_COPY, which reads noReason and noEngine from it.
