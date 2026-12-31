@@ -10,7 +10,7 @@ import psycopg
 import pytest
 from kata_core.config import STUDY_SECTION, Config, ConfigError
 from kata_core.jobs.queue import claim_next, complete, get_job, store_output
-from kata_core.study.asks import EXPLAIN_BACK, STUDY_ASK_KIND, Ask, ask_from_job
+from kata_core.study.asks import EXPLAIN_BACK, STUDY_ASK_KIND, TUTOR, Ask, ask_from_job, queue_ask
 from kata_core.study.misconceptions import DEFAULT_RETEST_DAYS
 from kata_core.study.explain_back import (
     RETEST_DAYS_KEY,
@@ -19,10 +19,11 @@ from kata_core.study.explain_back import (
     queue_explain_back,
     read_outcome,
 )
-from kata_core.study.known import get_known, set_known
+from kata_core.study.known import get_known
 from kata_core.study.lines import parse_reply
 from kata_core.study.prompts import LINE_FIELDS
 from support.concepts import seed_concept
+from support.learning import seed_known
 from support.scratch_db import ScratchDatabase
 from fakes.study_replies import EXPLAIN_BACK_REPLY
 
@@ -99,7 +100,7 @@ def test_prompt_labels_core_points_first_and_names_known_anchor(db: ScratchDatab
     with db.connect() as conn:
         alice = _user(conn, "alice")
         ids = _seed(conn, alice)
-        set_known(conn, alice, ids["membrane"], "known", "confirmed", None, "seed")
+        seed_known(conn, alice, ids["membrane"], "known", "confirmed", None)
         ask = _queue(conn, alice, ids["cell"])
     assert ask.purpose == EXPLAIN_BACK
     assert ask.ref_ids == {
@@ -185,23 +186,43 @@ def test_reply_with_only_unknown_labels_writes_nothing(db: ScratchDatabase) -> N
     assert state is None
 
 
-def test_wrong_explanation_lowers_a_known_concept_to_learning(db: ScratchDatabase) -> None:
+def test_wrong_explanation_keeps_a_known_concept_and_opens_a_lower_question(
+    db: ScratchDatabase,
+) -> None:
     with db.connect() as conn:
         alice = _user(conn, "alice")
         ids = _seed(conn, alice)
-        set_known(conn, alice, ids["cell"], "known", "confirmed", None, "seed")
+        seed_known(conn, alice, ids["cell"], "known", "confirmed", None)
         ask = _queue(conn, alice, ids["cell"])
         _reply(conn, ask, "MISSED|1\nMISSED|2\nWRONG|3|off\n")
         state = get_known(conn, alice, ids["cell"])
+        questions = conn.execute(
+            "SELECT a.answer FROM study_lower_questions q "
+            "JOIN study_known_history h ON h.id = q.history_id "
+            "JOIN study_attempts a ON a.id = h.attempt_id "
+            "WHERE q.user_id = %s AND q.concept_id = %s AND q.status = 'open'",
+            (alice, ids["cell"]),
+        ).fetchall()
     assert state is not None
-    assert (state.state, state.confidence) == ("learning", "confirmed")
+    assert (state.state, state.confidence) == ("known", "confirmed")
+    assert questions == [(EXPLANATION,)]
+
+
+def test_ask_queued_without_an_explanation_reads_an_empty_answer(db: ScratchDatabase) -> None:
+    with db.connect() as conn:
+        alice = _user(conn, "alice")
+        ids = _seed(conn, alice)
+        job_id = queue_ask(conn, alice, TUTOR, EXPLAIN_BACK, "prompt", {"concept": ids["cell"]})
+        job = get_job(conn, job_id, alice)
+    assert job is not None
+    assert ask_from_job(job).answer == ""
 
 
 def test_partial_explanation_keeps_a_known_concept_known(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         alice = _user(conn, "alice")
         ids = _seed(conn, alice)
-        set_known(conn, alice, ids["cell"], "known", "confirmed", None, "seed")
+        seed_known(conn, alice, ids["cell"], "known", "confirmed", None)
         ask = _queue(conn, alice, ids["cell"])
         _reply(conn, ask, "COVERED|1\nMISSED|2\n")
         state = get_known(conn, alice, ids["cell"])

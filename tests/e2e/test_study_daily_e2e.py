@@ -18,7 +18,6 @@ import httpx
 import pytest
 from kata_core.config import Config, load_config
 from kata_core.relay import service as relay_service
-from kata_core.study.known import COLD_TEST_REASON
 from kata_core.study.transcripts import TRANSCRIPT_KEY, TRANSCRIPT_STATUS_EXTRACTED
 from support.concepts import count_concepts, seed_concept
 from support.oidc import FAKE_PREFIX
@@ -63,7 +62,6 @@ OFFER_REPLY = "\n".join(
 )
 BUILT_CONFIDENCE = "built"
 BUILT_BASIS = "build"
-LEARNING_STATE = "learning"
 KNOWN_STATE = "known"
 
 
@@ -297,13 +295,13 @@ def test_daily_cold_test_project_check_and_transcript_cloud_only(
             "SELECT point_id, mode, verdict, grader FROM study_attempts WHERE point_id = %s",
             (atoms_point,),
         ).fetchall()
-        history = conn.execute(
-            "SELECT count(*) FROM study_known_history h WHERE h.concept_id = %s AND h.reason = %s",
-            (atoms_id, COLD_TEST_REASON),
+        questions = conn.execute(
+            "SELECT count(*) FROM study_lower_questions q WHERE q.concept_id = %s AND q.status = 'open'",
+            (atoms_id,),
         ).fetchone()
     assert attempts == [(atoms_point, "cold_test", "wrong", "exact")], attempts
-    assert history is not None and int(history[0]) == 1, history
-    assert _known_row(db, atoms_id) == (LEARNING_STATE, BUILT_CONFIDENCE, BUILT_BASIS)
+    assert questions is not None and int(questions[0]) == 1, questions
+    assert _known_row(db, atoms_id) == (KNOWN_STATE, BUILT_CONFIDENCE, BUILT_BASIS)
 
     # The second project check sets a different concept known with confidence built.
     _post_project_check(live_core, token, "daily-e2e-check-2", [RATIO_CONCEPT])

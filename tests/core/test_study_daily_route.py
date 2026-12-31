@@ -10,7 +10,7 @@ from support.concepts import seed_concept
 from support.oidc import bearer_and_user
 from support.scratch_db import ScratchDatabase
 
-from kata_core.study.known import COLD_TEST_REASON, DEFAULT_CONFIDENCE, set_known
+from kata_core.study.known import DEFAULT_CONFIDENCE, set_known
 
 DAILY = "/v1/study/daily"
 DUE_PAST = "2000-01-01T00:00:00+00:00"
@@ -155,25 +155,27 @@ def test_answer_writes_one_daily_attempt(client: TestClient, db: ScratchDatabase
     assert attempts == 1
 
 
-def test_cold_fail_lowers_known_with_history(client: TestClient, db: ScratchDatabase) -> None:
+def test_cold_fail_keeps_known_and_opens_a_lower_question(
+    client: TestClient, db: ScratchDatabase
+) -> None:
     user_a, headers_a = bearer_and_user(db, "alice")
     points = _seed(db, user_a)
     _get(client, headers_a)
     response = _answer(client, headers_a, points["cold"], "wrong words")
     assert response.status_code == 200
     assert response.json()["verdict"] == "wrong"
-    state = _count(
+    learning = _count(
         db,
         "SELECT count(*) FROM study_known WHERE user_id = %s AND state = 'learning'",
         (user_a,),
     )
-    assert state == 1
-    history = _count(
+    assert learning == 0
+    open_questions = _count(
         db,
-        "SELECT count(*) FROM study_known_history WHERE user_id = %s AND reason = %s",
-        (user_a, COLD_TEST_REASON),
+        "SELECT count(*) FROM study_lower_questions WHERE user_id = %s AND status = 'open'",
+        (user_a,),
     )
-    assert history == 1
+    assert open_questions == 1
 
 
 def test_answered_item_cannot_be_answered_twice(client: TestClient, db: ScratchDatabase) -> None:

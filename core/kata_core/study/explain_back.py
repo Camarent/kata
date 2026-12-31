@@ -2,10 +2,10 @@
 
 `queue_explain_back` builds the prompt from the concept's visible points, labelled 1..n with the core
 points first, and from related concepts (`anchors`). The output hook calls `apply_reply` with the parsed
-reply lines: it writes one concept-level attempt, one attempt per missed or wrong point, and moves the
-known state to learning. A wrong concept verdict lowers a known concept (`lower_after_failed_answer`); a
-partial or correct one keeps it (`set_known`). `read_outcome` gives the API the
-result and the follow-up question about the first missed core point.
+reply lines: it writes one concept-level attempt (through `record_answer`), one attempt per missed or
+wrong point, and sets the known state to learning. A wrong concept verdict on a known concept keeps
+it known and opens a lower question instead. `read_outcome` gives the API the result and the
+follow-up question about the first missed core point.
 """
 
 from __future__ import annotations
@@ -28,15 +28,14 @@ from kata_core.study.asks import (
     queue_ask,
     read_ask,
 )
+from kata_core.study.answers import record_answer
 from kata_core.study.attempts import NewAttempt, write_attempt
 from kata_core.study.connections import KIND_RANK, Edge, KnownState, anchors
 from kata_core.study.known import (
     CONFIDENCE_RANK,
-    FAILED_ANSWER_REASON,
     KNOWN_STATE,
     LEARNING_STATE,
     known_for_user,
-    lower_after_failed_answer,
     set_known,
 )
 from kata_core.study.lines import ParsedLine, parse_reply
@@ -198,7 +197,7 @@ def queue_explain_back(
         refs[label] = point["id"]
         labelled.append((label, f"{point['question']} Answer: {point['answer']}"))
     prompt = build_explain_back_prompt(explanation, anchor_names(conn, user_id, detail), labelled)
-    return queue_ask(conn, user_id, TUTOR, EXPLAIN_BACK, prompt, refs)
+    return queue_ask(conn, user_id, TUTOR, EXPLAIN_BACK, prompt, refs, answer=explanation)
 
 
 def anchor_names(
@@ -236,9 +235,12 @@ def apply_reply(
     parsed_lines: Sequence[ParsedLine],
     now: Callable[[], datetime] = _utc_now,
 ) -> None:
-    """Write the attempts of one explain back reply and move the concept to learning.
+    """Write the attempts of one explain back reply and set the concept's state.
 
     A reply with no COVERED, MISSED or WRONG line writes nothing. Each attempt is timed by `now()`.
+    The concept attempt goes through `record_answer` with the explanation as its answer. A wrong
+    verdict on a Known concept keeps it Known and opens a lower question; otherwise the concept
+    moves to learning. Each missed or wrong point is one plain attempt.
     The retest gap comes from [study].misconception_retest_days in the process config.
     """
     result = read_result(parsed_lines, ask.ref_ids)
@@ -248,14 +250,22 @@ def apply_reply(
     at = now()
     retest_days = _retest_days()
     verdict = concept_verdict(result)
-    concept_attempt = write_attempt(
+    recorded = record_answer(
         conn,
-        _attempt(ask, at, concept_id, verdict=verdict),
+        _attempt(ask, at, concept_id, verdict=verdict, answer=ask.answer),
+        EXPLAIN_BACK,
         retest_days=retest_days,
     )
-    if verdict == "wrong":
-        lower_after_failed_answer(
-            conn, ask.user_id, concept_id, FAILED_ANSWER_REASON, concept_attempt
+    if verdict != "wrong" or recorded.state != KNOWN_STATE:
+        set_known(
+            conn,
+            ask.user_id,
+            concept_id,
+            LEARNING_STATE,
+            EXPLAIN_CONFIDENCE,
+            None,
+            EXPLAIN_REASON,
+            attempt_id=recorded.attempt_id,
         )
     for point_id in result.missed:
         write_attempt(
@@ -284,16 +294,6 @@ def apply_reply(
             ),
             retest_days=retest_days,
         )
-    set_known(
-        conn,
-        ask.user_id,
-        concept_id,
-        LEARNING_STATE,
-        EXPLAIN_CONFIDENCE,
-        None,
-        EXPLAIN_REASON,
-        attempt_id=concept_attempt,
-    )
 
 
 def _attempt(
@@ -305,6 +305,7 @@ def _attempt(
     point_id: int | None = None,
     wrong_kind: str | None = None,
     wrong_detail: str = "",
+    answer: str = "",
 ) -> NewAttempt:
     return NewAttempt(
         user_id=ask.user_id,
@@ -318,6 +319,7 @@ def _attempt(
         wrong_kind=wrong_kind,
         wrong_detail=wrong_detail,
         prompt_version=EXPLAIN_BACK_PROMPT_VERSION,
+        answer=answer,
     )
 
 

@@ -1,9 +1,9 @@
 """Cold tests (task-5): one lazily picked retest of a known concept per interval, and its verdict.
 
 `pick_cold_test` returns the user's open cold test, or creates one for a known concept when no
-cold test was created within the interval. `record_cold_test_answer` stores the attempt with mode
-`cold_test` and sets the outcome; a fail on any point lowers the known row to learning through
-`lower_after_failed_answer` with reason `COLD_TEST_REASON`, and the history row carries the attempt id.
+cold test was created within the interval. `record_cold_test_answer` records the answer through
+`record_answer` with evidence kind `cold_test` and sets the outcome. A fail keeps the known concept
+Known and opens a lower question on the attempt, so the learner decides whether to lower it.
 """
 
 from __future__ import annotations
@@ -15,15 +15,14 @@ from typing import Any
 
 import psycopg
 
-from kata_core.study.attempts import NewAttempt, write_attempt
+from kata_core.study.answers import record_answer
+from kata_core.study.attempts import NewAttempt
 from kata_core.study.known import (
-    COLD_TEST_REASON,
     KNOWN_STATE,
     LOCK_KEY_PREFIX,
     LOCK_KEY_SEED,
     Known,
     known_for_user,
-    lower_after_failed_answer,
 )
 from kata_core.study.scheduler import Verdict
 
@@ -95,19 +94,19 @@ def record_cold_test_answer(
 ) -> int:
     """Store the learner's `answer` to `cold_test` on `point_id` and set its outcome. Returns the attempt id.
 
-    `correct` sets the outcome to pass and keeps the known state. `wrong` sets it to fail and drops
-    the known row to learning with reason `cold_test`, whether the point is core or detail.
-    Raises ValueError for any other verdict, a point not on the cold test's concept, a cold test
-    already answered, or a cold test that belongs to another user.
+    The attempt stores the question of the point as asked. `correct` sets the outcome to pass and
+    leaves the state as it was. `wrong` sets it to fail and keeps a Known concept Known, opening a
+    lower question on the attempt. Raises ValueError for any other verdict, a point not on the cold
+    test's concept, a cold test already answered, or a cold test that belongs to another user.
     """
     if verdict not in ("correct", "wrong"):
         raise ValueError(f"cold test verdict must be correct or wrong, got {verdict!r}")
-    point_concept_id, _priority, qtype = _point(conn, point_id)
+    point_concept_id, _priority, qtype, question = _point(conn, point_id)
     if point_concept_id != cold_test.concept_id:
         raise ValueError(f"point {point_id} is not on the concept of cold test {cold_test.id}")
     outcome = OUTCOME_PASS if verdict == "correct" else OUTCOME_FAIL
     with conn.transaction():
-        attempt_id = write_attempt(
+        recorded = record_answer(
             conn,
             NewAttempt(
                 user_id=cold_test.user_id,
@@ -118,19 +117,19 @@ def record_cold_test_answer(
                 at=at,
                 point_id=point_id,
                 concept_id=cold_test.concept_id,
+                asked=question,
                 answer=answer,
             ),
+            COLD_TEST_MODE,
         )
         claimed = conn.execute(
             "UPDATE study_cold_tests SET attempt_id = %s, outcome = %s "
             "WHERE id = %s AND user_id = %s AND outcome IS NULL RETURNING id",
-            (attempt_id, outcome, cold_test.id, cold_test.user_id),
+            (recorded.attempt_id, outcome, cold_test.id, cold_test.user_id),
         ).fetchone()
         if claimed is None:
             raise ValueError(f"cold test {cold_test.id} is not open for user {cold_test.user_id}")
-        if outcome == OUTCOME_FAIL:
-            _lower_to_learning(conn, cold_test, attempt_id)
-    return attempt_id
+    return recorded.attempt_id
 
 
 def _open_cold_test(conn: psycopg.Connection[Any], user_id: int) -> ColdTest | None:
@@ -175,16 +174,10 @@ def _create_cold_test(
     return ColdTest(int(row[0]), user_id, concept_id, due_on, None, None)
 
 
-def _point(conn: psycopg.Connection[Any], point_id: int) -> tuple[int, str, str]:
+def _point(conn: psycopg.Connection[Any], point_id: int) -> tuple[int, str, str, str]:
     row = conn.execute(
-        "SELECT concept_id, priority, qtype FROM kg_points WHERE id = %s", (point_id,)
+        "SELECT concept_id, priority, qtype, question FROM kg_points WHERE id = %s", (point_id,)
     ).fetchone()
     if row is None:
         raise ValueError(f"unknown point {point_id}")
-    return int(row[0]), str(row[1]), str(row[2])
-
-
-def _lower_to_learning(conn: psycopg.Connection[Any], cold_test: ColdTest, attempt_id: int) -> None:
-    lower_after_failed_answer(
-        conn, cold_test.user_id, cold_test.concept_id, COLD_TEST_REASON, attempt_id
-    )
+    return int(row[0]), str(row[1]), str(row[2]), str(row[3])
