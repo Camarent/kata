@@ -15,7 +15,7 @@ import psycopg
 
 from kata_core.knowledge.store import reset_contrary_count
 from kata_core.storage.canonical import canonical_of
-from kata_core.storage.learning_record import Recorded, settle_lower_question
+from kata_core.storage.learning_record import OPEN_STATUS, Recorded, settle_lower_question
 
 DEFAULT_EVIDENCE_LIMIT = 50
 NEW_STATE = "new"
@@ -140,8 +140,8 @@ def open_questions(conn: psycopg.Connection[Any], user_id: int) -> list[OpenQues
         "JOIN concepts c ON c.id = q.concept_id "
         "JOIN study_known_history h ON h.id = q.history_id "
         "LEFT JOIN study_attempts a ON a.id = h.attempt_id "
-        "WHERE q.user_id = %s AND q.status = 'open' ORDER BY q.created_at, q.id",
-        (user_id,),
+        "WHERE q.user_id = %s AND q.status = %s ORDER BY q.created_at, q.id",
+        (user_id, OPEN_STATUS),
     ).fetchall()
     return [
         OpenQuestion(

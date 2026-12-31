@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import threading
+import time
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
@@ -291,6 +293,54 @@ def test_answer_twice_raises_closed_error_and_changes_nothing(
 
     assert _state(conn, alice, concept) == before_state
     assert _history_count(conn, alice) == before_history
+
+
+LOCK_WAIT_SECONDS = 10.0
+LOCK_POLL_SECONDS = 0.01
+
+
+def _wait_for_advisory_lock_wait(conn: psycopg.Connection[Any]) -> None:
+    """Poll until another session waits on an advisory lock. Raise AssertionError after the bound."""
+    deadline = time.monotonic() + LOCK_WAIT_SECONDS
+    while time.monotonic() < deadline:
+        row = conn.execute(
+            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted"
+        ).fetchone()
+        if row is not None and int(row[0]) > 0:
+            return
+        time.sleep(LOCK_POLL_SECONDS)
+    raise AssertionError(f"no session waited on the lock within {LOCK_WAIT_SECONDS} seconds")
+
+
+def test_two_answers_at_once_one_succeeds_and_the_other_raises_closed(db: ScratchDatabase) -> None:
+    errors: list[BaseException] = []
+    with db.connect() as first, db.connect() as second:
+        alice = _user(first, "alice")
+        concept = _concept(first, "Latency")
+        _seed_known(first, alice, concept)
+        question = _ask_lower(first, alice, concept, minute=1)
+        first.commit()
+
+        def answer_second() -> None:
+            try:
+                answer_question(second, alice, question, lower=False)
+            except LowerQuestionClosedError as err:
+                errors.append(err)
+
+        waiter = threading.Thread(target=answer_second)
+        with first.transaction():
+            answer_question(first, alice, question, lower=True)
+            waiter.start()
+            _wait_for_advisory_lock_wait(first)
+        waiter.join(timeout=LOCK_WAIT_SECONDS)
+
+        assert not waiter.is_alive()
+        assert len(errors) == 1
+        lower_answers = first.execute(
+            "SELECT count(*) FROM study_known_history WHERE user_id = %s AND kind = 'lower_answer'",
+            (alice,),
+        ).fetchone()
+        assert lower_answers == (1,)
 
 
 def test_answer_another_users_question_raises_lookup_error(conn: psycopg.Connection[Any]) -> None:

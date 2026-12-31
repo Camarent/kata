@@ -14,6 +14,7 @@ from kata_core.storage.learning_record import (
     clear_mark,
     record_evidence,
     record_mark,
+    settle_lower_question,
 )
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
 from kata_core.storage.users import delete_user
@@ -420,6 +421,172 @@ def test_write_lands_on_canonical_concept_of_a_merge(conn: psycopg.Connection[An
     row = _known(conn, alice, canonical)
     assert row is not None
     assert row[0] == "learning"
+
+
+def _shown(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> tuple[Any, ...] | None:
+    """The row concept_state shows for `concept_id`: what the user sees."""
+    return conn.execute(
+        "SELECT state, confidence, source FROM concept_state WHERE user_id = %s AND concept_id = %s",
+        (user_id, concept_id),
+    ).fetchone()
+
+
+def _cleared_concepts(conn: psycopg.Connection[Any], user_id: int) -> list[int]:
+    rows = conn.execute(
+        "SELECT concept_id FROM study_known_history WHERE user_id = %s AND outcome = 'cleared'",
+        (user_id,),
+    ).fetchall()
+    return sorted(int(row[0]) for row in rows)
+
+
+def test_wrong_answer_on_merged_known_group_opens_one_question(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "alice")
+    canonical = _concept(conn, "Three-way handshake")
+    merged = _concept(conn, "TCP handshake")
+    _seed_known(conn, alice, merged)
+    record_merge(conn, alice, canonical, merged, 0.9)
+    recorded = record_evidence(
+        conn,
+        alice,
+        merged,
+        Evidence(kind="cold_test", outcome="wrong", state="learning", asks_lower=True),
+    )
+    assert recorded.state == "known"
+    assert recorded.question_id is not None
+    assert [question[2] for question in _questions(conn, alice)] == ["open"]
+
+
+def test_mark_history_from_state_is_the_group_state(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "alice")
+    canonical = _concept(conn, "Three-way handshake")
+    merged = _concept(conn, "TCP handshake")
+    _seed_known(conn, alice, merged)
+    record_merge(conn, alice, canonical, merged, 0.9)
+    record_evidence(
+        conn, alice, merged, Evidence(kind="cold_test", outcome="wrong", asks_lower=True)
+    )
+    record_mark(conn, alice, canonical, "learning")
+    last = _history(conn, alice)[-1]
+    assert (last[0], last[2], last[3]) == ("mark", "known", "learning")
+    assert [question[2] for question in _questions(conn, alice)] == ["lowered"]
+
+
+def test_clear_mark_of_group_with_row_only_on_merged_concept(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "alice")
+    canonical = _concept(conn, "Three-way handshake")
+    merged = _concept(conn, "TCP handshake")
+    _seed_known(conn, alice, merged)
+    record_merge(conn, alice, canonical, merged, 0.9)
+    record_evidence(
+        conn, alice, merged, Evidence(kind="cold_test", outcome="wrong", asks_lower=True)
+    )
+    assert clear_mark(conn, alice, canonical) is True
+    assert _cleared_concepts(conn, alice) == [merged]
+    assert [question[2] for question in _questions(conn, alice)] == ["closed"]
+    assert _shown(conn, alice, canonical) is None
+    assert _shown(conn, alice, merged) is None
+
+
+def test_clear_mark_of_group_with_rows_on_both_concepts(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "alice")
+    canonical = _concept(conn, "Three-way handshake")
+    merged = _concept(conn, "TCP handshake")
+    _seed_known(conn, alice, canonical)
+    _seed_known(conn, alice, merged)
+    record_merge(conn, alice, canonical, merged, 0.9)
+    assert clear_mark(conn, alice, merged) is True
+    assert _cleared_concepts(conn, alice) == sorted([canonical, merged])
+    assert conn.execute(
+        "SELECT count(*) FROM study_known WHERE user_id = %s", (alice,)
+    ).fetchone() == (0,)
+
+
+@pytest.mark.parametrize(
+    ("lower", "shown"),
+    [pytest.param(True, "learning", id="lower"), pytest.param(False, "known", id="keep")],
+)
+def test_settle_after_merge_resolves_the_canonical_group(
+    conn: psycopg.Connection[Any], lower: bool, shown: str
+) -> None:
+    alice = _user(conn, "alice")
+    canonical = _concept(conn, "Three-way handshake")
+    merged = _concept(conn, "TCP handshake")
+    _seed_known(conn, alice, merged)
+    question = record_evidence(
+        conn, alice, merged, Evidence(kind="cold_test", outcome="wrong", asks_lower=True)
+    ).question_id
+    record_merge(conn, alice, canonical, merged, 0.9)
+    assert question is not None
+    settle_lower_question(conn, alice, question, lower=lower)
+    row = _shown(conn, alice, canonical)
+    assert row is not None and row[0] == shown
+    row = _shown(conn, alice, merged)
+    assert row is not None and row[0] == shown
+
+
+def test_one_group_reuses_the_open_question_of_a_merged_concept(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "alice")
+    canonical = _concept(conn, "Three-way handshake")
+    merged = _concept(conn, "TCP handshake")
+    _seed_known(conn, alice, merged)
+    first = record_evidence(
+        conn, alice, merged, Evidence(kind="cold_test", outcome="wrong", asks_lower=True)
+    ).question_id
+    record_merge(conn, alice, canonical, merged, 0.9)
+    second = record_evidence(
+        conn, alice, canonical, Evidence(kind="cold_test", outcome="wrong", asks_lower=True)
+    ).question_id
+    assert first is not None
+    assert second == first
+    assert [question[2] for question in _questions(conn, alice)] == ["open"]
+
+
+def test_may_lower_leaves_no_trainer_learning_row_that_shows_learning(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "alice")
+    canonical = _concept(conn, "Three-way handshake")
+    merged = _concept(conn, "TCP handshake")
+    record_evidence(
+        conn,
+        alice,
+        merged,
+        Evidence(kind="course", outcome="set", state="learning", source="trainer"),
+    )
+    record_merge(conn, alice, canonical, merged, 0.9)
+    record_evidence(
+        conn,
+        alice,
+        canonical,
+        Evidence(kind="course", outcome="wrong", state="learning", may_lower=True),
+    )
+    for concept in (canonical, merged):
+        row = _shown(conn, alice, concept)
+        assert row is not None and row[0] == "new"
+
+
+def test_mark_of_held_state_keeps_built_confidence(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "alice")
+    concept = _concept(conn, "TCP handshake")
+    _seed_known(conn, alice, concept)
+    record_mark(conn, alice, concept, "known")
+    row = _known(conn, alice, concept)
+    assert row is not None and row[1] == "built"
+
+
+def test_mark_of_other_state_sets_confirmed_confidence(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "alice")
+    concept = _concept(conn, "TCP handshake")
+    _seed_known(conn, alice, concept)
+    record_mark(conn, alice, concept, "learning")
+    row = _known(conn, alice, concept)
+    assert row is not None and row[0:2] == ("learning", "confirmed")
 
 
 def test_delete_user_clears_its_learning_record(conn: psycopg.Connection[Any]) -> None:

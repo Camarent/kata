@@ -130,11 +130,22 @@ def lock_user(conn: psycopg.Connection[Any], user_id: int) -> None:
     )
 
 
-def _stored(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> _Row | None:
+def _merge_group(conn: psycopg.Connection[Any], user_id: int, canonical: int) -> list[int]:
+    """The canonical concept and the concepts merged into it by active merges."""
+    rows = conn.execute(
+        "SELECT %s::bigint UNION SELECT merged_id FROM concept_merges "
+        "WHERE user_id = %s AND canonical_id = %s AND undone_at IS NULL",
+        (canonical, user_id, canonical),
+    ).fetchall()
+    return [int(row[0]) for row in rows]
+
+
+def _stored(conn: psycopg.Connection[Any], user_id: int, canonical: int) -> _Row | None:
+    """The state concept_state shows for the canonical concept: every decision starts from it."""
     row = conn.execute(
-        "SELECT state, confidence, source, evidence FROM study_known "
+        "SELECT state, confidence, source, evidence FROM concept_state "
         "WHERE user_id = %s AND concept_id = %s",
-        (user_id, concept_id),
+        (user_id, canonical),
     ).fetchone()
     if row is None:
         return None
@@ -192,18 +203,18 @@ def _write_history(
 
 
 def _open_question(
-    conn: psycopg.Connection[Any], user_id: int, concept_id: int, history_id: int
+    conn: psycopg.Connection[Any], user_id: int, canonical: int, group: list[int], history_id: int
 ) -> int:
-    """Return the open lower question of the concept, opening one on `history_id` when none is open."""
+    """Return the open lower question of the group, opening one on the canonical concept when none is open."""
     row = conn.execute(
-        "SELECT id FROM study_lower_questions WHERE user_id = %s AND concept_id = %s AND status = %s",
-        (user_id, concept_id, OPEN_STATUS),
+        "SELECT id FROM study_lower_questions WHERE user_id = %s AND concept_id = ANY(%s) AND status = %s",
+        (user_id, group, OPEN_STATUS),
     ).fetchone()
     if row is None:
         row = conn.execute(
             "INSERT INTO study_lower_questions (user_id, concept_id, history_id) "
             "VALUES (%s, %s, %s) RETURNING id",
-            (user_id, concept_id, history_id),
+            (user_id, canonical, history_id),
         ).fetchone()
     if row is None:
         raise RuntimeError("_open_question: INSERT ... RETURNING id returned no row")
@@ -231,6 +242,31 @@ def _raise_state(stored: _Row | None, evidence: Evidence) -> _Row | None:
     ):
         return _Row(stored.state, evidence.confidence, stored.source, stored.evidence)
     return stored
+
+
+def _lower_group_trainer_learning(
+    conn: psycopg.Connection[Any], user_id: int, group: list[int], event: Evidence
+) -> None:
+    """Lower every trainer Learning row of the group to New, so no merged row keeps showing learning.
+
+    Writes one history row per lowered row, on that row's concept, as clear_mark does.
+    """
+    rows = conn.execute(
+        "UPDATE study_known SET state = %s, updated_at = now() "
+        "WHERE user_id = %s AND concept_id = ANY(%s) AND state = %s AND source = %s "
+        "RETURNING concept_id, confidence, source, evidence",
+        (NEW_STATE, user_id, group, LEARNING_STATE, TRAINER_SOURCE),
+    ).fetchall()
+    for row in rows:
+        confidence, source, detail = str(row[1]), str(row[2]), str(row[3])
+        _write_history(
+            conn,
+            user_id,
+            int(row[0]),
+            event,
+            _Row(LEARNING_STATE, confidence, source, detail),
+            _Row(NEW_STATE, confidence, source, detail),
+        )
 
 
 def _lower_trainer_learning(
@@ -271,11 +307,14 @@ def record_evidence(
     with conn.transaction():
         lock_user(conn, user_id)
         canonical = canonical_of(conn, user_id, concept_id)
+        group = _merge_group(conn, user_id, canonical)
         stored = _stored(conn, user_id, canonical)
         after = _lower_trainer_learning(stored, _raise_state(stored, evidence), evidence)
         changed = _key(after) != _key(stored)
         if changed and after is not None:
             _upsert(conn, user_id, canonical, after, evidence.basis)
+        if evidence.may_lower and after is not None and after.state == NEW_STATE:
+            _lower_group_trainer_learning(conn, user_id, group, evidence)
         history_id = _write_history(
             conn,
             user_id,
@@ -286,12 +325,23 @@ def record_evidence(
         )
         question_id = None
         if evidence.asks_lower and stored is not None and stored.state == KNOWN_STATE:
-            question_id = _open_question(conn, user_id, canonical, history_id)
+            question_id = _open_question(conn, user_id, canonical, group, history_id)
         return Recorded(
             state=None if after is None else after.state,
             changed=changed,
             question_id=question_id,
         )
+
+
+def _mark_confidence(stored: _Row | None, state: str) -> str:
+    """The confidence a mark sets. A mark of the state the group already holds keeps a higher one."""
+    if (
+        stored is not None
+        and stored.state == state
+        and CONFIDENCE_RANK[stored.confidence] > CONFIDENCE_RANK[USER_MARK_CONFIDENCE]
+    ):
+        return stored.confidence
+    return USER_MARK_CONFIDENCE
 
 
 def record_mark(
@@ -316,8 +366,9 @@ def record_mark(
     with conn.transaction():
         lock_user(conn, user_id)
         canonical = canonical_of(conn, user_id, concept_id)
+        group = _merge_group(conn, user_id, canonical)
         stored = _stored(conn, user_id, canonical)
-        new = _Row(state, USER_MARK_CONFIDENCE, USER_SOURCE, note)
+        new = _Row(state, _mark_confidence(stored, state), USER_SOURCE, note)
         changed = _key(new) != _key(stored)
         _upsert(conn, user_id, canonical, new, USER_BASIS)
         _write_history(
@@ -331,8 +382,8 @@ def record_mark(
         outcome = KEPT_OUTCOME if state == KNOWN_STATE else LOWERED_OUTCOME
         settled = conn.execute(
             "UPDATE study_lower_questions SET status = %s, answered_at = now() "
-            "WHERE user_id = %s AND concept_id = %s AND status = %s RETURNING id",
-            (outcome, user_id, canonical, OPEN_STATUS),
+            "WHERE user_id = %s AND concept_id = ANY(%s) AND status = %s RETURNING id",
+            (outcome, user_id, group, OPEN_STATUS),
         ).fetchone()
         return Recorded(
             state=state,
@@ -350,25 +401,31 @@ def clear_mark(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> 
     with conn.transaction():
         lock_user(conn, user_id)
         canonical = canonical_of(conn, user_id, concept_id)
-        stored = _stored(conn, user_id, canonical)
-        if stored is None:
+        group = _merge_group(conn, user_id, canonical)
+        rows = conn.execute(
+            "SELECT concept_id, state, confidence, source, evidence FROM study_known "
+            "WHERE user_id = %s AND concept_id = ANY(%s) ORDER BY concept_id",
+            (user_id, group),
+        ).fetchall()
+        if not rows:
             return False
         conn.execute(
-            "DELETE FROM study_known WHERE user_id = %s AND concept_id = %s",
-            (user_id, canonical),
+            "DELETE FROM study_known WHERE user_id = %s AND concept_id = ANY(%s)",
+            (user_id, group),
         )
-        _write_history(
-            conn,
-            user_id,
-            canonical,
-            Evidence(kind=MARK_KIND, outcome=CLEARED_OUTCOME),
-            stored,
-            None,
-        )
+        for row in rows:
+            _write_history(
+                conn,
+                user_id,
+                int(row[0]),
+                Evidence(kind=MARK_KIND, outcome=CLEARED_OUTCOME),
+                _Row(str(row[1]), str(row[2]), str(row[3]), str(row[4])),
+                None,
+            )
         conn.execute(
             "UPDATE study_lower_questions SET status = %s, answered_at = now() "
-            "WHERE user_id = %s AND concept_id = %s AND status = %s",
-            (CLOSED_STATUS, user_id, canonical, OPEN_STATUS),
+            "WHERE user_id = %s AND concept_id = ANY(%s) AND status = %s",
+            (CLOSED_STATUS, user_id, group, OPEN_STATUS),
         )
         return True
 
@@ -400,12 +457,14 @@ def settle_lower_question(
         ).fetchone()
         if question is None:
             raise LookupError(f"lower question {question_id} not found for user {user_id}")
-        concept_id, status = int(question[0]), str(question[1])
+        status = str(question[1])
         if status != OPEN_STATUS:
             raise LowerQuestionClosedError(
                 f"lower question {question_id} is {status}, not open; answer ignored"
             )
-        stored = _stored(conn, user_id, concept_id)
+        canonical = canonical_of(conn, user_id, int(question[0]))
+        group = _merge_group(conn, user_id, canonical)
+        stored = _stored(conn, user_id, canonical)
         if stored is None:
             raise RuntimeError(f"open lower question {question_id} has no learning row")
         if lower:
@@ -416,18 +475,19 @@ def settle_lower_question(
             outcome = KEPT_OUTCOME
         changed = _key(after) != _key(stored)
         if changed:
-            _upsert(conn, user_id, concept_id, after, USER_BASIS)
+            _upsert(conn, user_id, canonical, after, USER_BASIS)
         _write_history(
             conn,
             user_id,
-            concept_id,
+            canonical,
             Evidence(kind=LOWER_ANSWER_KIND, outcome=outcome, source=USER_SOURCE),
             stored if changed else None,
             after if changed else None,
         )
         conn.execute(
-            "UPDATE study_lower_questions SET status = %s, answered_at = now() WHERE id = %s",
-            (outcome, question_id),
+            "UPDATE study_lower_questions SET status = %s, answered_at = now() "
+            "WHERE user_id = %s AND concept_id = ANY(%s) AND status = %s",
+            (outcome, user_id, group, OPEN_STATUS),
         )
         return Recorded(state=after.state, changed=changed, question_id=question_id)
 
