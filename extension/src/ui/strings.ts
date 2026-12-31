@@ -285,6 +285,17 @@ export const TODAY_COPY = {
   rest: "Nothing is due today. Rest.",
 } as const;
 
+/** Today tab: the lowering question card. The two buttons set the concept to Learning or keep it Known. */
+export const LOWER_QUESTION_COPY = {
+  markedKnown: "Marked Known.",
+  failedIn: (kind: string) => `Failed in ${kind}.`,
+  question: "Question",
+  yourAnswer: "Your answer",
+  more: (count: number) => `${count} more to check.`,
+  moveToLearning: "Move to Learning",
+  keepAsKnown: "Keep as Known",
+} as const;
+
 export const TEXT_SCAN_RESULTS = [
   "This page",
   "Scan page",

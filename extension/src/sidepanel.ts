@@ -136,7 +136,22 @@ function drawPanel(state: PanelState, handlers: PanelHandlers): HTMLElement[] {
     // The daily session replaces the suggestion; its kept host keeps the typed answer across redraws.
     out.push(mountPreact(CardDaily, { api: handlers.dailyApi, onBack: () => void handlers.onEndDaily?.() }));
   } else if (tab === "today") {
-    out.push(routeScreen("today", { suggestion: todaySuggestion(state), error: state.today?.dailyError }, { onOpen: handlers.onTab, onStartDaily: handlers.onStartDaily }));
+    out.push(
+      routeScreen(
+        "today",
+        {
+          suggestion: todaySuggestion(state),
+          error: state.today?.dailyError,
+          lowerQuestions: state.lowerQuestions,
+          lowerQuestionError: state.lowerQuestionError,
+        },
+        {
+          onOpen: handlers.onTab,
+          onStartDaily: handlers.onStartDaily,
+          onAnswerLowerQuestion: handlers.onAnswerLowerQuestion,
+        },
+      ),
+    );
   }
   else if (tab === "review") out.push(...renderLibraryTab(state, handlers));
   else if (tab === "tracks") out.push(...renderGoalsTab(state, handlers));

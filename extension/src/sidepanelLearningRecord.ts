@@ -38,10 +38,11 @@ export function buildLearningRecordHandlers(deps: LearningRecordHandlerDeps): {
   /** Counts each evidence open and close: a reply whose number is no longer the current one changes nothing. */
   let evidenceSeq = 0;
 
-  /** Reads the open lower questions into the state. A failed read keeps the last list and throws nothing. */
+  /** Reads the open lower questions into the state; a fresh list drops the last refused answer's message, which named a question that may be gone. A failed read keeps the last list and throws nothing. */
   const readLowerQuestions = async (client: CoreClient): Promise<void> => {
     try {
       state.lowerQuestions = await listLowerQuestions(client);
+      state.lowerQuestionError = undefined;
     } catch {
       // The list keeps its last value; the Today tab's daily suggestion does not depend on it.
     }

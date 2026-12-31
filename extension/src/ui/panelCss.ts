@@ -23,6 +23,10 @@ import { TRACKS_CSS } from "./panel/tracksCss";
  */
 const TODAY_SESSION_CSS = `
 .card-daily { display: flex; flex-direction: column; gap: var(--space-2); }
+.lower-question { display: flex; flex-direction: column; gap: var(--space-2); }
+.lower-question-label, .lower-question-rest { color: var(--color-text-muted); }
+.lower-question-error { margin: 0; color: var(--color-error); }
+.lower-question-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .card-daily .card-head { display: flex; justify-content: flex-start; }
 .daily-line { width: 100%; text-align: left; }
 .daily-status, .daily-rest, .daily-done { margin: 0; color: var(--color-text-muted); }

@@ -166,6 +166,17 @@ describe("sidepanelLearningRecord", () => {
     expect(state.lowerQuestionError).toBe("refused text");
   });
 
+  it("loadLowerQuestions_drops_a_stale_refused_message_with_the_fresh_list", async () => {
+    const state = stateWith({ lowerQuestions: [], lowerQuestionError: "refused text" });
+    const fetchImpl = fakeCoreFetch(routes({ "GET /v1/learning-record/questions": () => [QUESTION] }));
+    const { handlers } = handlersOver(state, fetchImpl);
+
+    await handlers.loadLowerQuestions();
+
+    expect(state.lowerQuestions).toEqual([QUESTION]);
+    expect(state.lowerQuestionError).toBeUndefined();
+  });
+
   it("onAnswerLowerQuestion_409_reloads_the_list_without_a_message", async () => {
     let questions: OpenQuestion[] = [QUESTION];
     const state = stateWith({ lowerQuestions: [QUESTION] });
