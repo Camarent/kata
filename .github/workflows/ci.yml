@@ -48,32 +48,24 @@ jobs:
       # Throwaway test server: skip durability work (same file pg.sh applies locally).
       - name: Apply fast test PostgreSQL settings
         run: psql -h 127.0.0.1 -p 54329 -U kata_dev -d kata_dev -v ON_ERROR_STOP=1 -f scripts/dev/pg_fast.sql
-      - name: Python environment
-        run: |
-          uv venv --python 3.14 .venv
-          python3 - > requirements-ci.txt <<'PY'
-          import tomllib
-          with open("pyproject.toml", "rb") as f:
-              d = tomllib.load(f)
-          print("\n".join(d["project"]["dependencies"] + d["dependency-groups"]["dev"]))
-          PY
-          torch_index="$(python3 -c "import tomllib; uv = tomllib.load(open('pyproject.toml', 'rb')).get('tool', {}).get('uv', {}); name = uv.get('sources', {}).get('torch', {}).get('index'); print(next((i['url'] for i in uv.get('index', []) if name and i.get('name') == name), ''))")"
-          uv pip install --python .venv/bin/python --index-url "$torch_index" torch
-          uv pip install --python .venv/bin/python -r requirements-ci.txt
-      - run: .venv/bin/ruff check .
-      - run: MYPYPATH=worker:scripts/dev .venv/bin/mypy core scripts/smoke/local_model.py scripts/smoke/smoke_core.py
-      - run: npm --prefix extension ci
-      - run: .venv/bin/python -m pytest tests -m 'not flaky and not browser' -n auto --cov=core --cov=worker --cov-report=term --cov-fail-under=90
-      - run: npm --prefix extension run build
-      - run: npm --prefix extension test -- --coverage
-      - run: npm --prefix editor ci
-      - run: npm --prefix editor run build
-      - run: npm --prefix editor test -- --coverage
+      - name: Python gate
+        run: scripts/dev/check-all.sh --ci-python
+
+  js:
+    # No Python and no database: the extension and editor builds and tests.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: JS gate
+        run: scripts/dev/check-all.sh --ci-js
 
   browser-chrome:
     # Secretless: the Chrome browser tier only. Chrome ships on the runner image.
-    # Firefox is not installed here: scripts/dev/install-browsers.sh pins the geckodriver sha256 from the
-    # GitHub asset itself (no publisher digest), so that download is not yet proven stable. Firefox stays local.
+    # Firefox runs in its own job, browser-firefox.
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # The end-to-end browser cases run a real core and worker against this database.
@@ -103,42 +95,16 @@ jobs:
       # Throwaway test server: skip durability work (same file pg.sh applies locally).
       - name: Apply fast test PostgreSQL settings
         run: psql -h 127.0.0.1 -p 54329 -U kata_dev -d kata_dev -v ON_ERROR_STOP=1 -f scripts/dev/pg_fast.sql
-      - name: Python environment
-        run: |
-          uv venv --python 3.14 .venv
-          python3 - > requirements-ci.txt <<'PY'
-          import tomllib
-          with open("pyproject.toml", "rb") as f:
-              d = tomllib.load(f)
-          print("\n".join(d["project"]["dependencies"] + d["dependency-groups"]["dev"]))
-          PY
-          uv pip install --python .venv/bin/python -r requirements-ci.txt -r requirements-browser.txt
       - run: npm --prefix extension ci
       - run: npm --prefix extension run build
       - name: Require Chrome and chromedriver (the tests skip when they are missing)
         run: |
           command -v google-chrome || command -v chromium || command -v chromium-browser
           command -v chromedriver
-      - name: Select the screenshot tests (exit 10 means no UI file changed)
-        id: select
+      - name: Chrome browser tier
         env:
           KATA_UI_BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
-        run: |
-          status=0
-          .venv/bin/python scripts/dev/ui_changed.py --ci --review-dir tests/browser-shots || status=$?
-          if [ "$status" -eq 10 ]; then
-            echo "skip_shots=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "skip_shots=false" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Browser tests without screenshots
-        if: steps.select.outputs.skip_shots == 'true'
-        run: .venv/bin/python -m pytest tests/browser -m 'browser and chrome and not shots' -n auto --maxprocesses 2
-      - name: Browser tests with screenshots
-        if: steps.select.outputs.skip_shots == 'false'
-        env:
-          KATA_BROWSER_SHOTS_DIR: tests/browser-shots
-        run: .venv/bin/python -m pytest tests/browser -m 'browser and chrome' -n auto --maxprocesses 2
+        run: scripts/dev/check-all.sh --ci-chrome
       - name: Upload browser failure artifacts
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -147,10 +113,66 @@ jobs:
           path: tests/browser-failures
           if-no-files-found: ignore
       - name: Upload browser screenshots
-        if: always() && steps.select.outputs.skip_shots == 'false'
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: browser-shots
+          path: tests/browser-shots
+          if-no-files-found: ignore
+
+  browser-firefox:
+    # Secretless: the Firefox browser tier only. The installer downloads Firefox and geckodriver and
+    # checks each against its pinned sha256 in scripts/dev/install-browsers.sh; an empty pin refuses the
+    # install (fails closed), so a pin must be filled before the first run.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # The end-to-end browser cases run a real core and worker against this database.
+    services:
+      postgres:
+        image: pgvector/pgvector:pg19
+        env:
+          POSTGRES_USER: kata_dev
+          POSTGRES_DB: kata_dev
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 54329:5432
+        options: >-
+          --health-cmd "pg_isready -U kata_dev -d kata_dev"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      KATA_CONFIG: config/kata.example.toml
+      KATA_DATABASE_PORT: "54329"
+      KATA_DATABASE_USER: kata_dev
+      KATA_DATABASE_NAME: kata_dev
+      KATA_DATABASE_PASSWORD: unused-with-trust-auth
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      # Throwaway test server: skip durability work (same file pg.sh applies locally).
+      - name: Apply fast test PostgreSQL settings
+        run: psql -h 127.0.0.1 -p 54329 -U kata_dev -d kata_dev -v ON_ERROR_STOP=1 -f scripts/dev/pg_fast.sql
+      - run: npm --prefix extension ci
+      - run: npm --prefix extension run build
+      - name: Install pinned Firefox and geckodriver
+        run: scripts/dev/install-browsers.sh
+      - name: Firefox browser tier
+        env:
+          KATA_UI_BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+        run: scripts/dev/check-all.sh --ci-firefox
+      - name: Upload browser failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-failures-firefox
+          path: tests/browser-failures
+          if-no-files-found: ignore
+      - name: Upload browser screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-shots-firefox
           path: tests/browser-shots
           if-no-files-found: ignore
 
@@ -158,7 +180,7 @@ jobs:
     # Unsigned, generic add-on zips of the pushed commit: download them from the run's artifacts.
     # Only a master push or a manual run packages; pull requests build and test in `checks`.
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-    needs: checks
+    needs: [checks, js]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

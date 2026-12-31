@@ -66,13 +66,17 @@ def test_ci_packages_unsigned_zips_on_master_push_and_dispatch_only() -> None:
     text = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
     block = text[text.index("  extension-package:") : text.index("  secrets:")]
     assert "github.event_name == 'push' || github.event_name == 'workflow_dispatch'" in block
-    assert "needs: checks" in block
-    assert block.index("check_bundle.py") < block.index("make_zip.py") < block.index("upload-artifact")
+    assert "needs: [checks, js]" in block
+    assert (
+        block.index("check_bundle.py") < block.index("make_zip.py") < block.index("upload-artifact")
+    )
     assert "SHA256SUMS" in block
     assert "web-ext" not in block and "secrets." not in block
 
 
 def test_release_checks_the_bundle_against_the_tag_before_zipping() -> None:
     text = (WORKFLOWS / "release-extension.yml").read_text(encoding="utf-8")
-    check = text.index('check_bundle.py extension/dist/firefox --version "${KATA_EXTENSION_VERSION}"')
+    check = text.index(
+        'check_bundle.py extension/dist/firefox --version "${KATA_EXTENSION_VERSION}"'
+    )
     assert check < text.index("make_zip.py")
