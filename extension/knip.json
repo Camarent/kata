@@ -17,6 +17,7 @@
     "tests/helpers/dailyApiFake.ts",
     "tests/helpers/nodeFs.ts",
     "tests/helpers/scanPageOf.ts",
+    "tests/helpers/coursesTabParts.ts",
     "tests/routeSetups.ts",
     "src/generated/coreApi.ts"
   ]

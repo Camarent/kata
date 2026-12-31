@@ -6,7 +6,7 @@ import type { SortOrder } from "../sortControl";
 import { ConceptTooltip } from "../conceptTooltip";
 import type { ReviewState } from "../../messages";
 import { STATE_LABEL } from "../stateMenu";
-import type { GraphViewData } from "./graphView";
+import type { GraphViewData } from "./graphViewTypes";
 
 type GraphPointOut = Schemas["GraphPointOut"];
 
