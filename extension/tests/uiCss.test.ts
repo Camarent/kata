@@ -358,7 +358,9 @@ describe("panel and card stylesheets", () => {
   it("writes no literal colour or px size in SCAN_STATUS_CSS: lengths are tokens, only 0 and 1px borders", () => {
     expect(SCAN_STATUS_CSS).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     expect(SCAN_STATUS_CSS).not.toMatch(/rgb\(|hsl\(/);
-    expect(SCAN_STATUS_CSS).not.toMatch(/(?<![\w-])(?!0px|1px)\d+(\.\d+)?px/);
+    // A media query breakpoint cannot read a var(), so its px prelude is exempt; declarations are checked.
+    const declarations = SCAN_STATUS_CSS.replace(/@media[^{]*/g, "");
+    expect(declarations).not.toMatch(/(?<![\w-])(?!0px|1px)\d+(\.\d+)?px/);
   });
 
   it("writes no literal colour in the shared strip and banner rules, and no px size but 0 and 1px borders there", () => {
