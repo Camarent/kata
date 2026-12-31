@@ -29,6 +29,24 @@ export async function readPageStates(client: RowsClient, pageKey: string): Promi
   };
 }
 
+/**
+ * The concept states a stored-rows load lands with. `before` is the map when the load began; `current` is the
+ * map at landing. A write accepted meanwhile replaces the map, so each state that differs from `before` is kept
+ * over the loaded one. No map at landing (a scan reset it) keeps the loaded states.
+ */
+export function keepAcceptedStates(
+  loaded: ReadonlyMap<number, string>,
+  before: ReadonlyMap<number, string> | undefined,
+  current: ReadonlyMap<number, string> | undefined,
+): ReadonlyMap<number, string> {
+  if (current === undefined || current === before) return loaded;
+  const kept = new Map(loaded);
+  for (const [conceptId, mark] of current) {
+    if (before?.get(conceptId) !== mark) kept.set(conceptId, mark);
+  }
+  return kept;
+}
+
 /** The coalescing row loader of one panel: at most one load in flight and one more waiting. */
 export interface RowLoader {
   /**
@@ -76,6 +94,7 @@ export function createRowLoader(deps: {
   const loadPageRows = async (): Promise<RowLoadResult> => {
     if (graph === undefined || examOn()) return "skipped";
     const strip = state.stripRun;
+    const statesBefore = state.conceptStates;
     let client: RowsClient | null = null;
     try {
       client = graph.client();
@@ -112,7 +131,11 @@ export function createRowLoader(deps: {
         state.graph = graphPage;
         state.graphTopics = graphTopics;
       }
-      state.conceptStates = states.conceptStates;
+      state.conceptStates = keepAcceptedStates(
+        states.conceptStates,
+        statesBefore,
+        state.conceptStates,
+      );
       state.definitions = states.definitions;
       draw();
       return "loaded";

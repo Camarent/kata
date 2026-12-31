@@ -12,6 +12,7 @@ import { isScanStatePart } from "./scanStateStore";
 import {
   createRowLoader,
   isScanPageInfo,
+  keepAcceptedStates,
   readPageStates,
   type PageStates,
   type RowLoadResult,
@@ -384,6 +385,7 @@ export function scanHandlers(deps: {
     if (client === null) return;
     const run = ++storedRun;
     const strip = state.stripRun;
+    const statesBefore = state.conceptStates;
     const page = await readScanPage(api);
     const pageKey = page?.pageKey ?? null;
     // Exam mode may have turned on during the read: the stored answers stay hidden.
@@ -406,7 +408,11 @@ export function scanHandlers(deps: {
     if (stored !== null) {
       state.graph = stored.graphPage;
       state.graphTopics = stored.graphTopics;
-      state.conceptStates = stored.conceptStates;
+      state.conceptStates = keepAcceptedStates(
+        stored.conceptStates,
+        statesBefore,
+        state.conceptStates,
+      );
       state.definitions = stored.definitions;
     }
     const restored = restoredStrip(state, page?.parts);

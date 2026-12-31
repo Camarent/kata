@@ -163,6 +163,55 @@ describe("C2: the stored-rows read on panel open fills the same two fields", () 
   });
 });
 
+describe("C1b: a row load keeps a concept write accepted while it runs", () => {
+  it("row_load_keeps_a_mark_known_accepted_while_it_runs", async () => {
+    const state = stateWith();
+    let releaseMarks: () => void = () => {};
+    const marksReleased = new Promise<void>((resolve) => {
+      releaseMarks = resolve;
+    });
+    const client = rowsClient({
+      marks: async () => {
+        await marksReleased;
+        return [mark(7, "known")];
+      },
+    });
+    const loader = loaderFor(state, client);
+
+    const load = loader.queue();
+    recordConceptState(state, 8, "known");
+    releaseMarks();
+    await load;
+
+    expect(state.conceptStates?.get(8)).toBe("known");
+    expect(state.conceptStates?.get(7)).toBe("known");
+  });
+
+  it("row_load_keeps_the_write_over_an_earlier_state_of_the_same_concept", async () => {
+    const state = stateWith();
+    state.conceptStates = new Map([[8, "learning"]]);
+    let releaseMarks: () => void = () => {};
+    const marksReleased = new Promise<void>((resolve) => {
+      releaseMarks = resolve;
+    });
+    const client = rowsClient({
+      marks: async () => {
+        await marksReleased;
+        return [mark(7, "known")];
+      },
+    });
+    const loader = loaderFor(state, client);
+
+    const load = loader.queue();
+    recordConceptState(state, 8, "known");
+    releaseMarks();
+    await load;
+
+    expect(state.conceptStates?.get(8)).toBe("known");
+    expect(state.conceptStates?.get(7)).toBe("known");
+  });
+});
+
 describe("C3: a failed marks read is a failed row load that keeps what is shown", () => {
   it("keeps_the_earlier_states_and_graph_when_the_marks_read_fails", async () => {
     const state = stateWith();

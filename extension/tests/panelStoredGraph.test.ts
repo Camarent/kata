@@ -10,6 +10,7 @@ import type { PanelState } from "../src/sidepanelState";
 import { scanHandlers } from "../src/sidepanelScan";
 import { examModeWiring } from "../src/sidepanelExamMode";
 import { renderScanTab } from "../src/sidepanelViews";
+import { recordConceptState } from "../src/sidepanelMiniQuiz";
 
 const session = { baseUrl: "http://localhost:8000" };
 
@@ -236,6 +237,33 @@ describe("panel stored graph", () => {
     release();
     await job;
     expect(state.graphLoading).toBe(false);
+  });
+
+  it("a stored read keeps a concept write accepted while it runs", async () => {
+    const state = stateWith();
+    const client = graphClient();
+    let releaseMarks: () => void = () => {};
+    const marksReleased = new Promise<void>((resolve) => {
+      releaseMarks = resolve;
+    });
+    client.listConceptMarks = vi.fn(async () => {
+      await marksReleased;
+      return [];
+    });
+    const scan = scanHandlers({
+      api: apiWith(),
+      state,
+      draw: () => {},
+      graph: { client: () => client },
+    });
+    const stored = scan.loadStoredGraph();
+    await vi.waitFor(() => {
+      expect(client.listConceptMarks).toHaveBeenCalled();
+    });
+    recordConceptState(state, 7, "known");
+    releaseMarks();
+    await stored;
+    expect(state.conceptStates?.get(7)).toBe("known");
   });
 
   it("a stored read that returns after a newer scan started changes nothing", async () => {
