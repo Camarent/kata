@@ -102,6 +102,12 @@ export interface PanelHandlers {
   onUndoMerge?: (mergeId: number) => void | Promise<void>;
   /** Loads the open match questions and their merge rows for the Scan tab; signed out does nothing. */
   loadMatchQuestions?: () => Promise<void>;
+  /** Today tab: loads the open lower questions; signed out or in exam mode the list stays empty. */
+  loadLowerQuestions?: () => Promise<void>;
+  /** Answers one open lower question (true sets Learning, false keeps Known); a refused answer keeps it and sets its message. */
+  onAnswerLowerQuestion?: (questionId: number, lower: boolean) => Promise<void>;
+  /** Opens a concept's evidence, or closes it when it is the open one. */
+  onToggleConceptEvidence?: (conceptId: number) => Promise<void>;
   onSignIn: (input: ServerFormInput) => void | Promise<void>;
   onDisconnect: () => void | Promise<void>;
   onChangeServer: () => void;

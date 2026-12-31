@@ -41,6 +41,7 @@ import { SettingsStore } from "./settingsStore";
 import { focusEndsAt, isFocusOn } from "./ui/card/focus";
 import { applyThenReload } from "./panelApply";
 import { buildMatchHandlers } from "./sidepanelMatch";
+import { buildLearningRecordHandlers } from "./sidepanelLearningRecord";
 
 /** HTTP 400 from the core on add: the host is pending trust. */
 const HTTP_BAD_REQUEST = 400;
@@ -224,6 +225,8 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
 
   const matchHandlers = buildMatchHandlers({ state, draw, notice, client: allowlistClient, area: (api.storage as PanelChromeLike["storage"] | undefined)?.local, userMessage });
 
+  const learningRecordHandlers = buildLearningRecordHandlers({ state, draw, client: allowlistClient, userMessage });
+
   /** Back from the ignored list page to the settings home. */
   const backToSettings = (): void => {
     state.settingsPage = null;
@@ -282,6 +285,9 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     onUndoMerge: matchHandlers.onUndoMerge,
     // The panel opens with the scan tab's merge rows: the same load the Scan tab runs, signed out does nothing.
     loadMatchQuestions: matchHandlers.loadMatchQuestions,
+    loadLowerQuestions: learningRecordHandlers.loadLowerQuestions,
+    onAnswerLowerQuestion: learningRecordHandlers.onAnswerLowerQuestion,
+    onToggleConceptEvidence: learningRecordHandlers.onToggleConceptEvidence,
     // The panel reloads the stored page rows after each done chunk of a scan, over the open session's core.
     ...scanHandlers({
       api,
@@ -329,6 +335,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       state.examScreen = null;
       if (tab === "today") {
         await loadToday(api, state, reloadTracks);
+        await learningRecordHandlers.loadLowerQuestions();
         draw();
         return;
       }

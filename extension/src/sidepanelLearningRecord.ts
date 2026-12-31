@@ -1,0 +1,108 @@
+/**
+ * Today tab learning-record handlers: the open lower questions (answer one, or keep it on a refused answer)
+ * and a concept's evidence (open or close it). Each call goes over the open session's core. Exam mode on, a
+ * failed exam-mode read or no open session sends no request and leaves no question in the state.
+ */
+
+import type { CoreClient } from "./coreClient";
+import { CoreHttpError } from "./coreClientErrors";
+import {
+  answerLowerQuestion as postLowerAnswer,
+  getConceptRecord,
+  listLowerQuestions,
+} from "./coreClientLearningRecord";
+import { examLocked } from "./sidepanelExamMode";
+import type { PanelState } from "./sidepanelState";
+
+/** HTTP status the core answers when the question is no longer open: it is settled, so the list reloads. */
+const QUESTION_SETTLED_STATUS = 409;
+
+/** The learning-record handlers' dependencies: the panel state, its redraw, the open-session client, and the error text. */
+interface LearningRecordHandlerDeps {
+  state: PanelState;
+  draw: () => void;
+  /** A client for the open session, or null when signed out. */
+  client: () => CoreClient | null;
+  userMessage: (err: unknown) => string;
+}
+
+/** The learning-record handlers the Today tab calls; the closures share deps.state and redraw with deps.draw. */
+export function buildLearningRecordHandlers(deps: LearningRecordHandlerDeps): {
+  loadLowerQuestions: () => Promise<void>;
+  onAnswerLowerQuestion: (questionId: number, lower: boolean) => Promise<void>;
+  onToggleConceptEvidence: (conceptId: number) => Promise<void>;
+} {
+  const { state, draw, userMessage } = deps;
+  /** The question ids with an answer call in flight: a second press on one of them sends nothing. */
+  const answersInFlight = new Set<number>();
+  /** Counts each evidence open and close: a reply whose number is no longer the current one changes nothing. */
+  let evidenceSeq = 0;
+
+  /** Reads the open lower questions into the state. A failed read keeps the last list and throws nothing. */
+  const readLowerQuestions = async (client: CoreClient): Promise<void> => {
+    try {
+      state.lowerQuestions = await listLowerQuestions(client);
+    } catch {
+      // The list keeps its last value; the Today tab's daily suggestion does not depend on it.
+    }
+  };
+
+  /** Loads the open lower questions when the session is open and exam mode is off; otherwise the state holds none. */
+  const loadLowerQuestions = async (): Promise<void> => {
+    const client = deps.client();
+    if (client === null || examLocked(state)) {
+      state.lowerQuestions = [];
+      draw();
+      return;
+    }
+    await readLowerQuestions(client);
+    draw();
+  };
+
+  /** Answers one open lower question, then removes it and reloads the list. A refused answer keeps the question and sets its message; a 409 reloads the list instead. */
+  const onAnswerLowerQuestion = async (questionId: number, lower: boolean): Promise<void> => {
+    const client = deps.client();
+    if (client === null || answersInFlight.has(questionId)) return;
+    answersInFlight.add(questionId);
+    try {
+      await postLowerAnswer(client, questionId, lower);
+      state.lowerQuestions = (state.lowerQuestions ?? []).filter((question) => question.id !== questionId);
+      state.lowerQuestionError = undefined;
+      await readLowerQuestions(client);
+    } catch (err) {
+      if (err instanceof CoreHttpError && err.status === QUESTION_SETTLED_STATUS) {
+        await readLowerQuestions(client);
+      } else {
+        state.lowerQuestionError = userMessage(err);
+      }
+    } finally {
+      answersInFlight.delete(questionId);
+      draw();
+    }
+  };
+
+  /** Opens a concept's evidence and loads it, or closes it when it is the open one. A reply for a concept closed meanwhile changes nothing. */
+  const onToggleConceptEvidence = async (conceptId: number): Promise<void> => {
+    evidenceSeq += 1;
+    const seq = evidenceSeq;
+    if (state.conceptEvidence?.conceptId === conceptId) {
+      state.conceptEvidence = null;
+      draw();
+      return;
+    }
+    const client = deps.client();
+    if (client === null) return;
+    state.conceptEvidence = { conceptId, record: null, error: null };
+    draw();
+    const current = (): boolean => seq === evidenceSeq && state.conceptEvidence?.conceptId === conceptId;
+    try {
+      const record = await getConceptRecord(client, conceptId);
+      if (current()) state.conceptEvidence = { conceptId, record, error: null };
+    } catch (err) {
+      if (current()) state.conceptEvidence = { conceptId, record: null, error: userMessage(err) };
+    }
+    draw();
+  };
+
+  return { loadLowerQuestions, onAnswerLowerQuestion, onToggleConceptEvidence };
+}
