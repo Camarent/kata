@@ -1,7 +1,7 @@
 // @ts-nocheck: fakes the chrome runtime with a bare sendMessage, as uiListItems.test.ts does.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { courseHandlers } from "../src/sidepanelCourse";
-import { renderCoursesView } from "../src/sidepanelCoursesView";
+import { renderCoursesAndLists } from "./helpers/coursesTabParts";
 import type { PanelState } from "../src/sidepanelState";
 import { TEXT_COURSES_TAB, TEXT_LIST_DETAIL } from "../src/ui/strings";
 
@@ -31,7 +31,7 @@ describe("list detail: remove an item", () => {
     const onRemoveListItem = vi.fn();
     const root = document.createElement("div");
     document.body.append(root);
-    root.append(renderCoursesView(detailState(), { onRemoveListItem, onCloseList: vi.fn() }));
+    root.append(renderCoursesAndLists(detailState(), { onRemoveListItem, onCloseList: vi.fn() }));
     const removes = root.querySelectorAll<HTMLElement>("ul.concepts .remove");
     expect(removes.length).toBe(2);
     removes[1]?.click();
@@ -58,7 +58,7 @@ describe("list detail: delete the list", () => {
     const onOpenListDelete = vi.fn();
     const root = document.createElement("div");
     document.body.append(root);
-    root.append(renderCoursesView(detailState(), { onOpenListDelete, onCloseList: vi.fn() }));
+    root.append(renderCoursesAndLists(detailState(), { onOpenListDelete, onCloseList: vi.fn() }));
     expect(buttonTexts(root)).toContain(DELETE);
     root.querySelector<HTMLElement>("wa-button.delete")?.click();
     expect(onOpenListDelete).toHaveBeenCalledTimes(1);
@@ -70,7 +70,7 @@ describe("list detail: delete the list", () => {
     state.listScreen.deleteOpen = true;
     const root = document.createElement("div");
     document.body.append(root);
-    root.append(renderCoursesView(state, { onCloseListDelete, onConfirmDeleteList: vi.fn() }));
+    root.append(renderCoursesAndLists(state, { onCloseListDelete, onConfirmDeleteList: vi.fn() }));
     expect(root.querySelector("section.list-delete")).not.toBeNull();
     expect(root.querySelector("section.list-detail")).toBeNull();
     root.querySelector<HTMLElement>("wa-button.cancel")?.click();
@@ -107,7 +107,7 @@ describe("courses tab: list title is the open button", () => {
     const onOpenList = vi.fn();
     const root = document.createElement("div");
     document.body.append(root);
-    root.append(renderCoursesView({ courses: [], lists: [WEEK_ONE] }, { onOpenList }));
+    root.append(renderCoursesAndLists({ courses: [], lists: [WEEK_ONE] }, { onOpenList }));
     expect(buttonTexts(root)).not.toContain(TEXT_COURSES_TAB[6]);
     root.querySelector<HTMLElement>(".lists-list button.list-title")?.click();
     expect(onOpenList).toHaveBeenCalledWith("Week 1");

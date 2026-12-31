@@ -1465,8 +1465,8 @@
   },
   {
     "id": "courses-tab",
-    "surface": "panel tab",
-    "title": "Courses",
+    "surface": "panel view",
+    "title": "Courses and lists sections",
     "journeys": [
       4
     ],

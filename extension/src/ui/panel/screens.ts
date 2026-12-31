@@ -17,7 +17,6 @@ import { renderSummaryPanel } from "./summaryPanel";
 import { renderCourseDetail, renderCourseRegenerate } from "./courseDetail";
 import { renderCourseGenerate } from "./courseGenerate";
 import { renderCoursePage } from "./coursePage";
-import { renderCoursesTab } from "./coursesTab";
 import { renderExamEntry } from "./examEntry";
 import { renderExamProposals } from "./examProposals";
 import {
@@ -72,7 +71,6 @@ interface ScreenArgs {
     ctx: { onOpen: (tab: PanelTab) => void | Promise<void>; onStartDaily?: () => void | Promise<void> };
   };
   "scan-tab": { props: PanelState; ctx: PanelHandlers };
-  "courses-tab": { props: Arg<typeof renderCoursesTab, 1>; ctx: Arg<typeof renderCoursesTab, 0> };
   "list-detail": { props: Arg<typeof renderListDetail, 0>; ctx: Arg<typeof renderListDetail, 1> };
   "list-edit": { props: Arg<typeof renderListEdit, 0>; ctx: Arg<typeof renderListEdit, 1> };
   "list-delete": { props: Arg<typeof renderListDelete, 0>; ctx: Arg<typeof renderListDelete, 1> };
@@ -136,7 +134,6 @@ export const SCREENS: InventoryRegistry = {
       onStartDaily: handlers.onStartDaily,
     }),
   "scan-tab": (props, handlers) => renderScanTab(props, handlers),
-  "courses-tab": (props, handlers) => renderCoursesTab(handlers, props),
   "list-detail": (props, actions) => renderListDetail(props, actions),
   "list-edit": (props, actions) => renderListEdit(props, actions),
   "list-delete": (props, actions) => renderListDelete(props, actions),

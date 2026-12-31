@@ -160,12 +160,3 @@ export function renderLibraryLists(state: PanelState, handlers: PanelHandlers): 
   if (screen !== null) return { subScreenOpen: true, element: screen };
   return { subScreenOpen: false, element: renderLibraryListsTab(handlers, coursesTabProps(state, handlers)) };
 }
-
-/** Courses tab: a course sub-screen wins, then a list sub-screen; otherwise the courses with Generate course and New list, then the lists. */
-export function renderCoursesView(state: PanelState, handlers: PanelHandlers): HTMLElement {
-  return (
-    goalsSubScreen(state, handlers) ??
-    librarySubScreen(state, handlers) ??
-    routeScreen("courses-tab", coursesTabProps(state, handlers), handlers)
-  );
-}

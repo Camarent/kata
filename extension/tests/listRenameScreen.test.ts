@@ -7,7 +7,7 @@ import type { TokenStore } from "../src/tokenStore";
 import type { ExamModeWiring } from "../src/sidepanelExamMode";
 import { buildPanelHandlers } from "../src/sidepanelHandlers";
 import { courseHandlers } from "../src/sidepanelCourse";
-import { renderCoursesView } from "../src/sidepanelCoursesView";
+import { renderCoursesAndLists } from "./helpers/coursesTabParts";
 import type { PanelState } from "../src/sidepanelState";
 import { TEXT_LIST_EDIT } from "../src/ui/strings";
 
@@ -30,7 +30,7 @@ function listPanel(reply: (message: PanelMessage) => PanelReply) {
 function render(state: PanelState, handlers: PanelHandlers = {}): HTMLElement {
   const root = document.createElement("div");
   document.body.append(root);
-  root.append(renderCoursesView(state, handlers));
+  root.append(renderCoursesAndLists(state, handlers));
   return root;
 }
 

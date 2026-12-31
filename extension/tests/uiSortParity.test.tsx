@@ -6,7 +6,7 @@ import type { PanelState } from "../src/sidepanelState";
 import type { PanelHandlers } from "../src/types";
 import { fakeDailyApi } from "./helpers/dailyApiFake";
 import { renderReview } from "../src/ui/panel/review";
-import { renderCoursesTab } from "../src/ui/panel/coursesTab";
+import { renderCoursesTabParts } from "./helpers/coursesTabParts";
 import { renderTracksTab, type TrackRowView } from "../src/ui/panel/tracksTab";
 import { renderTrackDetail, type TrackDetailView } from "../src/ui/panel/trackDetail";
 import { renderSortControl, type SortKey, type SortOrder } from "../src/ui/sortControl";
@@ -135,7 +135,7 @@ describe("one sort control everywhere, same markup as renderSortControl", () => 
   it("courses tab mounts the same control in the shared sort row", () => {
     root = document.createElement("div");
     document.body.append(root);
-    root.append(renderCoursesTab(handlers(), { courses: [{ ...course, state: "ready" }], loadFailed: false, serverDown: false, onGenerate: vi.fn() }));
+    root.append(renderCoursesTabParts(handlers(), { courses: [{ ...course, state: "ready" }], loadFailed: false, serverDown: false, onGenerate: vi.fn() }));
     expectParity(root, { sort: "name", order: "direct", hidden: ["added", "viewed", "relevance"] });
   });
 

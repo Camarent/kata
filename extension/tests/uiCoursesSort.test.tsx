@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PanelHandlers } from "../src/sidepanel";
-import { renderCoursesTab } from "../src/ui/panel/coursesTab";
+import { renderCoursesTabParts } from "./helpers/coursesTabParts";
 import type { SortOrder } from "../src/ui/sortControl";
 import { sortRowsByTopic } from "../src/ui/panel/sortRows";
 
@@ -45,7 +45,7 @@ describe("courses tab sort control", () => {
   it("draws one shared sort control with its two native selects", () => {
     const root = document.createElement("div");
     document.body.append(root);
-    root.append(renderCoursesTab(handlers(), { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn() }));
+    root.append(renderCoursesTabParts(handlers(), { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn() }));
     expect(root.querySelectorAll(".sort-control")).toHaveLength(1);
     expect(root.querySelectorAll(".sort-control select")).toHaveLength(2);
   });
@@ -54,9 +54,9 @@ describe("courses tab sort control", () => {
     const root = document.createElement("div");
     document.body.append(root);
     const onSort = vi.fn((_sort: string, order: SortOrder) => {
-      root.replaceChildren(renderCoursesTab(handlers(), { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn(), order, onSort }));
+      root.replaceChildren(renderCoursesTabParts(handlers(), { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn(), order, onSort }));
     });
-    root.append(renderCoursesTab(handlers(), { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn(), onSort }));
+    root.append(renderCoursesTabParts(handlers(), { courses: two, loadFailed: false, serverDown: false, onGenerate: vi.fn(), onSort }));
     expect(titles(root)).toEqual(["Linear algebra", "Zoology"]);
     const order = root.querySelector<HTMLSelectElement>(".sort-order");
     if (order === null) throw new Error("order select not drawn");

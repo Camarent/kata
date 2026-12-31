@@ -1,10 +1,7 @@
 // @ts-nocheck
 import { describe, expect, it, vi } from "vitest";
-import {
-  renderCoursesView,
-  renderGoalsCourses,
-  renderLibraryLists,
-} from "../src/sidepanelCoursesView";
+import { renderGoalsCourses, renderLibraryLists } from "../src/sidepanelCoursesView";
+import { renderCoursesAndLists } from "./helpers/coursesTabParts";
 import type { PanelHandlers } from "../src/types";
 import type { PanelState } from "../src/sidepanelState";
 
@@ -84,7 +81,7 @@ describe("courses and lists split: sub-screens", () => {
     const state = { ...plainState(), ...extra };
     const part = renderGoalsCourses(state, handlers());
     expect(part.subScreenOpen).toBe(true);
-    expect(part.element.outerHTML).toBe(renderCoursesView(state, handlers()).outerHTML);
+    expect(part.element.outerHTML).toBe(renderCoursesAndLists(state, handlers()).outerHTML);
     expect(part.element.querySelector(".lists-section")).toBeNull();
   });
 
@@ -97,14 +94,14 @@ describe("courses and lists split: sub-screens", () => {
     const state = { ...plainState(), ...extra };
     const part = renderLibraryLists(state, handlers());
     expect(part.subScreenOpen).toBe(true);
-    expect(part.element.outerHTML).toBe(renderCoursesView(state, handlers()).outerHTML);
+    expect(part.element.outerHTML).toBe(renderCoursesAndLists(state, handlers()).outerHTML);
     expect(part.element.querySelector(".course-list")).toBeNull();
   });
 
   it("a course sub-screen open wins over a list sub-screen: Goals is the one drawn", () => {
     const state = { ...plainState(), courseGenerate: true, listCreate: { name: "", error: null } };
     expect(renderGoalsCourses(state, handlers()).subScreenOpen).toBe(true);
-    expect(renderCoursesView(state, handlers()).outerHTML).toBe(
+    expect(renderCoursesAndLists(state, handlers()).outerHTML).toBe(
       renderGoalsCourses(state, handlers()).element.outerHTML,
     );
   });

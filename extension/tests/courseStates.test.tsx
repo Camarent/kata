@@ -4,7 +4,7 @@ import type { CoursesApi } from "../src/coreClientCourses";
 import type { CourseSummary } from "../src/coreClientTypes";
 import type { ChromeLike, CourseLink, CourseState } from "../src/messages";
 import { courseForConcepts } from "../src/sidepanelCourse";
-import { renderCoursesTab } from "../src/ui/panel/coursesTab";
+import { renderCoursesTabParts } from "./helpers/coursesTabParts";
 import { COURSE_STATE_TEXT, COURSE_WAIT_COPY, COURSES_TAB_TEXT } from "../src/ui/strings";
 import type { PanelHandlers, Session } from "../src/types";
 import { fakeCoreClient } from "./helpers/coreMocks";
@@ -109,7 +109,7 @@ describe("Courses tab cards by state", () => {
       link({ id: 3, title: "C", state: "ready" }),
       link({ id: 4, title: "D", state: "failed", error: "model ran out of memory" }),
     ];
-    root.append(renderCoursesTab(handlers, { courses, loadFailed: false, serverDown: false, onGenerate: vi.fn() }));
+    root.append(renderCoursesTabParts(handlers, { courses, loadFailed: false, serverDown: false, onGenerate: vi.fn() }));
 
     const stateTexts = [...root.querySelectorAll("span.course-state")].map((node) => node.textContent);
     expect(stateTexts).toEqual([COURSE_STATE_TEXT.queued, COURSE_STATE_TEXT.running, COURSE_STATE_TEXT.ready, COURSE_STATE_TEXT.failed]);
@@ -138,7 +138,7 @@ describe("Courses tab wait line", () => {
   it("shows the wait line and a Check again button while a course is queued after the wait ended", () => {
     const onCheckAgain = vi.fn();
     const courses = [link({ id: 1, title: "A", state: "queued" })];
-    root.append(renderCoursesTab({} as PanelHandlers, { courses, loadFailed: false, serverDown: false, onGenerate: vi.fn(), courseWaitEnded: true, onCheckAgain }));
+    root.append(renderCoursesTabParts({} as PanelHandlers, { courses, loadFailed: false, serverDown: false, onGenerate: vi.fn(), courseWaitEnded: true, onCheckAgain }));
 
     expect(root.querySelector("p.course-wait-ended")?.textContent).toContain(COURSE_WAIT_COPY.line);
     const button = root.querySelector<HTMLButtonElement>("button.course-check-again");
@@ -149,14 +149,14 @@ describe("Courses tab wait line", () => {
 
   it("shows no wait line when the wait ended but no course is in progress", () => {
     const courses = [link({ id: 1, title: "A", state: "ready" })];
-    root.append(renderCoursesTab({} as PanelHandlers, { courses, loadFailed: false, serverDown: false, onGenerate: vi.fn(), courseWaitEnded: true }));
+    root.append(renderCoursesTabParts({} as PanelHandlers, { courses, loadFailed: false, serverDown: false, onGenerate: vi.fn(), courseWaitEnded: true }));
 
     expect(root.querySelector("p.course-wait-ended")).toBeNull();
   });
 
   it("shows no wait line when the flag is not set", () => {
     const courses = [link({ id: 1, title: "A", state: "running" })];
-    root.append(renderCoursesTab({} as PanelHandlers, { courses, loadFailed: false, serverDown: false, onGenerate: vi.fn() }));
+    root.append(renderCoursesTabParts({} as PanelHandlers, { courses, loadFailed: false, serverDown: false, onGenerate: vi.fn() }));
 
     expect(root.querySelector("p.course-wait-ended")).toBeNull();
   });
