@@ -182,6 +182,21 @@ describe("concept evidence list", () => {
     expect(texts).not.toContain("Recorded evidence.");
   });
 
+  it("carried_trainer_mark_names_the_state_it_set", () => {
+    draw(loaded([item({ kind: "course", outcome: "set", to_state: "learning" })]));
+    expect(evidenceTexts()).toEqual(["Course check: marked Learning"]);
+  });
+
+  it("carried_trainer_mark_without_a_state_word_shows_the_general_line", () => {
+    draw(loaded([item({ kind: "course", outcome: "set", to_state: null })]));
+    expect(evidenceTexts()).toEqual(["Recorded evidence."]);
+  });
+
+  it("set_outcome_of_another_kind_shows_the_general_line", () => {
+    draw(loaded([item({ kind: "study_quiz", outcome: "set", to_state: "known" })]));
+    expect(evidenceTexts()).toEqual(["Recorded evidence."]);
+  });
+
   it("state_change_line_names_from_and_to_state", () => {
     draw(loaded([item({ kind: "mark", outcome: "set", from_state: "learning", to_state: "known" })]));
     expect(root.querySelector(".evidence-change")?.textContent).toBe("Changed from Learning to Known.");

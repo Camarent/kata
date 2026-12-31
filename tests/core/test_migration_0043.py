@@ -56,6 +56,32 @@ REASONS_WITHOUT_ATTEMPT = (
     "quiz",
     "mark",
     "nonsense",
+    "calibration",
+)
+# (reason, kind, outcome) after 0043 for a history row without an attempt, by reason.
+EXPECTED_WITHOUT_ATTEMPT = (
+    ("project_check", "project", "set"),
+    ("transcript_offer", "transcript", "correct"),
+    ("failed_answer", "study_quiz", "wrong"),
+    ("cold_test", "cold_test", "wrong"),
+    ("quiz", "mark", "set"),
+    ("mark", "mark", "set"),
+    ("nonsense", "mark", "set"),
+    ("calibration", "calibration", "correct"),
+)
+# (reason, kind, outcome) after 0043 for a history row with an attempt: the mode's kind, the verdict.
+# The last row is the cold_test attempt that _seed names in a history row; that row has no reason.
+EXPECTED_WITH_ATTEMPT = (
+    ("quiz", "study_quiz", "partial"),
+    ("explain_back", "explain_back", "partial"),
+    ("calibration", "calibration", "partial"),
+    ("daily", "study_quiz", "partial"),
+    ("cold_test", "cold_test", "partial"),
+    ("build", "project", "partial"),
+    ("transcript", "transcript", "partial"),
+    ("source_quiz", "source_quiz", "partial"),
+    ("course", "course", "partial"),
+    ("", "cold_test", "partial"),
 )
 
 
@@ -418,10 +444,20 @@ def test_c9_every_history_row_after_0043_has_a_known_kind_and_outcome(db: Scratc
                 (ids["user"], ids["Gland"], reason, T1),
             )
         _apply_0043(conn, db)
+        without_attempt = conn.execute(
+            "SELECT reason, kind, outcome FROM study_known_history "
+            "WHERE attempt_id IS NULL AND reason <> 'carried_0043'"
+        ).fetchall()
+        with_attempt = conn.execute(
+            "SELECT reason, kind, outcome FROM study_known_history "
+            "WHERE attempt_id IS NOT NULL AND reason <> 'carried_0043'"
+        ).fetchall()
         rows = conn.execute("SELECT kind, outcome FROM study_known_history").fetchall()
     assert rows
     unknown = [row for row in rows if row[0] not in KINDS or row[1] not in OUTCOMES]
     assert unknown == []
+    assert sorted(without_attempt) == sorted(EXPECTED_WITHOUT_ATTEMPT)
+    assert sorted(with_attempt) == sorted(EXPECTED_WITH_ATTEMPT)
 
 
 def test_c6_concept_marks_is_dropped_and_kept_rows_stay(db: ScratchDatabase) -> None:

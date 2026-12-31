@@ -445,6 +445,7 @@ export const CONCEPT_EVIDENCE_COPY = {
     transcript: "Transcript",
   },
   outcomes: {
+    set: "marked",
     correct: "passed",
     partial: "partly passed",
     wrong: "failed",

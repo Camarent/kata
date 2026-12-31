@@ -44,7 +44,16 @@ export function evidenceText(item: EvidenceItem): string {
   const kind = kindWord(item.kind);
   const outcome = wordFor(OUTCOME_WORDS, item.outcome);
   if (kind === undefined || outcome === undefined) return copy.general;
+  if (item.outcome === "set") {
+    return item.kind === "course" ? carriedMarkText(kind, outcome, item.to_state) : copy.general;
+  }
   return `${kind}: ${outcome}`;
+}
+
+/** A carried trainer mark: the course check that set a state, named by that state. */
+function carriedMarkText(kind: string, outcome: string, toState: string | null): string {
+  const word = wordFor(STATE_WORDS, toState ?? "");
+  return word === undefined ? copy.general : `${kind}: ${outcome} ${word}`;
 }
 
 /** The state change line of one item, or null when it changed no state the extension has words for. */

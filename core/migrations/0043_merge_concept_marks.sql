@@ -10,7 +10,8 @@
 -- 1. History rows that existed before this file (0042 set their kind to the reason). A row with an
 -- attempt takes the kind of the attempt mode and the verdict as outcome. A row without one takes its
 -- kind from the reason; a reason outside the learning record kinds becomes mark. Its outcome becomes
--- wrong for failed_answer, and for cold_test when to_state is below from_state; otherwise set.
+-- wrong for failed_answer, and for cold_test when to_state is below from_state; correct for
+-- calibration and transcript_offer (the outcome today's writers use); otherwise set.
 UPDATE study_known_history h
 SET kind = CASE a.mode WHEN 'quiz' THEN 'study_quiz' WHEN 'daily' THEN 'study_quiz'
                        WHEN 'build' THEN 'project' ELSE a.mode END,
@@ -30,6 +31,7 @@ SET kind = CASE WHEN h.reason = 'project_check' THEN 'project'
                    WHEN h.reason = 'cold_test'
                         AND array_position(ARRAY['new', 'learning', 'known'], h.to_state)
                             < array_position(ARRAY['new', 'learning', 'known'], h.from_state) THEN 'wrong'
+                   WHEN h.reason IN ('calibration', 'transcript_offer') THEN 'correct'
                    ELSE 'set' END
 WHERE h.attempt_id IS NULL;
 
