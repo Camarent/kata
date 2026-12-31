@@ -3,6 +3,7 @@ import type { MonthUseLoad } from "./monthUse";
 import type { PriceEdits } from "./prices";
 import type { AnsweredByLevels } from "./answeredBy";
 import type { ListEditError } from "./ui/panel/listEdit";
+import type { HeaderMenuState } from "./ui/panel/connection";
 import type { ProposalEmptyReason } from "./ui/panel/examModeProposals";
 import type { ScanUsage } from "./scanUsage";
 import type { CourseLink, ReviewRow } from "./messages";
@@ -224,6 +225,8 @@ export interface PanelState {
   answeredBy?: AnsweredByLevels;
   /** The last background job that ended, done or failed; the jobs line shows it on every tab until the next job starts. */
   lastJob?: JobEnd | null;
+  /** Open state of the header menu; the panel sets it on the first draw and keeps it across redraws. */
+  headerMenu?: HeaderMenuState;
   /** Model calls and tokens of the last scan, the difference of the totals before the scan and after its rows load; unset until that load ends. */
   scanUsage?: ScanUsage;
   changing?: boolean;

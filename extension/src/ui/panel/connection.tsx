@@ -65,17 +65,30 @@ function indicatorShape(link: ConnectionDetailProps | undefined): IndicatorShape
   return link.serverUp ? "up" : "down";
 }
 
-/** Open state of the header menu. Module state: each draw mounts a new host, so the open menu must survive a redraw. */
-let menuOpen = false;
+/**
+ * Open state of the header menu, owned by the panel and passed to renderConnection. Each draw mounts a new host,
+ * so the open menu survives a redraw only because the panel passes the same object again.
+ */
+export interface HeaderMenuState {
+  open: boolean;
+}
 
 /**
  * The one menu button of the header: its name says whether Focus mode or Exam mode is on, and the menu holds
  * both toggles. The items stay in the DOM when closed (hidden), so a redraw or a test finds the same controls.
  */
-function HeaderMenu({ focus, exam }: { focus: FocusToggle | undefined; exam: ExamToggle | undefined }): JSX.Element {
-  const [open, setOpen] = useState(menuOpen);
+function HeaderMenu({
+  focus,
+  exam,
+  menu,
+}: {
+  focus: FocusToggle | undefined;
+  exam: ExamToggle | undefined;
+  menu: HeaderMenuState;
+}): JSX.Element {
+  const [open, setOpen] = useState(menu.open);
   const setMenu = (next: boolean): void => {
-    menuOpen = next;
+    menu.open = next;
     setOpen(next);
   };
   const onWords = [
@@ -125,6 +138,7 @@ function ConnectionHead({
   focus,
   exam,
   onSettingsHome,
+  menu,
 }: {
   link: ConnectionDetailProps | undefined;
   monthUse: MonthUse | undefined;
@@ -132,6 +146,7 @@ function ConnectionHead({
   focus: FocusToggle | undefined;
   exam: ExamToggle | undefined;
   onSettingsHome: boolean;
+  menu: HeaderMenuState;
 }): JSX.Element {
   const label = indicatorText(link);
   return (
@@ -140,7 +155,7 @@ function ConnectionHead({
         <span class={`dot ${indicatorShape(link)}`} />
       </span>
       {monthUse !== undefined && <MonthUseLine use={monthUse} />}
-      {(focus !== undefined || exam !== undefined) && <HeaderMenu focus={focus} exam={exam} />}
+      {(focus !== undefined || exam !== undefined) && <HeaderMenu focus={focus} exam={exam} menu={menu} />}
       <wa-button
         type="button"
         class="open-settings"
@@ -158,6 +173,7 @@ function ConnectionHead({
  * and the exam mode switch (when exam is given), and the Settings button. The server URL,
  * Change server and Disconnect live on the Settings connection page.
  * onSettingsHome marks the Settings button as the current page: the settings home is what it opens.
+ * menu holds the header menu's open state: the panel passes the same object on each redraw to keep the menu open.
  */
 export function renderConnection(
   link: ConnectionDetailProps | undefined,
@@ -166,8 +182,9 @@ export function renderConnection(
   exam?: ExamToggle,
   onSettingsHome = false,
   monthUse?: MonthUse,
+  menu: HeaderMenuState = { open: false },
 ): HTMLElement {
-  return mountPreact(ConnectionHead, { link, monthUse, onSettings, focus, exam, onSettingsHome });
+  return mountPreact(ConnectionHead, { link, monthUse, onSettings, focus, exam, onSettingsHome, menu });
 }
 
 type ConnectionDetailViewProps = ConnectionDetailProps & { handlers: PanelHandlers };

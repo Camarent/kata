@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { renderConnection, type ConnectionDetailProps } from "../src/ui/panel/connection";
+import { renderPanel, type PanelHandlers, type PanelState } from "../src/sidepanel";
+import { fakeDailyApi } from "./helpers/dailyApiFake";
+import { renderConnection, type ConnectionDetailProps, type HeaderMenuState } from "../src/ui/panel/connection";
 import { EXAM_MODE_TEXT, INLINE_PENDING_COPY, TEXT_CONN_CHECKING, TEXT_CONN_DETAIL, TEXT_FOCUS_CONFIRM } from "../src/ui/strings";
 import type { MonthUse } from "../src/monthUse";
 
@@ -21,8 +23,9 @@ function mount(
   focus?: { on: boolean; onToggle: () => void },
   exam?: { on: boolean; onToggle: (next: boolean) => void },
   monthUse?: MonthUse,
+  menu?: HeaderMenuState,
 ): Mounted {
-  const root = renderConnection(link, vi.fn(), focus, exam, false, monthUse);
+  const root = renderConnection(link, vi.fn(), focus, exam, false, monthUse, menu);
   document.body.append(root);
   return {
     root,
@@ -142,18 +145,31 @@ describe("header menu", () => {
   });
 
   it("stays open across a redraw and closes on Escape", async () => {
-    const first = mount(undefined, { on: false, onToggle: vi.fn() });
+    const menu: HeaderMenuState = { open: false };
+    const first = mount(undefined, { on: false, onToggle: vi.fn() }, undefined, undefined, menu);
     first.menuButton?.click();
     await Promise.resolve();
     first.root.remove();
 
-    const redrawn = mount(undefined, { on: false, onToggle: vi.fn() });
+    const redrawn = mount(undefined, { on: false, onToggle: vi.fn() }, undefined, undefined, menu);
     expect(redrawn.menu?.hasAttribute("hidden")).toBe(false);
     redrawn.menuButton?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     await Promise.resolve();
     expect(redrawn.menu?.hasAttribute("hidden")).toBe(true);
     expect(redrawn.menuButton?.getAttribute("aria-expanded")).toBe("false");
     redrawn.root.remove();
+  });
+
+  it("starts closed on a new mount after a test left the menu open", async () => {
+    const left = mount(undefined, { on: false, onToggle: vi.fn() });
+    left.menuButton?.click();
+    await Promise.resolve();
+    left.root.remove();
+
+    const next = mount(undefined, { on: false, onToggle: vi.fn() });
+    expect(next.menu?.hasAttribute("hidden")).toBe(true);
+    expect(next.menuButton?.getAttribute("aria-expanded")).toBe("false");
+    next.root.remove();
   });
 });
 
@@ -163,6 +179,67 @@ describe("header keeps month use and Settings", () => {
     const { root } = mount({ serverUp: true, unsynced: 0 }, undefined, undefined, monthUse);
     expect(root.querySelector(".month-use")?.textContent).toContain("$1.20 this month");
     expect(root.querySelector("wa-button.open-settings")).not.toBeNull();
+    root.remove();
+  });
+});
+
+describe("header menu across a panel redraw", () => {
+  const session = { baseUrl: "http://localhost:8000", token: "t" };
+
+  function panelHandlers(): PanelHandlers {
+    return {
+      onTab: vi.fn(),
+      onFocusToggle: vi.fn(),
+      dailyApi: fakeDailyApi(),
+      onSignIn: vi.fn(),
+      onDisconnect: vi.fn(),
+      onChangeServer: vi.fn(),
+      onCancelChange: vi.fn(),
+      onKnown: vi.fn(async () => "saved" as const),
+      onScan: vi.fn(async () => {}),
+      onReview: vi.fn(async () => {}),
+      onSetConcept: vi.fn(async () => {}),
+      onCloseReview: vi.fn(),
+      onOpenCourse: vi.fn(async () => {}),
+      onOpenCoursePreview: vi.fn(async () => {}),
+      onDeleteCourse: vi.fn(async () => {}),
+      onCreateCourse: vi.fn(async () => {}),
+      onRegenerateCourse: vi.fn(async () => {}),
+      onModelhost: vi.fn(async () => ({ ok: true, text: "done" })),
+    };
+  }
+
+  it("keeps the menu open when the panel redraws with the same state", async () => {
+    const root = document.createElement("main");
+    document.body.append(root);
+    const state: PanelState = { session, status: { kind: "idle" } };
+    renderPanel(root, state, panelHandlers());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    root.querySelector<HTMLElement>(".header-menu-toggle")?.click();
+    await Promise.resolve();
+    expect(root.querySelector(".header-menu-toggle")?.getAttribute("aria-expanded")).toBe("true");
+
+    renderPanel(root, state, panelHandlers());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(root.querySelector(".header-menu-items")?.hasAttribute("hidden")).toBe(false);
+    root.remove();
+  });
+
+  it("keeps the menu open when the panel moves to another screen", async () => {
+    const root = document.createElement("main");
+    document.body.append(root);
+    const state: PanelState = { session, status: { kind: "idle" }, tab: "scan" };
+    renderPanel(root, state, panelHandlers());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    root.querySelector<HTMLElement>(".header-menu-toggle")?.click();
+    await Promise.resolve();
+
+    renderPanel(root, { ...state, tab: "today" }, panelHandlers());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(root.querySelector('.tab-today[aria-current="page"]')).not.toBeNull();
+    expect(root.querySelector(".header-menu-items")?.hasAttribute("hidden")).toBe(false);
     root.remove();
   });
 });
