@@ -228,7 +228,9 @@ def test_record_answer_takes_the_user_lock_before_the_point_lock(db: ScratchData
         setup.commit()
     holder = db.connect()
     writer = db.connect()
-    probe = db.connect()
+    # Autocommit: pg_stat_activity is a snapshot cached per transaction, so a polling probe in one
+    # open transaction would never see the waiting backend.
+    probe = db.connect(autocommit=True)
     failures: list[psycopg.Error | ValueError] = []
 
     def answer() -> None:
