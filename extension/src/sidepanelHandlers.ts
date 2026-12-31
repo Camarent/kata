@@ -492,8 +492,8 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     examResult: {
       // Back leaves the result without marking anything; the settings home shows again.
       onBack: closeExam,
-      // Opens the first listed course that covers a wrong concept, through the Courses tab's open path.
-      // On success the Courses tab shows the course page; a refused open keeps the result with its message.
+      // Opens the first listed course that covers a wrong concept, through the Goals tab's open path.
+      // On success the Goals tab shows the course page; a refused open keeps the result with its message.
       onOpenItems(conceptIds) {
         const course = courseForConcepts(state.courses, conceptIds);
         if (course === undefined) return;
@@ -549,7 +549,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     async onScanQuiz() {
       const pageUrl = await openPageUrl(api);
       if (pageUrl === null) {
-        // No open page to scope the quiz: the error banner replaces the run, so Retry cannot open a scopeless quiz over the rows.
+        // No open page to scope the quiz: the error banner shows while any open reviewQuiz run is not cleared, so Retry cannot open a scopeless quiz over the rows.
         state.status = { kind: "error", reason: "failed" };
         draw();
         return;
