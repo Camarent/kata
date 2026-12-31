@@ -54,6 +54,31 @@ def mark_count(conn: psycopg.Connection[Any]) -> int:
     return int(row[0])
 
 
+def exam_evidence(
+    conn: psycopg.Connection[Any], user_id: int, concept_id: int
+) -> list[tuple[str, str]]:
+    """Return (outcome, detail) of every exam evidence row of `user_id` on `concept_id`, oldest first."""
+    rows = conn.execute(
+        "SELECT outcome, detail FROM study_known_history "
+        "WHERE user_id = %s AND concept_id = %s AND kind = 'exam' ORDER BY id",
+        (user_id, concept_id),
+    ).fetchall()
+    return [(str(outcome), str(detail)) for outcome, detail in rows]
+
+
+def open_lower_question_detail(
+    conn: psycopg.Connection[Any], user_id: int, concept_id: int
+) -> str | None:
+    """Return the detail of the history row the open lower question of `concept_id` points at, or None."""
+    row = conn.execute(
+        "SELECT h.detail FROM study_lower_questions q "
+        "JOIN study_known_history h ON h.id = q.history_id "
+        "WHERE q.user_id = %s AND q.concept_id = %s AND q.status = 'open'",
+        (user_id, concept_id),
+    ).fetchone()
+    return None if row is None else str(row[0])
+
+
 def backdate_mark(conn: psycopg.Connection[Any], concept_id: int, at: datetime) -> None:
     """Set `updated_at` of every learning row on `concept_id` to `at`, and commit."""
     conn.execute("UPDATE study_known SET updated_at = %s WHERE concept_id = %s", (at, concept_id))

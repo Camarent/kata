@@ -1,9 +1,10 @@
 """Exam result import and confirm: the steps that turn a parsed exam result into stored rows and marks.
 
-`import_result` stores a pending result and changes no mark. `confirm` marks only the listed correct
-concepts Known (source user), and never lowers a state. `dismiss` drops a pending result and changes
-no mark. Every step takes the acting user_id; a result or concept that is not visible to that user
-is reported as not found.
+`import_result` stores a pending result and writes nothing to the record. `confirm` marks only the listed
+correct concepts Known (source user) and writes one exam evidence row per correct and per wrong concept;
+a wrong concept that is Known gets a lowering question, never a lowered state. `dismiss` drops a pending
+result and writes nothing. Every step takes the acting user_id; a result or concept that is not visible
+to that user is reported as not found.
 """
 
 from __future__ import annotations
@@ -13,12 +14,7 @@ from typing import Any
 import psycopg
 
 from kata_core.exams.parse import parse_result
-from kata_core.storage.concepts import (
-    concept_visible,
-    get_concept_mark_detail,
-    list_visible_concepts,
-    set_concept_mark,
-)
+from kata_core.storage.concepts import concept_visible, list_visible_concepts
 from kata_core.storage.exam_results import (
     PENDING,
     StoredResult,
@@ -26,6 +22,15 @@ from kata_core.storage.exam_results import (
     create_result,
     dismiss_result,
     get_result,
+)
+from kata_core.storage.learning_record import (
+    EXAM_CORRECT_OUTCOME,
+    EXAM_KIND,
+    EXAM_WRONG_OUTCOME,
+    KNOWN_STATE,
+    Evidence,
+    record_evidence,
+    record_mark,
 )
 
 
@@ -81,8 +86,9 @@ def confirm(
 ) -> StoredResult:
     """Confirm the listed concepts of a pending result and mark the correct ones Known.
 
-    A concept id not visible to `user_id` raises ExamNotFoundError. Wrong-answer concepts and ids
-    outside the result are left alone. A concept already Known keeps its mark row unchanged.
+    A concept id not visible to `user_id` raises ExamNotFoundError. Ids outside the result are left alone.
+    Every wrong concept of the result gets an exam evidence row and no state change. A concept already
+    Known stays Known and gets one exam evidence row as well.
     """
     stored = get_result(conn, user_id, result_id)
     if stored is None:
@@ -95,10 +101,28 @@ def confirm(
     correct = {row.concept_id for row in stored.concepts if row.correct}
     to_confirm = [cid for cid in dict.fromkeys(concept_ids) if cid in correct]
     confirm_concepts(conn, user_id, result_id, to_confirm)
+    taken = f"exam result {result_id} taken {stored.taken_at.date().isoformat()}"
     for concept_id in to_confirm:
-        mark = get_concept_mark_detail(conn, user_id, concept_id)
-        if mark is None or mark[2] != "known":
-            set_concept_mark(conn, user_id, concept_id, "known", source="user")
+        record_mark(conn, user_id, concept_id, KNOWN_STATE, note=f"exam result {result_id}")
+        record_evidence(
+            conn,
+            user_id,
+            concept_id,
+            Evidence(kind=EXAM_KIND, outcome=EXAM_CORRECT_OUTCOME, detail=taken),
+        )
+    for row in stored.concepts:
+        if not row.correct:
+            record_evidence(
+                conn,
+                user_id,
+                row.concept_id,
+                Evidence(
+                    kind=EXAM_KIND,
+                    outcome=EXAM_WRONG_OUTCOME,
+                    detail=taken,
+                    asks_lower=True,
+                ),
+            )
     updated = get_result(conn, user_id, result_id)
     assert updated is not None
     return updated

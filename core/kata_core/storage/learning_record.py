@@ -47,6 +47,10 @@ DEFAULT_CONFIDENCE = "provisional"
 # Confidence a user mark sets. The mark kind and the user source carry the meaning.
 USER_MARK_CONFIDENCE = "confirmed"
 MARK_KIND = "mark"
+# Evidence kind of an exam result or an exam-mode answer; the outcome says right or wrong.
+EXAM_KIND = "exam"
+EXAM_CORRECT_OUTCOME = "correct"
+EXAM_WRONG_OUTCOME = "wrong"
 LOWER_ANSWER_KIND = "lower_answer"
 SET_OUTCOME = "set"
 CLEARED_OUTCOME = "cleared"

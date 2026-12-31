@@ -20,14 +20,23 @@ import psycopg
 
 from kata_core.exam_mode.errors import SessionOpenError
 from kata_core.storage.concept_aliases import resolve_concept
-from kata_core.storage.concepts import concept_visible, create_concept, set_concept_mark
+from kata_core.storage.concepts import concept_visible, create_concept
 from kata_core.storage.exam_mode import (
+    SignalRow,
     StoredDecision,
     get_decision,
     get_session,
     list_signals,
     lock_session,
     put_decision,
+)
+from kata_core.storage.learning_record import (
+    EXAM_KIND,
+    EXAM_WRONG_OUTCOME,
+    USER_MARK_CONFIDENCE,
+    Evidence,
+    record_evidence,
+    record_mark,
 )
 from kata_core.storage.taxonomy import topic_visible
 
@@ -149,6 +158,31 @@ def _find(conn: psycopg.Connection[Any], session_id: int, key: str) -> Proposal:
     return proposal
 
 
+def _signal_keys(signal: SignalRow) -> set[str]:
+    """The proposal keys one analysed signal feeds, the same keys `_candidates` groups by."""
+    keys = {f"concept:{concept_id}" for concept_id in signal.concept_ids}
+    keys.update(_name_key(signal.topic_id, name) for name in signal.proposed_names)
+    return keys
+
+
+def _wrong_detail(conn: psycopg.Connection[Any], user_id: int, session_id: int, key: str) -> str:
+    """Site and the positions of the weak questions that feed proposal `key`. No question text."""
+    session = get_session(conn, user_id, session_id)
+    if session is None:
+        raise SessionNotFoundError(f"exam session {session_id} not found")
+    positions = [
+        str(signal.position)
+        for signal in list_signals(conn, session_id)
+        if signal.status == ANALYSED
+        and signal.outcome in WEAK_OUTCOMES
+        and key in _signal_keys(signal)
+    ]
+    return (
+        f"exam mode at {session.site_host}: {len(positions)} questions answered wrong, "
+        f"positions {', '.join(positions)}"
+    )
+
+
 def _mark(
     conn: psycopg.Connection[Any],
     user_id: int,
@@ -156,7 +190,11 @@ def _mark(
     proposal: Proposal,
     topic_id: int | None,
 ) -> int:
-    """Mark the proposal's concept with its target state, creating it first when it is a name still missing."""
+    """Mark the proposal's concept with its target state, creating it first when it is a name still missing.
+
+    A known target is a user mark. A learning target raises a concept that is not Known to Learning; a
+    Known concept stays Known and gets a lowering question that names the weak questions of the session.
+    """
     if proposal.concept_id is not None:
         concept_id = proposal.concept_id
         if not concept_visible(conn, user_id, concept_id):
@@ -173,14 +211,23 @@ def _mark(
         concept_id = (
             found if found is not None else create_concept(conn, topic, name, owner_user_id=user_id)
         )
-    set_concept_mark(
-        conn,
-        user_id,
-        concept_id,
-        state=proposal.target,
-        evidence=f"exam mode session {session_id}",
-        source=MARK_SOURCE,
-    )
+    if proposal.target == KNOWN:
+        record_mark(conn, user_id, concept_id, KNOWN, note=f"exam mode session {session_id}")
+    else:
+        record_evidence(
+            conn,
+            user_id,
+            concept_id,
+            Evidence(
+                kind=EXAM_KIND,
+                outcome=EXAM_WRONG_OUTCOME,
+                state=LEARNING,
+                confidence=USER_MARK_CONFIDENCE,
+                source=MARK_SOURCE,
+                detail=_wrong_detail(conn, user_id, session_id, proposal.key),
+                asks_lower=True,
+            ),
+        )
     return concept_id
 
 

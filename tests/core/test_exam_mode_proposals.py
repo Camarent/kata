@@ -16,10 +16,10 @@ from kata_core.exam_mode.proposals import (
     dismiss,
     list_proposals,
 )
-from kata_core.storage.concepts import create_concept
+from kata_core.storage.concepts import create_concept, set_concept_mark
 from kata_core.storage.exam_mode import end_session, insert_signal, mark_signal, open_session
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
-from support.learning import mark_note, mark_of
+from support.learning import mark_note, mark_of, open_lower_question_detail
 from support.scratch_db import ScratchDatabase
 
 NOW = datetime(2026, 11, 28, 10, 0, tzinfo=UTC)
@@ -178,6 +178,27 @@ def test_confirm_existing_concept_sets_learning(conn: psycopg.Connection[Any]) -
     assert stored.decision == "confirmed"
     assert stored.concept_id == existing
     assert _mark(conn, user, existing) == ("learning", "user")
+
+
+def test_confirm_weak_proposal_on_known_concept_keeps_known_and_asks_lower(
+    conn: psycopg.Connection[Any],
+) -> None:
+    user = _user(conn, "lowerer")
+    topic = _topic(conn)
+    existing = create_concept(conn, topic, "Ownership", owner_user_id=None)
+    set_concept_mark(conn, user, existing, "known", source="trainer")
+    session_id = _closed_session(conn, user)
+    _signal(conn, session_id, 1, "likely_wrong", topic, [existing], [])
+    _signal(conn, session_id, 2, "unsure", topic, [existing], [])
+    _signal(conn, session_id, 3, "likely_wrong", topic, [existing], [])
+
+    confirm(conn, user, session_id, f"concept:{existing}")
+
+    assert _mark(conn, user, existing) == ("known", "trainer")
+    assert (
+        open_lower_question_detail(conn, user, existing)
+        == "exam mode at exam.example.test: 3 questions answered wrong, positions 1, 2, 3"
+    )
 
 
 def test_confirm_new_name_twice_creates_one_concept(conn: psycopg.Connection[Any]) -> None:
