@@ -58,6 +58,7 @@ NEEDED_TOOLS = (
     "mkdir",
     "python3",
     "env",
+    "flock",
 )
 DIRS = (
     "extension/node_modules",
@@ -107,6 +108,24 @@ def sandbox(tmp_path: Path) -> Path:
     return root
 
 
+def _link_needed_tools(bin_dir: Path) -> None:
+    """Symlink the tools the script needs into bin_dir, so PATH can hold only bin_dir."""
+    for tool in NEEDED_TOOLS:
+        found = shutil.which(tool)
+        if found:
+            (bin_dir / tool).symlink_to(found)
+
+
+def _chrome_bin(bin_dir: Path) -> Path:
+    """A bin dir with google-chrome and chromedriver exit-0 stubs and the tools the script needs."""
+    bin_dir.mkdir()
+    for tool in ("google-chrome", "chromedriver"):
+        (bin_dir / tool).write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+        (bin_dir / tool).chmod(0o755)
+    _link_needed_tools(bin_dir)
+    return bin_dir
+
+
 def _run(
     sandbox: Path,
     env: dict[str, str],
@@ -119,6 +138,7 @@ def _run(
     """Run check-all.sh MODE. Return the result, the logged steps and whether Postgres was called."""
     log = sandbox.parent / f"steps-{mode.strip('-')}-{selector_exit}-{browsers_exit}.jsonl"
     pg_log = sandbox.parent / "pg-called.txt"
+    log.unlink(missing_ok=True)  # a repeat run of the same mode in one sandbox starts a fresh log
     run_env = dict(
         env,
         KATA_QRUN=str(sandbox / "qrun.py"),
@@ -266,15 +286,18 @@ def test_ci_js_runs_extension_then_editor_in_order(
     assert positions == sorted(positions)
 
 
+@pytest.fixture
+def chrome_bin(sandbox: Path) -> Path:
+    """A stub bin dir holding google-chrome and chromedriver: the PATH of every --ci-chrome run here."""
+    return _chrome_bin(sandbox.parent / "bin-chrome")
+
+
 def test_ci_chrome_fails_without_chrome_on_path(
     sandbox: Path, test_subprocess_env_home: dict[str, str]
 ) -> None:
     bin_dir = sandbox.parent / "bin-no-chrome"
     bin_dir.mkdir()
-    for tool in NEEDED_TOOLS:
-        found = shutil.which(tool)
-        if found:
-            (bin_dir / tool).symlink_to(found)
+    _link_needed_tools(bin_dir)
     result, steps, _ = _run(sandbox, test_subprocess_env_home, "--ci-chrome", path=str(bin_dir))
     assert result.returncode == 1
     assert "CHECK-ALL FAILED at browser_chrome" in result.stdout
@@ -282,18 +305,9 @@ def test_ci_chrome_fails_without_chrome_on_path(
 
 
 def test_ci_chrome_runs_full_chrome_tier_when_present(
-    sandbox: Path, test_subprocess_env_home: dict[str, str]
+    sandbox: Path, test_subprocess_env_home: dict[str, str], chrome_bin: Path
 ) -> None:
-    bin_dir = sandbox.parent / "bin-chrome"
-    bin_dir.mkdir()
-    for tool in ("google-chrome", "chromedriver"):
-        (bin_dir / tool).write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
-        (bin_dir / tool).chmod(0o755)
-    for tool in NEEDED_TOOLS:
-        found = shutil.which(tool)
-        if found:
-            (bin_dir / tool).symlink_to(found)
-    result, steps, _ = _run(sandbox, test_subprocess_env_home, "--ci-chrome", path=str(bin_dir))
+    result, steps, _ = _run(sandbox, test_subprocess_env_home, "--ci-chrome", path=str(chrome_bin))
     assert result.returncode == 0, result.stdout + result.stderr
     assert _pytest_expr(steps) == ["browser and chrome"]
 
@@ -339,26 +353,75 @@ def test_ci_firefox_selector_crash_still_runs_shots(
     assert [step["shots"] for step in steps if "-m" in step["argv"]] == ["tests/browser-shots"]
 
 
-def test_final_and_ci_modes_cover_every_final_check_step(
-    sandbox: Path, test_subprocess_env_home: dict[str, str]
-) -> None:
-    """Drift guard: every check step of --final has an equal step in the union of the --ci-* modes."""
-    _, final_steps, _ = _run(sandbox, test_subprocess_env_home, "--final")
+def _ci_union(
+    sandbox: Path, env: dict[str, str], chrome_bin: Path, modes: tuple[str, ...]
+) -> set[tuple[str, ...]]:
+    """The _key of every step the --ci-* modes log. --ci-chrome runs on the stub chrome bin."""
     union: set[tuple[str, ...]] = set()
-    for mode in ("--ci-python", "--ci-js", "--ci-chrome", "--ci-firefox"):
-        _, steps, _ = _run(sandbox, test_subprocess_env_home, mode)
+    for mode in modes:
+        path = str(chrome_bin) if mode == "--ci-chrome" else None
+        _, steps, _ = _run(sandbox, env, mode, path=path)
         union.update(_key(argv) for argv in _argvs(steps))
+    return union
+
+
+def _final_steps(sandbox: Path, env: dict[str, str], chrome_bin: Path) -> list[dict[str, Any]]:
+    """The logged steps of --final. Its chrome engine job needs chrome, so it runs on the stub chrome bin."""
+    _, steps, _ = _run(sandbox, env, "--final", path=str(chrome_bin))
+    return steps
+
+
+def _assert_final_covered_by_ci(sandbox: Path, env: dict[str, str], chrome_bin: Path) -> None:
+    final_steps = _final_steps(sandbox, env, chrome_bin)
+    union = _ci_union(
+        sandbox, env, chrome_bin, ("--ci-python", "--ci-js", "--ci-chrome", "--ci-firefox")
+    )
     missing = [a for a in _argvs(final_steps) if _key(a, FINAL_EXPR_TO_FULL_ENGINE) not in union]
     # Exceptions pinned elsewhere: start_postgres is replaced by the workflow service (no step logged),
     # select_shots is covered by the --ci-* selector call (no step logged).
     assert missing == []
 
 
+def _assert_core_tiers_mapped(sandbox: Path, env: dict[str, str], chrome_bin: Path) -> None:
+    final_steps = _final_steps(sandbox, env, chrome_bin)
+    core = [a for a in _argvs(final_steps) if (marker := _marker(a)) and "core" in marker]
+    assert len(core) == 2
+    union = _ci_union(sandbox, env, chrome_bin, ("--ci-chrome", "--ci-firefox"))
+    for argv in core:
+        assert _key(argv) not in union
+        assert _key(argv, FINAL_EXPR_TO_FULL_ENGINE) in union
+
+
+def test_final_and_ci_modes_cover_every_final_check_step(
+    sandbox: Path, test_subprocess_env_home: dict[str, str], chrome_bin: Path
+) -> None:
+    """Drift guard: every check step of --final has an equal step in the union of the --ci-* modes."""
+    _assert_final_covered_by_ci(sandbox, test_subprocess_env_home, chrome_bin)
+
+
+def test_drift_guard_holds_without_chrome_on_ambient_path(
+    sandbox: Path,
+    test_subprocess_env_home: dict[str, str],
+    chrome_bin: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The drift guard holds with no google-chrome or chromedriver on the ambient PATH."""
+    ambient = sandbox.parent / "bin-ambient-no-chrome"
+    ambient.mkdir()
+    _link_needed_tools(ambient)
+    monkeypatch.setenv("PATH", str(ambient))
+    env = dict(test_subprocess_env_home, PATH=os.environ["PATH"])
+    _assert_final_covered_by_ci(sandbox, env, chrome_bin)
+    _assert_core_tiers_mapped(sandbox, env, chrome_bin)
+    union = _ci_union(sandbox, env, chrome_bin, ("--ci-chrome",))
+    assert "browser and chrome" in {_marker(list(key)) for key in union}
+
+
 def test_drift_guard_maps_final_smoke_to_full_firefox_engine(
-    sandbox: Path, test_subprocess_env_home: dict[str, str]
+    sandbox: Path, test_subprocess_env_home: dict[str, str], chrome_bin: Path
 ) -> None:
     """Exception pinned: final's browser smoke step is covered by ci-firefox's full expression."""
-    _, final_steps, _ = _run(sandbox, test_subprocess_env_home, "--final")
+    final_steps = _final_steps(sandbox, test_subprocess_env_home, chrome_bin)
     _, firefox_steps, _ = _run(sandbox, test_subprocess_env_home, "--ci-firefox")
     smoke = [a for a in _argvs(final_steps) if _marker(a) == "browser and smoke"]
     full = {_key(a) for a in _argvs(firefox_steps)}
@@ -368,19 +431,10 @@ def test_drift_guard_maps_final_smoke_to_full_firefox_engine(
 
 
 def test_drift_guard_maps_final_core_tiers_to_full_engine_expressions(
-    sandbox: Path, test_subprocess_env_home: dict[str, str]
+    sandbox: Path, test_subprocess_env_home: dict[str, str], chrome_bin: Path
 ) -> None:
     """Exception pinned: each final engine core tier is covered by that engine's full expression."""
-    _, final_steps, _ = _run(sandbox, test_subprocess_env_home, "--final")
-    core = [a for a in _argvs(final_steps) if (marker := _marker(a)) and "core" in marker]
-    assert len(core) == 2
-    union: set[tuple[str, ...]] = set()
-    for mode in ("--ci-chrome", "--ci-firefox"):
-        _, steps, _ = _run(sandbox, test_subprocess_env_home, mode)
-        union.update(_key(a) for a in _argvs(steps))
-    for argv in core:
-        assert _key(argv) not in union
-        assert _key(argv, FINAL_EXPR_TO_FULL_ENGINE) in union
+    _assert_core_tiers_mapped(sandbox, test_subprocess_env_home, chrome_bin)
 
 
 def test_no_home_path_in_tracked_files(test_subprocess_env_home: dict[str, str]) -> None:
