@@ -2,7 +2,7 @@ import type { JSX } from "preact";
 import type { PanelTab } from "../../types";
 import type { PanelState } from "../../sidepanelState";
 import { SCAN_RESULTS_TEXT, TODAY_COPY } from "../strings";
-import { stateOf } from "./graphView";
+import { stateOf } from "./graphRows";
 
 /** The one suggestion the Today tab shows; `action` is the button that opens the tab it names. */
 export interface TodaySuggestion {
