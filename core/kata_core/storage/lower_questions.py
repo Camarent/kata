@@ -1,0 +1,172 @@
+"""Read the evidence of a concept and answer its open lower questions.
+
+The reads query the learning tables directly. `answer_question` writes only through
+`learning_record.settle_lower_question`.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+import psycopg
+
+from kata_core.storage.canonical import canonical_of
+from kata_core.storage.learning_record import Recorded, settle_lower_question
+
+DEFAULT_EVIDENCE_LIMIT = 50
+NEW_STATE = "new"
+
+
+@dataclass(frozen=True, slots=True)
+class EvidenceRow:
+    """One history row of a concept. `asked` and `answer` are empty without a linked attempt."""
+
+    id: int
+    kind: str
+    outcome: str
+    detail: str
+    asked: str
+    answer: str
+    from_state: str | None
+    to_state: str | None
+    time: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class ConceptRecord:
+    """A concept's state as the user sees it, with its evidence newest first.
+
+    `confidence`, `source` and `updated_at` are None when the concept has no state row.
+    """
+
+    label: str
+    state: str
+    confidence: str | None
+    source: str | None
+    updated_at: datetime | None
+    evidence: list[EvidenceRow]
+
+
+@dataclass(frozen=True, slots=True)
+class OpenQuestion:
+    """An open lower question with the failed answer that opened it."""
+
+    id: int
+    concept_id: int
+    label: str
+    kind: str
+    outcome: str
+    detail: str
+    asked: str
+    answer: str
+    time: datetime
+
+
+def concept_record(
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    concept_id: int,
+    *,
+    limit: int = DEFAULT_EVIDENCE_LIMIT,
+) -> ConceptRecord:
+    """Return the record of `concept_id` for `user_id`, resolved to its canonical concept.
+
+    The evidence covers the canonical concept and the concepts merged into it by active merges.
+    Raises LookupError when the concept does not exist.
+    """
+    canonical = canonical_of(conn, user_id, concept_id)
+    label_row = conn.execute("SELECT label FROM concepts WHERE id = %s", (canonical,)).fetchone()
+    if label_row is None:
+        raise LookupError(f"concept {concept_id} does not exist")
+    state_row = conn.execute(
+        "SELECT state, confidence, source, updated_at FROM concept_state "
+        "WHERE user_id = %s AND concept_id = %s",
+        (user_id, canonical),
+    ).fetchone()
+    evidence_rows = conn.execute(
+        "SELECT h.id, h.kind, h.outcome, h.detail, COALESCE(a.asked, ''), COALESCE(a.answer, ''), "
+        "h.from_state, h.to_state, h.at "
+        "FROM study_known_history h LEFT JOIN study_attempts a ON a.id = h.attempt_id "
+        "WHERE h.user_id = %s AND h.concept_id IN ("
+        "  SELECT %s::bigint UNION "
+        "  SELECT merged_id FROM concept_merges "
+        "  WHERE user_id = %s AND canonical_id = %s AND undone_at IS NULL"
+        ") ORDER BY h.at DESC, h.id DESC LIMIT %s",
+        (user_id, canonical, user_id, canonical, limit),
+    ).fetchall()
+    evidence = [
+        EvidenceRow(
+            id=int(row[0]),
+            kind=str(row[1]),
+            outcome=str(row[2]),
+            detail=str(row[3]),
+            asked=str(row[4]),
+            answer=str(row[5]),
+            from_state=None if row[6] is None else str(row[6]),
+            to_state=None if row[7] is None else str(row[7]),
+            time=row[8],
+        )
+        for row in evidence_rows
+    ]
+    if state_row is None:
+        return ConceptRecord(
+            label=str(label_row[0]),
+            state=NEW_STATE,
+            confidence=None,
+            source=None,
+            updated_at=None,
+            evidence=evidence,
+        )
+    return ConceptRecord(
+        label=str(label_row[0]),
+        state=str(state_row[0]),
+        confidence=str(state_row[1]),
+        source=str(state_row[2]),
+        updated_at=state_row[3],
+        evidence=evidence,
+    )
+
+
+def open_questions(conn: psycopg.Connection[Any], user_id: int) -> list[OpenQuestion]:
+    """Return the open lower questions of `user_id`, oldest first, each with its failed answer."""
+    rows = conn.execute(
+        "SELECT q.id, q.concept_id, c.label, h.kind, h.outcome, h.detail, "
+        "COALESCE(a.asked, ''), COALESCE(a.answer, ''), h.at "
+        "FROM study_lower_questions q "
+        "JOIN concepts c ON c.id = q.concept_id "
+        "JOIN study_known_history h ON h.id = q.history_id "
+        "LEFT JOIN study_attempts a ON a.id = h.attempt_id "
+        "WHERE q.user_id = %s AND q.status = 'open' ORDER BY q.created_at, q.id",
+        (user_id,),
+    ).fetchall()
+    return [
+        OpenQuestion(
+            id=int(row[0]),
+            concept_id=int(row[1]),
+            label=str(row[2]),
+            kind=str(row[3]),
+            outcome=str(row[4]),
+            detail=str(row[5]),
+            asked=str(row[6]),
+            answer=str(row[7]),
+            time=row[8],
+        )
+        for row in rows
+    ]
+
+
+def answer_question(
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    question_id: int,
+    *,
+    lower: bool,
+) -> Recorded:
+    """Answer lower question `question_id` of `user_id`: lower the concept, or keep it Known.
+
+    Raises LookupError for another user's or an unknown question, and LowerQuestionClosedError
+    for a question that is not open. The write happens in learning_record.
+    """
+    return settle_lower_question(conn, user_id, question_id, lower=lower)

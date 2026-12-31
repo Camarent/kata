@@ -47,6 +47,7 @@ DEFAULT_CONFIDENCE = "provisional"
 # Confidence a user mark sets. The mark kind and the user source carry the meaning.
 USER_MARK_CONFIDENCE = "confirmed"
 MARK_KIND = "mark"
+LOWER_ANSWER_KIND = "lower_answer"
 SET_OUTCOME = "set"
 CLEARED_OUTCOME = "cleared"
 KEPT_OUTCOME = "kept"
@@ -349,6 +350,65 @@ def clear_mark(conn: psycopg.Connection[Any], user_id: int, concept_id: int) -> 
             (CLOSED_STATUS, user_id, canonical, OPEN_STATUS),
         )
         return True
+
+
+class LowerQuestionClosedError(RuntimeError):
+    """Raised when an answer targets a lower question that is no longer open. Nothing is written."""
+
+
+def settle_lower_question(
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    question_id: int,
+    *,
+    lower: bool,
+) -> Recorded:
+    """Answer the open lower question `question_id` of `user_id`.
+
+    `lower` True sets the concept to Learning, keeping its confidence, with source user. `lower`
+    False keeps it Known with source user. Both write one lower_answer history row and close the
+    question. Raises LookupError when the question does not exist for `user_id`, and
+    LowerQuestionClosedError when it is not open: then nothing is written, so a repeated or
+    concurrent answer has one effect.
+    """
+    with conn.transaction():
+        _lock_user(conn, user_id)
+        question = conn.execute(
+            "SELECT concept_id, status FROM study_lower_questions WHERE id = %s AND user_id = %s",
+            (question_id, user_id),
+        ).fetchone()
+        if question is None:
+            raise LookupError(f"lower question {question_id} not found for user {user_id}")
+        concept_id, status = int(question[0]), str(question[1])
+        if status != OPEN_STATUS:
+            raise LowerQuestionClosedError(
+                f"lower question {question_id} is {status}, not open; answer ignored"
+            )
+        stored = _stored(conn, user_id, concept_id)
+        if stored is None:
+            raise RuntimeError(f"open lower question {question_id} has no learning row")
+        if lower:
+            after = _Row(LEARNING_STATE, stored.confidence, USER_SOURCE, stored.evidence)
+            outcome = LOWERED_OUTCOME
+        else:
+            after = _Row(KNOWN_STATE, stored.confidence, USER_SOURCE, stored.evidence)
+            outcome = KEPT_OUTCOME
+        changed = _key(after) != _key(stored)
+        if changed:
+            _upsert(conn, user_id, concept_id, after, USER_BASIS)
+        _write_history(
+            conn,
+            user_id,
+            concept_id,
+            Evidence(kind=LOWER_ANSWER_KIND, outcome=outcome, source=USER_SOURCE),
+            stored if changed else None,
+            after if changed else None,
+        )
+        conn.execute(
+            "UPDATE study_lower_questions SET status = %s, answered_at = now() WHERE id = %s",
+            (outcome, question_id),
+        )
+        return Recorded(state=after.state, changed=changed, question_id=question_id)
 
 
 def delete_learning_record(conn: psycopg.Connection[Any], user_id: int) -> None:
