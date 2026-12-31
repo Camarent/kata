@@ -58,6 +58,7 @@ describe("courses and lists split: each part alone", () => {
     expect(part.element.querySelector(".lists-section")).not.toBeNull();
     expect(part.element.querySelector(".list-card")).not.toBeNull();
     expect(part.element.querySelector(".course-list")).toBeNull();
+    expect(hasButton(part.element, "New list")).toBe(true);
     expect(hasButton(part.element, "Linear algebra")).toBe(false);
   });
 });
