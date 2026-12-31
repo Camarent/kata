@@ -1,8 +1,8 @@
 """Read the evidence of a concept and answer its open lower questions.
 
-The reads query the learning tables directly. `answer_question` writes through
-`learning_record.settle_lower_question` and, on a keep, resets the contrary count through
-`knowledge.store.reset_contrary_count`.
+`concept_record` and `open_questions` query the learning tables directly. `settle_lower_question`
+writes the answer in one transaction, and `answer_question`, on a keep, also resets the contrary
+count through `knowledge.store.reset_contrary_count`.
 """
 
 from __future__ import annotations
@@ -15,7 +15,25 @@ import psycopg
 
 from kata_core.knowledge.store import reset_contrary_count
 from kata_core.storage.canonical import canonical_of
-from kata_core.storage.learning_record import OPEN_STATUS, Recorded, settle_lower_question
+from kata_core.storage.learning_record import (
+    Evidence,
+    KEPT_OUTCOME,
+    KNOWN_STATE,
+    LEARNING_STATE,
+    LOWER_ANSWER_KIND,
+    LOWERED_OUTCOME,
+    OPEN_STATUS,
+    USER_BASIS,
+    USER_SOURCE,
+    Recorded,
+    Row,
+    lock_user,
+    merge_group,
+    row_key,
+    stored_row,
+    upsert_row,
+    write_history,
+)
 
 DEFAULT_EVIDENCE_LIMIT = 50
 NEW_STATE = "new"
@@ -174,6 +192,68 @@ def question_concept_id(
         (question_id, user_id),
     ).fetchone()
     return None if row is None else int(row[0])
+
+
+class LowerQuestionClosedError(RuntimeError):
+    """Raised when an answer targets a lower question that is no longer open. Nothing is written."""
+
+
+def settle_lower_question(
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    question_id: int,
+    *,
+    lower: bool,
+) -> Recorded:
+    """Answer the open lower question `question_id` of `user_id`.
+
+    `lower` True sets the concept to Learning, keeping its confidence, with source user. `lower`
+    False keeps it Known with source user. Both write one lower_answer history row and close the
+    question. Raises LookupError when the question does not exist for `user_id`, and
+    LowerQuestionClosedError when it is not open: then nothing is written, so a repeated or
+    concurrent answer has one effect.
+    """
+    with conn.transaction():
+        lock_user(conn, user_id)
+        question = conn.execute(
+            "SELECT concept_id, status FROM study_lower_questions WHERE id = %s AND user_id = %s",
+            (question_id, user_id),
+        ).fetchone()
+        if question is None:
+            raise LookupError(f"lower question {question_id} not found for user {user_id}")
+        status = str(question[1])
+        if status != OPEN_STATUS:
+            raise LowerQuestionClosedError(
+                f"lower question {question_id} is {status}, not open; answer ignored"
+            )
+        canonical = canonical_of(conn, user_id, int(question[0]))
+        group = merge_group(conn, user_id, canonical)
+        stored = stored_row(conn, user_id, canonical)
+        if stored is None:
+            raise RuntimeError(f"open lower question {question_id} has no learning row")
+        if lower:
+            after = Row(LEARNING_STATE, stored.confidence, USER_SOURCE, stored.evidence)
+            outcome = LOWERED_OUTCOME
+        else:
+            after = Row(KNOWN_STATE, stored.confidence, USER_SOURCE, stored.evidence)
+            outcome = KEPT_OUTCOME
+        changed = row_key(after) != row_key(stored)
+        if changed:
+            upsert_row(conn, user_id, canonical, after, USER_BASIS)
+        write_history(
+            conn,
+            user_id,
+            canonical,
+            Evidence(kind=LOWER_ANSWER_KIND, outcome=outcome, source=USER_SOURCE),
+            stored if changed else None,
+            after if changed else None,
+        )
+        conn.execute(
+            "UPDATE study_lower_questions SET status = %s, answered_at = now() "
+            "WHERE user_id = %s AND concept_id = ANY(%s) AND status = %s",
+            (outcome, user_id, group, OPEN_STATUS),
+        )
+        return Recorded(state=after.state, changed=changed, question_id=question_id)
 
 
 def answer_question(

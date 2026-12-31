@@ -11,11 +11,12 @@ from kata_core.storage.concept_merges import record_merge
 from kata_core.storage.concepts import create_concept
 from kata_core.storage.learning_record import (
     Evidence,
+    Recorded,
     clear_mark,
     record_evidence,
     record_mark,
-    settle_lower_question,
 )
+from kata_core.storage.lower_questions import settle_lower_question
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
 from kata_core.storage.users import delete_user
 from support.scratch_db import ScratchDatabase
@@ -471,6 +472,120 @@ def test_mark_history_from_state_is_the_group_state(conn: psycopg.Connection[Any
     last = _history(conn, alice)[-1]
     assert (last[0], last[2], last[3]) == ("mark", "known", "learning")
     assert [question[2] for question in _questions(conn, alice)] == ["lowered"]
+
+
+def _assert_shown(
+    conn: psycopg.Connection[Any], user_id: int, recorded: Recorded, *concepts: int
+) -> None:
+    """After a write: each concept must show, in concept_state, the state the write returned."""
+    assert recorded.state is not None
+    for concept in concepts:
+        shown = _shown(conn, user_id, concept)
+        assert shown is not None, f"concept {concept} shows no row"
+        assert shown[0] == recorded.state, (
+            f"concept {concept} shows {shown[0]}, write said {recorded.state}"
+        )
+
+
+def test_learning_evidence_keeps_user_source_when_a_merged_known_row_outranks_it(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "alice")
+    canonical = _concept(conn, "Three-way handshake")
+    merged = _concept(conn, "TCP handshake")
+    _seed_known(conn, alice, merged)
+    record_merge(conn, alice, canonical, merged, 0.9)
+    record_mark(conn, alice, canonical, "new")
+    conn.execute(
+        "UPDATE study_known SET state = 'known' WHERE user_id = %s AND concept_id = %s",
+        (alice, merged),
+    )
+    recorded = record_evidence(
+        conn,
+        alice,
+        canonical,
+        Evidence(kind="source_quiz", outcome="correct", state="learning"),
+    )
+    assert recorded.state == "learning"
+    _assert_shown(conn, alice, recorded, canonical, merged)
+    row = _known(conn, alice, canonical)
+    assert row is not None
+    assert row[2] == "user"
+
+
+def test_mark_new_sets_every_row_of_the_merge_group(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "alice")
+    canonical = _concept(conn, "Three-way handshake")
+    merged = _concept(conn, "TCP handshake")
+    _seed_known(conn, alice, merged)
+    record_merge(conn, alice, canonical, merged, 0.9)
+    recorded = record_mark(conn, alice, canonical, "new")
+    assert recorded.state == "new"
+    _assert_shown(conn, alice, recorded, canonical, merged)
+    merged_row = _known(conn, alice, merged)
+    assert merged_row is not None
+    assert merged_row[0] == "new"
+
+
+def test_trainer_new_lowers_a_merged_evidence_learning_row(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "alice")
+    canonical = _concept(conn, "Three-way handshake")
+    merged = _concept(conn, "TCP handshake")
+    record_evidence(
+        conn,
+        alice,
+        canonical,
+        Evidence(kind="calibration", outcome="correct", state="learning", source="trainer"),
+    )
+    record_evidence(
+        conn, alice, merged, Evidence(kind="study_quiz", outcome="correct", state="learning")
+    )
+    record_merge(conn, alice, canonical, merged, 0.9)
+    recorded = record_evidence(
+        conn,
+        alice,
+        canonical,
+        Evidence(
+            kind="calibration",
+            outcome="wrong",
+            state="new",
+            source="trainer",
+            may_lower=True,
+        ),
+    )
+    assert recorded.state == "new"
+    _assert_shown(conn, alice, recorded, canonical, merged)
+
+
+def test_trainer_new_keeps_a_user_learning_row_of_the_group(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "alice")
+    canonical = _concept(conn, "Three-way handshake")
+    merged = _concept(conn, "TCP handshake")
+    record_evidence(
+        conn,
+        alice,
+        canonical,
+        Evidence(kind="calibration", outcome="correct", state="learning", source="trainer"),
+    )
+    record_mark(conn, alice, merged, "learning")
+    record_merge(conn, alice, canonical, merged, 0.9)
+    recorded = record_evidence(
+        conn,
+        alice,
+        canonical,
+        Evidence(
+            kind="calibration",
+            outcome="wrong",
+            state="new",
+            source="trainer",
+            may_lower=True,
+        ),
+    )
+    assert recorded.state == "learning"
+    _assert_shown(conn, alice, recorded, canonical, merged)
+    merged_row = _known(conn, alice, merged)
+    assert merged_row is not None
+    assert (merged_row[0], merged_row[2]) == ("learning", "user")
 
 
 def test_clear_mark_of_group_with_row_only_on_merged_concept(

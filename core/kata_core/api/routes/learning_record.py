@@ -17,8 +17,8 @@ from pydantic import BaseModel, StrictBool
 from kata_core.api.deps import Conn, current_user
 from kata_core.auth.service import UserContext
 from kata_core.storage.concepts import concept_visible
-from kata_core.storage.learning_record import LowerQuestionClosedError
 from kata_core.storage.lower_questions import (
+    LowerQuestionClosedError,
     answer_question,
     concept_record,
     open_questions,

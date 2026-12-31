@@ -14,10 +14,10 @@ from kata_core.storage.concept_merges import record_merge, undo_merge
 from kata_core.storage.concepts import create_concept
 from kata_core.storage.learning_record import (
     Evidence,
-    LowerQuestionClosedError,
     record_evidence,
 )
 from kata_core.storage.lower_questions import (
+    LowerQuestionClosedError,
     answer_question,
     concept_record,
     open_questions,
