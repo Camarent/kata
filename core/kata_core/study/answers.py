@@ -19,6 +19,7 @@ from kata_core.storage.learning_record import (
     EVIDENCE_SOURCE,
     NEW_STATE,
     Evidence,
+    lock_user,
     record_evidence,
 )
 
@@ -62,6 +63,7 @@ def record_answer(
     nothing is stored.
     """
     with conn.transaction():
+        lock_user(conn, attempt.user_id)
         attempt_id = write_attempt(conn, attempt, target_retention, retest_days)
         concept_id = (
             attempt.concept_id
