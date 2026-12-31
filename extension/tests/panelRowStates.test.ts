@@ -181,7 +181,7 @@ describe("C3: a failed marks read is a failed row load that keeps what is shown"
     expect(state.graph).toEqual(GRAPH_PAGE);
   });
 
-  it("never_shows_an_all_new_list_when_the_first_marks_read_fails", async () => {
+  it("leaves_the_states_and_definitions_undefined_when_the_first_marks_read_fails", async () => {
     const state = stateWith();
     const client = rowsClient({
       marks: async () => {
