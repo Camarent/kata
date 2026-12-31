@@ -210,10 +210,16 @@ function reviewReplies(...replies: unknown[]) {
 describe("review load producer", () => {
   it("sets reviewFailed and an error status when panel:review is refused", async () => {
     const state = panelState();
+    state.tab = "scan";
+    state.settingsPage = "connection";
+    state.examScreen = { kind: "entry", failed: false };
     const handlers = reviewHandlers({ api: reviewReplies({ ok: false, error: "refused" }), state, draw: () => {} });
     await handlers.onReview();
     expect(state.reviewFailed).toBe(true);
     expect(state.status).toEqual({ kind: "error", reason: "failed" });
+    expect(state.tab).toBe("review");
+    expect(state.settingsPage).toBeNull();
+    expect(state.examScreen).toBeNull();
   });
 
   it("clears reviewFailed and loads the rows when panel:review then answers ok", async () => {
