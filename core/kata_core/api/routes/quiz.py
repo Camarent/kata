@@ -31,7 +31,17 @@ from kata_core.storage.concepts import (
     concept_label,
     concept_visible,
 )
-from kata_core.storage.quiz import MINI_QUIZ_MAX, get_question, list_mini_questions
+from kata_core.quiz.page_quiz import (
+    serve_page_rows,
+    store_page_questions,
+    store_scanned_page_questions,
+)
+from kata_core.storage.quiz import (
+    MINI_QUIZ_MAX,
+    get_question,
+    list_mini_questions,
+    point_concept_id,
+)
 from kata_core.storage.quiz_sources import (
     PENDING,
     REMOVED,
@@ -201,14 +211,18 @@ def get_mini_quiz(
     page_url: Annotated[str | None, Query(min_length=1, max_length=MAX_URL_CHARS)] = None,
     track_id: Annotated[int | None, Query()] = None,
 ) -> list[QuestionOut]:
-    """Up to `mini_quiz_size` cached questions (at most 5) the caller owns, from the caller's trusted sources.
+    """Up to `mini_quiz_size` questions (at most 5) the caller owns, from the caller's trusted sources.
 
-    With `page_url`, only questions of that page; with `track_id`, only questions of the page sources
-    of that track; both at once is 422. No answer index, with the source link, tier and licence.
+    With `page_url`, the page's own questions come first, built from its points with no model call
+    (at least 3 distinct answers), then the cached questions of that page. With `track_id` or with
+    neither, the page questions of the caller's scanned pages come first (only the track's pages with
+    `track_id`), of any host, built before serving; the cached questions follow and keep the trusted-host
+    rule. Both `page_url` and `track_id` at once is 422. Page questions are served only while they match
+    the page's current points. No answer index, with the source link, tier and licence.
     """
     if page_url is not None and track_id is not None:
         raise HTTPException(status_code=422, detail="give page_url or track_id, not both")
-    size = limit if limit is not None else cfg.get("quiz", "mini_quiz_size")
+    size = limit if limit is not None else min(cfg.get("quiz", "mini_quiz_size"), MINI_QUIZ_MAX)
     scope: frozenset[str] | None = None
     if page_url is not None:
         try:
@@ -217,12 +231,19 @@ def get_mini_quiz(
             raise HTTPException(
                 status_code=422, detail=f"page_url is not a valid address: {err}"
             ) from err
+        store_page_questions(conn, ctx.user_id, page_url)
     elif track_id is not None:
         keys = track_source_keys(conn, ctx.user_id, track_id)
         if keys is None:
             raise HTTPException(status_code=404, detail="track not found")
         scope = frozenset(keys)
-    return [QuestionOut(**row) for row in list_mini_questions(conn, ctx.user_id, size, scope)]
+        store_scanned_page_questions(conn, ctx.user_id, size, scope)
+    else:
+        store_scanned_page_questions(conn, ctx.user_id, size, None)
+    page_rows = serve_page_rows(conn, ctx.user_id, scope)
+    page_rows = page_rows[:size]
+    cached = list_mini_questions(conn, ctx.user_id, size - len(page_rows), scope)
+    return [QuestionOut(**row) for row in page_rows + cached]
 
 
 @router.post(
@@ -268,6 +289,7 @@ def post_answer(body: AnswerIn, ctx: Caller, conn: Conn) -> AnswerOut:
             grader=EXACT_GRADER,
             at=datetime.now(UTC),
             concept_id=concept_id,
+            point_id=question["point_id"],
             asked=question["question"],
             answer=question["choices"][body.choice],
         ),
@@ -290,11 +312,14 @@ def _answer_concept_id(
     conn: psycopg.Connection[Any], user_id: int, body: AnswerIn, question: dict[str, Any]
 ) -> int | None:
     """The concept the answer marks: the body's `concept_id` when given (must be visible to the
-    caller, else 404), otherwise the concept the question tests, or None when no label occurs."""
+    caller, else 404); otherwise the concept of the question's point for a page question; otherwise
+    the concept the question tests, or None when no label occurs."""
     if body.concept_id is not None:
         if not concept_visible(conn, user_id, body.concept_id):
             raise HTTPException(status_code=404, detail="concept not found")
         return body.concept_id
+    if question["point_id"] is not None:
+        return point_concept_id(conn, question["point_id"])
     tested = find_tested_concept(
         conn,
         user_id,

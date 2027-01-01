@@ -11,15 +11,18 @@ from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from kata_core.api.deps import Conn, current_user, get_cfg
 from kata_core.auth.service import UserContext
 from kata_core.config import Config
+from kata_core.study.asks import without_jsonb_unsafe
 from kata_core.study.assistant import (
     AssistantLimits,
     Conversation,
     ButtonTargetMissing,
+    CheckAlreadyAnswered,
+    CheckTurnNotFound,
     ConversationNotFound,
     TurnInput,
     get_conversation,
@@ -48,9 +51,18 @@ class StartIn(BaseModel):
 class TurnIn(BaseModel):
     text: str = Field(default="", max_length=MAX_TEXT_CHARS)
     selection: str = Field(default="", max_length=MAX_SELECTION_CHARS)
+    paragraph: str = Field(default="", max_length=MAX_SELECTION_CHARS)
     page_url: str = Field(default="", max_length=MAX_TEXT_CHARS)
     button: Button | None = None
     concept_id: int | None = Field(default=None, gt=0)
+    # The tutor check turn this text answers; the text is then graded, not sent as a question.
+    check_turn_id: int | None = Field(default=None, gt=0)
+
+    @field_validator("paragraph", mode="before")
+    @classmethod
+    def _strip_jsonb_unsafe(cls, paragraph: object) -> object:
+        """Remove NUL and lone surrogates before pydantic checks the text: it rejects a surrogate (422)."""
+        return without_jsonb_unsafe(paragraph) if isinstance(paragraph, str) else paragraph
 
 
 class TurnOut(BaseModel):
@@ -102,20 +114,32 @@ def get_assistant(conversation_id: int, ctx: Caller, conn: Conn) -> Conversation
     "/conversations/{conversation_id}/turns",
     response_model=ConversationOut,
     responses={
-        404: {"description": "no conversation or button target with this id for the caller"},
-        422: {"description": "a button turn without the concept it needs"},
+        404: {
+            "description": "no conversation, button target or check turn with this id for the caller"
+        },
+        409: {"description": "the check turn already has an answer that is pending or graded"},
+        422: {
+            "description": "a button turn without the concept it needs, or a check answer "
+            "with a button or blank text"
+        },
     },
 )
 def post_assistant_turn(
     conversation_id: int, body: TurnIn, ctx: Caller, conn: Conn, cfg: Cfg
 ) -> ConversationOut:
-    """Store the caller's turn; a button turn creates its study object and records it."""
+    """Store the caller's turn; a button turn creates its study object and records it.
+
+    A turn with `check_turn_id` answers that tutor check: its text is graded, and the conversation
+    gets the verdict when the grade is applied.
+    """
     turn = TurnInput(
         text=body.text,
         selection=body.selection,
+        paragraph=body.paragraph,
         page_url=body.page_url,
         button=body.button,
         concept_id=body.concept_id,
+        check_turn_id=body.check_turn_id,
     )
     try:
         with conn.transaction():
@@ -132,6 +156,10 @@ def post_assistant_turn(
         raise HTTPException(status_code=404, detail="conversation not found") from exc
     except ButtonTargetMissing as exc:
         raise HTTPException(status_code=404, detail="button target not found") from exc
+    except CheckTurnNotFound as exc:
+        raise HTTPException(status_code=404, detail="check turn not found") from exc
+    except CheckAlreadyAnswered as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 

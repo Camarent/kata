@@ -178,6 +178,7 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
     refusable(() => backend.studyQuizAnswer(message.quizId, message.pos, message.input)),
   "panel:studyQuiz": (backend, message) => refusable(() => backend.studyQuiz(message.quizId)),
   "panel:studyGrade": (backend, message) => refusable(() => backend.studyGrade(message.jobId)),
+  "panel:studyAsk": (backend, message) => refusable(() => backend.studyAsk(message.jobId)),
   "panel:studyExplainBack": (backend, message) => refusable(() => backend.studyExplainBack(message.input)),
   "panel:studyExplainResult": (backend, message) => refusable(() => backend.studyExplainResult(message.jobId)),
   "panel:graphConcept": (backend, message) => refusable(() => backend.graphConcept(message.conceptId)),

@@ -17,7 +17,9 @@ import type { StudyConceptId } from "../../studyConceptId";
 import { CardDaily, type DailyApi } from "./cardDaily";
 import { CardExplainBack, type ExplainBackApi, type ExplainBackTarget } from "./cardExplainBack";
 import { CardStudyQuiz, type StudyQuizApi } from "./cardStudyQuiz";
+import { TUTOR_CHECK_REF_KIND, TutorCheck } from "./cardTutorCheck";
 import { studyMessage } from "../userMessage";
+import { ROLE_KATA, useAskPoll, type AskRetry, type CheckState } from "./useAskPoll";
 import type {
   StudyAssistantStartIn,
   StudyAssistantTurnIn,
@@ -27,6 +29,7 @@ import type {
   StudyExplainIn,
   StudyExplainQueuedOut,
   StudyExplainResultOut,
+  StudyAskOut,
   StudyGradeOut,
   StudyQuizAnswerIn,
   StudyQuizAnswerOut,
@@ -52,25 +55,16 @@ const REPORT = "Report wrong";
 const PLACEHOLDER = "Type a question";
 const SEND = "Send";
 const YOU = "You";
-/** The role the core gives the assistant's own turns (core assistant_reply ROLE_KATA); also its label here. */
-const ROLE_KATA = "kata";
-/** Ask kata polling: the wait between reads of the conversation, and how many reads before it gives up. */
-const ASK_POLL_MS = 1000;
-const ASK_POLL_LIMIT = 30;
-/** Ask kata copy: the answer still pending at the poll limit, and the button that reads again. */
-const ASK_PENDING = "Kata has not answered yet.";
+/** The button that reads an Ask kata answer that did not show again. */
 const RETRY = "Retry";
-
-/** Resolves after the given milliseconds: the wait between explain-back polls. */
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
 
 /** The page facts a call carries: url and title for the conversation, the selection for each turn. */
 export interface AssistantPageContext {
   readonly pageUrl: string;
   readonly pageTitle: string;
   readonly selection: string;
+  /** The paragraph of the selection (selectionParagraph); sent with typed text only. Absent: no paragraph is sent. */
+  readonly paragraph?: string;
 }
 
 /** The two client calls the screen makes, named after the client functions; the caller binds the client. */
@@ -89,6 +83,8 @@ export interface AssistantApi {
   getStudyAssistant?(conversationId: number): Promise<StudyConversationOut>;
   /** Reads the grade of one grade ask (`panel:studyGrade`); the card reads it the same way as the daily screen. */
   getStudyGrade?(jobId: number): Promise<StudyGradeOut>;
+  /** Reads the status of one ask job (`panel:studyAsk`): pending, answered or failed. */
+  getStudyAsk?(jobId: number): Promise<StudyAskOut>;
   /** Reads one quiz by its id (`panel:studyQuiz`). */
   getStudyQuiz?(quizId: number): Promise<StudyQuizOut>;
   /**
@@ -109,12 +105,6 @@ export interface AssistantApi {
   ): Promise<StudyExplainQueuedOut>;
   getStudyExplainBack?(jobId: number): Promise<StudyExplainResultOut>;
   getGraphConcept?(conceptId: StudyConceptId): Promise<GraphConceptOut>;
-}
-
-/** An Ask kata answer that did not show: the conversation and the ask to read again. */
-interface AskRetry {
-  readonly conversationId: number;
-  readonly askId: number;
 }
 
 /** Why no study concept of the page is matched: none found (or no scan yet), or several match. */
@@ -161,11 +151,21 @@ const MODE_BUTTONS: readonly {
   { label: REPORT, button: "report", view: "report" },
 ];
 
+/** The check answers of the turn list: each check's state (absent: open) and its typed answer, and the two actions. */
+interface CheckAnswers {
+  readonly states: Record<number, CheckState>;
+  readonly drafts: Record<number, string>;
+  readonly onDraft: (checkTurnId: number, text: string) => void;
+  readonly onSend: (checkTurnId: number) => void;
+}
+
 /** The turn list of the conversation: one line per turn with text, labelled by its role. */
 function TurnList({
   turns,
+  checks,
 }: {
   turns: StudyConversationOut["turns"];
+  checks: CheckAnswers;
 }): JSX.Element {
   return (
     <ol class="assistant-turns">
@@ -181,7 +181,17 @@ function TurnList({
           <span class="assistant-turn-role">
             {turn.role === ROLE_KATA ? ROLE_KATA : YOU}
           </span>
-          <p class="assistant-turn-text">{turn.text}</p>
+          {turn.role === ROLE_KATA && turn.ref_kind === TUTOR_CHECK_REF_KIND ? (
+            <TutorCheck
+              question={turn.text}
+              open={checks.states[turn.id] === undefined}
+              draft={checks.drafts[turn.id] ?? ""}
+              onDraft={(text) => checks.onDraft(turn.id, text)}
+              onSend={() => checks.onSend(turn.id)}
+            />
+          ) : (
+            <p class="assistant-turn-text">{turn.text}</p>
+          )}
         </li>
       ))}
     </ol>
@@ -253,6 +263,18 @@ export function CardAssistant({
   const [askRetry, setAskRetry] = useState<AskRetry | null>(null);
   // The quiz the Quiz me turn created: kept until a newer quiz turn replaces it, so free text sent mid-quiz keeps it mounted.
   const [quizId, setQuizId] = useState<number | null>(null);
+  // The check answers and the Ask kata poll: the hook keeps the check states and drafts, and reads each ask.
+  const checks = useAskPoll({
+    api,
+    askPoll,
+    removed,
+    shown,
+    setTurns,
+    replaceQuizId,
+    setError,
+    setAskRetry,
+    post,
+  });
 
   /** A reply that carries a quiz turn replaces the quiz id; a reply without one keeps the current quiz. */
   function replaceQuizId(replied: StudyConversationOut["turns"]): void {
@@ -261,45 +283,11 @@ export function CardAssistant({
   }
 
   /**
-   * Reads the conversation until the kata turn of the ask appears, then shows the turns. Reads are spaced by
-   * ASK_POLL_MS and stop after ASK_POLL_LIMIT reads, or at a read error; both show a message with Retry.
-   */
-  async function pollAnswer(conversationId: number, askId: number): Promise<void> {
-    const read = api.getStudyAssistant;
-    if (read === undefined || removed.current) return;
-    const poll = ++askPoll.current;
-    setAskRetry(null);
-    const retry: AskRetry = { conversationId, askId };
-    for (let attempt = 0; attempt < ASK_POLL_LIMIT; attempt += 1) {
-      if (attempt > 0) await delay(ASK_POLL_MS);
-      if (poll !== askPoll.current || removed.current) return;
-      let out: StudyConversationOut;
-      try {
-        out = await read(conversationId);
-      } catch (err: unknown) {
-        if (poll === askPoll.current) {
-          setError(studyMessage(err));
-          setAskRetry(retry);
-        }
-        return;
-      }
-      if (poll !== askPoll.current) return;
-      if (out.turns.some((turn) => turn.role === ROLE_KATA && turn.ask_id === askId)) {
-        setTurns(out.turns);
-        replaceQuizId(out.turns);
-        return;
-      }
-    }
-    setError(ASK_PENDING);
-    setAskRetry(retry);
-  }
-
-  /**
    * Posts one turn; starts the conversation first when none exists yet. Resolves true when the turn was sent,
    * false when it failed (the shared error text is shown then).
    */
   async function post(
-    input: Omit<StudyAssistantTurnIn, "page_url" | "selection">,
+    input: Omit<StudyAssistantTurnIn, "page_url" | "selection" | "paragraph">,
   ): Promise<boolean> {
     const ctx = context();
     const seq = ++issued.current;
@@ -324,21 +312,30 @@ export function CardAssistant({
         });
       }
       const id = await started.current;
+      // The paragraph is read now, at send time, and only a typed turn carries it.
       const out = await api.postStudyAssistantTurn(id, {
         ...input,
         page_url: ctx.pageUrl,
         selection: ctx.selection,
+        ...(input.text !== undefined && ctx.paragraph !== undefined ? { paragraph: ctx.paragraph } : {}),
       });
-      if (seq > shown.current) {
+      const isShown = seq > shown.current;
+      if (isShown) {
         shown.current = seq;
         setTurns(out.turns);
         replaceQuizId(out.turns);
-        // The user turn of an ask: its kata answer comes later, so the screen reads the conversation for it.
-        const asked = [...out.turns].reverse().find((turn) => turn.role !== ROLE_KATA);
-        const askId = asked?.ask_id ?? null;
-        if (askId !== null && !out.turns.some((turn) => turn.role === ROLE_KATA && turn.ask_id === askId)) {
-          void pollAnswer(id, askId);
-        }
+      }
+      // The user turn of an ask: its kata answer comes later, so the screen reads the conversation for it.
+      const asked = [...out.turns].reverse().find((turn) => turn.role !== ROLE_KATA);
+      const askId = asked?.ask_id ?? null;
+      const checkTurnId = input.check_turn_id ?? null;
+      const graded = askId !== null && out.turns.some((turn) => turn.role === ROLE_KATA && turn.ask_id === askId);
+      // A reply shown later than this post does not poll a free-text ask; a check answer always polls its own ask.
+      if (askId !== null && !graded) {
+        if (isShown || checkTurnId !== null) void checks.pollAnswer(id, askId, checkTurnId);
+      } else if (checkTurnId !== null) {
+        if (graded) checks.markChecked(checkTurnId);
+        else checks.setCheckState(checkTurnId, null);
       }
       return true;
     } catch (err: unknown) {
@@ -463,11 +460,21 @@ export function CardAssistant({
       {askRetry !== null && (
         <Btn
           label={RETRY}
-          onClick={() => void pollAnswer(askRetry.conversationId, askRetry.askId)}
+          onClick={() =>
+            void checks.pollAnswer(askRetry.conversationId, askRetry.askId, askRetry.checkTurnId)
+          }
           cls="retry"
         />
       )}
-      <TurnList turns={turns} />
+      <TurnList
+        turns={turns}
+        checks={{
+          states: checks.checkStates,
+          drafts: checks.checkDrafts,
+          onDraft: checks.setCheckDraft,
+          onSend: checks.sendCheck,
+        }}
+      />
     </div>
   );
 }

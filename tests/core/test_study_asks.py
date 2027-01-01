@@ -36,6 +36,7 @@ from kata_core.study.prompts import (
     REWRITE_PROMPT_VERSION,
     SELECTION_CHAR_CAP,
     TRANSCRIPT_PROMPT_VERSION,
+    AssistantParts,
     build_assistant_prompt,
     build_explain_back_prompt,
     build_grade_prompt,
@@ -198,7 +199,7 @@ def test_canned_reply_parses_into_its_purpose_kinds(purpose: str, reply: str) ->
 
 def test_offer_and_reply_lines_carry_their_field_counts() -> None:
     assert LINE_FIELDS[TRANSCRIPT] == {"OFFER": 2}
-    assert LINE_FIELDS[ASSISTANT] == {"REPLY": 1}
+    assert LINE_FIELDS[ASSISTANT] == {"REPLY": 1, "CHECK": 2}
 
 
 @pytest.mark.parametrize(
@@ -209,7 +210,9 @@ def test_offer_and_reply_lines_carry_their_field_counts() -> None:
         pytest.param(build_explain_back_prompt("my words", ["lease", "expiry"]), id="explain_back"),
         pytest.param(build_transcript_prompt("we talked about leases"), id="transcript"),
         pytest.param(
-            build_assistant_prompt("Leases", "what is a lease?", "a lease is timed", ["claim"]),
+            build_assistant_prompt(
+                AssistantParts("Leases", "what is a lease?", "a lease is timed", ["claim"])
+            ),
             id="assistant",
         ),
     ],
@@ -238,8 +241,10 @@ def test_transcript_prompt_states_offer_format_and_300_char_why_limit() -> None:
 
 def test_assistant_prompt_caps_the_selection_and_names_the_anchors() -> None:
     selection = "x" * (SELECTION_CHAR_CAP + 50)
-    prompt = build_assistant_prompt("Leases", "why?", selection, ["claim", "expiry"])
-    assert "REPLY|<answer text>" in prompt
+    prompt = build_assistant_prompt(
+        AssistantParts("Leases", "why?", selection, ["claim", "expiry"])
+    )
+    assert "Line format: REPLY|<gap, answer, page or general knowledge, quoted page line>" in prompt
     assert "Page title: Leases" in prompt
     assert "claim; expiry" in prompt
     assert "x" * SELECTION_CHAR_CAP in prompt

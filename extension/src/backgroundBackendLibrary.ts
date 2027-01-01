@@ -14,7 +14,7 @@ import {
   postStudyAssistantTurn,
   startStudyAssistant,
 } from "./coreClientStudyFront";
-import { answerStudyCalibration, answerStudyQuizItem, getStudyExplainBack, getStudyGrade, getStudyQuiz, postStudyExplainBack, startStudyCalibration } from "./coreClientStudy";
+import { answerStudyCalibration, answerStudyQuizItem, getStudyExplainBack, getStudyGrade, getStudyQuiz, pollStudyAsk, postStudyExplainBack, startStudyCalibration } from "./coreClientStudy";
 import { getAddonUsage, getMonthUsage } from "./coreClientUsage";
 import type { Session } from "./types";
 
@@ -52,6 +52,7 @@ type LibraryBackend = Pick<
   | "studyQuizAnswer"
   | "studyQuiz"
   | "studyGrade"
+  | "studyAsk"
   | "studyExplainBack"
   | "studyExplainResult"
   | "graphConcept"
@@ -222,6 +223,10 @@ export function createLibraryBackend({ requireSession, clientFor }: LibraryDeps)
 
     async studyGrade(jobId) {
       return getStudyGrade(clientFor(await requireSession()), jobId);
+    },
+
+    async studyAsk(jobId) {
+      return pollStudyAsk(clientFor(await requireSession()), jobId);
     },
 
     async studyExplainBack(input) {

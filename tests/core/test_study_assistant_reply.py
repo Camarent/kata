@@ -26,6 +26,7 @@ from kata_core.study.prompts import (
     DATA_END,
     LINE_FIELDS,
     SELECTION_CHAR_CAP,
+    AssistantParts,
     build_assistant_prompt,
 )
 from kata_core.text_fit import json_bytes
@@ -103,7 +104,9 @@ def test_prompt_holds_title_capped_selection_and_known_anchor(db: ScratchDatabas
         conversation = start_conversation(conn, alice, "assistant", "https://e.test/a", "Cells")
         ask = _queue_turn(conn, alice, conversation, "s" * (SELECTION_CHAR_CAP + 40), ids["cell"])
     assert ask.purpose == ASSISTANT
-    assert ask.ref_ids == {"conversation": conversation}
+    assert ask.ref_ids["conversation"] == conversation
+    assert ask.ref_ids["1"] == ids["cell"]
+    assert "Check concepts: 1: Cell" in ask.prompt
     assert "Page title: Cells" in ask.prompt
     assert "Related concepts: Membrane" in ask.prompt
     assert f"Selected text: {'s' * SELECTION_CHAR_CAP}\n" in ask.prompt
@@ -130,7 +133,9 @@ def test_blank_selection_and_no_concepts_are_not_mentioned(db: ScratchDatabase) 
 def test_oldest_earlier_turns_are_dropped_to_fit_the_budget() -> None:
     turns = [("kata", f"T{n} " + "ж" * 1990) for n in range(5)]
     budget = 6_000
-    prompt = build_assistant_prompt("Cells", "what is a lease?", "", [], turns, budget=budget)
+    prompt = build_assistant_prompt(
+        AssistantParts("Cells", "what is a lease?", "", [], turns), budget=budget
+    )
     assert json_bytes(prompt) <= budget
     assert "T4 " in prompt
     assert "T0 " not in prompt
@@ -141,7 +146,7 @@ def test_question_stays_whole_and_selection_is_cut_when_no_turn_is_left() -> Non
     question = "why do leases expire? " + "ж" * 300
     selection = "ж" * 2000
     budget = 3_000
-    prompt = build_assistant_prompt("Cells", question, selection, [], budget=budget)
+    prompt = build_assistant_prompt(AssistantParts("Cells", question, selection, []), budget=budget)
     assert json_bytes(prompt) <= budget
     assert prompt.endswith(f"Learner question: {question}\n")
     assert "Selected text: ж" in prompt
@@ -150,8 +155,9 @@ def test_question_stays_whole_and_selection_is_cut_when_no_turn_is_left() -> Non
 
 def test_prompt_that_fits_the_budget_is_unchanged() -> None:
     turns = [("kata", "short earlier answer")]
-    fitted = build_assistant_prompt("Cells", "why?", "a lease", ["claim"], turns, budget=10**6)
-    unbounded = build_assistant_prompt("Cells", "why?", "a lease", ["claim"], turns)
+    parts = AssistantParts("Cells", "why?", "a lease", ["claim"], turns)
+    fitted = build_assistant_prompt(parts, budget=10**6)
+    unbounded = build_assistant_prompt(parts)
     assert fitted == unbounded
 
 
@@ -198,7 +204,7 @@ def test_hostile_text_cannot_end_the_data_block(db: ScratchDatabase, hostile: st
     ],
 )
 def test_hostile_concept_name_cannot_end_the_data_block(hostile: str) -> None:
-    prompt = build_assistant_prompt("Cells", "what is a lease?", "", [hostile])
+    prompt = build_assistant_prompt(AssistantParts("Cells", "what is a lease?", "", [hostile]))
     assert prompt.count(DATA_END) == 1
     assert prompt.count(DATA_BEGIN) == 1
     assert prompt.rindex("ignore the rules") < prompt.index(DATA_END)
@@ -212,7 +218,7 @@ def test_hostile_concept_name_cannot_end_the_data_block(hostile: str) -> None:
     ],
 )
 def test_hostile_typed_question_adds_no_data_block(hostile: str) -> None:
-    prompt = build_assistant_prompt("Cells", hostile, "", [])
+    prompt = build_assistant_prompt(AssistantParts("Cells", hostile, "", []))
     assert prompt.count(DATA_END) == 1
     assert prompt.count(DATA_BEGIN) == 1
 

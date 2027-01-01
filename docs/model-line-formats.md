@@ -89,6 +89,18 @@ Most model tasks reply in tagged lines, not JSON. The model writes one `TAG: bod
 - The ticket is given back when no complete question is left, or when the route fails.
 - Reported: `{"title", "questions": [{"question", "choices", "answer", "correct"}]}`.
 
+### tutor reply (`study.ask`, purpose `assistant`)
+
+- Reply: `REPLY|<gap, answer, page or general knowledge, quoted page line>` once, then optionally `CHECK|<concept number>|<check question>`. The concept numbers are the labels in the prompt's data block.
+- Field counts: `LINE_FIELDS` in `core/kata_core/study/prompts.py` (`ASSISTANT`: REPLY and CHECK).
+- Stored: the first REPLY line is one kata turn of the conversation, linked to the ask. No REPLY line stores nothing. The first CHECK line whose label the ask lists and whose question is not blank stores one `tutor_check` turn on that concept, after the reply turn.
+
+### check grade (`study.ask`, purpose `check_grade`)
+
+- Reply: `GRADE|<correct, partial or wrong>|<short reason>`.
+- Prompt: the check question, the tutor reply of the same ask as reference, and the learner answer.
+- Applied: the first GRADE line with a known verdict is recorded on the check concept through `record_answer` (evidence kind of the study quiz answer, basis `quiz`), and one kata turn linked to the grade ask states the verdict and reason. A reply with no GRADE line, or with an unlisted verdict, writes nothing.
+
 ## Where the parsers live
 
 - `worker/kata_worker/reply_lines.py`: the line helpers.
