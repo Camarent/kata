@@ -8,7 +8,14 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
-from kata_core.study.asks import ASSISTANT, EXPLAIN_BACK, GRADE, REWRITE, TRANSCRIPT
+from kata_core.study.asks import (
+    ASSISTANT,
+    CHECK_GRADE,
+    EXPLAIN_BACK,
+    GRADE,
+    REWRITE,
+    TRANSCRIPT,
+)
 from kata_core.text_fit import cut_text, json_bytes
 
 REWRITE_PROMPT_VERSION = "study.rewrite.v1"
@@ -33,6 +40,7 @@ DATA_END = "<<<DATA END>>>"
 LINE_FIELDS: Mapping[str, Mapping[str, int]] = {
     REWRITE: {"QUESTION": 2},
     GRADE: {"GRADE": 2},
+    CHECK_GRADE: {"GRADE": 2},
     EXPLAIN_BACK: {"COVERED": 1, "MISSED": 1, "WRONG": 2, "ASK": 2},
     TRANSCRIPT: {"OFFER": 2},
     ASSISTANT: {"REPLY": 1, "CHECK": 2},

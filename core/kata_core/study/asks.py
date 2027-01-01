@@ -26,7 +26,9 @@ GRADE = "grade"
 EXPLAIN_BACK = "explain_back"
 TRANSCRIPT = "transcript"
 ASSISTANT = "assistant"
-PURPOSES = (REWRITE, GRADE, EXPLAIN_BACK, TRANSCRIPT, ASSISTANT)
+# Grade the learner answer to a tutor check question; the reply is a GRADE line (see tutor_check).
+CHECK_GRADE = "check_grade"
+PURPOSES = (REWRITE, GRADE, EXPLAIN_BACK, TRANSCRIPT, ASSISTANT, CHECK_GRADE)
 
 AskStatus = Literal["pending", "answered", "failed"]
 
