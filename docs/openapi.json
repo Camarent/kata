@@ -762,6 +762,73 @@
         "title": "CarriedConceptOut",
         "type": "object"
       },
+      "CheckOut": {
+        "properties": {
+          "answered": {
+            "title": "Answered",
+            "type": "boolean"
+          },
+          "choice": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Choice"
+          },
+          "choices": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Choices",
+            "type": "array"
+          },
+          "correct": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correct"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "right_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Right Index"
+          }
+        },
+        "required": [
+          "index",
+          "question",
+          "choices",
+          "answered",
+          "choice",
+          "correct",
+          "right_index"
+        ],
+        "title": "CheckOut",
+        "type": "object"
+      },
       "ChoiceIn": {
         "properties": {
           "concept_id": {
@@ -1356,6 +1423,11 @@
             "title": "Job Id",
             "type": "integer"
           },
+          "kind": {
+            "default": "drill",
+            "title": "Kind",
+            "type": "string"
+          },
           "open_url": {
             "anyOf": [
               {
@@ -1495,6 +1567,11 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "kind": {
+            "default": "drill",
+            "title": "Kind",
+            "type": "string"
           },
           "open_url": {
             "anyOf": [
@@ -3227,6 +3304,116 @@
         "title": "LessonCheckOut",
         "type": "object"
       },
+      "LessonConceptOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "state"
+        ],
+        "title": "LessonConceptOut",
+        "type": "object"
+      },
+      "LessonIn": {
+        "properties": {
+          "concept_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Concept Ids",
+            "type": "array"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "maximum": 9.223372036854776e+18,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "title": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "concept_ids"
+        ],
+        "title": "LessonIn",
+        "type": "object"
+      },
+      "LessonOut": {
+        "properties": {
+          "check": {
+            "items": {
+              "$ref": "#/components/schemas/CheckOut"
+            },
+            "title": "Check",
+            "type": "array"
+          },
+          "concepts": {
+            "items": {
+              "$ref": "#/components/schemas/LessonConceptOut"
+            },
+            "title": "Concepts",
+            "type": "array"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "concepts",
+          "status",
+          "error",
+          "check"
+        ],
+        "title": "LessonOut",
+        "type": "object"
+      },
       "ListIn": {
         "properties": {
           "name": {
@@ -3928,6 +4115,23 @@
         "title": "OpenQuestionOut",
         "type": "object"
       },
+      "OutlineIn": {
+        "properties": {
+          "lessons": {
+            "items": {
+              "$ref": "#/components/schemas/LessonIn"
+            },
+            "minItems": 1,
+            "title": "Lessons",
+            "type": "array"
+          }
+        },
+        "required": [
+          "lessons"
+        ],
+        "title": "OutlineIn",
+        "type": "object"
+      },
       "OutputRequest": {
         "properties": {
           "output": {
@@ -4074,6 +4278,78 @@
           "blocks"
         ],
         "title": "PageMarksOut",
+        "type": "object"
+      },
+      "PathOut": {
+        "properties": {
+          "accepted": {
+            "title": "Accepted",
+            "type": "boolean"
+          },
+          "course_id": {
+            "title": "Course Id",
+            "type": "integer"
+          },
+          "goal_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal Id"
+          },
+          "lessons": {
+            "items": {
+              "$ref": "#/components/schemas/LessonOut"
+            },
+            "title": "Lessons",
+            "type": "array"
+          },
+          "next_lesson_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Lesson Id"
+          },
+          "open_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open Url"
+          },
+          "publish_state": {
+            "title": "Publish State",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "course_id",
+          "title",
+          "goal_id",
+          "accepted",
+          "publish_state",
+          "open_url",
+          "next_lesson_id",
+          "lessons"
+        ],
+        "title": "PathOut",
         "type": "object"
       },
       "PointIn": {
@@ -13106,6 +13382,216 @@
         "x-kata-feature": "trainer"
       }
     },
+    "/v1/courses/{course_id}/path": {
+      "get": {
+        "description": "The path of a course: its lessons, their concepts, status, error and check questions.\n\nA check question shows its right index only once it is answered.",
+        "operationId": "get_path_route_v1_courses__course_id__path_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Course Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PathOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "the path is missing, foreign or a drill"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Path Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "trainer"
+      }
+    },
+    "/v1/courses/{course_id}/path/outline": {
+      "put": {
+        "description": "Replace the outline of a path: rename, reorder, remove and add lessons. Nothing is written on a refusal.\n\nA planned or failed lesson may be removed. A generating, ready or done lesson must stay with\nthe same concepts, else 409 `lesson_started`.",
+        "operationId": "replace_outline_route_v1_courses__course_id__path_outline_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Course Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutlineIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PathOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "the path is missing, foreign or a drill"
+          },
+          "409": {
+            "description": "`lesson_started`: a started lesson is removed or changes concepts"
+          },
+          "422": {
+            "description": "an empty list or title, a title over 120 characters, a concept that is not one of the goal or stands twice, or a lesson id not of the path"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Replace Outline Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "trainer"
+      }
+    },
+    "/v1/courses/{course_id}/path/start": {
+      "post": {
+        "description": "Accept the outline of a path, which starts it. Repeating the call keeps the first time.",
+        "operationId": "start_path_route_v1_courses__course_id__path_start_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Course Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PathOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "the path is missing, foreign or a drill"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Start Path Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "trainer"
+      }
+    },
     "/v1/courses/{course_id}/progress": {
       "get": {
         "description": "The course's progress document and its revision. 404 for a missing or foreign course.",
@@ -13423,7 +13909,7 @@
             "description": "course not found or not the caller's"
           },
           "409": {
-            "description": "`course_busy` while the course is queued, generating or building"
+            "description": "`course_busy` while the course is queued, generating or building; `course_is_path` for a path"
           },
           "422": {
             "description": "`nothing_to_study` when no concept is left"
@@ -13441,7 +13927,7 @@
     },
     "/v1/courses/{course_id}/regenerate-preview": {
       "get": {
-        "description": "What regenerating the course would keep, add and drop, against the caller's current marks.\n\n`dropped` lists the concepts that leave the course. 404 when the course is missing or belongs\nto another user. Nothing is written.",
+        "description": "What regenerating the course would keep, add and drop, against the caller's current marks.\n\n`dropped` lists the concepts that leave the course. 404 when the course is missing or belongs\nto another user; 409 `course_is_path` for a path. Nothing is written.",
         "operationId": "regenerate_preview_route_v1_courses__course_id__regenerate_preview_get",
         "parameters": [
           {
@@ -13483,6 +13969,9 @@
           },
           "404": {
             "description": "course not found or not the caller's"
+          },
+          "409": {
+            "description": "`course_is_path` for a path, which is changed by its outline"
           },
           "422": {
             "content": {
@@ -18135,6 +18624,84 @@
         "summary": "Detach Concept Route",
         "x-kata-auth": "user",
         "x-kata-feature": "planning"
+      }
+    },
+    "/v1/tracks/{track_id}/goals/{goal_id}/course": {
+      "post": {
+        "description": "Plan the path of a goal: one lesson per concept not known, in outline order. No job is queued.\n\n201 with the new path, titled with the goal name. 200 with the existing path when the goal has one.\nNothing is written on a refusal.",
+        "operationId": "plan_path_route_v1_tracks__track_id__goals__goal_id__course_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "track_id",
+            "required": true,
+            "schema": {
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Track Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "goal_id",
+            "required": true,
+            "schema": {
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Goal Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the goal already has its path; that path, and no second one"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PathOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "the goal is missing or not on the track"
+          },
+          "409": {
+            "description": "`no_sources` (the goal has no source), or `course_limit` or `course_name_taken`"
+          },
+          "422": {
+            "description": "`nothing_to_study`: every concept is known or the goal has none"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Plan Path Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "trainer"
       }
     },
     "/v1/tracks/{track_id}/goals/{goal_id}/list": {
