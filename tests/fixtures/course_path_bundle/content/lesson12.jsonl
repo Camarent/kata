@@ -1,0 +1,3 @@
+{"type": "choice", "id": "l12-1", "unit": "lesson12", "prompt": "Which call sorts a list?", "stimulus": "lesson12", "options": ["sorted", "len"], "answer": 0}
+{"type": "gap", "id": "l12-2", "unit": "lesson12", "prompt": "Fill the gap: ___ sorts in place.", "stimulus": "lesson12", "answers": ["list.sort"]}
+{"type": "card", "id": "l12-3", "unit": "lesson12", "prompt": "Stable?", "stimulus": "lesson12", "back": "Equal items keep their order."}

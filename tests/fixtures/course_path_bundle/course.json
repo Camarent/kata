@@ -1,0 +1,42 @@
+{
+  "title": "Python basics",
+  "uiLanguage": "en",
+  "units": [
+    {
+      "id": "lesson12",
+      "title": "1. Sorting lists"
+    },
+    {
+      "id": "lesson13",
+      "title": "2. Searching lists"
+    }
+  ],
+  "exam": {
+    "passMark": 0.7,
+    "sections": [
+      {
+        "title": "1. Sorting lists",
+        "count": 2,
+        "units": [
+          "lesson12"
+        ],
+        "types": [
+          "choice",
+          "gap"
+        ]
+      },
+      {
+        "title": "2. Searching lists",
+        "count": 1,
+        "units": [
+          "lesson13"
+        ],
+        "types": [
+          "choice",
+          "gap"
+        ]
+      }
+    ]
+  },
+  "id": "kata-7"
+}

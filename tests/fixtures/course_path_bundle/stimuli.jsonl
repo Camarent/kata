@@ -1,0 +1,2 @@
+{"id": "lesson12", "title": "Sorting lists", "text": "Sorting puts items in order.\n\nFrom the source Knuth: \"Sorting is a classic problem.\"\n\nExample\n\nsorted([3, 1, 2]) gives [1, 2, 3]."}
+{"id": "lesson13", "title": "Searching lists", "text": "Search finds an item.\n\nExample\n\nindex([4, 5], 5) gives 1."}
