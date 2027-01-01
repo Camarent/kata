@@ -103,7 +103,8 @@ function clockOf(time: string): { hours: number; minutes: number } {
 /**
  * Epoch ms of the next reminder, or null when reminders are off. It falls on the local day gapDays(ignored)
  * after the last shown reminder (today when none was shown yet), at the settings time. A time already past
- * gives now, so a missed reminder fires at once.
+ * gives now, so a missed reminder fires at once. A user who acted today is not reminded at once: the
+ * reminder waits for the next settings time.
  */
 export function nextReminderAt(settings: ReminderSettings, state: ReminderState, now: number): number | null {
   if (!settings.on) return null;
@@ -112,7 +113,12 @@ export function nextReminderAt(settings: ReminderSettings, state: ReminderState,
   const days = state.lastShownAt === null ? 0 : gapDays(state.ignored);
   const anchorDay = new Date(anchor);
   const due = new Date(anchorDay.getFullYear(), anchorDay.getMonth(), anchorDay.getDate() + days, hours, minutes);
-  return Math.max(due.getTime(), now);
+  if (due.getTime() >= now) return due.getTime();
+  if (state.lastActedAt === null || !sameLocalDay(state.lastActedAt, now)) return now;
+  const today = startOfLocalDay(now);
+  today.setHours(hours, minutes);
+  if (today.getTime() <= now) today.setDate(today.getDate() + 1);
+  return today.getTime();
 }
 
 /**

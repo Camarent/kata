@@ -86,6 +86,14 @@ describe("nextReminderAt", () => {
     const now = local(7, 15);
     expect(nextReminderAt(ON_AT_NINE, state, now)).toBe(now);
   });
+
+  it.each([
+    ["after", local(7, 15), local(8, 9)],
+    ["before", local(7, 7), local(7, 9)],
+  ])("waits_for_the_settings_time_when_the_user_acted_late_%s_it_today", (_side, now, next) => {
+    const state: ReminderState = { lastShownAt: local(4, 9), ignored: 0, lastActedAt: now };
+    expect(nextReminderAt(ON_AT_NINE, state, now)).toBe(next);
+  });
 });
 
 describe("fireReminder", () => {

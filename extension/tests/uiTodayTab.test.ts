@@ -602,6 +602,30 @@ describe("Today tab: first-run steps saved as they happen", () => {
     expect(root.querySelector(".today-first-run")).toBeNull();
   });
 
+  it.each(["the panel's own scan", "a card-started scan's progress"])("%s persists the first-page step", async (route) => {
+    const area = memoryArea();
+    await startFirstRun(area, 0);
+    const state = today({ tab: "scan", firstRun: await loadFirstRun(area) });
+    // A cancelled reply ends the panel's scan as idle, so it loads the stored rows.
+    const api = {
+      runtime: {
+        sendMessage: vi.fn((message: PanelMessage) =>
+          Promise.resolve(message.type === "panel:scanPage" ? { ok: true, data: STORED_PAGE } : { ok: true, cancelled: true }),
+        ),
+      },
+      storage: { local: area },
+    } as unknown as PanelChromeLike;
+    const scan = scanHandlers({ api, area, state, draw: vi.fn(), graph: { client: () => storedRows() } });
+    if (route === "the panel's own scan") {
+      await scan.onScan();
+    } else {
+      state.scan = { running: true, chunks: [] };
+      scan.onScanProgress({ type: "scan:progress", chunkId: 1, index: 0, total: 1, state: "done" });
+    }
+    await vi.waitFor(async () => expect((await loadFirstRun(area))?.steps.firstPage).toBe(true));
+    expect(state.firstRun?.steps.firstPage).toBe(true);
+  });
+
   it("a model saved with no run on creates no first-run record", async () => {
     const area = memoryArea();
     const state = today({ tab: "settings" });

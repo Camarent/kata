@@ -325,7 +325,12 @@ export function scanHandlers(deps: {
   };
 
   /** The coalescing loader of the stored page rows: one load in flight, at most one waiting. */
-  const rowLoader = createRowLoader({ api, state, draw, graph, examOn });
+  const rowLoader = createRowLoader({ api, state, draw, graph, examOn, onConcepts: () => recordFirstPage() });
+
+  /** A page with concepts is on screen: the first-page step of a running first run is done. */
+  const recordFirstPage = async (): Promise<void> => {
+    if (area !== undefined && state.firstRun != null) state.firstRun = await completeFirstRunStep(area, "firstPage");
+  };
 
   /** Records the ended scan for the jobs line: failed when the rows load or the scan failed, else done. */
   const recordScanEnd = (loadResult: RowLoadResult): void => {
@@ -418,9 +423,8 @@ export function scanHandlers(deps: {
         );
         state.definitions = stored.pageStates.definitions;
       }
-      // A stored page has concepts (readStoredGraph returns null otherwise): the first-page step is done.
-      if (area !== undefined && state.firstRun != null)
-        state.firstRun = await completeFirstRunStep(area, "firstPage");
+      // A stored page has concepts (readStoredGraph returns null otherwise).
+      await recordFirstPage();
     }
     const restored = restoredStrip(state, page?.parts);
     // A late read with nothing to show or to clear must not redraw an open screen.

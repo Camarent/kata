@@ -78,8 +78,10 @@ export function createRowLoader(deps: {
   graph: { client: () => RowsClient | null } | undefined;
   /** True while exam mode hides the stored rows: no row load runs. */
   examOn: () => boolean;
+  /** Called after a load that shows a page with concepts, before the redraw. */
+  onConcepts?: () => Promise<void>;
 }): RowLoader {
-  const { api, state, draw, graph, examOn } = deps;
+  const { api, state, draw, graph, examOn, onConcepts } = deps;
 
   /** One row load in flight; null when none runs. */
   let rowsInFlight: Promise<RowLoadResult> | null = null;
@@ -137,6 +139,10 @@ export function createRowLoader(deps: {
         state.conceptStates,
       );
       state.definitions = states.definitions;
+      // A failed save leaves the rows loaded: it is logged, not reported as a failed load.
+      if (graphPage !== null && graphPage.concepts.length > 0) {
+        await onConcepts?.().catch((err: unknown) => console.error(err));
+      }
       draw();
       return "loaded";
     } catch {
