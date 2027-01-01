@@ -14,7 +14,7 @@ from typing import Any
 import psycopg
 
 from kata_core.graph.reads import concept_detail, page_view
-from kata_core.quiz.scope import source_key
+from kata_core.quiz.page_quiz import page_key_of
 from kata_core.storage.lower_questions import concept_record
 from kata_core.study.answers import WRONG_VERDICT
 from kata_core.study.explain_back import anchor_names
@@ -60,7 +60,8 @@ def gather_tutor_context(
 ) -> TutorContext:
     """Return the tutor context of a turn on `page_url` about `concept_id` (None: no concept).
 
-    The page is keyed by `source_key(page_url)`, so a fragment never reaches the page lookup. A
+    The page is keyed by `page_key_of(page_url)`, the key the scan files it under: the URL without
+    its fragment, trailing slash kept. A fragment never reaches the page lookup. A
     blank `page_url` has no page. Raises LookupError when `concept_id` is not visible to `user_id`.
     """
     detail: dict[str, Any] | None = None
@@ -70,7 +71,7 @@ def gather_tutor_context(
             raise LookupError(f"concept {concept_id} is not visible to user {user_id}")
     page: dict[str, Any] = {"concepts": [], "points": []}
     if page_url.strip():
-        page = page_view(conn, user_id, source_key(page_url))
+        page = page_view(conn, user_id, page_key_of(page_url))
     page_ids = [int(concept["id"]) for concept in page["concepts"]]
     known_ids = {k.concept_id for k in known_for_user(conn, user_id) if k.state == KNOWN_STATE}
     known_page_names = [

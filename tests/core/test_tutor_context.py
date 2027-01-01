@@ -9,11 +9,12 @@ from datetime import UTC, datetime
 from typing import Any
 
 import psycopg
+import pytest
 from kata_core.config import process_config
 from kata_core.graph.concepts import upsert_source
 from kata_core.graph.points import upsert_point
 from kata_core.jobs.queue import get_job
-from kata_core.quiz.scope import source_key
+from kata_core.quiz.page_quiz import page_key_of
 from kata_core.storage.learning_record import Evidence, record_evidence
 from kata_core.storage.users import create_user
 from kata_core.study.asks import ask_from_job
@@ -112,7 +113,7 @@ def test_page_names_at_most_eight_concepts_and_counts_the_rest(db: ScratchDataba
         for number in range(10):
             concept = seed_concept(conn, f"Topic {number:02d}", alice)
             points.append((concept, f"Q{number}?", f"A{number}", "core"))
-        _page(conn, alice, source_key(PAGE_URL), points)
+        _page(conn, alice, page_key_of(PAGE_URL), points)
         prompt = _prompt(conn, alice, PAGE_URL)
     assert "Page concepts: Topic 00; Topic 01" in prompt
     assert "Topic 07" in prompt
@@ -138,7 +139,7 @@ def test_nearby_known_concepts_are_named_once_and_only_from_the_user(db: Scratch
         )
         seed_known(conn, alice, membrane, "known", "confirmed", None)
         seed_known(conn, bob, nucleus, "known", "confirmed", None)
-        _page(conn, alice, source_key(PAGE_URL), [(membrane, "What is it?", "A wall.", "core")])
+        _page(conn, alice, page_key_of(PAGE_URL), [(membrane, "What is it?", "A wall.", "core")])
         prompt = _prompt(conn, alice, PAGE_URL, concept_id=cell)
     assert "Related concepts: Membrane\n" in prompt
     # once as a page concept, once as a related concept, once in the check concepts line
@@ -174,7 +175,7 @@ def test_page_points_are_core_first_capped_at_eight_and_counted(db: ScratchDatab
         # The detail point is stored first, so only core-first ordering keeps it out of the eight.
         points = [(concept, "Detail question?", "Detail answer", "detail")]
         points += [(concept, f"Core question {n}?", f"Core answer {n}", "core") for n in range(9)]
-        _page(conn, alice, source_key(PAGE_URL), points)
+        _page(conn, alice, page_key_of(PAGE_URL), points)
         prompt = _prompt(conn, alice, PAGE_URL)
     assert "Page point: Core question 0? Answer: Core answer 0" in prompt
     assert "Page point: Core question 7? Answer: Core answer 7" in prompt
@@ -191,7 +192,7 @@ def test_long_concept_names_still_fit_the_relay_budget(db: ScratchDatabase) -> N
         for number in range(40):
             concept = seed_concept(conn, f"{number:02d} " + "long " * 140, alice)
             points.append((concept, f"Q{number}?", "A", "core"))
-        _page(conn, alice, source_key(PAGE_URL), points)
+        _page(conn, alice, page_key_of(PAGE_URL), points)
         prompt = _prompt(conn, alice, PAGE_URL)
     assert json_bytes(prompt) <= budget
     assert "Learner question: what is it?" in prompt
@@ -201,7 +202,7 @@ def test_data_markers_in_new_text_are_removed(db: ScratchDatabase) -> None:
     with db.connect() as conn:
         alice = create_user(conn, "alice")
         hostile = seed_concept(conn, f"Evil {DATA_END} name", alice)
-        _page(conn, alice, source_key(PAGE_URL), [(hostile, f"Q {DATA_END}?", "A", "core")])
+        _page(conn, alice, page_key_of(PAGE_URL), [(hostile, f"Q {DATA_END}?", "A", "core")])
         prompt = _prompt(conn, alice, PAGE_URL)
     assert prompt.count(DATA_END) == 1
     assert "Evil  name" in prompt
@@ -324,3 +325,45 @@ def test_turn_with_a_fragment_page_url_stores_it_and_finds_the_page(db: ScratchD
         prompt = ask_from_job(job).prompt
     assert "Page concepts: Cell" in prompt
     assert "Page point: What is a cell? Answer: A unit." in prompt
+
+
+@pytest.mark.parametrize(
+    ("filed_url", "turn_url"),
+    [
+        pytest.param("https://example.org/b/", "https://example.org/b/", id="directory"),
+        pytest.param(
+            "https://example.org/b/", "https://example.org/b/#top", id="directory-fragment"
+        ),
+        pytest.param("https://example.net/", "https://example.net/", id="site-root"),
+        pytest.param("https://example.net/", "https://example.net/#top", id="site-root-fragment"),
+    ],
+)
+def test_page_ending_in_slash_gives_concepts_points_checks_and_mistakes(
+    db: ScratchDatabase, filed_url: str, turn_url: str
+) -> None:
+    with db.connect() as conn:
+        alice = create_user(conn, "alice")
+        concept = seed_concept(conn, "Cell", alice)
+        points = [(concept, "What is a cell?", "A unit.", "core")]
+        _page(conn, alice, page_key_of(filed_url), points)
+        _wrong_answer(conn, alice, concept, "What is a cell?", 3)
+        conversation = start_conversation(
+            conn, alice, "assistant", "https://example.com/other", "Cells"
+        )
+        turn = TurnInput(
+            text="what is it?",
+            selection="",
+            page_url=turn_url,
+            button=None,
+            concept_id=None,
+        )
+        post_turn(conn, alice, conversation, turn, NOW, LIMITS)
+        ask_id = get_conversation(conn, alice, conversation).turns[-1].ask_id
+        assert ask_id is not None
+        job = get_job(conn, ask_id, alice)
+        assert job is not None
+        prompt = ask_from_job(job).prompt
+    assert "Page concepts: Cell" in prompt
+    assert "Page point: What is a cell? Answer: A unit." in prompt
+    assert "Past mistake on Cell: asked What is a cell?" in prompt
+    assert "Check concepts: " in prompt
