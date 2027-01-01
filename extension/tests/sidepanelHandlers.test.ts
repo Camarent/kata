@@ -178,7 +178,7 @@ describe("sign-in to another server drops the previous account's panel data and 
       storage: { local: storageArea },
     } as unknown as PanelChromeLike;
     const state: PanelState = {
-      session: { baseUrl: "http://localhost:8000", token: "old" },
+      session: { baseUrl: "http://localhost:8000" },
       status: { kind: "idle" },
       paceGoals: [{ name: "Goal of old account", known: 1, total: 2, velocityPerWeek: 0, deadline: "2026-06-01" }],
       today: {},
