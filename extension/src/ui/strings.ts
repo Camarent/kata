@@ -1302,6 +1302,25 @@ export const TRACK_DETAIL_TEXT = {
   notSet: TEXT_TRACK_DETAIL[30],
 } as const;
 
+/** Goal date on the track detail and the pace words of a dated goal: the date field, its save button and error line, then the three pace words. */
+export const TEXT_GOAL_DATE = [
+  "Goal date",
+  "Save goal date",
+  "Could not save the goal date. Try again.",
+  "On track",
+  "Ahead",
+  "Behind",
+] as const;
+
+export const GOAL_DATE_TEXT = {
+  label: TEXT_GOAL_DATE[0],
+  save: TEXT_GOAL_DATE[1],
+  error: TEXT_GOAL_DATE[2],
+  onTrack: TEXT_GOAL_DATE[3],
+  ahead: TEXT_GOAL_DATE[4],
+  behind: TEXT_GOAL_DATE[5],
+} as const;
+
 export const TRACKS_TAB_TEXT = {
   title: TEXT_TRACKS_TAB[0],
   empty: TEXT_TRACKS_TAB[1],

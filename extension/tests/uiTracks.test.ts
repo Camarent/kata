@@ -7,8 +7,11 @@ import { renderTracksTab, type TrackRowView } from "../src/ui/panel/tracksTab";
 import type { Goal, Track } from "../src/coreClientTypes";
 import type { PanelMessage } from "../src/messages";
 import type { PanelState } from "../src/sidepanelState";
+import { trackHandlers } from "../src/sidepanelTracks";
 import { sortTrackRows } from "../src/sidepanelTrackSort";
 import { loadTrackList } from "../src/trackSources";
+import { renderTracksView, trackDetailView, trackRowView } from "../src/trackViews";
+import type { PanelHandlers } from "../src/types";
 import { failureMessage } from "../src/ui/failureMessages";
 
 const UNREACHABLE = "Server not reachable.";
@@ -58,9 +61,33 @@ function detailHandlers() {
     onBack: vi.fn(),
     onAddSource: vi.fn(),
     onCreateList: vi.fn(),
+    onSaveGoalDate: vi.fn(),
     onQuiz: vi.fn(),
     onGenerateCourse: vi.fn(),
     onExamEntry: vi.fn(),
+  };
+}
+
+const datedGoal: Goal = {
+  id: 7,
+  track_id: 1,
+  name: "Solve quadratics",
+  deadline: "2027-03-01",
+  created_at: "2026-01-01",
+  known: 2,
+  total: 4,
+  progress: 0.5,
+  pace: "ok",
+  projected_finish: null,
+  velocity_per_day: 0.1,
+};
+
+/** Fake panel send: records each message; the save replies are not read, the Tracks reload gets an empty page. */
+function recordingSend(sent: PanelMessage[], refuse: PanelMessage["type"] | null = null) {
+  return <T,>(message: PanelMessage): Promise<T> => {
+    sent.push(message);
+    if (message.type === refuse) return Promise.reject(new Error("refused"));
+    return Promise.resolve((message.type === "panel:tracks" ? { items: [] } : undefined) as T);
   };
 }
 
@@ -445,6 +472,127 @@ describe("track detail", () => {
     expect(screen.querySelector(".server-down")?.textContent).toBe("Server down. Quiz is off.");
     expect(screen.querySelector<HTMLButtonElement>(".back")?.disabled).toBe(false);
     expect(screen.querySelector<HTMLButtonElement>(".add-source")?.disabled).toBe(false);
+  });
+});
+
+describe("goal date", () => {
+  it("the Goal date field starts at the track's date; Save goal date sends the typed date", () => {
+    const handlers = detailHandlers();
+    const screen = renderTrackDetail({ state: "ready", track, serverDown: false }, handlers);
+    const field = screen.querySelector<HTMLInputElement>(".goal-date input[type=date]");
+    expect(screen.querySelector(".goal-date label")?.textContent).toBe("Goal date");
+    expect(field?.value).toBe("2026-12-31");
+    if (!field) throw new Error("no goal date field");
+    field.value = "2027-03-01";
+    screen.querySelector<HTMLButtonElement>(".save-goal-date")?.click();
+    expect(handlers.onSaveGoalDate).toHaveBeenCalledWith("2027-03-01");
+  });
+
+  it("an emptied Goal date field saves an empty date", () => {
+    const handlers = detailHandlers();
+    const screen = renderTrackDetail({ state: "ready", track, serverDown: false }, handlers);
+    const field = screen.querySelector<HTMLInputElement>(".goal-date input[type=date]");
+    if (!field) throw new Error("no goal date field");
+    field.value = "";
+    screen.querySelector<HTMLButtonElement>(".save-goal-date")?.click();
+    expect(handlers.onSaveGoalDate).toHaveBeenCalledWith("");
+  });
+
+  it("a refused save shows the error line and keeps the typed date", () => {
+    const screen = renderTrackDetail(
+      { state: "ready", track, serverDown: false, goalDateError: true, goalDateDraft: "2027-05-05" },
+      detailHandlers(),
+    );
+    expect(screen.querySelector(".goal-date .error")?.textContent).toBe("Could not save the goal date. Try again.");
+    expect(screen.querySelector<HTMLInputElement>(".goal-date input[type=date]")?.value).toBe("2027-05-05");
+  });
+
+  it("Save on a goal sends setGoalDeadline; an emptied date sends null", async () => {
+    const sent: PanelMessage[] = [];
+    const state = {
+      trackScreen: { kind: "detail", trackId: 1 },
+      trackGoalIds: { 1: 7 },
+      trackViews: { 1: trackDetailView(track, datedGoal) },
+    } as unknown as PanelState;
+    const handlers = trackHandlers({ state, send: recordingSend(sent), draw: vi.fn(), openCourseGenerate: vi.fn() });
+    handlers.trackDetail.onSaveGoalDate("2027-03-01");
+    handlers.trackDetail.onSaveGoalDate("");
+    await vi.waitFor(() => expect(sent.filter((m) => m.type === "panel:setGoalDeadline")).toHaveLength(2));
+    expect(sent).toContainEqual({ type: "panel:setGoalDeadline", trackId: 1, goalId: 7, deadline: "2027-03-01" });
+    expect(sent).toContainEqual({ type: "panel:setGoalDeadline", trackId: 1, goalId: 7, deadline: null });
+  });
+
+  it("Save on a track without a goal creates the goal with the track name; an emptied date creates nothing", async () => {
+    const sent: PanelMessage[] = [];
+    const state = {
+      trackScreen: { kind: "detail", trackId: 1 },
+      trackGoalIds: {},
+      trackViews: { 1: trackDetailView(track) },
+    } as unknown as PanelState;
+    const handlers = trackHandlers({ state, send: recordingSend(sent), draw: vi.fn(), openCourseGenerate: vi.fn() });
+    handlers.trackDetail.onSaveGoalDate("");
+    expect(sent.filter((m) => m.type === "panel:createGoal")).toEqual([]);
+    handlers.trackDetail.onSaveGoalDate("2027-03-01");
+    await vi.waitFor(() => expect(sent.filter((m) => m.type === "panel:createGoal")).toHaveLength(1));
+    expect(sent).toContainEqual({
+      type: "panel:createGoal",
+      trackId: 1,
+      input: { name: "Algebra", deadline: "2027-03-01" },
+    });
+  });
+
+  it("a refused save keeps the typed date in the panel state and shows it on the detail", async () => {
+    const sent: PanelMessage[] = [];
+    const state = {
+      trackScreen: { kind: "detail", trackId: 1 },
+      trackGoalIds: { 1: 7 },
+      trackViews: { 1: trackDetailView(track, datedGoal) },
+    } as unknown as PanelState;
+    const draw = vi.fn();
+    const handlers = trackHandlers({
+      state,
+      send: recordingSend(sent, "panel:setGoalDeadline"),
+      draw,
+      openCourseGenerate: vi.fn(),
+    });
+    handlers.trackDetail.onSaveGoalDate("2027-05-05");
+    await vi.waitFor(() => expect(state.goalDateFailed).toEqual({ trackId: 1, deadline: "2027-05-05" }));
+    expect(draw).toHaveBeenCalled();
+    const screen = renderTracksView(state, { trackDetail: detailHandlers() } as unknown as PanelHandlers);
+    expect(screen.querySelector(".goal-date .error")?.textContent).toBe("Could not save the goal date. Try again.");
+    expect(screen.querySelector<HTMLInputElement>(".goal-date input[type=date]")?.value).toBe("2027-05-05");
+  });
+});
+
+describe("goal pace", () => {
+  it("a dated goal with concepts and progress shows Ahead, On track or Behind from its pace", () => {
+    const words = (pace: string) => trackDetailView(track, { ...datedGoal, pace }).paceText;
+    expect(words("fast")).toBe("Ahead");
+    expect(words("ok")).toBe("On track");
+    expect(words("slow")).toBe("Behind");
+    expect(trackRowView({ id: 1, name: "Algebra", deadline: null, created_at: "2026-01-01", priority: 1 } as Track, { ...datedGoal, pace: "slow" }).paceText).toBe("Behind");
+  });
+
+  it("no pace words without a date, without concepts or without progress", () => {
+    expect(trackDetailView(track, { ...datedGoal, deadline: null, pace: "slow" }).paceText).toBeUndefined();
+    expect(trackDetailView(track, { ...datedGoal, total: 0, pace: "slow" }).paceText).toBeUndefined();
+    expect(trackDetailView(track, { ...datedGoal, progress: 0, pace: "slow" }).paceText).toBeUndefined();
+    expect(trackDetailView(track).paceText).toBeUndefined();
+  });
+
+  it("the Goals tab list shows the pace words of a dated goal", () => {
+    const row = trackRowView({ id: 1, name: "Algebra", deadline: null, created_at: "2026-01-01", priority: 1 } as Track, {
+      ...datedGoal,
+      pace: "slow",
+    });
+    const state = { tracks: { state: "ready", rows: [row], sort: "name" } } as unknown as PanelState;
+    const screen = renderTracksView(state, {} as PanelHandlers);
+    expect(screen.querySelector(".track-row .pace")?.textContent).toBe("Behind");
+  });
+
+  it("ready detail shows the pace line when the goal has one", () => {
+    const screen = renderTrackDetail({ state: "ready", track: trackDetailView(track, datedGoal), serverDown: false }, detailHandlers());
+    expect(screen.querySelector(".pace")?.textContent).toBe("On track");
   });
 });
 

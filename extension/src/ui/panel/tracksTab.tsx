@@ -34,6 +34,8 @@ export interface TrackRowView {
   name: string;
   /** The goal's name and deadline as one line; unset when the track has no goal. */
   goalLine?: string;
+  /** The goal's pace in words (ahead, on track or behind); unset without a dated goal with progress. */
+  paceText?: string;
   progress: string;
   /** Progress as a whole percentage for the bar; null when the track has no goal to measure. */
   progressPercent: number | null;
@@ -84,6 +86,7 @@ function TrackList({
             {row.goalLine !== undefined && (
               <p class="path goal-line">{row.goalLine}</p>
             )}
+            {row.paceText !== undefined && <p class="pace">{row.paceText}</p>}
             <span class="progress">{`${PROGRESS}: ${row.progress === "" ? NOT_SET : row.progress}`}</span>
             {row.progressPercent !== null && (
               <div class="bar" role="img" aria-label={row.progress}>

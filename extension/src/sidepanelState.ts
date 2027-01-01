@@ -299,6 +299,8 @@ export interface PanelState {
   trackSourcesError?: { trackId: number } | undefined;
   /** Set when the last panel:deleteTrack of the open track detail was refused; the detail shows its error line. Cleared when a detail opens or the delete succeeds. */
   trackDeleteFailed?: boolean | undefined;
+  /** Set when the last goal date save of a track detail was refused; keeps the typed date and shows the error line. Cleared when a detail opens or the save succeeds. */
+  goalDateFailed?: { trackId: number; deadline: string } | undefined;
   /** Add-source send state: "reading" while a pasted source is in flight (a second submit is ignored), "failed" when it was refused or the track has no goal. Cleared when the screen closes. */
   sourceAddStatus?: "idle" | "reading" | "failed" | undefined;
   /** Paste box of the add-source screen: unset means the box is closed, a string means it is open with that text. Cleared when the screen is left or a read succeeds. */

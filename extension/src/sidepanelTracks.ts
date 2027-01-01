@@ -232,6 +232,45 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
     draw();
   }
 
+  /**
+   * Saves the goal date typed on the detail: a goal gets it with panel:setGoalDeadline, an emptied field clears
+   * it with null. A track without a goal gets one (panel:createGoal, named with the track name) only when a date
+   * is typed, so an emptied field on it sends nothing. A refused save keeps the typed date and sets the error
+   * line on that detail only.
+   */
+  async function saveGoalDateFromDetail(trackId: number, deadline: string): Promise<void> {
+    const goalId = state.trackGoalIds?.[trackId];
+    const showsTrack = (): boolean =>
+      state.trackScreen?.kind === "detail" && state.trackScreen.trackId === trackId;
+    try {
+      if (goalId !== undefined) {
+        await send<Goal>({
+          type: "panel:setGoalDeadline",
+          trackId,
+          goalId,
+          deadline: deadline === "" ? null : deadline,
+        });
+      } else {
+        const name = state.trackViews?.[trackId]?.name;
+        if (deadline === "" || name === undefined) return;
+        await send<Goal>({
+          type: "panel:createGoal",
+          trackId,
+          input: { name, deadline },
+        });
+      }
+    } catch {
+      if (showsTrack()) {
+        state.goalDateFailed = { trackId, deadline };
+        draw();
+      }
+      return;
+    }
+    state.goalDateFailed = undefined;
+    await reloadTracks();
+    draw();
+  }
+
   /** Opens the exam result entry form from the track detail screen. */
   function openExamEntry(): void {
     // The entry form draws in the Settings tab, so opening it from the panel selects that tab.
@@ -255,6 +294,7 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
       state.trackScreen = { kind: "detail", trackId };
       state.trackSourcesError = undefined;
       state.trackDeleteFailed = false;
+      state.goalDateFailed = undefined;
       draw();
       void loadTrackSources(state, send, draw, trackId);
     },
@@ -295,6 +335,10 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
         openCourseGenerate();
       },
       onExamEntry: openExamEntry,
+      onSaveGoalDate: (deadline) => {
+        const trackId = state.trackScreen?.kind === "detail" ? state.trackScreen.trackId : undefined;
+        if (trackId !== undefined) void saveGoalDateFromDetail(trackId, deadline);
+      },
       onDeleteTrack: (trackId) => {
         void deleteTrackFromDetail(trackId);
       },
