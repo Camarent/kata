@@ -15,6 +15,7 @@ from support.scratch_db import ScratchDatabase
 
 TABLE = "quiz_question"
 VERSION = "0044_quiz_question_point"
+LATER = "0045_course_lessons"
 # This migration and every later one, oldest first.
 CHAIN = versions_from(VERSION)
 LICENCE = "CC0 (https://creativecommons.org/publicdomain/zero/1.0/)"
@@ -59,6 +60,9 @@ def _source(conn: psycopg.Connection[Any], digit: str) -> int:
 
 
 def _rollback_0044(db: ScratchDatabase) -> None:
+    # 0045 is applied after 0044, so it is reverted first.
+    with db.connect() as conn:
+        assert rollback(conn) == LATER
     with db.connect() as conn:
         assert rollback(conn) == VERSION
 
