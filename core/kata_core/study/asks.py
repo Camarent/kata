@@ -13,7 +13,7 @@ from typing import Any, Literal
 
 import psycopg
 
-from kata_core.jobs.queue import Job, enqueue, get_job
+from kata_core.jobs.queue import PROMPT_SCRUB_KEY, Job, enqueue, get_job
 
 STUDY_ASK_KIND = "study.ask"
 
@@ -72,11 +72,13 @@ def queue_ask(
     ref_ids: Mapping[str, int],
     *,
     answer: str | None = None,
+    scrub_prompt: bool = False,
 ) -> int:
     """Queue a study ask for `user_id` and return the job id.
 
     `answer` is the learner's own text the ask is about; it is stored in the payload only when given,
     and `ask_from_job` reads it back as `Ask.answer` (empty when the payload has none).
+    `scrub_prompt` marks the payload so the job queue empties its prompt when the job ends.
     Raises ValueError when `task_class` is not one of TASK_CLASSES: nothing is queued then.
     """
     if task_class not in TASK_CLASSES:
@@ -89,6 +91,8 @@ def queue_ask(
     }
     if answer is not None:
         body["answer"] = answer
+    if scrub_prompt:
+        body[PROMPT_SCRUB_KEY] = True
     return enqueue(conn, user_id, json.dumps(body), kind=STUDY_ASK_KIND)
 
 

@@ -78,7 +78,8 @@ def queue_reply(
     # Only the labels the prompt lists may map: a dropped label must store nothing.
     listed = checks[:kept_checks]
     refs = {CONVERSATION_KEY: conversation_id, **{label: cid for label, cid, _ in listed}}
-    return queue_ask(conn, user_id, TUTOR, ASSISTANT, prompt, refs)
+    # The paragraph is in the prompt only: a marked ask empties its prompt when the job ends.
+    return queue_ask(conn, user_id, TUTOR, ASSISTANT, prompt, refs, scrub_prompt=bool(paragraph))
 
 
 def _conversation_page_url(conn: psycopg.Connection[Any], conversation_id: int) -> str:

@@ -22,6 +22,18 @@ JOB_COLUMNS = (
 DEFAULT_KIND = "tag"
 # The stored output `error` of a job its owner cancelled.
 CANCELLED_ERROR = "cancelled"
+# A study.ask payload with this marker (written by queue_ask(scrub_prompt=True)) loses its prompt
+# when the job ends: the prompt holds the learner's paragraph, which must not outlive the ask.
+# The kind equals asks.STUDY_ASK_KIND; asks imports this module, so the value is repeated here.
+PROMPT_SCRUB_KEY = "scrub_prompt"
+PROMPT_SCRUB_MARKER = f'"{PROMPT_SCRUB_KEY}": true'
+PROMPT_SCRUB_KIND = "study.ask"
+# SQL value of `payload` after a job ends: the scrubbed payload, or the payload unchanged. Only a
+# marked study.ask payload is cast to jsonb, so other payloads keep their bytes.
+PROMPT_SCRUB_SQL = (
+    f"CASE WHEN kind = '{PROMPT_SCRUB_KIND}' AND strpos(payload, '{PROMPT_SCRUB_MARKER}') > 0 "
+    "THEN jsonb_set(payload::jsonb, '{prompt}', '\"\"')::text ELSE payload END"
+)
 # Kinds that yield to every other claimable kind: a bulk backlog must not hold up interactive work.
 BACKGROUND_KINDS: tuple[str, ...] = ("scan.match",)
 
@@ -89,7 +101,8 @@ def fail_exhausted(
     A job whose handler process dies is re-leased on every expiry; this stops that loop.
     """
     conn.execute(
-        "UPDATE jobs SET status = 'failed', lease_expires_at = NULL "
+        "UPDATE jobs SET status = 'failed', lease_expires_at = NULL, "
+        f"payload = {PROMPT_SCRUB_SQL} "
         "WHERE (%s::int IS NULL OR user_id = %s) AND kind = ANY(%s) "
         "AND status = 'leased' AND lease_expires_at <= %s AND attempts >= %s",
         (user_id, user_id, list(kinds), now, max_attempts),
@@ -195,7 +208,8 @@ def complete(
     Returns False when the job is not leased by that user (other owner, or not leased, or stale lease).
     """
     row = conn.execute(
-        "UPDATE jobs SET status = 'done', result_topic_id = %s, lease_expires_at = NULL "
+        "UPDATE jobs SET status = 'done', result_topic_id = %s, lease_expires_at = NULL, "
+        f"payload = {PROMPT_SCRUB_SQL} "
         "WHERE id = %s AND (%s::int IS NULL OR user_id = %s) AND status = 'leased' "
         "AND (%s::timestamptz IS NULL OR lease_expires_at = %s) RETURNING id",
         (topic_id, job_id, user_id, user_id, lease_expires_at, lease_expires_at),
@@ -245,7 +259,8 @@ def fail(
     Returns False when it is not leased by that user, or the lease is stale.
     """
     row = conn.execute(
-        "UPDATE jobs SET status = 'failed', lease_expires_at = NULL "
+        "UPDATE jobs SET status = 'failed', lease_expires_at = NULL, "
+        f"payload = {PROMPT_SCRUB_SQL} "
         "WHERE id = %s AND (%s::int IS NULL OR user_id = %s) AND status = 'leased' "
         "AND (%s::timestamptz IS NULL OR lease_expires_at = %s) RETURNING id",
         (job_id, user_id, user_id, lease_expires_at, lease_expires_at),
@@ -260,7 +275,8 @@ def cancel(conn: psycopg.Connection[Any], job_id: int, user_id: int) -> bool:
     queued or leased job of `user_id` has that id (missing, another user's, or already done or failed).
     """
     row = conn.execute(
-        "UPDATE jobs SET status = 'failed', lease_expires_at = NULL, output = %s "
+        "UPDATE jobs SET status = 'failed', lease_expires_at = NULL, output = %s, "
+        f"payload = {PROMPT_SCRUB_SQL} "
         "WHERE id = %s AND user_id = %s AND status IN ('queued', 'leased') RETURNING id",
         (Jsonb({"error": CANCELLED_ERROR}), job_id, user_id),
     ).fetchone()
