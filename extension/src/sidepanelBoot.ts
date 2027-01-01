@@ -2,6 +2,7 @@ import { isScanProgressMessage, type ChromeLike, type PanelMessage, type PanelRe
 import type { UserTabApi } from "./panelFallback";
 import { applyScanProgress, refreshScanUsage } from "./sidepanelScan";
 import { loadPaceDismissedAt } from "./sidepanelToday";
+import { loadReminderSettings } from "./reminder";
 import { LAST_SCAN_USE_STORAGE_KEY } from "./scanUsage";
 import { loadMonthUse } from "./monthUse";
 import { MODEL_PRICES_KEY, MONTH_LIMIT_KEY } from "./prices";
@@ -41,6 +42,11 @@ export interface OriginsRequest {
   origins: string[];
 }
 
+/** Optional permission request by name: the daily reminder asks for `notifications` only. */
+export interface NamedPermissionsRequest {
+  permissions: ["notifications"];
+}
+
 /** The part of `chrome` the side panel page uses; tests pass a fake with these members. */
 export interface PanelChromeLike {
   runtime: {
@@ -55,7 +61,7 @@ export interface PanelChromeLike {
   /** The session area holds the fallback panel records (panelFallback); absent in tests, then memory is used. */
   storage: { local: StorageArea; onChanged?: StorageChangeSource; session?: SessionArea };
   permissions: {
-    request(request: OriginsRequest): Promise<boolean>;
+    request(request: OriginsRequest | NamedPermissionsRequest): Promise<boolean>;
     contains(request: OriginsRequest): Promise<boolean>;
     remove(request: OriginsRequest): Promise<boolean>;
     onRemoved: { addListener(listener: (removed: { origins?: string[] }) => void): void };
@@ -92,6 +98,7 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
     storedEngineMissing: await loadEngineMissing(api.storage.local),
     answeredBy: await loadAnsweredByLevels(api.storage.local),
     paceDismissedAt: await loadPaceDismissedAt(api.storage.local),
+    reminder: await loadReminderSettings(api.storage.local),
     localModel: {
       settings: await loadLocalModelSettings(api.storage.local),
       probe: null,

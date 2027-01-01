@@ -42,6 +42,7 @@ import { focusEndsAt, isFocusOn } from "./ui/card/focus";
 import { applyThenReload } from "./panelApply";
 import { buildMatchHandlers } from "./sidepanelMatch";
 import { buildLearningRecordHandlers } from "./sidepanelLearningRecord";
+import { REMINDER_SETTINGS_KEY } from "./reminder";
 
 /** HTTP 400 from the core on add: the host is pending trust. */
 const HTTP_BAD_REQUEST = 400;
@@ -487,6 +488,19 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     onCachedSummary: (url, textSha256) => send<string | null>({ type: "panel:cachedSummary", url, textSha256 }),
     onNextJoke: () => send<Joke | null>({ type: "panel:nextJoke" }),
     onListJokeSources: () => send<JokeSource[]>({ type: "panel:listJokeSources" }),
+    reminder: {
+      requestNotifications: async () => {
+        try {
+          return await api.permissions.request({ permissions: ["notifications"] });
+        } catch {
+          return false;
+        }
+      },
+      save: async (settings) => {
+        await api.storage.local.set({ [REMINDER_SETTINGS_KEY]: settings });
+        state.reminder = settings;
+      },
+    },
   };
   return handlers;
 }

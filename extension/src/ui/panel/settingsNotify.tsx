@@ -1,32 +1,36 @@
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
-import type { StudyProfileOut } from "../../coreClientStudy";
+import type { ReminderSettings } from "../../reminder";
 
-/** Texts of the daily-notifications switch. */
+/** Texts of the daily-notifications switch and its time input. */
 export const TEXT_SETTINGS_NOTIFY = {
   label: "Daily notifications",
+  time: "Reminder time",
   denied: "Notifications are blocked. Allow them in the browser to turn this on.",
   failed: "Could not save. Try again.",
 } as const;
 
-/** What the switch needs: the stored profile and the two effects it triggers. */
+/** What the switch needs: the stored reminder settings and the two effects it triggers. */
 export interface SettingsNotifyProps {
-  profile: StudyProfileOut;
+  settings: ReminderSettings;
   /** Asks the browser for notification permission; true when granted. Called inside the click handler. */
   requestNotifications: () => Promise<boolean>;
-  /** Saves the whole profile through the study profile client method. */
-  saveProfile: (profile: StudyProfileOut) => Promise<unknown>;
+  /** Saves the reminder settings to storage; rejects when the write fails. */
+  saveSettings: (settings: ReminderSettings) => Promise<unknown>;
 }
 
-/** Settings switch for daily notifications. Turning it on asks for permission first and saves only when granted. */
-export function SettingsNotify({ profile, requestNotifications, saveProfile }: SettingsNotifyProps): JSX.Element {
-  const [on, setOn] = useState(profile.notify === true);
+/**
+ * Settings switch for the daily reminder, with its time. Turning it on asks for permission first and saves
+ * only when granted; turning it off saves without asking. A failed save keeps the last saved state.
+ */
+export function SettingsNotify({ settings, requestNotifications, saveSettings }: SettingsNotifyProps): JSX.Element {
+  const [current, setCurrent] = useState(settings);
   const [message, setMessage] = useState("");
 
-  const save = async (notify: boolean): Promise<void> => {
+  const save = async (next: ReminderSettings): Promise<void> => {
     try {
-      await saveProfile({ ...profile, notify });
-      setOn(notify);
+      await saveSettings(next);
+      setCurrent(next);
       setMessage("");
     } catch {
       setMessage(TEXT_SETTINGS_NOTIFY.failed);
@@ -38,37 +42,47 @@ export function SettingsNotify({ profile, requestNotifications, saveProfile }: S
     // One user click on wa-switch also clicks its inner input: only the host click toggles.
     if (event.target !== event.currentTarget) return;
     event.preventDefault();
-    if (on) {
-      void save(false);
+    if (current.on) {
+      void save({ ...current, on: false });
       return;
     }
-    const granted = requestNotifications();
-    void granted.then(
-      (ok) => {
-        if (!ok) {
-          setOn(false);
+    void requestNotifications().then(
+      (granted) => {
+        if (!granted) {
           setMessage(TEXT_SETTINGS_NOTIFY.denied);
           return undefined;
         }
-        return save(true);
+        return save({ ...current, on: true });
       },
       () => {
-        setOn(false);
         setMessage(TEXT_SETTINGS_NOTIFY.denied);
       },
     );
+  };
+
+  const changeTime = (event: Event): void => {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement) || input.value === "") return;
+    void save({ ...current, time: input.value });
   };
 
   return (
     <section class="settings-section settings-notify">
       <wa-switch
         class="settings-notify-switch"
-        checked={on}
-        aria-checked={on ? "true" : "false"}
+        checked={current.on}
+        aria-checked={current.on ? "true" : "false"}
         onClick={toggle}
       >
         <span>{TEXT_SETTINGS_NOTIFY.label}</span>
       </wa-switch>
+      <input
+        type="time"
+        class="settings-notify-time"
+        aria-label={TEXT_SETTINGS_NOTIFY.time}
+        value={current.time}
+        onChange={changeTime}
+      />
       {message === "" ? null : <p class="settings-notify-message" role="status">{message}</p>}
     </section>
   );

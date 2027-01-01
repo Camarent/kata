@@ -25,6 +25,7 @@ import type { LocalModelView } from "./ui/panel/LocalModelForm";
 import type { QueuedMarkView } from "./ui/panel/offlineQueue";
 import type { ScanStripChunk } from "./ui/panel/scanStrip";
 import type { SettingsPage } from "./ui/panel/settingsHome";
+import type { ReminderSettings } from "./reminder";
 import type { ThemeChoice } from "./ui/panel/settingsPages";
 import type { ChoiceRun } from "./ui/choiceQuizRun";
 import type { TrackDetailView } from "./ui/panel/trackDetail";
@@ -339,6 +340,8 @@ export interface PanelState {
   paceGoals?: DatedGoal[];
   /** When the weekly pace card was last dismissed (ms since epoch), read at boot; null or unset when never. */
   paceDismissedAt?: number | null;
+  /** Daily reminder settings (on and time), read at boot; unset counts as the defaults (off, 09:00). */
+  reminder?: ReminderSettings;
   /** Exam mode is on; the settings tab draws its switch in this state. */
   examMode?: boolean;
   /** True while the last exam-mode state read was refused or threw; the stored graph stays hidden until a read succeeds. */

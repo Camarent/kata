@@ -5,6 +5,7 @@ import type { PanelHandlers, Session, SettingsPageHandlers } from "./types";
 import { el } from "./ui/dom";
 import { keptElement, syncChildren } from "./ui/jsx/keptHosts";
 import type { SettingsPage } from "./ui/panel/settingsHome";
+import { DEFAULT_REMINDER_SETTINGS } from "./reminder";
 import { routeScreen } from "./ui/panel/router";
 import { statusText } from "./ui/panel/statusText";
 import { drawScreen } from "./ui/panel/screens";
@@ -354,10 +355,23 @@ export function renderSettingsView(
   };
   // The transcript link is drawn only when the session is open.
   const transcriptLink = state.session === null ? {} : { onTranscripts: () => open("transcripts") };
+  // The daily reminder switch is drawn only when the panel wires its handlers.
+  const reminder = handlers.reminder;
+  const notify =
+    reminder === undefined
+      ? {}
+      : {
+          notify: {
+            settings: state.reminder ?? DEFAULT_REMINDER_SETTINGS,
+            requestNotifications: reminder.requestNotifications,
+            saveSettings: reminder.save,
+          },
+        };
   syncChildren(tab, [
     routeScreen("settings-home", undefined, {
       onOpen: open,
       ...transcriptLink,
+      ...notify,
     }),
   ]);
   return tab;

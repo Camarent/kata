@@ -24,6 +24,7 @@ import type { ExamModeProposalsHandlers } from "./ui/panel/examModeProposals";
 import type { ExamImportConfirmHandlers } from "./ui/panel/examImportConfirm";
 import type { ReportSend } from "./ui/reportWrong";
 import type { SettingsPage } from "./ui/panel/settingsHome";
+import type { ReminderSettings } from "./reminder";
 import type { LocalModelHandlers } from "./sidepanelLocalModel";
 import type { CloudSetupsPanelHandlers } from "./sidepanelCloudSetups";
 import type { ThemeChoice } from "./ui/panel/settingsPages";
@@ -257,6 +258,8 @@ export interface PanelHandlers {
   onOpenExamEntry?: () => void;
   /** Settings home: the user opened one settings page; the panel draws it when it has a screen for it. */
   onOpenSettingsPage?: (page: SettingsPage) => void | Promise<void>;
+  /** Settings home: the daily reminder switch and time; unset draws no switch. */
+  reminder?: ReminderHandlers;
   /** Settings tab: the user flipped the exam-mode switch; true starts exam mode, false ends it. */
   onExamModeToggle?: (next: boolean) => void;
   /** Feed tabs: aliases, page summary, jokes and concept views; each sends one panel message. */
@@ -269,6 +272,14 @@ export interface PanelHandlers {
   onCachedSummary?: (url: string, textSha256: string) => Promise<string | null>;
   onNextJoke?: () => Promise<Joke | null>;
   onListJokeSources?: () => Promise<JokeSource[]>;
+}
+
+/** Daily reminder switch: asks the browser for notifications, and saves the reminder settings. */
+export interface ReminderHandlers {
+  /** Asks for the notifications permission; true when granted, false when refused or unsupported. Called from the switch click. */
+  requestNotifications: () => Promise<boolean>;
+  /** Saves the settings to storage; rejects when the write fails. */
+  save: (settings: ReminderSettings) => Promise<void>;
 }
 
 /** Actions of the settings pages that read the settings store, and the connection page's sign-out confirm. */
