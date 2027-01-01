@@ -2,6 +2,7 @@
 
 `course.generate` has an output hook: it checks the worker's item drafts, stores them as course
 files and queues `course.publish` (see `publish.py`) when the learn integration is on.
+`course.lesson` has an output hook too: its output is the lesson content of the lesson whose job it is.
 """
 
 from __future__ import annotations
@@ -17,9 +18,11 @@ from kata_core.jobs.queue import Job, enqueue
 from kata_core.jobs.runner import Handler, OutputHook
 from kata_core.journal.store import write_entry
 from kata_core.trainer import publish, unpublish
+from kata_core.trainer.lesson_store import store_lesson_content
 from kata_core.trainer.store import add_files, get_course, set_status
 
 COURSE_GENERATE_KIND = "course.generate"
+COURSE_LESSON_KIND = "course.lesson"
 COURSE_PUBLISH_KIND = publish.KIND
 COURSE_UNPUBLISH_KIND = unpublish.KIND
 COURSE_FAILED_KIND = "course.failed"
@@ -61,6 +64,22 @@ def generate_output_hook(
         json.dumps({"course_id": course_id}),
         kind=COURSE_PUBLISH_KIND,
     )
+
+
+def lesson_output_hook(
+    conn: psycopg.Connection[Any],
+    job: Job,
+    output: dict[str, Any],
+) -> None:
+    """Store the output of a `course.lesson` job as the content of the lesson whose job it is."""
+    row = conn.execute(
+        "SELECT l.id FROM course_lesson AS l JOIN course AS c ON c.id = l.course_id "
+        "WHERE l.job_id = %s AND c.user_id = %s",
+        (job.id, job.user_id),
+    ).fetchone()
+    if row is None:
+        raise LookupError(f"no lesson of user {job.user_id} has job {job.id}")
+    store_lesson_content(conn, job.user_id, row[0], output)
 
 
 def fail_course(conn: psycopg.Connection[Any], job: Job, course_id: int, error: str) -> None:
@@ -128,4 +147,7 @@ HANDLERS: dict[str, Handler] = {
     COURSE_PUBLISH_KIND: publish.handle,
     COURSE_UNPUBLISH_KIND: unpublish.handle,
 }
-OUTPUT_HOOKS: dict[str, OutputHook] = {COURSE_GENERATE_KIND: generate_output_hook}
+OUTPUT_HOOKS: dict[str, OutputHook] = {
+    COURSE_GENERATE_KIND: generate_output_hook,
+    COURSE_LESSON_KIND: lesson_output_hook,
+}
