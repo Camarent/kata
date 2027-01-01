@@ -14,11 +14,10 @@ from typing import Any
 import psycopg
 
 from kata_core.config import process_config
-from kata_core.graph.reads import concept_detail
 from kata_core.study.asks import ASSISTANT, TUTOR, Ask, queue_ask
-from kata_core.study.explain_back import anchor_names
 from kata_core.study.lines import ParsedLine
 from kata_core.study.prompts import build_assistant_prompt
+from kata_core.study.tutor_context import gather_tutor_context
 
 CONVERSATION_KEY = "conversation"
 REPLY_KIND = "REPLY"
@@ -39,23 +38,40 @@ def queue_reply(
     """Queue the tutor ask for one free-text turn and return the job id.
 
     The prompt quotes the last `history_turns` turns of the conversation that have text, oldest
-    first. The turn being asked is not stored yet, so it is never among them. The anchors come
-    from `concept_id`; with no concept the prompt names no related concepts. The prompt fits one
+    first. The turn being asked is not stored yet, so it is never among them. The page is the
+    conversation's page_url, which `post_turn` has already set to the turn's own page_url when the
+    turn carries one. The page context and the nearby concepts come from `gather_tutor_context`
+    (`concept_id` gives the related concepts; no concept names none). The prompt fits one
     `[relay] max_chunk_bytes` (see `build_assistant_prompt`).
     Raises LookupError when `concept_id` is not visible to `user_id`.
     """
-    anchors: list[str] = []
-    if concept_id is not None:
-        detail = concept_detail(conn, user_id, concept_id)
-        if detail is None:
-            raise LookupError(f"concept {concept_id} is not visible to user {user_id}")
-        anchors = anchor_names(conn, user_id, detail)
+    context = gather_tutor_context(
+        conn, user_id, _conversation_page_url(conn, conversation_id), concept_id
+    )
     earlier = _earlier_turns(conn, conversation_id, history_turns)
     budget = process_config().get("relay", "max_chunk_bytes")
     prompt = build_assistant_prompt(
-        page_title, question, selection, anchors, earlier, budget=budget
+        page_title,
+        question,
+        selection,
+        context.nearby,
+        earlier,
+        budget=budget,
+        page_concepts=context.page_concepts,
+        page_concepts_more=context.page_concepts_more,
+        mistakes=[(m.concept, m.asked, m.answer) for m in context.mistakes],
+        points=context.points,
+        points_more=context.points_more,
     )
     return queue_ask(conn, user_id, TUTOR, ASSISTANT, prompt, {CONVERSATION_KEY: conversation_id})
+
+
+def _conversation_page_url(conn: psycopg.Connection[Any], conversation_id: int) -> str:
+    """The page_url stored on the conversation; "" when it has none."""
+    row = conn.execute(
+        "SELECT page_url FROM study_conversations WHERE id = %s", (conversation_id,)
+    ).fetchone()
+    return "" if row is None else str(row[0])
 
 
 def _earlier_turns(
