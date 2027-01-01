@@ -26,7 +26,7 @@ from kata_core.study.assistant import (
     start_conversation,
 )
 from kata_core.study.assistant_reply import queue_reply
-from kata_core.study.prompts import DATA_END, build_assistant_prompt
+from kata_core.study.prompts import DATA_END, AssistantParts, build_assistant_prompt
 from kata_core.text_fit import json_bytes
 from support.concepts import seed_concept
 from support.learning import seed_known
@@ -248,27 +248,18 @@ def test_budget_drops_the_last_mistake_first_and_keeps_points_and_names() -> Non
     mistakes = [("Cell", f"Asked {n} " + "m" * 200, "wrong") for n in range(5)]
     points = [(f"Q{n}? " + "p" * 200, "A") for n in range(8)]
     names = [f"Concept {n} " + "n" * 200 for n in range(8)]
-    full = build_assistant_prompt(
+    parts = AssistantParts(
         "Cells",
         "what is it?",
         "",
         [],
-        budget=None,
         page_concepts=names,
         mistakes=mistakes,
         points=points,
     )
+    full = build_assistant_prompt(parts)
     budget = json_bytes(full) - 1
-    prompt = build_assistant_prompt(
-        "Cells",
-        "what is it?",
-        "",
-        [],
-        budget=budget,
-        page_concepts=names,
-        mistakes=mistakes,
-        points=points,
-    )
+    prompt = build_assistant_prompt(parts, budget=budget)
     assert json_bytes(prompt) <= budget
     assert "Asked 4 " not in prompt
     assert "Asked 3 " in prompt
@@ -282,17 +273,19 @@ def test_budget_drops_page_names_last_after_points_and_mistakes() -> None:
     points = [(f"Q{n}? " + "p" * 200, "A") for n in range(8)]
     names = [f"Concept {n} " + "n" * 200 for n in range(8)]
     seven_names = build_assistant_prompt(
-        "Cells", "what is it?", "", [], budget=None, page_concepts=names[:7]
+        AssistantParts("Cells", "what is it?", "", [], page_concepts=names[:7])
     )
     prompt = build_assistant_prompt(
-        "Cells",
-        "what is it?",
-        "",
-        [],
+        AssistantParts(
+            "Cells",
+            "what is it?",
+            "",
+            [],
+            page_concepts=names,
+            mistakes=mistakes,
+            points=points,
+        ),
         budget=json_bytes(seven_names) + 10,
-        page_concepts=names,
-        mistakes=mistakes,
-        points=points,
     )
     assert "Asked " not in prompt
     assert "Q0? " not in prompt

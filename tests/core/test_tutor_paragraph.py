@@ -15,7 +15,7 @@ from kata_core.study.assistant import (
     post_turn,
     start_conversation,
 )
-from kata_core.study.prompts import DATA_BEGIN, DATA_END, build_assistant_prompt
+from kata_core.study.prompts import DATA_BEGIN, DATA_END, AssistantParts, build_assistant_prompt
 from kata_core.text_fit import json_bytes
 from support.concepts import seed_concept
 from support.scratch_db import ScratchDatabase
@@ -87,15 +87,8 @@ def test_budget_drops_earlier_turns_then_cuts_the_paragraph_and_keeps_selection_
     turns = [("kata", "E" * 400)]
     selection = "S" * 60
     budget = 2_000
-    prompt = build_assistant_prompt(
-        "Cells",
-        QUESTION,
-        selection,
-        [],
-        turns,
-        budget=budget,
-        paragraph="P" * 5_000,
-    )
+    parts = AssistantParts("Cells", QUESTION, selection, [], turns, paragraph="P" * 5_000)
+    prompt = build_assistant_prompt(parts, budget=budget)
     assert json_bytes(prompt) <= budget
     assert "Earlier kata turn" not in prompt
     assert "P" * 5_000 not in prompt

@@ -16,7 +16,7 @@ import psycopg
 from kata_core.config import process_config
 from kata_core.study.asks import ASSISTANT, TUTOR, Ask, queue_ask
 from kata_core.study.lines import ParsedLine
-from kata_core.study.prompts import fit_assistant_prompt
+from kata_core.study.prompts import AssistantParts, fit_assistant_prompt
 from kata_core.study.tutor_context import gather_tutor_context
 
 CONVERSATION_KEY = "conversation"
@@ -61,19 +61,21 @@ def queue_reply(
         for number, (concept_id, name) in enumerate(context.check_concepts, start=1)
     ]
     prompt, kept_checks = fit_assistant_prompt(
-        page_title,
-        question,
-        selection,
-        context.nearby,
-        earlier,
-        budget=budget,
-        page_concepts=context.page_concepts,
-        page_concepts_more=context.page_concepts_more,
-        mistakes=[(m.concept, m.asked, m.answer) for m in context.mistakes],
-        points=context.points,
-        points_more=context.points_more,
-        paragraph=paragraph,
-        check_concepts=[(label, name) for label, _, name in checks],
+        AssistantParts(
+            page_title=page_title,
+            question=question,
+            selection=selection,
+            anchors=context.nearby,
+            earlier_turns=earlier,
+            page_concepts=context.page_concepts,
+            page_concepts_more=context.page_concepts_more,
+            mistakes=[(m.concept, m.asked, m.answer) for m in context.mistakes],
+            points=context.points,
+            points_more=context.points_more,
+            paragraph=paragraph,
+            check_concepts=[(label, name) for label, _, name in checks],
+        ),
+        budget,
     )
     # Only the labels the prompt lists may map: a dropped label must store nothing.
     listed = checks[:kept_checks]

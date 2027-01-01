@@ -17,6 +17,7 @@ from kata_core.study.prompts import (
     DATA_BEGIN,
     LINE_FIELDS,
     LINE_FORMAT,
+    AssistantParts,
     build_assistant_prompt,
     fit_assistant_prompt,
 )
@@ -61,10 +62,18 @@ def _kata_rows(conn: psycopg.Connection[Any], conversation: int) -> list[tuple[A
     ).fetchall()
 
 
-def _prompt(check_concepts: list[tuple[str, str]]) -> str:
-    return build_assistant_prompt(
-        "Cells", "what is a lease?", "", ["Membrane"], check_concepts=check_concepts
+def _parts(check_concepts: list[tuple[str, str]] | None = None) -> AssistantParts:
+    return AssistantParts(
+        page_title="Cells",
+        question="what is a lease?",
+        selection="",
+        anchors=["Membrane"],
+        check_concepts=check_concepts or [],
     )
+
+
+def _prompt(check_concepts: list[tuple[str, str]]) -> str:
+    return build_assistant_prompt(_parts(check_concepts))
 
 
 def test_prompt_asks_for_the_gap_and_one_check_question_on_a_listed_concept() -> None:
@@ -81,16 +90,9 @@ def test_prompt_without_check_concepts_lists_none() -> None:
 
 def test_check_concepts_are_dropped_from_the_end_to_fit_the_budget() -> None:
     long_names = [(str(label), "Cell wall structure " * 20) for label in range(1, 9)]
-    fixed = build_assistant_prompt("Cells", "what is a lease?", "", ["Membrane"], budget=None)
+    fixed = build_assistant_prompt(_parts())
     budget = json_bytes(fixed) + 40
-    prompt = build_assistant_prompt(
-        "Cells",
-        "what is a lease?",
-        "",
-        ["Membrane"],
-        budget=budget,
-        check_concepts=long_names,
-    )
+    prompt = build_assistant_prompt(_parts(long_names), budget=budget)
     assert json_bytes(prompt) <= budget
     assert "Check concepts:" not in prompt
     assert "Related concepts: Membrane" in prompt
@@ -98,14 +100,53 @@ def test_check_concepts_are_dropped_from_the_end_to_fit_the_budget() -> None:
 
 def test_fit_reports_the_check_labels_it_kept_in_order() -> None:
     names = [(str(label), "Cell wall structure") for label in range(1, 9)]
-    fixed = build_assistant_prompt("Cells", "what is a lease?", "", ["Membrane"], budget=None)
+    fixed = build_assistant_prompt(_parts())
     budget = json_bytes(fixed) + 200
-    prompt, kept = fit_assistant_prompt(
-        "Cells", "what is a lease?", "", ["Membrane"], budget=budget, check_concepts=names
-    )
+    prompt, kept = fit_assistant_prompt(_parts(names), budget=budget)
     assert 0 < kept < len(names)
     listed = [label for label, _ in names if f"{label}: Cell wall structure" in prompt]
     assert listed == [str(label) for label in range(1, kept + 1)]
+
+
+# Each part of the budget order, named by a token that is in the prompt until the part is dropped
+# or cut away. The oldest turn goes first, then the paragraph and the selection, then the last
+# mistake, point, page name and check concept.
+BUDGET_ORDER = (
+    "OldTurnOne",
+    "NewTurnTwo",
+    "ParagraphWords",
+    "SelectedWords",
+    "MistakeTwo",
+    "PointTwoQ",
+    "NameTwo",
+    "CheckTwo",
+)
+
+
+def test_budget_drops_the_parts_one_byte_at_a_time_in_the_documented_order() -> None:
+    parts = AssistantParts(
+        page_title="Cells",
+        question="what is a lease?",
+        selection="SelectedWords are cut to fit the budget",
+        anchors=["Membrane"],
+        earlier_turns=[("learner", "OldTurnOne is asked first"), ("kata", "NewTurnTwo")],
+        page_concepts=["NameOne", "NameTwo"],
+        points=[("PointOneQ", "PointOneA"), ("PointTwoQ", "PointTwoA")],
+        mistakes=[("MistakeOne", "asked a", "wrong a"), ("MistakeTwo", "asked b", "wrong b")],
+        paragraph="ParagraphWords are cut after the selection",
+        check_concepts=[("1", "CheckOne"), ("2", "CheckTwo")],
+    )
+    full = json_bytes(build_assistant_prompt(parts))
+    # The budget at which each token first leaves the prompt, scanning down one byte at a time.
+    vanished: dict[str, int] = {}
+    for budget in range(full, -1, -1):
+        prompt = build_assistant_prompt(parts, budget=budget)
+        for token in BUDGET_ORDER:
+            if token not in prompt:
+                vanished.setdefault(token, budget)
+    assert set(vanished) == set(BUDGET_ORDER)
+    budgets = [vanished[token] for token in BUDGET_ORDER]
+    assert all(earlier > later for earlier, later in zip(budgets, budgets[1:]))
 
 
 def test_page_versus_general_knowledge_instruction_sits_next_to_the_reply_format() -> None:

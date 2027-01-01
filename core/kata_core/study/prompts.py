@@ -6,7 +6,8 @@ may start with, and how many `|` fields each kind carries. Replies are lines, ne
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
 
 from kata_core.study.asks import (
     ASSISTANT,
@@ -126,9 +127,8 @@ def _assemble_assistant_prompt(
     paragraph: str | None,
     turn_lines: Sequence[str],
     question_line: str,
-    checks: Sequence[str],
 ) -> str:
-    """Join the assistant prompt parts; a None part is left out, and `checks` are the check lines."""
+    """Join the assistant prompt parts; a None part is left out. `page_lines` includes the checks."""
     lines = [
         "You are the tutor for the page below. Answer the learner question. Build on any known "
         "concepts and past mistakes listed in the data.",
@@ -147,7 +147,6 @@ def _assemble_assistant_prompt(
     if anchor_line is not None:
         lines.append(f"Related concepts: {anchor_line}")
     lines.extend(page_lines)
-    lines.extend(checks)
     if selected is not None:
         lines.append(f"Selected text: {selected}")
     if paragraph is not None:
@@ -180,166 +179,199 @@ def _page_lines(
     return [line for line in lines if line is not None]
 
 
-def build_assistant_prompt(
-    page_title: str,
-    question: str,
-    selection: str,
-    anchors: Sequence[str],
-    earlier_turns: Sequence[tuple[str, str]] = (),
-    budget: int | None = None,
-    *,
-    page_concepts: Sequence[str] = (),
-    page_concepts_more: int = 0,
-    mistakes: Sequence[tuple[str, str, str]] = (),
-    points: Sequence[tuple[str, str]] = (),
-    points_more: int = 0,
-    paragraph: str = "",
-    check_concepts: Sequence[tuple[str, str]] = (),
-) -> str:
-    """Ask a tutor for one REPLY line answering `question`, as the learner's question.
+@dataclass(frozen=True, slots=True)
+class AssistantParts:
+    """The inputs of the assistant prompt: the page, the learner question and the page context.
+
+    `earlier_turns` are (role, text) pairs, oldest first. `anchors` are related concept names the
+    learner already knows. `page_concepts` are page concept names; `page_concepts_more` and
+    `points_more` count the page items not named. `mistakes` are (concept, asked, wrong answer),
+    newest first. `points` are (question, answer) of the page, core first. `paragraph` is the text
+    around the selection on the page. `check_concepts` are (label, concept name) pairs the optional
+    CHECK line may name by label.
+    """
+
+    page_title: str
+    question: str
+    selection: str
+    anchors: Sequence[str]
+    earlier_turns: Sequence[tuple[str, str]] = ()
+    page_concepts: Sequence[str] = ()
+    page_concepts_more: int = 0
+    mistakes: Sequence[tuple[str, str, str]] = ()
+    points: Sequence[tuple[str, str]] = ()
+    points_more: int = 0
+    paragraph: str = ""
+    check_concepts: Sequence[tuple[str, str]] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class _PromptPieces:
+    """The prompt as cleaned strings; a fit step replaces some fields and `_render` joins them."""
+
+    title: str
+    anchor_line: str | None
+    question_line: str
+    selected: str | None
+    paragraph: str | None
+    turns: tuple[str, ...]
+    names: tuple[str, ...]
+    names_more: int
+    mistakes: tuple[str, ...]
+    points: tuple[str, ...]
+    points_more: int
+    checks: tuple[str, ...]
+
+
+def _pieces(parts: AssistantParts) -> _PromptPieces:
+    """Clean the parts of data markers and cap the selection and paragraph; a blank one is None."""
+    return _PromptPieces(
+        title=_without_markers(parts.page_title),
+        anchor_line=_without_markers("; ".join(parts.anchors)) if parts.anchors else None,
+        question_line=f"Learner question: {_without_markers(parts.question)}",
+        selected=(
+            _without_markers(parts.selection)[:SELECTION_CHAR_CAP]
+            if parts.selection.strip()
+            else None
+        ),
+        paragraph=(
+            _without_markers(parts.paragraph)[:SELECTION_CHAR_CAP]
+            if parts.paragraph.strip()
+            else None
+        ),
+        turns=tuple(
+            f"Earlier {role} turn: {_without_markers(text)[:SELECTION_CHAR_CAP]}"
+            for role, text in parts.earlier_turns
+        ),
+        names=tuple(_without_markers(name) for name in parts.page_concepts),
+        names_more=parts.page_concepts_more,
+        mistakes=tuple(
+            f"Past mistake on {_without_markers(concept)}: asked {_without_markers(asked)}; "
+            f"wrong answer {_without_markers(answer)}"
+            for concept, asked, answer in parts.mistakes
+        ),
+        points=tuple(
+            f"Page point: {_without_markers(point_question)} "
+            f"Answer: {_without_markers(point_answer)}"
+            for point_question, point_answer in parts.points
+        ),
+        points_more=parts.points_more,
+        checks=tuple(f"{label}: {_without_markers(name)}" for label, name in parts.check_concepts),
+    )
+
+
+def _render(pieces: _PromptPieces) -> str:
+    """The whole prompt text: the page part, then the check line, in the data block."""
+    page = _page_lines(
+        pieces.names, pieces.names_more, pieces.mistakes, pieces.points, pieces.points_more
+    )
+    check_line = _listed_line("Check concepts", pieces.checks, 0)
+    if check_line is not None:
+        page.append(check_line)
+    return _assemble_assistant_prompt(
+        pieces.title,
+        pieces.anchor_line,
+        page,
+        pieces.selected,
+        pieces.paragraph,
+        pieces.turns,
+        pieces.question_line,
+    )
+
+
+def _size(pieces: _PromptPieces) -> int:
+    return json_bytes(_render(pieces))
+
+
+# A fit step gives back the pieces after one shrink or cut; None when it has nothing to drop.
+_FitStep = Callable[[_PromptPieces, int], _PromptPieces | None]
+
+
+def _drop_oldest_turn(pieces: _PromptPieces, _budget: int) -> _PromptPieces | None:
+    return replace(pieces, turns=pieces.turns[1:]) if pieces.turns else None
+
+
+def _drop_last(field: str) -> _FitStep:
+    """A step that drops the last item of the tuple `field`."""
+
+    def drop(pieces: _PromptPieces, _budget: int) -> _PromptPieces | None:
+        items = getattr(pieces, field)
+        return replace(pieces, **{field: items[:-1]}) if items else None
+
+    return drop
+
+
+def _cut_paragraph(pieces: _PromptPieces, budget: int) -> _PromptPieces | None:
+    """Cut the paragraph to the room the rest of the prompt leaves; None when there is none."""
+    if pieces.paragraph is None:
+        return None
+    # Adding the quoted line costs its text bytes; the two quote bytes are counted once.
+    room = budget - _size(replace(pieces, paragraph="")) + 2
+    return replace(pieces, paragraph=cut_text(pieces.paragraph, room) or None)
+
+
+def _cut_selection(pieces: _PromptPieces, budget: int) -> _PromptPieces | None:
+    """Cut the selection to the room the rest of the prompt leaves; None when there is none."""
+    if pieces.selected is None:
+        return None
+    room = budget - _size(replace(pieces, selected="")) + 2
+    return replace(pieces, selected=cut_text(pieces.selected, room) or None)
+
+
+# The drop order with a budget: (repeat, step). A repeated step runs while the prompt is over the
+# budget; a cut runs once. The learner question is never in the list: it is never cut.
+_FIT_ORDER: tuple[tuple[bool, _FitStep], ...] = (
+    (True, _drop_oldest_turn),
+    (False, _cut_paragraph),
+    (False, _cut_selection),
+    (True, _drop_last("mistakes")),
+    (True, _drop_last("points")),
+    (True, _drop_last("names")),
+    (True, _drop_last("checks")),
+)
+
+
+def _fit(pieces: _PromptPieces, budget: int) -> _PromptPieces:
+    """Walk `_FIT_ORDER` until the prompt fits `budget`; a step with nothing left is skipped."""
+    for repeat, step in _FIT_ORDER:
+        while _size(pieces) > budget:
+            shrunk = step(pieces, budget)
+            if shrunk is None:
+                break
+            pieces = shrunk
+            if not repeat:
+                break
+    return pieces
+
+
+def build_assistant_prompt(parts: AssistantParts, budget: int | None = None) -> str:
+    """Ask a tutor for one REPLY line answering the learner question in `parts`.
 
     The prompt text only; `fit_assistant_prompt` takes the same arguments and also returns how
     many `check_concepts` the prompt kept.
     """
-    return fit_assistant_prompt(
-        page_title,
-        question,
-        selection,
-        anchors,
-        earlier_turns,
-        budget,
-        page_concepts=page_concepts,
-        page_concepts_more=page_concepts_more,
-        mistakes=mistakes,
-        points=points,
-        points_more=points_more,
-        paragraph=paragraph,
-        check_concepts=check_concepts,
-    )[0]
+    return fit_assistant_prompt(parts, budget)[0]
 
 
-def fit_assistant_prompt(
-    page_title: str,
-    question: str,
-    selection: str,
-    anchors: Sequence[str],
-    earlier_turns: Sequence[tuple[str, str]] = (),
-    budget: int | None = None,
-    *,
-    page_concepts: Sequence[str] = (),
-    page_concepts_more: int = 0,
-    mistakes: Sequence[tuple[str, str, str]] = (),
-    points: Sequence[tuple[str, str]] = (),
-    points_more: int = 0,
-    paragraph: str = "",
-    check_concepts: Sequence[tuple[str, str]] = (),
-) -> tuple[str, int]:
-    """Ask a tutor for one REPLY line answering `question`, as the learner's question.
+def fit_assistant_prompt(parts: AssistantParts, budget: int | None = None) -> tuple[str, int]:
+    """Ask a tutor for one REPLY line answering the learner question in `parts`.
 
-    Returns the prompt and the number of `check_concepts` kept: the first that many are listed,
-    the rest were dropped to fit the budget.
+    Returns the prompt and the number of `parts.check_concepts` kept: the first that many are
+    listed, the rest were dropped to fit the budget. Every item of `parts` is named in the prompt
+    as written in `AssistantParts`; nothing else of the page is quoted.
 
     The page title, the selection, the paragraph, the page part and each earlier turn sit between
     the data marker lines and are cut or dropped to fit `budget` (the title is not cut). A blank
-    selection or paragraph is left out, and so are `anchors` when empty: they are related concept
-    names the learner already knows. Each `earlier_turns` entry is (role, text), oldest first.
-    `paragraph` is the text around the selection on the page.
+    selection or paragraph is left out, and so are `anchors` when empty. The check concepts sit in
+    the data block as one line, after the page part.
 
-    The page part: `page_concepts` are page concept names, `page_concepts_more` and `points_more`
-    are counts of the page items not named. `mistakes` are (concept, asked, wrong answer), newest
-    first. `points` are (question, answer) of the page, core first. Every item is named in the
-    prompt as written here; nothing else of the page is quoted.
-
-    `check_concepts` are (label, concept name) pairs the optional CHECK line may name by label. They
-    sit in the data block as one line; with `budget` the last ones are dropped like the page names.
-
-    With `budget` (json bytes, see `json_bytes`) the prompt fits it. Dropping goes in this order:
-    the oldest earlier turns, then the paragraph is cut with `cut_text` (and dropped when nothing
-    is left), then the selection is cut, then the last mistakes, then the last page points, then
-    the last page concept names, then the last check concepts. The learner question is never cut.
-    With no `budget` nothing is dropped or cut.
+    With `budget` (json bytes, see `json_bytes`) the prompt fits it. Dropping goes in the order of
+    `_FIT_ORDER`: the oldest earlier turns, then the paragraph is cut with `cut_text` (and dropped
+    when nothing is left), then the selection is cut, then the last mistakes, then the last page
+    points, then the last page concept names, then the last check concepts. The learner question
+    is never cut. With no `budget` nothing is dropped or cut.
     """
-    title = _without_markers(page_title)
-    anchor_line = _without_markers("; ".join(anchors)) if anchors else None
-    selected = _without_markers(selection)[:SELECTION_CHAR_CAP] if selection.strip() else None
-    quoted = _without_markers(paragraph)[:SELECTION_CHAR_CAP] if paragraph.strip() else None
-    turn_lines = [
-        f"Earlier {role} turn: {_without_markers(text)[:SELECTION_CHAR_CAP]}"
-        for role, text in earlier_turns
-    ]
-    question_line = f"Learner question: {_without_markers(question)}"
-    names = [_without_markers(name) for name in page_concepts]
-    mistake_lines = [
-        f"Past mistake on {_without_markers(concept)}: asked {_without_markers(asked)}; "
-        f"wrong answer {_without_markers(answer)}"
-        for concept, asked, answer in mistakes
-    ]
-    point_lines = [
-        f"Page point: {_without_markers(point_question)} Answer: {_without_markers(point_answer)}"
-        for point_question, point_answer in points
-    ]
-    checks = [f"{label}: {_without_markers(name)}" for label, name in check_concepts]
-
-    def render(
-        selected_part: str | None,
-        paragraph_part: str | None,
-        turns: Sequence[str],
-        mistakes_part: Sequence[str],
-        points_part: Sequence[str],
-        names_part: Sequence[str],
-        checks_part: Sequence[str],
-    ) -> str:
-        page = _page_lines(names_part, page_concepts_more, mistakes_part, points_part, points_more)
-        check_line = _listed_line("Check concepts", checks_part, 0)
-        return _assemble_assistant_prompt(
-            title,
-            anchor_line,
-            page,
-            selected_part,
-            paragraph_part,
-            turns,
-            question_line,
-            [] if check_line is None else [check_line],
-        )
-
-    if budget is None:
-        prompt = render(selected, quoted, turn_lines, mistake_lines, point_lines, names, checks)
-        return prompt, len(checks)
-
-    turns, kept_mistakes, kept_points = turn_lines, mistake_lines, point_lines
-    kept_names, kept_checks = names, checks
-
-    def size(selected_part: str | None, paragraph_part: str | None) -> int:
-        return json_bytes(
-            render(
-                selected_part,
-                paragraph_part,
-                turns,
-                kept_mistakes,
-                kept_points,
-                kept_names,
-                kept_checks,
-            )
-        )
-
-    def room_after(selected_part: str | None, paragraph_part: str | None) -> int:
-        """Bytes left for the quoted line being cut; the part passed as "" keeps its label line."""
-        # Adding the quoted line costs its text bytes; the two quote bytes are counted once.
-        return budget - size(selected_part, paragraph_part) + 2
-
-    while turns and size(selected, quoted) > budget:
-        turns = turns[1:]
-    if quoted is not None and size(selected, quoted) > budget:
-        quoted = cut_text(quoted, room_after(selected, "")) or None
-    if selected is not None and size(selected, quoted) > budget:
-        selected = cut_text(selected, room_after("", quoted)) or None
-    while kept_mistakes and size(selected, quoted) > budget:
-        kept_mistakes = kept_mistakes[:-1]
-    while kept_points and size(selected, quoted) > budget:
-        kept_points = kept_points[:-1]
-    while kept_names and size(selected, quoted) > budget:
-        kept_names = kept_names[:-1]
-    while kept_checks and size(selected, quoted) > budget:
-        kept_checks = kept_checks[:-1]
-    prompt = render(selected, quoted, turns, kept_mistakes, kept_points, kept_names, kept_checks)
-    return prompt, len(kept_checks)
+    pieces = _pieces(parts)
+    if budget is not None:
+        pieces = _fit(pieces, budget)
+    return _render(pieces), len(pieces.checks)
