@@ -20,13 +20,12 @@ from urllib.parse import urlsplit, urlunsplit
 import psycopg
 
 from kata_core.graph.reads import page_view
-from kata_core.quiz.allowlist import url_host
 from kata_core.quiz.scope import source_key
 from kata_core.storage.quiz import (
+    list_page_keys,
     list_page_rows,
     put_questions,
     put_source,
-    trusted_hosts,
 )
 from kata_core.study.reports import reported_point_ids
 
@@ -34,6 +33,7 @@ PAGE_LICENCE = "Your page"
 PAGE_TIER = 1
 MIN_DISTINCT_ANSWERS = 3
 DISTRACTORS = 3
+WEB_PREFIXES = ("http://", "https://")
 
 
 def page_key_of(url: str) -> str:
@@ -94,38 +94,61 @@ def build_page_questions(points: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return questions
 
 
-def store_page_questions(conn: psycopg.Connection[Any], user_id: int, page_url: str) -> None:
-    """Build and store the page questions of `page_url` for `user_id`; nothing is stored below the minimum."""
+def store_page_questions(conn: psycopg.Connection[Any], user_id: int, page_url: str) -> int:
+    """Build and store the page questions of `page_url` for `user_id`; return how many were built.
+
+    Nothing is stored below the minimum, and 0 is returned.
+    """
     points = page_points(conn, user_id, page_url)
     questions = build_page_questions(points)
     if not questions:
-        return
+        return 0
     source_id = put_source(
         conn, page_key_of(page_url), PAGE_TIER, PAGE_LICENCE, None, page_text_sha256(points)
     )
     put_questions(conn, source_id, questions, user_id)
+    return len(questions)
+
+
+def store_scanned_page_questions(
+    conn: psycopg.Connection[Any], user_id: int, size: int, source_keys: frozenset[str] | None
+) -> None:
+    """Build the page questions of the caller's scanned pages until `size` questions are built.
+
+    Pages are tried newest scan first. With `source_keys`, only pages whose `source_key` is in it
+    are built; a page key that `source_key` rejects is skipped.
+    """
+    # shortcut: every call re-reads the points of each page it builds; keep a build index when pages grow.
+    built = 0
+    for page_key in list_page_keys(conn, user_id):
+        if built >= size:
+            break
+        try:
+            key = source_key(page_key)
+        except ValueError:
+            continue
+        if not page_key.startswith(WEB_PREFIXES) or (
+            source_keys is not None and key not in source_keys
+        ):
+            continue
+        built += store_page_questions(conn, user_id, page_key)
 
 
 def serve_page_rows(
     conn: psycopg.Connection[Any],
     user_id: int,
     source_keys: frozenset[str] | None,
-    page_scoped: bool,
 ) -> list[dict[str, Any]]:
     """Return the fresh stored page questions `user_id` may be served, in point order.
 
-    A row is fresh only when its hash equals the current hash of its page. With `page_scoped` the
-    page's host need not be trusted; otherwise the host of its page must be a trusted row of the caller.
-    When `source_keys` is given, only pages whose `source_key` is in it are served.
+    A row is fresh only when its hash equals the current hash of its page. The page's host need not
+    be trusted. When `source_keys` is given, only pages whose `source_key` is in it are served.
     """
-    trusted = trusted_hosts(conn, user_id)
     current: dict[str, str] = {}
     served: list[dict[str, Any]] = []
     for row in list_page_rows(conn, user_id):
         url = row["source_url"]
         if source_keys is not None and source_key(url) not in source_keys:
-            continue
-        if not page_scoped and url_host(url) not in trusted:
             continue
         if url not in current:
             current[url] = page_text_sha256(page_points(conn, user_id, url))

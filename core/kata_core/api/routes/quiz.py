@@ -31,7 +31,11 @@ from kata_core.storage.concepts import (
     concept_label,
     concept_visible,
 )
-from kata_core.quiz.page_quiz import serve_page_rows, store_page_questions
+from kata_core.quiz.page_quiz import (
+    serve_page_rows,
+    store_page_questions,
+    store_scanned_page_questions,
+)
 from kata_core.storage.quiz import (
     MINI_QUIZ_MAX,
     get_question,
@@ -210,9 +214,11 @@ def get_mini_quiz(
     """Up to `mini_quiz_size` questions (at most 5) the caller owns, from the caller's trusted sources.
 
     With `page_url`, the page's own questions come first, built from its points with no model call
-    (at least 3 distinct answers), then the cached questions of that page; with `track_id`, the cached
-    and page questions of the track's page sources; both at once is 422. Page questions are served
-    only while they match the page's current points. No answer index, with the source link, tier and licence.
+    (at least 3 distinct answers), then the cached questions of that page. With `track_id` or with
+    neither, the page questions of the caller's scanned pages come first (only the track's pages with
+    `track_id`), of any host, built before serving; the cached questions follow and keep the trusted-host
+    rule. Both `page_url` and `track_id` at once is 422. Page questions are served only while they match
+    the page's current points. No answer index, with the source link, tier and licence.
     """
     if page_url is not None and track_id is not None:
         raise HTTPException(status_code=422, detail="give page_url or track_id, not both")
@@ -231,7 +237,10 @@ def get_mini_quiz(
         if keys is None:
             raise HTTPException(status_code=404, detail="track not found")
         scope = frozenset(keys)
-    page_rows = serve_page_rows(conn, ctx.user_id, scope, page_scoped=page_url is not None)
+        store_scanned_page_questions(conn, ctx.user_id, size, scope)
+    else:
+        store_scanned_page_questions(conn, ctx.user_id, size, None)
+    page_rows = serve_page_rows(conn, ctx.user_id, scope)
     page_rows = page_rows[:size]
     cached = list_mini_questions(conn, ctx.user_id, size - len(page_rows), scope)
     return [QuestionOut(**row) for row in page_rows + cached]

@@ -342,17 +342,17 @@ def test_track_serves_fresh_page_rows_of_trusted_host(
     assert all(item["tier"] == 1 and item["licence"] == LICENCE for item in served)
 
 
-def test_track_never_serves_page_rows_of_untrusted_host(
-    client: TestClient, db: ScratchDatabase
-) -> None:
+def test_track_serves_page_rows_of_untrusted_host(client: TestClient, db: ScratchDatabase) -> None:
     uid, headers = bearer_and_user(db, "ana")
     _scan(db, uid, ANSWERS)
     assert _ids(_mini(client, headers, page_url=PAGE))
     track_id = _track_with_page(db, uid)
-    assert _ids(_mini(client, headers, track_id=track_id)) == []
+    served = _ids(_mini(client, headers, track_id=track_id))
+    assert len(served) == len(ANSWERS)
+    assert all(_row(db, i)[0] is not None for i in served)
 
 
-# C9: unscoped, a fresh page row is served only when its page host is trusted.
+# C9: unscoped, a fresh page row is served from its page, with no trusted host needed.
 def test_unscoped_serves_fresh_page_row_of_trusted_host(
     client: TestClient, db: ScratchDatabase
 ) -> None:
@@ -363,12 +363,76 @@ def test_unscoped_serves_fresh_page_row_of_trusted_host(
     assert set(built) <= set(_ids(_mini(client, headers)))
 
 
-def test_unscoped_never_serves_page_row_of_untrusted_host(
+def test_unscoped_serves_page_row_of_untrusted_host(
     client: TestClient, db: ScratchDatabase
 ) -> None:
     uid, headers = bearer_and_user(db, "ana")
     _scan(db, uid, ANSWERS)
     assert _ids(_mini(client, headers, page_url=PAGE))
+    served = _ids(_mini(client, headers))
+    assert len(served) == len(ANSWERS)
+    assert all(_row(db, i)[0] is not None for i in served)
+
+
+# C1: track and unscoped quizzes build the page questions of a fresh scan, with no page quiz first.
+def test_track_quiz_on_fresh_scan_serves_page_questions(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    uid, headers = bearer_and_user(db, "ana")
+    _scan(db, uid, ANSWERS)
+    track_id = _track_with_page(db, uid)
+    served = _ids(_mini(client, headers, track_id=track_id))
+    assert len(served) == len(ANSWERS)
+    assert all(_row(db, i)[0] is not None for i in served)
+
+
+def test_unscoped_quiz_on_fresh_scan_serves_page_questions(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    uid, headers = bearer_and_user(db, "ana")
+    _scan(db, uid, ANSWERS)
+    served = _ids(_mini(client, headers))
+    assert len(served) == len(ANSWERS)
+    assert all(_row(db, i)[0] is not None for i in served)
+
+
+def test_track_quiz_does_not_serve_page_scanned_by_another_user(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    uid, headers = bearer_and_user(db, "ana")
+    bob, _ = bearer_and_user(db, "bob")
+    _scan(db, bob, ANSWERS)
+    track_id = _track_with_page(db, uid)
+    assert _ids(_mini(client, headers, track_id=track_id)) == []
+
+
+def test_track_quiz_leaves_out_page_outside_the_track(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    uid, headers = bearer_and_user(db, "ana")
+    other = "https://other.example.org/guide/yaml"
+    _scan(db, uid, ANSWERS)
+    for i, answer in enumerate(ANSWERS):
+        _point(db, uid, f"o{i}", answer, page_url=other)
+    # The other page's rows are stored first, so only the track filter keeps them out.
+    assert len(_ids(_mini(client, headers, page_url=other))) == len(ANSWERS)
+    track_id = _track_with_page(db, uid)
+    served = _ids(_mini(client, headers, track_id=track_id))
+    assert len(served) == len(ANSWERS)
+    assert all(_row(db, i)[6] == PAGE for i in served)
+
+
+# C2: a cached question of an untrusted host is still not served to track or unscoped quizzes.
+def test_cached_question_of_untrusted_host_not_served_to_track_or_unscoped(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    uid, headers = bearer_and_user(db, "ana")
+    # The trusted row "example.org" is a substring of the cached URL's host, so only the host
+    # check (url_host equal to the trusted host) keeps the question out.
+    _trust_host(db, uid, "example.org")
+    _cached(db, uid, "Cached?", url="https://ordinary.example.org/guide")
+    track_id = _track_with_page(db, uid)
+    assert _ids(_mini(client, headers, track_id=track_id)) == []
     assert _ids(_mini(client, headers)) == []
 
 

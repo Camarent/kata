@@ -206,13 +206,13 @@ def list_page_rows(conn: psycopg.Connection[Any], user_id: int) -> list[dict[str
     ]
 
 
-def trusted_hosts(conn: psycopg.Connection[Any], user_id: int) -> set[str]:
-    """Return the hosts of `user_id`'s trusted source rows."""
+def list_page_keys(conn: psycopg.Connection[Any], user_id: int) -> list[str]:
+    """Return the page keys of `user_id`'s scanned pages, newest scan first."""
     rows = conn.execute(
-        "SELECT host FROM quiz_allowed_source WHERE user_id = %s AND status = %s",
-        (user_id, TRUSTED),
+        "SELECT page_key FROM kg_sources WHERE user_id = %s ORDER BY id DESC",
+        (user_id,),
     ).fetchall()
-    return {str(row[0]) for row in rows}
+    return [str(row[0]) for row in rows]
 
 
 def point_concept_id(conn: psycopg.Connection[Any], point_id: int) -> int | None:
