@@ -9,6 +9,11 @@ ROOT = Path(__file__).resolve().parents[2]
 README = ROOT / "README.md"
 CONFIG_DOC = ROOT / "docs" / "configuration.md"
 DECISIONS = ROOT / "docs" / "decisions.md"
+EXTENSION_DOC = ROOT / "docs" / "modules" / "extension.md"
+CORE_DOC = ROOT / "docs" / "modules" / "core.md"
+ROADMAP = ROOT / "docs" / "roadmap.md"
+TRACK_GOALS_ROUTES = ROOT / "core" / "kata_core" / "api" / "routes" / "track_goals.py"
+SCHEDULING_HEADING = "## Scheduling and reminders: the roadmap replaces ruling 48"
 
 # Names of people and hardware that must not appear in the docs.
 FORBIDDEN = (
@@ -141,6 +146,49 @@ def test_decisions_record_exam_mode_decisions():
     lines = DECISIONS.read_text(encoding="utf-8").splitlines()
     for heading in EXAM_MODE_HEADINGS:
         assert heading in lines, f"docs/decisions.md lacks {heading!r}"
+
+
+def _scheduling_section() -> str:
+    text = DECISIONS.read_text(encoding="utf-8")
+    assert SCHEDULING_HEADING in text.splitlines(), "docs/decisions.md lacks the ruling 48 section"
+    return text.split(SCHEDULING_HEADING, 1)[1].split("\n## ", 1)[0]
+
+
+def test_decisions_link_old_scheduling_notes_to_the_replacement():
+    text = DECISIONS.read_text(encoding="utf-8")
+    link = '"Scheduling and reminders: the roadmap replaces ruling 48"'
+    assert text.count(link) >= 2, "the superseded notes must link to the ruling 48 replacement"
+
+
+def test_decisions_ruling_48_section_states_quieting_permission_and_schema():
+    section = _scheduling_section()
+    assert "ignored" in section
+    assert "optional" in section
+    assert "No schema changed" in section
+
+
+def test_extension_doc_describes_goal_reminder_and_first_run():
+    text = EXTENSION_DOC.read_text(encoding="utf-8")
+    assert "## Goals, daily guidance and reminders" in text
+    assert "PATCH /v1/tracks/{track_id}/goals/{goal_id}" in text
+    assert "fireReminder" in text
+    assert "weeklyPaceMessage" in text
+    assert "isFirstRunFinished" in text
+    assert "so the owner adds it by hand" not in text
+
+
+def test_core_doc_names_goal_date_route_and_next_step():
+    text = CORE_DOC.read_text(encoding="utf-8")
+    assert "PATCH /v1/tracks/{id}/goals/{goal_id}" in text
+    assert "`next_step`" in text
+    assert "@router.patch(" in TRACK_GOALS_ROUTES.read_text(encoding="utf-8")
+
+
+def test_roadmap_marks_scheduling_and_reminders_done():
+    text = ROADMAP.read_text(encoding="utf-8")
+    assert "## Scheduling and reminders (owner decision 8)" in text
+    assert "Done:" in text
+    assert "Open: none" in text
 
 
 def test_no_personal_or_provider_names_in_docs():

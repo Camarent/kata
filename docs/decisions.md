@@ -121,11 +121,20 @@ only. Study text never enters a graph row.
 ## Superseded owner decisions for point review (L25)
 
 The owner decisions "no due, kata does no scheduling" (the UI redesign notes, decisions 39 and 48) are superseded
-for point review by roadmap step 5, recorded on 2026-12-17. Course rungs still follow the dojo ladder. Decisions 19
+for point review by roadmap step 5, recorded on 2026-12-17. For scheduling and reminders, ruling 48 is replaced too: see "Scheduling and reminders: the roadmap replaces ruling 48" below. Course rungs still follow the dojo ladder. Decisions 19
 and 36, "never lowered", stay in force for exams. For study answers the owner decided that a wrong verdict on any
 study answer or choice question lowers Known to Learning, also on a detail point; this replaces the never lowered
 rule of decisions 19 and 36 for these answers. A partial verdict and a calibration No lower nothing. Each lowering
 writes a history row.
+
+## Scheduling and reminders: the roadmap replaces ruling 48
+
+Owner decision 8: the roadmap replaces ruling 48, which said kata does no scheduling. The roadmap is in [docs/roadmap.md](roadmap.md), section "Scheduling and reminders". Older notes that say "no due, kata does no scheduling" (decisions 39 and 48, the ladder section, and the section above) are superseded for goals and reminders by this one.
+
+- A reminder is one per local day, at the time the person sets (`HH:MM`, off by default). It is a browser notification from the side panel's extension; the core gets no reminder route.
+- Quieter when ignored: a reminder with no action after it counts as ignored. After 1 ignored the next reminder comes the next day; from 2 ignored, 2 days later; from 4 ignored, 7 days later. An action (starting the daily session, or clicking the notification) resets the count.
+- The notifications permission is optional (`optional_permissions`). It is asked only when the person turns reminders on in Settings, and only where the browser allows it. The required host permissions do not change.
+- No schema changed: the reminder settings and state live in extension local storage. The goal date is the existing goal `deadline` column, and the daily `next_step` is computed on read.
 
 ## Study goals and daily plan: a goal is a list of concepts (L18)
 
@@ -810,7 +819,7 @@ Fetch and HTML run with no container: a separate low-privilege process, no secre
 
 ## Ladder belongs to dojo
 
-The review ladder belongs to dojo. Kata has no due concept and does no scheduling. At course generation a concept's mark picks its starting rung: new gives the first rung, known is left out, learning gives the default rung, which the owner can choose per course. Verified in dojo-kit (see the dojo-kit facts entry below): the starting rung is a dojo stage number, not "3 to 7 days".
+The review ladder belongs to dojo. Kata has no due concept and does no scheduling for the ladder; ruling 48 ("does no scheduling") is replaced for goals and reminders, see "Scheduling and reminders: the roadmap replaces ruling 48". At course generation a concept's mark picks its starting rung: new gives the first rung, known is left out, learning gives the default rung, which the owner can choose per course. Verified in dojo-kit (see the dojo-kit facts entry below): the starting rung is a dojo stage number, not "3 to 7 days".
 
 ## Starting rung for learning concepts
 
