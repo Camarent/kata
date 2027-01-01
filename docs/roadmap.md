@@ -19,7 +19,7 @@ Owner decision 8: the roadmap replaces ruling 48 (kata does no scheduling). The 
 
 - Goal date: a track goal has a date, set or cleared from the Goals tab (`PATCH /v1/tracks/{id}/goals/{goal_id}`).
 - Daily next step: the daily session names the next thing to read when the day is empty.
-- Weekly check: the pace of each dated goal is checked against its date; a dismissed pace message stays away for 7 days.
+- Weekly check: one goal per check, behind goals first, then the earliest date; a dismissed pace message stays away for 7 days.
 - Reminder: one reminder a day at the time the person sets, quieter after reminders are ignored; the notifications permission is optional and asked when reminders are turned on.
 - First run: goal, model and first page steps, with Skip.
 

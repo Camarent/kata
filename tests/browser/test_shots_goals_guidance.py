@@ -157,7 +157,7 @@ def test_goals_list_dated_goal_shot(browser_name: str, color_scheme: str, driver
     with signed_in_panel(driver, browser_name, color_scheme, dict(GOAL_ROUTES)) as (
         _,
         wait,
-        _received,
+        _,
     ):
         set_viewport(driver, WIDTH, HEIGHT)
         driver.get(panel_url(browser_name))
@@ -177,7 +177,7 @@ def test_track_detail_goal_date_shot(browser_name: str, color_scheme: str, drive
     with signed_in_panel(driver, browser_name, color_scheme, dict(GOAL_ROUTES)) as (
         _,
         wait,
-        _received,
+        _,
     ):
         set_viewport(driver, WIDTH, HEIGHT)
         driver.get(panel_url(browser_name))
@@ -195,7 +195,7 @@ def test_track_detail_goal_date_shot(browser_name: str, color_scheme: str, drive
 @pytest.mark.parametrize("color_scheme", PLAN.schemes, indirect=True)
 def test_today_next_step_shot(browser_name: str, color_scheme: str, driver: Any) -> None:
     routes = {**GOAL_ROUTES, "/v1/study/daily": NEXT_STEP_DAILY}
-    with signed_in_panel(driver, browser_name, color_scheme, routes) as (_, wait, _received):
+    with signed_in_panel(driver, browser_name, color_scheme, routes) as (_, wait, _):
         set_viewport(driver, WIDTH, HEIGHT)
         driver.get(panel_url(browser_name))
         _wait_present(wait, "nav.tabs")
@@ -214,7 +214,7 @@ def test_today_pace_card_shot(browser_name: str, color_scheme: str, driver: Any)
     with signed_in_panel(driver, browser_name, color_scheme, dict(GOAL_ROUTES)) as (
         _,
         wait,
-        _received,
+        _,
     ):
         set_viewport(driver, WIDTH, HEIGHT)
         driver.get(panel_url(browser_name))
@@ -234,7 +234,7 @@ def test_today_first_run_card_shot(browser_name: str, color_scheme: str, driver:
     with signed_in_panel(driver, browser_name, color_scheme, dict(GOAL_ROUTES)) as (
         _,
         wait,
-        _received,
+        _,
     ):
         _seed(driver, "firstRun", FIRST_RUN_RECORD)
         set_viewport(driver, WIDTH, HEIGHT)
@@ -279,7 +279,7 @@ def test_settings_reminder_shot(browser_name: str, color_scheme: str, driver: An
     with signed_in_panel(driver, browser_name, color_scheme, dict(GOAL_ROUTES)) as (
         _,
         wait,
-        _received,
+        _,
     ):
         set_viewport(driver, WIDTH, HEIGHT)
         driver.get(panel_url(browser_name))
@@ -318,7 +318,7 @@ def test_goal_date_saved_then_today_shows_next_step(
             f" field.value = '{NEW_GOAL_DATE}';"
             f" document.querySelector('{GOAL_DATE_SELECTOR} .save-goal-date').click();"
         )
-        wait.until(lambda d: f"PATCH {patch_path}" in received)
+        wait.until(lambda _: f"PATCH {patch_path}" in received)
         # The goal save does not re-read the daily guidance: the panel shows the step on its next start.
         driver.get(panel_url(browser_name))
         _wait_present(wait, "nav.tabs")

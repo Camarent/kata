@@ -1,9 +1,8 @@
 """Browser proof of the Settings home sections: named headings, their controls, and no exam control.
 
 The settings home is one button per page, then a Reminder section and an About section, each with a
-short line. The Settings tab holds no
-exam mode control. Runs once per browser (browser_name param, see conftest.py). A missing browser,
-driver or selenium skips that case; nothing here reaches beyond 127.0.0.1.
+short line. The Settings tab holds no exam mode control. Runs once per browser (browser_name param, see
+conftest.py). A missing browser, driver or selenium skips that case; nothing here reaches beyond 127.0.0.1.
 """
 
 from __future__ import annotations

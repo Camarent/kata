@@ -562,6 +562,21 @@ describe("goal date", () => {
     expect(screen.querySelector(".goal-date .error")?.textContent).toBe("Could not save the goal date. Try again.");
     expect(screen.querySelector<HTMLInputElement>(".goal-date input[type=date]")?.value).toBe("2027-05-05");
   });
+
+  it("an emptied date on a track without a goal clears an earlier refused save's error line", () => {
+    const sent: PanelMessage[] = [];
+    const state = {
+      trackScreen: { kind: "detail", trackId: 1 },
+      trackViews: { 1: trackDetailView(track) },
+      goalDateFailed: { trackId: 1, deadline: "2027-05-05" },
+    } as unknown as PanelState;
+    const draw = vi.fn();
+    const handlers = trackHandlers({ state, send: recordingSend(sent), draw, openCourseGenerate: vi.fn() });
+    handlers.trackDetail.onSaveGoalDate("");
+    expect(state.goalDateFailed).toBeUndefined();
+    expect(draw).toHaveBeenCalled();
+    expect(sent).toEqual([]);
+  });
 });
 
 describe("goal pace", () => {

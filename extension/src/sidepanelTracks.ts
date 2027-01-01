@@ -256,7 +256,12 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
         });
       } else {
         const name = state.trackViews?.[trackId]?.name;
-        if (deadline === "" || name === undefined) return;
+        if (deadline === "" || name === undefined) {
+          // Nothing is sent here, so drop an earlier refused save's error line before the return.
+          state.goalDateFailed = undefined;
+          draw();
+          return;
+        }
         await send<Goal>({
           type: "panel:createGoal",
           trackId,

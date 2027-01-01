@@ -163,7 +163,7 @@ def test_decisions_link_old_scheduling_notes_to_the_replacement():
 def test_decisions_ruling_48_section_states_quieting_permission_and_schema():
     section = _scheduling_section()
     assert "ignored" in section
-    assert "optional" in section
+    assert "The notifications permission is optional" in section
     assert "No schema changed" in section
 
 
