@@ -1313,3 +1313,435 @@ describe("CardAssistant", () => {
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 });
+
+/** Paragraph of the selection: read at send time, sent with typed text only. */
+describe("CardAssistant selection paragraph", () => {
+  it("posts the paragraph with a typed free-text turn", async () => {
+    const { api, post } = fakeApi();
+    const root = mountPreactRoot(CardAssistant, {
+      api,
+      context: () => ({ ...PAGE, paragraph: "Cache paragraph." }),
+      onBack: NOOP,
+    });
+    typeFreeText(root, "why?");
+    await flush();
+    clickButton(root, "Send");
+    await flush();
+    expect(post).toHaveBeenCalledWith(
+      CONVERSATION.id,
+      expect.objectContaining({ text: "why?", paragraph: "Cache paragraph." }),
+    );
+  });
+
+  it("posts no paragraph with a button turn", async () => {
+    const { api, post } = fakeApi();
+    const root = mountPreactRoot(CardAssistant, {
+      api,
+      context: () => ({ ...PAGE, paragraph: "Cache paragraph." }),
+      onBack: NOOP,
+    });
+    clickButton(root, "Report wrong");
+    await flush();
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post.mock.calls[0]?.[1]).not.toHaveProperty("paragraph");
+  });
+
+  it("reads the page only at send time, and sends the paragraph of that time", async () => {
+    const { api, post } = fakeApi();
+    let paragraph = "first paragraph.";
+    const context = vi.fn(() => ({ ...PAGE, paragraph }));
+    const root = mountPreactRoot(CardAssistant, { api, context, onBack: NOOP });
+    expect(context).not.toHaveBeenCalled();
+    paragraph = "second paragraph.";
+    typeFreeText(root, "why?");
+    await flush();
+    clickButton(root, "Send");
+    await flush();
+    expect(context).toHaveBeenCalledTimes(1);
+    expect(post.mock.calls[0]?.[1]).toHaveProperty("paragraph", "second paragraph.");
+  });
+});
+
+describe("card host page selection", () => {
+  it("sends the selection and its paragraph that the person had before moving into the card", async () => {
+    document.body.innerHTML = '<p id="para">Cache <span id="word">paragraph</span> with words.</p>';
+    const { api, post } = fakeApi();
+    const runtime: CardRuntime = {
+      sendMessage: vi.fn(() => Promise.resolve({ ok: true, data: null })),
+    };
+    const cards = mountCardHost(document, runtime, { assistant: api });
+    try {
+      const word = document.getElementById("word")?.firstChild;
+      if (word === undefined || word === null) throw new Error("no word");
+      const range = document.createRange();
+      range.setStart(word, 0);
+      range.setEnd(word, "paragraph".length);
+      document.getSelection()?.removeAllRanges();
+      document.getSelection()?.addRange(range);
+      document.dispatchEvent(new Event("selectionchange"));
+      cards.open();
+      clickButton(cards.shadow, "Ask kata");
+      const field = cards.shadow.querySelector<HTMLInputElement>(".assistant-free-text input");
+      if (!field) throw new Error("no free text box");
+      // Focusing the card collapses the page selection, as a real browser does.
+      field.focus();
+      document.getSelection()?.removeAllRanges();
+      document.dispatchEvent(new Event("selectionchange"));
+      field.value = "why?";
+      field.dispatchEvent(new Event("input"));
+      await flush();
+      expect(post).not.toHaveBeenCalled();
+      clickButton(cards.shadow, "Send");
+      await flush();
+      expect(post).toHaveBeenCalledWith(
+        CONVERSATION.id,
+        expect.objectContaining({
+          text: "why?",
+          selection: "paragraph",
+          paragraph: "Cache paragraph with words.",
+        }),
+      );
+    } finally {
+      cards.dispose();
+      document.getSelection()?.removeAllRanges();
+      document.body.innerHTML = "";
+    }
+  });
+
+  it("sends neither the selection nor its paragraph once the page itself dropped the selection", async () => {
+    document.body.innerHTML = '<p id="para">Cache paragraph with words.</p>';
+    const { api, post } = fakeApi();
+    const runtime: CardRuntime = {
+      sendMessage: vi.fn(() => Promise.resolve({ ok: true, data: null })),
+    };
+    const cards = mountCardHost(document, runtime, { assistant: api });
+    try {
+      const para = document.getElementById("para")?.firstChild;
+      if (para === undefined || para === null) throw new Error("no paragraph");
+      const range = document.createRange();
+      range.setStart(para, 0);
+      range.setEnd(para, 5);
+      document.getSelection()?.removeAllRanges();
+      document.getSelection()?.addRange(range);
+      document.dispatchEvent(new Event("selectionchange"));
+      // An action on the page drops the selection; the focus stays on the page.
+      document.getSelection()?.removeAllRanges();
+      document.dispatchEvent(new Event("selectionchange"));
+      cards.open();
+      clickButton(cards.shadow, "Ask kata");
+      const field = cards.shadow.querySelector<HTMLInputElement>(".assistant-free-text input");
+      if (!field) throw new Error("no free text box");
+      field.value = "why?";
+      field.dispatchEvent(new Event("input"));
+      await flush();
+      clickButton(cards.shadow, "Send");
+      await flush();
+      expect(post).toHaveBeenCalledWith(
+        CONVERSATION.id,
+        expect.objectContaining({ text: "why?", selection: "", paragraph: "" }),
+      );
+    } finally {
+      cards.dispose();
+      document.getSelection()?.removeAllRanges();
+      document.body.innerHTML = "";
+    }
+  });
+});
+
+describe("CardAssistant superseded check", () => {
+  /** Answers a check, sends a newer question, and runs both polls to their limit with the ask at `status`. */
+  async function supersededCheck(status: string): Promise<HTMLElement> {
+    // The reply to the newer question: its user turn (ask 7) is the screen's newest ask; the check's ask is still graded.
+    const newerAsk: StudyConversationOut = {
+      ...GRADING,
+      turns: [
+        ...GRADING.turns,
+        { ask_id: 7, id: 13, ref_id: null, ref_kind: null, role: "user", selection: "", text: "Another question?" },
+      ],
+    };
+    const post = vi
+      .fn()
+      .mockResolvedValueOnce(WITH_CHECK)
+      .mockResolvedValueOnce(GRADING)
+      .mockResolvedValueOnce(newerAsk);
+    const read = vi.fn(async () => GRADING);
+    const root = checkScreen({ read, post, status });
+    await showCheck(root, settleFake);
+    await answerCheck(root, "Because it is full.", settleFake);
+    typeFreeText(root, "Another question?");
+    await settleFake();
+    clickButton(root, "Send");
+    await settleFake();
+    await vi.advanceTimersByTimeAsync(ASK_POLL_MS * ASK_POLL_LIMIT);
+    return root;
+  }
+
+  it("brings the check field back with the typed answer when its grade ask failed", async () => {
+    vi.useFakeTimers();
+    try {
+      const root = await supersededCheck("failed");
+      expect(checkField(root)?.value).toBe("Because it is full.");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows the verdict of a check whose reply was superseded by a newer reply shown before the verdict", async () => {
+    vi.useFakeTimers();
+    try {
+      const newerAsk: StudyConversationOut = {
+        ...GRADING,
+        turns: [
+          ...GRADING.turns,
+          { ask_id: 7, id: 13, ref_id: null, ref_kind: null, role: "user", selection: "", text: "Another question?" },
+        ],
+      };
+      const newerAnswered: StudyConversationOut = {
+        ...newerAsk,
+        turns: [
+          ...newerAsk.turns,
+          { ask_id: 7, id: 14, ref_id: null, ref_kind: null, role: "kata", selection: "", text: "Another answer." },
+        ],
+      };
+      // The newer question is answered before the grade verdict exists; the verdict appears after that read.
+      let current: StudyConversationOut = GRADING;
+      const read = vi.fn(async () => current);
+      const post = vi
+        .fn()
+        .mockResolvedValueOnce(WITH_CHECK)
+        .mockResolvedValueOnce(GRADING)
+        .mockResolvedValueOnce(newerAsk);
+      const root = checkScreen({ read, post });
+      await showCheck(root, settleFake);
+      await answerCheck(root, "Because it is full.", settleFake);
+      typeFreeText(root, "Another question?");
+      await settleFake();
+      clickButton(root, "Send");
+      await settleFake();
+      current = newerAnswered;
+      await vi.advanceTimersByTimeAsync(ASK_POLL_MS);
+      current = GRADED;
+      await vi.advanceTimersByTimeAsync(ASK_POLL_MS);
+      expect(root.textContent).toContain("Another answer.");
+      expect(root.textContent).toContain("Correct.");
+      expect(checkField(root)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("brings the check field back with the typed answer when its ask was still pending at the limit", async () => {
+    vi.useFakeTimers();
+    try {
+      const root = await supersededCheck("pending");
+      expect(checkField(root)?.value).toBe("Because it is full.");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+/** Tutor check: the conversation of a check question (turn 10), its grade ask (job 6) and the verdict. */
+const CHECK_ID = 10;
+const GRADE_ASK_ID = 6;
+const CHECK_TURN: StudyConversationOut["turns"][number] = {
+  ask_id: null,
+  id: CHECK_ID,
+  ref_id: null,
+  ref_kind: "tutor_check",
+  role: "kata",
+  selection: "",
+  text: "Why does the cache evict?",
+};
+const WITH_CHECK: StudyConversationOut = {
+  ...CONVERSATION,
+  turns: [...CONVERSATION.turns, CHECK_TURN],
+};
+const GRADING: StudyConversationOut = {
+  ...WITH_CHECK,
+  turns: [
+    ...WITH_CHECK.turns,
+    {
+      ask_id: GRADE_ASK_ID,
+      id: 11,
+      ref_id: null,
+      ref_kind: null,
+      role: "user",
+      selection: "",
+      text: "Because it is full.",
+    },
+  ],
+};
+const GRADED: StudyConversationOut = {
+  ...GRADING,
+  turns: [
+    ...GRADING.turns,
+    {
+      ask_id: GRADE_ASK_ID,
+      id: 12,
+      ref_id: null,
+      ref_kind: null,
+      role: "kata",
+      selection: "",
+      text: "Correct.",
+    },
+  ],
+};
+
+/** The assistant screen with a check question shown: the free-text turn returns it, the answer post returns `post`'s reply. */
+function checkScreen(options: {
+  read: ReturnType<typeof vi.fn>;
+  post: ReturnType<typeof vi.fn>;
+  status?: string;
+}): HTMLElement {
+  const api: AssistantApi = {
+    startStudyAssistant: vi.fn(async () => CONVERSATION),
+    postStudyAssistantTurn: options.post,
+    getStudyAssistant: options.read,
+    getStudyAsk: vi.fn(async () => ({
+      job_id: GRADE_ASK_ID,
+      output: null,
+      status: options.status ?? "pending",
+    })),
+  };
+  return mountPreactRoot(CardAssistant, { api, context: () => PAGE, onBack: NOOP });
+}
+
+/** Sends one free-text turn, so the reply shows the check question. */
+async function showCheck(root: HTMLElement, settle: () => Promise<void> = flush): Promise<void> {
+  typeFreeText(root, "quiz me");
+  await settle();
+  clickButton(root, "Send");
+  await settle();
+}
+
+function checkField(root: ParentNode): HTMLInputElement | null {
+  return root.querySelector<HTMLInputElement>(".tutor-check input");
+}
+
+/** Types the answer into the check field and clicks its button. */
+async function answerCheck(
+  root: HTMLElement,
+  text: string,
+  settle: () => Promise<void> = flush,
+): Promise<void> {
+  const input = checkField(root);
+  if (!input) throw new Error("no check answer box");
+  input.value = text;
+  input.dispatchEvent(new Event("input"));
+  await settle();
+  clickButton(root, "Answer");
+  await settle();
+}
+
+describe("CardAssistant tutor check", () => {
+  it("shows the check question with an answer field and button", async () => {
+    const post = vi.fn().mockResolvedValueOnce(WITH_CHECK);
+    const root = checkScreen({ read: vi.fn(async () => WITH_CHECK), post });
+    await showCheck(root);
+    expect(root.querySelector(".tutor-check")?.textContent).toContain("Why does the cache evict?");
+    expect(checkField(root)).not.toBeNull();
+    expect(root.querySelector(".tutor-check-send")?.textContent).toBe("Answer");
+  });
+
+  it("posts the answer with its check turn id, and reads the conversation until the verdict shows", async () => {
+    vi.useFakeTimers();
+    try {
+      const post = vi.fn().mockResolvedValueOnce(WITH_CHECK).mockResolvedValueOnce(GRADING);
+      const read = vi.fn().mockResolvedValueOnce(GRADING).mockResolvedValue(GRADED);
+      const root = checkScreen({ read, post });
+      await showCheck(root, settleFake);
+      await answerCheck(root, "Because it is full.", settleFake);
+      expect(post).toHaveBeenLastCalledWith(
+        CONVERSATION.id,
+        expect.objectContaining({ text: "Because it is full.", check_turn_id: CHECK_ID }),
+      );
+      expect(root.textContent).not.toContain("Correct.");
+      await vi.advanceTimersByTimeAsync(ASK_POLL_MS);
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(root.textContent).toContain("Correct.");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("hides the answer field while the answer is graded and once it is graded", async () => {
+    vi.useFakeTimers();
+    try {
+      const post = vi.fn().mockResolvedValueOnce(WITH_CHECK).mockResolvedValueOnce(GRADING);
+      const read = vi.fn().mockResolvedValueOnce(GRADING).mockResolvedValue(GRADED);
+      const root = checkScreen({ read, post });
+      await showCheck(root, settleFake);
+      await answerCheck(root, "Because it is full.", settleFake);
+      expect(checkField(root)).toBeNull();
+      await vi.advanceTimersByTimeAsync(ASK_POLL_MS);
+      expect(root.textContent).toContain("Correct.");
+      expect(checkField(root)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the typed answer in the field when the post is refused", async () => {
+    const post = vi.fn().mockResolvedValueOnce(WITH_CHECK).mockRejectedValueOnce(new Error("refused"));
+    const root = checkScreen({ read: vi.fn(async () => WITH_CHECK), post });
+    await showCheck(root);
+    await answerCheck(root, "Because it is full.");
+    expect(checkField(root)?.value).toBe("Because it is full.");
+  });
+
+  it("returns the field with the typed answer, and no Retry, when the grade ask failed", async () => {
+    vi.useFakeTimers();
+    try {
+      const post = vi.fn().mockResolvedValueOnce(WITH_CHECK).mockResolvedValueOnce(GRADING);
+      const read = vi.fn(async () => GRADING);
+      const root = checkScreen({ read, post, status: "failed" });
+      await showCheck(root, settleFake);
+      await answerCheck(root, "Because it is full.", settleFake);
+      await vi.advanceTimersByTimeAsync(ASK_POLL_MS * ASK_POLL_LIMIT);
+      expect(root.textContent).toContain("Kata could not grade the answer. Answer again.");
+      expect(checkField(root)?.value).toBe("Because it is full.");
+      expect(root.querySelector(".retry")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("returns the field with the typed answer, and no Retry, when the answered ask gave no verdict", async () => {
+    vi.useFakeTimers();
+    try {
+      const post = vi.fn().mockResolvedValueOnce(WITH_CHECK).mockResolvedValueOnce(GRADING);
+      const read = vi.fn(async () => GRADING);
+      const root = checkScreen({ read, post, status: "answered" });
+      await showCheck(root, settleFake);
+      await answerCheck(root, "Because it is full.", settleFake);
+      await vi.advanceTimersByTimeAsync(ASK_POLL_MS * ASK_POLL_LIMIT);
+      expect(root.textContent).toContain("Kata gave no verdict on the answer. Answer again.");
+      expect(checkField(root)?.value).toBe("Because it is full.");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows the pending message with Retry and the field back when the ask is still pending at the limit", async () => {
+    vi.useFakeTimers();
+    try {
+      const post = vi.fn().mockResolvedValueOnce(WITH_CHECK).mockResolvedValueOnce(GRADING);
+      const answered = { yes: false };
+      const read = vi.fn(async () => (answered.yes ? GRADED : GRADING));
+      const root = checkScreen({ read, post, status: "pending" });
+      await showCheck(root, settleFake);
+      await answerCheck(root, "Because it is full.", settleFake);
+      await vi.advanceTimersByTimeAsync(ASK_POLL_MS * ASK_POLL_LIMIT);
+      expect(root.textContent).toContain("Kata has not answered yet.");
+      expect(checkField(root)?.value).toBe("Because it is full.");
+      answered.yes = true;
+      clickButton(root, "Retry");
+      await settleFake();
+      expect(root.textContent).toContain("Correct.");
+      expect(checkField(root)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

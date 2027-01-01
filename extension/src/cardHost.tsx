@@ -19,6 +19,7 @@ import { createFocus } from "./cardFocus";
 import { watchProgress } from "./cardProgress";
 import { createQuiz } from "./cardQuiz";
 import { createScanRun } from "./cardScanRun";
+import { selectionParagraph } from "./selectionParagraph";
 import { MINI_QUIZ_TIMEOUT_MS } from "./ui/quizStrings";
 
 export { newConceptLabels } from "./cardRequests";
@@ -308,6 +309,50 @@ function createCardScreen(deps: CardScreenDeps): CardScreen {
 /** Id of the host element of the card shadow root. */
 const CARD_HOST_ID = "kata-card-host";
 
+/** The page selection and its paragraph, as the assistant sends them with a turn. */
+interface PageSelection {
+  selection: string;
+  paragraph: string;
+}
+
+/**
+ * The page selection the assistant sends. Focusing the card collapses the page selection, so the last non-empty one
+ * is kept in memory while the focus is in the card. A collapse with the focus on the page (an action on the page
+ * itself) forgets it. Nothing is stored beyond this memory; it is read only when the person sends a turn.
+ */
+function createPageSelectionMemory(doc: Document, cardHost: Element): {
+  current(): PageSelection;
+  dispose(): void;
+} {
+  let remembered: PageSelection | null = null;
+  const onSelectionChange = (): void => {
+    const live = liveSelection(doc);
+    if (live !== null) {
+      remembered = live;
+      return;
+    }
+    if (doc.activeElement !== cardHost) remembered = null;
+  };
+  doc.addEventListener("selectionchange", onSelectionChange);
+  return {
+    current(): PageSelection {
+      return liveSelection(doc) ?? remembered ?? { selection: "", paragraph: "" };
+    },
+    dispose(): void {
+      doc.removeEventListener("selectionchange", onSelectionChange);
+    },
+  };
+}
+
+/** The page's current non-empty selection with its paragraph; null when there is none. */
+function liveSelection(doc: Document): PageSelection | null {
+  const selection = doc.getSelection();
+  if (selection === null || selection.isCollapsed) return null;
+  const text = selection.toString();
+  if (text.trim() === "") return null;
+  return { selection: text, paragraph: selectionParagraph(doc) };
+}
+
 /** The assistant api used when the host gets none: every call rejects, so the screen shows the shared error text. */
 const UNWIRED_ASSISTANT_MESSAGE = "assistant not wired";
 const UNWIRED_ASSISTANT: AssistantApi = {
@@ -331,6 +376,7 @@ export function mountCardHost(
 ): CardHost {
   const shadowHost = createShadowHost(doc, CARD_HOST_ID);
   shadowHost.host.className = "kata-card-host";
+  const pageSelection = createPageSelectionMemory(doc, shadowHost.host);
   // The plugin setting wins over the page's colour scheme on every overlay host of the document.
   const setTheme = (theme: Theme | undefined): void => {
     setOverlayTheme(doc, theme);
@@ -419,7 +465,7 @@ export function mountCardHost(
         context={() => ({
           pageUrl: doc.location.href,
           pageTitle: doc.title,
-          selection: doc.getSelection()?.toString() ?? "",
+          ...pageSelection.current(),
         })}
         daily={options.daily}
         onDailyStart={options.onDailyStart}
@@ -499,6 +545,7 @@ export function mountCardHost(
       focus.dispose();
       stopWatchingPlacement();
       stopWatchingProgress();
+      pageSelection.dispose();
       shadowHost.host.remove();
     },
   };

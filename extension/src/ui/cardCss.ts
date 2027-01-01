@@ -40,6 +40,8 @@ export const CARD_RULES_CSS = `
 .assistant-free-text { display: flex; align-items: center; gap: var(--space-2); }
 .assistant-free-text input { flex: 1; min-width: 36px; min-height: 36px; font: inherit; color: var(--color-text); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius); padding: var(--space-1) var(--space-2); }
 .assistant-free-text .send { flex: none; }
+.tutor-check { display: grid; gap: var(--space-2); }
+.tutor-check .tutor-check-send { flex: none; }
 .assistant-turns { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .assistant-turn-role { font-size: var(--font-size-small); color: var(--color-text-muted); }
 .assistant-turn-text { margin: 0; }
