@@ -10721,7 +10721,7 @@
     },
     "/quiz/mini": {
       "get": {
-        "description": "Up to `mini_quiz_size` cached questions (at most 5) the caller owns, from the caller's trusted sources.\n\nWith `page_url`, only questions of that page; with `track_id`, only questions of the page sources\nof that track; both at once is 422. No answer index, with the source link, tier and licence.",
+        "description": "Up to `mini_quiz_size` questions (at most 5) the caller owns, from the caller's trusted sources.\n\nWith `page_url`, the page's own questions come first, built from its points with no model call\n(at least 3 distinct answers), then the cached questions of that page; with `track_id`, the cached\nand page questions of the track's page sources; both at once is 422. Page questions are served\nonly while they match the page's current points. No answer index, with the source link, tier and licence.",
         "operationId": "get_mini_quiz_quiz_mini_get",
         "parameters": [
           {
