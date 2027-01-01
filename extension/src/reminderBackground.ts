@@ -5,6 +5,7 @@ import {
   markActed,
   nextReminderAt,
   REMINDER_SETTINGS_KEY,
+  REMINDER_STATE_KEY,
   saveReminderState,
 } from "./reminder";
 import type { StorageArea } from "./tokenStore";
@@ -48,7 +49,7 @@ export interface ReminderApi {
   alarms: ReminderAlarmsApi;
   storage: StorageArea;
   storageChanges: ReminderStorageChanges;
-  /** Absent until the notifications permission is granted. */
+  /** Absent until the notifications permission is granted. Read at each use, so a later grant is seen. */
   notifications?: ReminderNotificationsApi;
   permissions: { onAdded: { addListener(listener: () => void): void } };
   runtime: { getURL(path: string): string };
@@ -58,7 +59,7 @@ export interface ReminderApi {
 
 /**
  * Wires the daily reminder: arms its alarm at start when missing, shows the reminder when the alarm fires,
- * re-arms on a settings change, and on a click marks the reminder acted, clears it and opens the side panel.
+ * re-arms on a settings or reminder-state change, and on a click marks the reminder acted, clears it and opens the side panel.
  * Alarms with other names are ignored.
  */
 export function wireReminderBackground(api: ReminderApi, now: () => number): void {
@@ -80,7 +81,7 @@ export function wireReminderBackground(api: ReminderApi, now: () => number): voi
     fireDue(api, now).catch((err: unknown) => console.error(err));
   });
   api.storageChanges.addListener((changes) => {
-    if (!(REMINDER_SETTINGS_KEY in changes)) return;
+    if (!(REMINDER_SETTINGS_KEY in changes) && !(REMINDER_STATE_KEY in changes)) return;
     armReminder(api, now).catch((err: unknown) => console.error(err));
   });
   attachClick();

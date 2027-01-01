@@ -270,7 +270,10 @@ if (typeof chrome !== "undefined" && chrome.action) {
       alarms: chrome.alarms,
       storage: chrome.storage.local,
       storageChanges: chrome.storage.onChanged,
-      notifications: chrome.notifications,
+      // A getter: the permission is optional and may be granted after the worker starts.
+      get notifications() {
+        return chrome.notifications;
+      },
       permissions: chrome.permissions,
       runtime: chrome.runtime,
       tabs: chrome.tabs,

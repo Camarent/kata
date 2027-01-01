@@ -6,7 +6,7 @@ import {
   type ReminderApi,
   type ReminderNotificationsApi,
 } from "../src/reminderBackground";
-import { REMINDER_SETTINGS_KEY, REMINDER_STATE_KEY, type ReminderSettings } from "../src/reminder";
+import { markActed, REMINDER_SETTINGS_KEY, REMINDER_STATE_KEY, type ReminderSettings } from "../src/reminder";
 import type { StorageArea } from "../src/tokenStore";
 
 /** A local date-time, built from its parts so the tests hold in any time zone. */
@@ -57,8 +57,14 @@ function makeWorld(startAt: number, settings: ReminderSettings | null) {
     tabsCreated: [] as { url: string }[],
     permissionListeners: [] as (() => void)[],
     storageListeners: [] as ((changes: Record<string, unknown>) => void)[],
+    notificationsGranted: false,
   };
   if (settings !== null) void world.storage.set({ [REMINDER_SETTINGS_KEY]: settings });
+  const notifications: ReminderNotificationsApi = {
+    create: (id, options) => world.shown.push({ id, iconUrl: options.iconUrl }),
+    clear: (id) => world.clearedNotifications.push(id),
+    onClicked: { addListener: (listener) => world.clickListeners.push(listener) },
+  };
   const api: ReminderApi = {
     alarms: {
       create: (name, info) => world.created.push({ name, when: info.when }),
@@ -72,16 +78,18 @@ function makeWorld(startAt: number, settings: ReminderSettings | null) {
     runtime: { getURL: (path) => `chrome-extension://test/${path}` },
     tabs: { create: (info) => world.tabsCreated.push(info) },
     isExamOn: () => world.examOn,
-  };
-  const notifications: ReminderNotificationsApi = {
-    create: (id, options) => world.shown.push({ id, iconUrl: options.iconUrl }),
-    clear: (id) => world.clearedNotifications.push(id),
-    onClicked: { addListener: (listener) => world.clickListeners.push(listener) },
+    // A getter, as production reads chrome.notifications: the grant can come after wiring.
+    get notifications() {
+      return world.notificationsGranted ? notifications : undefined;
+    },
   };
   return {
     world,
     api,
-    notifications,
+    /** The notifications permission is granted: the API appears on the next read. */
+    grant: (): void => {
+      world.notificationsGranted = true;
+    },
     wire: () => wireReminderBackground(api, () => world.clock),
     fireAlarm: (name: string) => {
       for (const listener of world.alarmListeners) listener({ name });
@@ -117,6 +125,24 @@ describe("wireReminderBackground arming", () => {
     expect(test.world.cleared).toEqual([REMINDER_ALARM_NAME]);
   });
 
+  it("arms_again_after_an_action_moves_the_reminder_to_the_next_day", async () => {
+    const test = makeWorld(local(1, 9), ON_AT_NINE);
+    await test.world.storage.set({
+      [REMINDER_STATE_KEY]: { lastShownAt: local(1, 9), ignored: 3, lastActedAt: null },
+    });
+    test.grant();
+    test.wire();
+    await settle();
+    test.world.clock = local(4, 9);
+    await test.fireAlarm(REMINDER_ALARM_NAME);
+    expect(test.world.created.at(-1)).toEqual({ name: REMINDER_ALARM_NAME, when: local(11, 9) });
+    test.world.clock = local(4, 9, 30);
+    await markActed(test.world.storage, test.world.clock);
+    for (const listener of test.world.storageListeners) listener({ [REMINDER_STATE_KEY]: { newValue: {} } });
+    await settle();
+    expect(test.world.created.at(-1)).toEqual({ name: REMINDER_ALARM_NAME, when: local(5, 9) });
+  });
+
   it("arms_again_on_a_settings_change", async () => {
     const test = makeWorld(local(4, 8), null);
     test.wire();
@@ -132,7 +158,7 @@ describe("wireReminderBackground arming", () => {
 describe("wireReminderBackground fire", () => {
   it("shows_the_reminder_with_a_data_URL_icon_and_arms_the_next_local_day", async () => {
     const test = makeWorld(local(4, 8), ON_AT_NINE);
-    test.api.notifications = test.notifications;
+    test.grant();
     test.wire();
     await settle();
     test.world.clock = local(4, 9);
@@ -145,7 +171,7 @@ describe("wireReminderBackground fire", () => {
 
   it("ignores_alarms_with_other_names", async () => {
     const test = makeWorld(local(4, 8), ON_AT_NINE);
-    test.api.notifications = test.notifications;
+    test.grant();
     test.wire();
     await test.fireAlarm("relay-keepalive");
     expect(test.world.shown).toEqual([]);
@@ -153,7 +179,7 @@ describe("wireReminderBackground fire", () => {
 
   it("shows_nothing_and_clears_the_alarm_when_reminders_are_off", async () => {
     const test = makeWorld(local(4, 8), { on: false, time: "09:00" });
-    test.api.notifications = test.notifications;
+    test.grant();
     test.wire();
     await settle();
     test.world.clock = local(4, 9);
@@ -174,7 +200,7 @@ describe("wireReminderBackground fire", () => {
 
   it("shows_nothing_while_exam_mode_is_on_and_tries_again_later", async () => {
     const test = makeWorld(local(4, 8), ON_AT_NINE);
-    test.api.notifications = test.notifications;
+    test.grant();
     test.wire();
     await settle();
     test.world.clock = local(4, 9);
@@ -190,14 +216,14 @@ describe("wireReminderBackground click", () => {
     const test = makeWorld(local(4, 8), ON_AT_NINE);
     test.wire();
     expect(test.world.clickListeners).toHaveLength(0);
-    test.api.notifications = test.notifications;
+    test.grant();
     for (const listener of test.world.permissionListeners) listener();
     expect(test.world.clickListeners).toHaveLength(1);
   });
 
   it("clears_the_notification_marks_acted_and_opens_the_side_panel", async () => {
     const test = makeWorld(local(4, 8), ON_AT_NINE);
-    test.api.notifications = test.notifications;
+    test.grant();
     test.wire();
     await settle();
     test.world.clock = local(4, 9);
@@ -210,9 +236,28 @@ describe("wireReminderBackground click", () => {
     expect(stored[REMINDER_STATE_KEY]).toEqual({ lastShownAt: local(4, 9), ignored: 0, lastActedAt: local(4, 9, 30) });
   });
 
+  it("shows_and_handles_the_click_after_the_permission_is_granted_later", async () => {
+    const test = makeWorld(local(4, 8), ON_AT_NINE);
+    test.wire();
+    await settle();
+    test.world.clock = local(4, 9);
+    await test.fireAlarm(REMINDER_ALARM_NAME);
+    expect(test.world.shown).toEqual([]);
+    expect(test.world.created.at(-1)).toEqual({ name: REMINDER_ALARM_NAME, when: local(4, 9) + FIFTEEN_MINUTES_MS });
+    test.grant();
+    for (const listener of test.world.permissionListeners) listener();
+    test.world.clock = local(4, 9) + FIFTEEN_MINUTES_MS;
+    await test.fireAlarm(REMINDER_ALARM_NAME);
+    expect(test.world.shown).toHaveLength(1);
+    test.world.clock = local(4, 9, 30);
+    await test.click(REMINDER_NOTIFICATION_ID);
+    expect(test.world.clearedNotifications).toEqual([REMINDER_NOTIFICATION_ID]);
+    expect(test.world.tabsCreated).toEqual([{ url: "chrome-extension://test/sidepanel.html" }]);
+  });
+
   it("ignores_clicks_on_other_notifications", async () => {
     const test = makeWorld(local(4, 8), ON_AT_NINE);
-    test.api.notifications = test.notifications;
+    test.grant();
     test.wire();
     await test.click("some-other-notification");
     expect(test.world.clearedNotifications).toEqual([]);
