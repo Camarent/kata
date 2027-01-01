@@ -124,7 +124,7 @@ export interface Schemas {
   NeutralUsage: { input_tokens: number; model: string; output_tokens: number; };
   NextOut: { choices: string[]; kind: string; picked: number | null; position: number; question: string; session_id: number; ticket: number; user_id: number; };
   NextResponse: { id: number; kind: string; lease_expires_at: string | null; request: string; route?: Schemas["RouteResponse"] | null; target?: "local" | "cloud" | null; };
-  NextStepOut: { concept_id: number | null; concept_name: string | null; goal_name: string; kind: "read" | "add_source"; };
+  NextStepOut: { concept_id: number | null; concept_name: string | null; course_id?: number | null; goal_name: string; kind: "read" | "add_source" | "lesson"; lesson_id?: number | null; lesson_title?: string | null; };
   OfferOut: { concept_id: number | null; concept_name: string; offer_id: number; status: string; transcript_id: number; why: string; };
   OffersOut: { job_id: number; offers: Schemas["OfferOut"][]; status: string; };
   OpenQuestionOut: { answer: string; asked: string; concept_id: number; detail: string; id: number; kind: string; label: string; outcome: string; time: string; };

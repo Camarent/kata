@@ -240,6 +240,22 @@ describe("Today tab: first tab, one suggestion", () => {
     expect(handlers.onTab).toHaveBeenCalledWith("tracks");
   });
 
+  it("a lesson next step names the lesson title and the goal", async () => {
+    const handlers = panelHandlers();
+    const nextStep = {
+      kind: "lesson" as const,
+      goal_name: "Algebra",
+      concept_id: null,
+      concept_name: null,
+      course_id: 7,
+      lesson_id: 11,
+      lesson_title: "Eigenvalues",
+    };
+    await drawPanel(root, today({ today: { dailyDue: 0, nextStep } }), handlers);
+    const shown = await suggestionOf(root);
+    expect(shown.text).toBe("Next step: lesson Eigenvalues for Algebra.");
+  });
+
   it("due daily items win over a next step", async () => {
     const nextStep = {
       kind: "add_source" as const,

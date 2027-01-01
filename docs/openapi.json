@@ -4015,6 +4015,17 @@
             ],
             "title": "Concept Name"
           },
+          "course_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Course Id"
+          },
           "goal_name": {
             "title": "Goal Name",
             "type": "string"
@@ -4022,10 +4033,33 @@
           "kind": {
             "enum": [
               "read",
-              "add_source"
+              "add_source",
+              "lesson"
             ],
             "title": "Kind",
             "type": "string"
+          },
+          "lesson_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lesson Id"
+          },
+          "lesson_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lesson Title"
           }
         },
         "required": [
@@ -16719,7 +16753,7 @@
     },
     "/v1/study/daily": {
       "get": {
-        "description": "The caller's items for today: due reviews, one new core point, then the cold test's point.\n\nWhen the day is empty, `next_step` names the next concept to read (or that a goal needs a source).",
+        "description": "The caller's items for today: due reviews, one new core point, then the cold test's point.\n\nWhen the day is empty, `next_step` names the next lesson of an accepted path, else the next concept\nto read (or that a goal needs a source).",
         "operationId": "get_daily_v1_study_daily_get",
         "parameters": [
           {

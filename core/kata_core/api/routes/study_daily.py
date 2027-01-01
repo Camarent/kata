@@ -42,10 +42,13 @@ class DailyItemOut(BaseModel):
 
 
 class NextStepOut(BaseModel):
-    kind: Literal["read", "add_source"]
+    kind: Literal["read", "add_source", "lesson"]
     goal_name: str
     concept_id: int | None
     concept_name: str | None
+    course_id: int | None = None
+    lesson_id: int | None = None
+    lesson_title: str | None = None
 
 
 class DailyOut(BaseModel):
@@ -69,7 +72,8 @@ class AnswerOut(BaseModel):
 def get_daily(ctx: Caller, conn: Conn) -> DailyOut:
     """The caller's items for today: due reviews, one new core point, then the cold test's point.
 
-    When the day is empty, `next_step` names the next concept to read (or that a goal needs a source).
+    When the day is empty, `next_step` names the next lesson of an accepted path, else the next concept
+    to read (or that a goal needs a source).
     """
     items = daily_items(conn, ctx.user_id, datetime.now(UTC))
     next_step = None if items else daily_next_step(conn, ctx.user_id)
@@ -91,6 +95,9 @@ def get_daily(ctx: Caller, conn: Conn) -> DailyOut:
             goal_name=next_step.goal_name,
             concept_id=next_step.concept_id,
             concept_name=next_step.concept_name,
+            course_id=next_step.course_id,
+            lesson_id=next_step.lesson_id,
+            lesson_title=next_step.lesson_title,
         ),
     )
 

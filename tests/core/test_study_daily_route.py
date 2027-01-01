@@ -368,6 +368,9 @@ def test_next_step_reads_lowest_unknown_concept_whose_requires_are_ready(
         "goal_name": "Goal",
         "concept_id": second,
         "concept_name": "Second",
+        "course_id": None,
+        "lesson_id": None,
+        "lesson_title": None,
     }
 
 
@@ -427,6 +430,9 @@ def test_next_step_asks_for_a_source_when_no_goal_has_a_concept(
         "goal_name": "Empty goal",
         "concept_id": None,
         "concept_name": None,
+        "course_id": None,
+        "lesson_id": None,
+        "lesson_title": None,
     }
 
 
