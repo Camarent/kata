@@ -87,6 +87,20 @@ export async function createGoal(client: CoreClient, trackId: number, input: Goa
   return toGoal(res);
 }
 
+/** `PATCH /v1/tracks/{id}/goals/{goal_id}`: set the date of a goal, or clear it with null; replies the goal. */
+export async function setGoalDeadline(
+  client: CoreClient,
+  trackId: number,
+  goalId: number,
+  deadline: string | null,
+): Promise<Goal> {
+  const res = await client.request("PATCH /v1/tracks/{track_id}/goals/{goal_id}", {
+    path: { track_id: trackId, goal_id: goalId },
+    body: { deadline },
+  });
+  return toGoal(res);
+}
+
 /** `GET /v1/tracks/{id}/goals/{goal_id}/sources`: the text sources of a goal. */
 export function listGoalSources(client: CoreClient, trackId: number, goalId: number): Promise<GoalSource[]> {
   return client.request("GET /v1/tracks/{track_id}/goals/{goal_id}/sources", {

@@ -151,6 +151,8 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
   "panel:goals": (backend, message) => refusable(() => backend.goals(message.trackId)),
   "panel:createGoal": (backend, message) => refusable(() => backend.createGoal(message.trackId, message.input)),
   "panel:trackGoals": (backend, message) => refusable(() => backend.trackGoals(message.trackIds)),
+  "panel:setGoalDeadline": (backend, message) =>
+    refusable(() => backend.setGoalDeadline(message.trackId, message.goalId, message.deadline)),
   "panel:goalSources": (backend, message) => refusable(() => backend.goalSources(message.trackId, message.goalId)),
   "panel:addGoalSource": (backend, message) =>
     refusable(() => backend.addGoalSource(message.trackId, message.goalId, message.input)),

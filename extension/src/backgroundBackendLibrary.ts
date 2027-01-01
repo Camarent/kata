@@ -35,6 +35,7 @@ type LibraryBackend = Pick<
   | "readTrackSource"
   | "goals"
   | "createGoal"
+  | "setGoalDeadline"
   | "trackGoals"
   | "goalSources"
   | "addGoalSource"
@@ -153,6 +154,10 @@ export function createLibraryBackend({ requireSession, clientFor }: LibraryDeps)
 
     async createGoal(trackId, input) {
       return trackApi.createGoal(clientFor(await requireSession()), trackId, input);
+    },
+
+    async setGoalDeadline(trackId, goalId, deadline) {
+      return trackApi.setGoalDeadline(clientFor(await requireSession()), trackId, goalId, deadline);
     },
 
     async trackGoals(trackIds) {

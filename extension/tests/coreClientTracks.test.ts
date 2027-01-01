@@ -16,6 +16,7 @@ import {
   listGoalSources,
   listTracks,
   patchTrack,
+  setGoalDeadline,
 } from "../src/coreClientTracks";
 import { coreReply, fakeCoreFetch, type CoreHandlers } from "./helpers/coreMocks";
 
@@ -178,6 +179,17 @@ const CALLS: CallSpec[] = [
     method: "POST",
     url: `${BASE}/v1/tracks/4/goals`,
     body: { name: "Fractions", deadline: "2027-03-01" },
+    reply: GOAL,
+  },
+  {
+    name: "setGoalDeadline",
+    run: (c: CoreClient) => setGoalDeadline(c, 4, 21, null),
+    handlers: {
+      "PATCH /v1/tracks/{track_id}/goals/{goal_id}": () => coreReply("PATCH /v1/tracks/{track_id}/goals/{goal_id}", GOAL),
+    },
+    method: "PATCH",
+    url: `${BASE}/v1/tracks/4/goals/21`,
+    body: { deadline: null },
     reply: GOAL,
   },
   {
