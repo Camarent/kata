@@ -136,14 +136,14 @@ Owner decision 8: the roadmap replaces ruling 48, which said kata does no schedu
 - The notifications permission is optional (`optional_permissions`). It is asked only when the person turns reminders on in Settings, and only where the browser allows it. The required host permissions do not change.
 - No schema changed: the reminder settings and state live in extension local storage. The goal date is the existing goal `deadline` column, and the daily `next_step` is computed on read.
 
-## Owner decision 9: a scanned page is a quiz source for practice and exams
+## Owner decision 9: a scanned page is a quiz source for practice
 
-A scanned page is a quiz source for practice and for exams. Its questions come from its own points, with no model call, and carry the page's licence label as a tier 1 source, so exams accept them. This replaces rulings 41, 45 and 46 (the reference-source rulings cited in [docs/design/extension-ui.md](design/extension-ui.md)) on this point only. Tier 2 reference sources stay practice only, as the section "Allowlist tiers for reference sources" says.
+A scanned page is a quiz source for practice. Its questions come from its own points, with no model call, and carry the page's licence label as a tier 1 source: the tier that exams accept. Exam mode does not read page rows yet; they are served only by GET /quiz/mini, so no exam path serves them. This replaces rulings 41, 45 and 46 (the reference-source rulings cited in [docs/design/extension-ui.md](design/extension-ui.md)) on this point only. Tier 2 reference sources stay practice only, as the section "Allowlist tiers for reference sources" says.
 
 - The page key is the page URL without its fragment. Points are filed under that key, and a page quiz finds no points under any other key.
 - A page needs at least three distinct answers across its points; below that it gives no page questions.
 - A stored page question is served only while its hash matches the page's current points. The hash covers the usable, unreported points (id, question and answer); the quote is not hashed. A rescan that changes the points stops the old rows.
-- Page rows come before cached rows in the mini quiz. With a page URL, the page's rows are served whatever the host. With a track or no scope, only rows of trusted hosts are served.
+- Page rows come before cached rows in the mini quiz. Page rows are served to page, track and unscoped mini quizzes with no host condition. Cached questions still need a trusted host: with a track or no scope, only rows of trusted hosts are served.
 
 ## Study goals and daily plan: a goal is a list of concepts (L18)
 
@@ -796,7 +796,7 @@ A quiz question belongs to the user whose request made it (`owner_user_id`). The
 
 ## Knowledge sources for quizzes 
 
-the owner's own materials are not enough for quiz questions, so kata needs a source of general knowledge. The first option was the model's own knowledge or fetched reference sources, to decide with a research pass. Untrusted-text rules apply to anything fetched. Owner decision 9 (section "Owner decision 9: a scanned page is a quiz source for practice and exams") adds the scanned page as a source for practice and exams; the page is not fetched.
+the owner's own materials are not enough for quiz questions, so kata needs a source of general knowledge. The first option was the model's own knowledge or fetched reference sources, to decide with a research pass. Untrusted-text rules apply to anything fetched. Owner decision 9 (section "Owner decision 9: a scanned page is a quiz source for practice") adds the scanned page as a source for practice; exam mode does not read page rows yet; the page is not fetched.
 
 ## Sorting in lists
 
@@ -812,13 +812,13 @@ The settings page holds the connection and sign-out, the auto-scan site list wit
 
 ## Quiz question sources
 
-Reference sources give better quality than the model's own knowledge; the model only writes questions from fetched text. Pipeline: core fetches (not the model); allowlisted domains only; plain text kept; size cap; no link following; private and internal IP addresses blocked (SSRF). The model gets the text as marked data, with no tools, no keys and no access to marks. Its output is strict JSON (question, 3-4 choices, answer index, source quote); core rejects other shapes, URLs and over-long text. Grounding check: the quote must appear verbatim in the fetched text. The extension renders with `textContent` only. Model choice reuses the existing routing (a job type plus a setting). Questions are cached per source. Open: the owner's sign-off wording on the model setting. Owner decision 9 (section "Owner decision 9: a scanned page is a quiz source for practice and exams") adds the scanned page as a source; it needs no fetch and no model call.
+Reference sources give better quality than the model's own knowledge; the model only writes questions from fetched text. Pipeline: core fetches (not the model); allowlisted domains only; plain text kept; size cap; no link following; private and internal IP addresses blocked (SSRF). The model gets the text as marked data, with no tools, no keys and no access to marks. Its output is strict JSON (question, 3-4 choices, answer index, source quote); core rejects other shapes, URLs and over-long text. Grounding check: the quote must appear verbatim in the fetched text. The extension renders with `textContent` only. Model choice reuses the existing routing (a job type plus a setting). Questions are cached per source. Open: the owner's sign-off wording on the model setting. Owner decision 9 (section "Owner decision 9: a scanned page is a quiz source for practice") adds the scanned page as a source; it needs no fetch and no model call.
 
 ## Allowlist tiers for reference sources
 
 Tier 1, authoritative (RFCs and standards, official product docs, the owner's own materials): practice and exams. Tier 2, general reference (Wikipedia and similar, pinned revision, cached): practice only, labelled "general reference", never exams. Defaults are seeded as data, removable in Settings. The owner adds domains per area in Settings; they land in Tier 2 with a warning and can be promoted by hand. Only free sources that read without an account; no paid or paywalled sources. Each default source's licence is checked before it is listed. Wikipedia (CC BY-SA) needs attribution and a link. Quotes are short, with a link; full text is never stored or republished.
 
-Owner answer 2026-12-12: the allowlist is seeded with official documentation sites (tier 1, for example MDN and docs.python.org). The seeded defaults are kept as data, not only in code, and the owner can remove any of them in Settings. Any other source is untrusted until the owner trusts it. Owner decision 9 (section "Owner decision 9: a scanned page is a quiz source for practice and exams") makes a scanned page a tier 1 source for practice and exams; the tier 2 rule here is unchanged.
+Owner answer 2026-12-12: the allowlist is seeded with official documentation sites (tier 1, for example MDN and docs.python.org). The seeded defaults are kept as data, not only in code, and the owner can remove any of them in Settings. Any other source is untrusted until the owner trusts it. Owner decision 9 (section "Owner decision 9: a scanned page is a quiz source for practice") makes a scanned page a tier 1 source for practice; exam mode does not read page rows yet (tier 1 is the tier exams accept); the tier 2 rule here is unchanged.
 
 Scope decision for the quiz sources stage: no web search backend is built. A source request for an unknown host becomes a pending request. The owner trusts or removes it in Settings, Allowed sources; nothing is fetched before the owner trusts it. The allowlist is seeded data, removable in Settings (owner answer 2026-12-12).
 

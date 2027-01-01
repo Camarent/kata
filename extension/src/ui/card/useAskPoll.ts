@@ -116,7 +116,8 @@ async function pollAnswer(
         setTurns((current) => {
           const shownIds = new Set(current.map((turn) => turn.id));
           const missing = verdict.filter((turn) => !shownIds.has(turn.id));
-          return missing.length === 0 ? current : [...current, ...missing];
+          // Turn ids follow the order of the conversation: a verdict goes to its place, not to the end.
+          return missing.length === 0 ? current : [...current, ...missing].sort((a, b) => a.id - b.id);
         });
       }
       if (checkTurnId !== null) screen.markChecked(checkTurnId);

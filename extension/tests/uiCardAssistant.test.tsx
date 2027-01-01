@@ -1524,6 +1524,9 @@ describe("CardAssistant superseded check", () => {
       await vi.advanceTimersByTimeAsync(ASK_POLL_MS);
       expect(root.textContent).toContain("Another answer.");
       expect(root.textContent).toContain("Correct.");
+      // The verdict (turn 12) is older than the newer answer (turn 14): it stays in front of it.
+      const screenText = root.textContent ?? "";
+      expect(screenText.indexOf("Correct.")).toBeLessThan(screenText.indexOf("Another answer."));
       expect(checkField(root)).toBeNull();
     } finally {
       vi.useRealTimers();
