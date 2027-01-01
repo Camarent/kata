@@ -47,7 +47,7 @@ export interface Schemas {
   CourseOut: { concept_ids: number[]; created_at: string; error: string | null; id: number; open_url: string | null; publish_state: string; status: string; title: string; updated_at: string; version: number; };
   CoursePageOut: { items: Schemas["CourseOut"][]; limit: number; next_before_id: number | null; total: number; };
   DailyItemOut: { concept_id: number; kind: "review" | "new" | "cold"; point_id: number; qtype: string; question_text: string; };
-  DailyOut: { items: Schemas["DailyItemOut"][]; };
+  DailyOut: { items: Schemas["DailyItemOut"][]; next_step?: Schemas["NextStepOut"] | null; };
   DecideIn: { choice: "continue" | "switch" | "drop"; target_track_id?: number | null; };
   DecisionOut: { concept_id: number | null; decision: string; };
   DeepHealthFailOut: { checks: Schemas["HealthChecksOut"]; cloud_usage: { [key: string]: Schemas["CloudTierUsageOut"]; }; failed: string[]; status: "fail"; };
@@ -118,6 +118,7 @@ export interface Schemas {
   NeutralUsage: { input_tokens: number; model: string; output_tokens: number; };
   NextOut: { choices: string[]; kind: string; picked: number | null; position: number; question: string; session_id: number; ticket: number; user_id: number; };
   NextResponse: { id: number; kind: string; lease_expires_at: string | null; request: string; route?: Schemas["RouteResponse"] | null; target?: "local" | "cloud" | null; };
+  NextStepOut: { concept_id: number | null; concept_name: string | null; goal_name: string; kind: "read" | "add_source"; };
   OfferOut: { concept_id: number | null; concept_name: string; offer_id: number; status: string; transcript_id: number; why: string; };
   OffersOut: { job_id: number; offers: Schemas["OfferOut"][]; status: string; };
   OpenQuestionOut: { answer: string; asked: string; concept_id: number; detail: string; id: number; kind: string; label: string; outcome: string; time: string; };

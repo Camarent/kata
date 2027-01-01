@@ -253,3 +253,20 @@ def goal_marks(
         (int(concept_id), None if state is None else str(state), updated)
         for concept_id, state, updated in rows
     ]
+
+
+def active_track_goals(conn: psycopg.Connection[Any], user_id: int) -> list[tuple[str, list[int]]]:
+    """The goals of `user_id`'s active tracks as (goal name, concept ids), in goal id order."""
+    rows = conn.execute(
+        "SELECT g.id, g.name, c.concept_id FROM track_goal g "
+        "JOIN track t ON t.id = g.track_id "
+        "LEFT JOIN track_goal_concept c ON c.goal_id = g.id "
+        "WHERE t.user_id = %s AND t.status = 'active' ORDER BY g.id, c.concept_id",
+        (user_id,),
+    ).fetchall()
+    goals: dict[int, tuple[str, list[int]]] = {}
+    for goal_id, name, concept_id in rows:
+        _, concept_ids = goals.setdefault(int(goal_id), (str(name), []))
+        if concept_id is not None:
+            concept_ids.append(int(concept_id))
+    return list(goals.values())

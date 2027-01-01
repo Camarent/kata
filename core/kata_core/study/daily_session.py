@@ -24,7 +24,8 @@ from kata_core.study.cold_tests import (
     pick_cold_test,
     record_cold_test_answer,
 )
-from kata_core.study.daily import plan_daily
+from kata_core.planning.goals_store import active_track_goals
+from kata_core.study.daily import NextStep, plan_daily, plan_next_step
 from kata_core.study.goals import list_goals
 from kata_core.study.grading import (
     GRADER_EXACT,
@@ -127,6 +128,21 @@ def answer_daily_item(
         return grade_recall(conn, user_id, point_id, answer, at=now, mode=DAILY_MODE, model=model)
 
 
+def daily_next_step(conn: psycopg.Connection[Any], user_id: int) -> NextStep | None:
+    """The next thing to read for `user_id` when the day is empty; None when there is no goal.
+
+    Goals are the user's unarchived study goals and the goals of the user's active tracks.
+    """
+    goals = _goals_with_concepts(conn, user_id)
+    concept_ids = {concept_id for _, ids in goals for concept_id in ids}
+    return plan_next_step(
+        goals=goals,
+        labels=_concept_labels(conn, concept_ids),
+        requires=requires_edges(conn),
+        known=known_states(conn, user_id),
+    )
+
+
 def _plan(conn: psycopg.Connection[Any], user_id: int, now: datetime) -> _Plan:
     if now.tzinfo is None:
         raise ValueError("daily session time must be timezone-aware")
@@ -141,6 +157,7 @@ def _plan(conn: psycopg.Connection[Any], user_id: int, now: datetime) -> _Plan:
         known=known_states(conn, user_id),
         now=now,
         cold_test=cold_point,
+        answered_point_ids=_answered_point_ids(conn, user_id, _start_of_day(now)),
     )
     items = tuple(
         DailyItem(
@@ -176,10 +193,37 @@ def _cold_point(
     return min(same_concept, key=lambda point: int(point.point_id))
 
 
+def _goals_with_concepts(
+    conn: psycopg.Connection[Any], user_id: int
+) -> list[tuple[str, list[int]]]:
+    study = [(goal.text, goal.concept_ids) for goal in list_goals(conn, user_id)]
+    return study + active_track_goals(conn, user_id)
+
+
 def _goal_concepts(conn: psycopg.Connection[Any], user_id: int) -> set[str]:
     return {
-        str(concept_id) for goal in list_goals(conn, user_id) for concept_id in goal.concept_ids
+        str(concept_id)
+        for _, concept_ids in _goals_with_concepts(conn, user_id)
+        for concept_id in concept_ids
     }
+
+
+def _concept_labels(conn: psycopg.Connection[Any], concept_ids: set[int]) -> dict[int, str]:
+    if not concept_ids:
+        return {}
+    rows = conn.execute(
+        "SELECT id, label FROM concepts WHERE id = ANY(%s)", (sorted(concept_ids),)
+    ).fetchall()
+    return {int(concept_id): str(label) for concept_id, label in rows}
+
+
+def _answered_point_ids(conn: psycopg.Connection[Any], user_id: int, since: datetime) -> set[str]:
+    rows = conn.execute(
+        "SELECT DISTINCT point_id FROM study_attempts "
+        "WHERE user_id = %s AND mode = ANY(%s) AND created_at >= %s",
+        (user_id, list(ANSWER_MODES), since),
+    ).fetchall()
+    return {str(point_id) for (point_id,) in rows}
 
 
 def _cold_interval_days() -> int:

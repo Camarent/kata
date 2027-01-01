@@ -187,9 +187,13 @@ def prerequisite_map(requires: Sequence[Edge]) -> dict[str, list[str]]:
 
 
 def requires_ready(
-    concept: str, prerequisites: dict[str, list[str]], states: dict[str, str]
+    concept: str,
+    prerequisites: dict[str, list[str]],
+    states: dict[str, str],
+    ok_states: frozenset[str] = PREREQUISITE_OK_STATES,
 ) -> bool:
-    """True when every requires concept within MAX_REQUIRES_DEPTH hops is learning or known.
+    """True when every requires concept within MAX_REQUIRES_DEPTH hops has a state in `ok_states`
+    (by default PREREQUISITE_OK_STATES).
 
     `seen` stops a requires cycle from being walked again; the concept itself counts as seen.
     """
@@ -202,7 +206,7 @@ def requires_ready(
                 if target in seen:
                     continue
                 seen.add(target)
-                if states.get(target) not in PREREQUISITE_OK_STATES:
+                if states.get(target) not in ok_states:
                     return False
                 next_frontier.append(target)
         if not next_frontier:

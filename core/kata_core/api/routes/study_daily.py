@@ -22,6 +22,7 @@ from kata_core.study.daily_session import (
     DailyItemNotFound,
     answer_daily_item,
     daily_items,
+    daily_next_step,
 )
 
 MAX_TEXT_CHARS = 2000
@@ -40,8 +41,16 @@ class DailyItemOut(BaseModel):
     question_text: str
 
 
+class NextStepOut(BaseModel):
+    kind: Literal["read", "add_source"]
+    goal_name: str
+    concept_id: int | None
+    concept_name: str | None
+
+
 class DailyOut(BaseModel):
     items: list[DailyItemOut]
+    next_step: NextStepOut | None = None
 
 
 class AnswerIn(BaseModel):
@@ -58,8 +67,12 @@ class AnswerOut(BaseModel):
 
 @router.get("", response_model=DailyOut)
 def get_daily(ctx: Caller, conn: Conn) -> DailyOut:
-    """The caller's items for today: due reviews, one new core point, then the cold test's point."""
+    """The caller's items for today: due reviews, one new core point, then the cold test's point.
+
+    When the day is empty, `next_step` names the next concept to read (or that a goal needs a source).
+    """
     items = daily_items(conn, ctx.user_id, datetime.now(UTC))
+    next_step = None if items else daily_next_step(conn, ctx.user_id)
     return DailyOut(
         items=[
             DailyItemOut(
@@ -70,7 +83,15 @@ def get_daily(ctx: Caller, conn: Conn) -> DailyOut:
                 question_text=item.question_text,
             )
             for item in items
-        ]
+        ],
+        next_step=None
+        if next_step is None
+        else NextStepOut(
+            kind=next_step.kind,
+            goal_name=next_step.goal_name,
+            concept_id=next_step.concept_id,
+            concept_name=next_step.concept_name,
+        ),
     )
 
 

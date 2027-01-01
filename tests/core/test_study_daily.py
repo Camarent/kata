@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
+import psycopg
 import pytest
 from support.concepts import seed_concept
 from support.oidc import bearer_and_user
 from support.scratch_db import ScratchDatabase
 
+from kata_core.planning.goals_store import add_source, attach_concepts, create_goal
+from kata_core.planning.tracks_store import create_track
 from kata_core.study.connections import Edge, KnownState
 from kata_core.study.daily import plan_daily
-from kata_core.study.daily_session import DailyItemNotFound, answer_daily_item
+from kata_core.study.daily_session import DailyItemNotFound, answer_daily_item, daily_items
 from kata_core.study.session import CandidatePoint
 
 NOW = datetime(2026, 3, 2, 8, 0, tzinfo=UTC)
@@ -78,6 +82,7 @@ def plan(
     edges: list[Edge] | None = None,
     known: list[KnownState] | None = None,
     cold_test: CandidatePoint | None = None,
+    answered: tuple[str, ...] = (),
 ) -> list[str]:
     result = plan_daily(
         user_id=ME,
@@ -87,6 +92,7 @@ def plan(
         known=known or [],
         now=NOW,
         cold_test=cold_test,
+        answered_point_ids=answered,
     )
     return [point.point_id for point in result]
 
@@ -119,9 +125,12 @@ def test_fewer_than_three_due_gives_fewer_items() -> None:
 
 
 def test_new_point_must_be_core_to_be_picked() -> None:
-    candidates = [new_point("detail", "goal-concept", priority=2)]
+    candidates = [
+        new_point("detail", "goal-concept", priority=2),
+        new_point("core", "goal-concept"),
+    ]
 
-    assert plan(candidates) == []
+    assert plan(candidates) == ["core"]
 
 
 def test_core_point_outside_every_goal_is_not_picked() -> None:
@@ -143,10 +152,10 @@ def test_no_goal_gives_no_new_point() -> None:
 
 
 def test_new_point_with_unmet_prerequisite_is_skipped() -> None:
-    candidates = [new_point("core", "goal-concept")]
+    candidates = [new_point("core", "goal-concept"), review_point("due", 0.20)]
     edges = [requires("goal-concept", "base")]
 
-    assert plan(candidates, edges=edges, known=[state("base", "not-started")]) == []
+    assert plan(candidates, edges=edges, known=[state("base", "not-started")]) == ["due"]
 
 
 def test_new_point_with_learning_prerequisite_is_picked() -> None:
@@ -181,6 +190,76 @@ def test_reported_merged_and_private_points_are_excluded() -> None:
         new_point("merged", "goal-concept", merged=True),
         new_point("theirs", "goal-concept", owner="someone-else"),
         review_point("due", 0.20),
+    ]
+
+    assert plan(candidates) == ["due"]
+
+
+def test_no_goal_and_nothing_due_gives_an_empty_day() -> None:
+    candidates = [new_point("core", "goal-concept", priority=1)]
+
+    assert plan(candidates, goal=frozenset()) == []
+
+
+def test_fallback_new_point_with_lowest_priority_number_is_offered() -> None:
+    candidates = [
+        new_point("detail", "goal-concept", priority=2),
+        new_point("extra", "goal-concept", priority=1),
+        review_point("far", 0.10, next_review=NOW + timedelta(days=3), concept="goal-concept"),
+    ]
+
+    assert plan(candidates) == ["extra"]
+
+
+def test_fallback_review_point_with_lowest_retrievability_is_offered() -> None:
+    candidates = [
+        review_point("later", 0.80, next_review=NOW + timedelta(days=3), concept="goal-concept"),
+        review_point("weakest", 0.20, next_review=NOW + timedelta(days=5), concept="goal-concept"),
+        review_point("elsewhere", 0.05, next_review=NOW + timedelta(days=3)),
+    ]
+
+    assert plan(candidates) == ["weakest"]
+
+
+def test_fallback_skips_a_point_answered_today() -> None:
+    candidates = [
+        review_point("answered", 0.10, next_review=NOW + timedelta(days=3), concept="goal-concept"),
+        review_point("open", 0.50, next_review=NOW + timedelta(days=3), concept="goal-concept"),
+    ]
+
+    assert plan(candidates, answered=("answered",)) == ["open"]
+
+
+def test_no_fallback_when_goal_has_no_open_point() -> None:
+    candidates = [
+        review_point("answered", 0.10, next_review=NOW + timedelta(days=3), concept="goal-concept"),
+    ]
+
+    assert plan(candidates, answered=("answered",)) == []
+
+
+def test_new_point_with_known_prerequisite_is_picked() -> None:
+    candidates = [new_point("core", "goal-concept")]
+
+    picked = plan(
+        candidates,
+        edges=[requires("goal-concept", "prerequisite")],
+        known=[state("prerequisite", "known")],
+    )
+
+    assert picked == ["core"]
+
+
+def test_fallback_ignores_an_unmet_prerequisite() -> None:
+    candidates = [new_point("gated", "goal-concept", priority=0)]
+
+    assert plan(candidates, edges=[requires("goal-concept", "prerequisite")]) == ["gated"]
+
+
+def test_no_fallback_when_a_due_point_exists() -> None:
+    candidates = [
+        review_point("due", 0.40),
+        review_point("later", 0.10, next_review=NOW + timedelta(days=3), concept="goal-concept"),
     ]
 
     assert plan(candidates) == ["due"]
@@ -225,3 +304,55 @@ def test_answer_recorded_today_is_not_replayed_once_point_becomes_private(
     with db.connect() as conn:
         with pytest.raises(DailyItemNotFound):
             answer_daily_item(conn, alice, point, "a guess", now=now)
+
+
+def _track_goal_on(conn: psycopg.Connection[Any], user_id: int, concept_id: int, key: str) -> None:
+    """A track goal of `user_id` that covers `concept_id`, on an active track."""
+    track = create_track(conn, user_id, f"Track {key}", date(2027, 6, 30), 0, [])
+    goal = create_goal(conn, user_id, track.id, f"Goal {key}", None)
+    assert goal is not None
+    source = add_source(conn, user_id, goal.id, "text", f"Source {key}", "body")
+    assert source is not None
+    attach_concepts(conn, user_id, goal.id, source.id, [concept_id])
+
+
+def _core_point(conn: psycopg.Connection[Any], owner_id: int, concept_id: int, key: str) -> int:
+    row = conn.execute(
+        "INSERT INTO kg_points (concept_id, question, answer, priority, qtype, identity_key, "
+        "owner_user_id) VALUES (%s, %s, 'a', 'core', 'recall', %s, %s) RETURNING id",
+        (concept_id, f"question {key}", key, owner_id),
+    ).fetchone()
+    assert row is not None
+    return int(row[0])
+
+
+def test_track_goal_alone_gives_a_new_core_point(db: ScratchDatabase) -> None:
+    alice, _ = bearer_and_user(db, "alice")
+    with db.connect() as conn:
+        concept = seed_concept(conn, "Track concept", alice)
+        _track_goal_on(conn, alice, concept, "alone")
+        point = _core_point(conn, alice, concept, "track-core")
+        items = daily_items(conn, alice, NOW)
+    assert [(item.point_id, item.kind) for item in items] == [(point, "new")]
+
+
+def test_track_goal_on_a_paused_track_adds_nothing(db: ScratchDatabase) -> None:
+    alice, _ = bearer_and_user(db, "alice")
+    with db.connect() as conn:
+        concept = seed_concept(conn, "Paused concept", alice)
+        _track_goal_on(conn, alice, concept, "paused")
+        conn.execute("UPDATE track SET status = 'paused' WHERE user_id = %s", (alice,))
+        _core_point(conn, alice, concept, "paused-core")
+        items = daily_items(conn, alice, NOW)
+    assert items == []
+
+
+def test_track_goal_of_another_user_adds_nothing(db: ScratchDatabase) -> None:
+    alice, _ = bearer_and_user(db, "alice")
+    bob, _ = bearer_and_user(db, "bob")
+    with db.connect() as conn:
+        concept = seed_concept(conn, "Bob concept", bob)
+        _track_goal_on(conn, bob, concept, "bob-only")
+        _core_point(conn, alice, concept, "alice-sees")
+        items = daily_items(conn, alice, NOW)
+    assert items == []
