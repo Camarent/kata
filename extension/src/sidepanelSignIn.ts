@@ -77,6 +77,8 @@ export function signInHandlers({
         throw new Error(reply.error);
       }
       state.pendingUrl = undefined;
+      // Server change: the dropped account's panel data and stored records go before the new session lands.
+      if (previous !== null && previous !== server.pattern) await clearSession();
       state.session = await tokens.loadSession();
       state.changing = false;
       state.status = { kind: "idle" };

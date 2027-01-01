@@ -24,7 +24,7 @@ import { SETTINGS_KEYS } from "../src/settingsStore";
 import { coursePoll } from "../src/coursePoll";
 import type { SettingsPageHandlers } from "../src/types";
 import type { SettingsPage } from "../src/ui/panel/settingsHome";
-import type { TokenStore } from "../src/tokenStore";
+import { TokenStore } from "../src/tokenStore";
 import { CoreHttpError } from "../src/coreClient";
 import {
   buildPanelHandlers,
@@ -147,6 +147,64 @@ describe("disconnect removes the stored first-run record and pace dismissal", ()
     expect(stored.has("firstRun")).toBe(false);
     expect(stored.has("paceDismissedAt")).toBe(false);
     expect(stored.get("otherKey")).toBe("kept");
+  });
+});
+
+describe("sign-in to another server drops the previous account's panel data and stored records", () => {
+  it("clears the pace goals, Today tab and stored records, then starts a fresh first run", async () => {
+    const stored = new Map<string, unknown>([
+      ["kata.session", { baseUrl: "http://localhost:9000", token: "new" }],
+      ["firstRun", { steps: { goal: true, model: true, firstPage: true }, skipped: false }],
+      ["paceDismissedAt", 123],
+    ]);
+    const storageArea = {
+      get: (key: string) => Promise.resolve({ [key]: stored.get(key) }),
+      set: (items: Record<string, unknown>) => {
+        for (const [key, value] of Object.entries(items)) stored.set(key, value);
+        return Promise.resolve();
+      },
+      remove: (key: string) => {
+        stored.delete(key);
+        return Promise.resolve();
+      },
+    };
+    const api = {
+      runtime: {
+        sendMessage: vi.fn((message: PanelMessage) =>
+          Promise.resolve(message.type === "panel:signIn" ? { ok: true, data: null } : { ok: true, data: { items: [] } }),
+        ),
+      },
+      permissions: { request: vi.fn(() => Promise.resolve(true)), remove: vi.fn(() => Promise.resolve(true)) },
+      storage: { local: storageArea },
+    } as unknown as PanelChromeLike;
+    const state: PanelState = {
+      session: { baseUrl: "http://localhost:8000", token: "old" },
+      status: { kind: "idle" },
+      paceGoals: [{ name: "Goal of old account", known: 1, total: 2, velocityPerWeek: 0, deadline: "2026-06-01" }],
+      today: {},
+    };
+    const handlers = buildPanelHandlers({
+      api,
+      state,
+      tokens: new TokenStore(storageArea),
+      draw: vi.fn(),
+      send: <T>(message: PanelMessage) => panelSend<T>(api, message),
+      examMode: {
+        handlers: {},
+        loadExamMode: () => Promise.resolve(),
+        endInFlight: () => false,
+      } as unknown as ExamModeWiring,
+    });
+
+    await handlers.onSignIn?.({ baseUrl: "http://localhost:9000" });
+
+    expect(state.paceGoals).toBeUndefined();
+    expect(state.today).toBeUndefined();
+    // The old record was removed, so the new account (no tracks) starts a fresh one instead of getting null.
+    const freshRecord = { steps: { goal: false, model: false, firstPage: false }, skipped: false };
+    expect(state.firstRun).toEqual(freshRecord);
+    expect(stored.get("firstRun")).toEqual(freshRecord);
+    expect(stored.has("paceDismissedAt")).toBe(false);
   });
 });
 
