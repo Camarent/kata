@@ -969,23 +969,42 @@ describe("Today tab: first-run steps saved as they happen", () => {
     await startFirstRun(area, 0);
     const state = today({ tab: "scan", firstRun: await loadFirstRun(area) });
     // One block: a finished scan with no blocks persists nothing.
-    const scanResult = { topicId: 7, blocks: [{ blockId: "b1", concepts: [] }], chunks: [] };
+    const scanResult = {
+      topicId: 7,
+      blocks: [{ blockId: "b1", concepts: [] }],
+      chunks: [],
+    };
     const api = {
       runtime: {
         sendMessage: vi.fn((message: PanelMessage) =>
-          Promise.resolve(message.type === "panel:scanConcepts" ? { ok: true, data: scanResult } : { ok: true, cancelled: true }),
+          Promise.resolve(
+            message.type === "panel:scanConcepts"
+              ? { ok: true, data: scanResult }
+              : { ok: true, cancelled: true },
+          ),
         ),
       },
       storage: { local: area },
     } as unknown as PanelChromeLike;
-    const rows = { ...storedRows(), graphPage: vi.fn(async () => ({ ...STORED_GRAPH, concepts: [] })) };
-    const scan = scanHandlers({ api, area, state, draw: vi.fn(), graph: { client: () => rows } });
+    const rows = {
+      ...storedRows(),
+      graphPage: vi.fn(async () => ({ ...STORED_GRAPH, concepts: [] })),
+    };
+    const scan = scanHandlers({
+      api,
+      area,
+      state,
+      draw: vi.fn(),
+      graph: { client: () => rows },
+    });
 
     // Act
     await scan.onScan();
 
     // Assert
-    await vi.waitFor(async () => expect((await loadFirstRun(area))?.steps.firstPage).toBe(true));
+    await vi.waitFor(async () =>
+      expect((await loadFirstRun(area))?.steps.firstPage).toBe(true),
+    );
     expect(state.firstRun?.steps.firstPage).toBe(true);
   });
 
