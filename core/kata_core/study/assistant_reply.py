@@ -16,11 +16,14 @@ import psycopg
 from kata_core.config import process_config
 from kata_core.study.asks import ASSISTANT, TUTOR, Ask, queue_ask
 from kata_core.study.lines import ParsedLine
-from kata_core.study.prompts import build_assistant_prompt
+from kata_core.study.prompts import fit_assistant_prompt
 from kata_core.study.tutor_context import gather_tutor_context
 
 CONVERSATION_KEY = "conversation"
 REPLY_KIND = "REPLY"
+CHECK_KIND = "CHECK"
+# The study_turns ref_kind of a tutor check question; its ref_id is the concept it asks about.
+CHECK_REF_KIND = "tutor_check"
 # Owned here: assistant imports this module, so this module cannot import from assistant.
 ROLE_KATA = "kata"
 
@@ -52,7 +55,12 @@ def queue_reply(
     )
     earlier = _earlier_turns(conn, conversation_id, history_turns)
     budget = process_config().get("relay", "max_chunk_bytes")
-    prompt = build_assistant_prompt(
+    # Each check concept gets the label its number in the prompt; the ask maps the label to its id.
+    checks = [
+        (str(number), concept_id, name)
+        for number, (concept_id, name) in enumerate(context.check_concepts, start=1)
+    ]
+    prompt, kept_checks = fit_assistant_prompt(
         page_title,
         question,
         selection,
@@ -65,8 +73,12 @@ def queue_reply(
         points=context.points,
         points_more=context.points_more,
         paragraph=paragraph,
+        check_concepts=[(label, name) for label, _, name in checks],
     )
-    return queue_ask(conn, user_id, TUTOR, ASSISTANT, prompt, {CONVERSATION_KEY: conversation_id})
+    # Only the labels the prompt lists may map: a dropped label must store nothing.
+    listed = checks[:kept_checks]
+    refs = {CONVERSATION_KEY: conversation_id, **{label: cid for label, cid, _ in listed}}
+    return queue_ask(conn, user_id, TUTOR, ASSISTANT, prompt, refs)
 
 
 def _conversation_page_url(conn: psycopg.Connection[Any], conversation_id: int) -> str:
@@ -94,13 +106,38 @@ def apply_reply(
 ) -> None:
     """Store the first REPLY line of an assistant ask as a kata turn linked to the ask.
 
-    A reply with no REPLY line stores nothing.
+    A reply with no REPLY line stores nothing. After the reply turn, the first CHECK line that
+    names a listed concept label and has a question stores one tutor_check turn on that concept.
     """
     reply = next((line.fields[0] for line in parsed_lines if line.kind == REPLY_KIND), None)
     if reply is None:
         return
+    conversation_id = ask.ref_ids[CONVERSATION_KEY]
     conn.execute(
         "INSERT INTO study_turns (conversation_id, role, text, selection, ask_id, ref_kind, ref_id) "
         "VALUES (%s, %s, %s, '', %s, NULL, NULL)",
-        (ask.ref_ids[CONVERSATION_KEY], ROLE_KATA, reply, ask.job_id),
+        (conversation_id, ROLE_KATA, reply, ask.job_id),
     )
+    check = _first_check(ask, parsed_lines)
+    if check is None:
+        return
+    concept_id, question = check
+    conn.execute(
+        "INSERT INTO study_turns "
+        "(conversation_id, role, text, selection, ask_id, ref_kind, ref_id) "
+        "VALUES (%s, %s, %s, '', %s, %s, %s)",
+        (conversation_id, ROLE_KATA, question, ask.job_id, CHECK_REF_KIND, concept_id),
+    )
+
+
+def _first_check(ask: Ask, parsed_lines: Sequence[ParsedLine]) -> tuple[int, str] | None:
+    """(concept id, question) of the first CHECK line whose label the ask lists and whose question
+    is not blank; None when there is none. A label is listed when the ask maps it; the conversation
+    key is never a label, as labels are numbers."""
+    for line in parsed_lines:
+        if line.kind != CHECK_KIND:
+            continue
+        label, question = line.fields[0].strip(), line.fields[1].strip()
+        if question and label.isdigit() and label in ask.ref_ids:
+            return ask.ref_ids[label], question
+    return None

@@ -24,6 +24,7 @@ PAGE_CONCEPT_LIMIT = 8
 NEARBY_LIMIT = 8
 MISTAKE_LIMIT = 5
 POINT_LIMIT = 8
+CHECK_CONCEPT_LIMIT = 8
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +51,8 @@ class TutorContext:
     mistakes: tuple[Mistake, ...]
     points: tuple[tuple[str, str], ...]
     points_more: int
+    # (concept id, name) the tutor may pick a check question on: the turn's concept, then the page.
+    check_concepts: tuple[tuple[int, str], ...] = ()
 
 
 def gather_tutor_context(
@@ -85,7 +88,20 @@ def gather_tutor_context(
         mistakes=mistakes,
         points=tuple(points[:POINT_LIMIT]),
         points_more=max(0, len(points) - POINT_LIMIT),
+        check_concepts=_check_concepts(detail, page["concepts"]),
     )
+
+
+def _check_concepts(
+    detail: dict[str, Any] | None, page_concepts: list[dict[str, Any]]
+) -> tuple[tuple[int, str], ...]:
+    """The turn's concept, then the page concepts, each id once, at most CHECK_CONCEPT_LIMIT."""
+    pairs: dict[int, str] = {}
+    if detail is not None:
+        pairs[int(detail["id"])] = str(detail["name"])
+    for concept in page_concepts:
+        pairs.setdefault(int(concept["id"]), str(concept["name"]))
+    return tuple(list(pairs.items())[:CHECK_CONCEPT_LIMIT])
 
 
 def _nearby_names(

@@ -103,7 +103,9 @@ def test_prompt_holds_title_capped_selection_and_known_anchor(db: ScratchDatabas
         conversation = start_conversation(conn, alice, "assistant", "https://e.test/a", "Cells")
         ask = _queue_turn(conn, alice, conversation, "s" * (SELECTION_CHAR_CAP + 40), ids["cell"])
     assert ask.purpose == ASSISTANT
-    assert ask.ref_ids == {"conversation": conversation}
+    assert ask.ref_ids["conversation"] == conversation
+    assert ask.ref_ids["1"] == ids["cell"]
+    assert "Check concepts: 1: Cell" in ask.prompt
     assert "Page title: Cells" in ask.prompt
     assert "Related concepts: Membrane" in ask.prompt
     assert f"Selected text: {'s' * SELECTION_CHAR_CAP}\n" in ask.prompt

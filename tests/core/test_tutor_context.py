@@ -141,7 +141,8 @@ def test_nearby_known_concepts_are_named_once_and_only_from_the_user(db: Scratch
         _page(conn, alice, source_key(PAGE_URL), [(membrane, "What is it?", "A wall.", "core")])
         prompt = _prompt(conn, alice, PAGE_URL, concept_id=cell)
     assert "Related concepts: Membrane\n" in prompt
-    assert prompt.count("Membrane") == 2  # once as a page concept, once as a related concept
+    # once as a page concept, once as a related concept, once in the check concepts line
+    assert prompt.count("Membrane") == 3
     assert "Nucleus" not in prompt
 
 
