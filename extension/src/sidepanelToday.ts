@@ -1,4 +1,5 @@
 import { dailyApi } from "./cardRequests";
+import { markActed } from "./reminder";
 import type { PanelChromeLike } from "./sidepanelBoot";
 import type { PanelState } from "./sidepanelState";
 import type { PanelHandlers } from "./types";
@@ -50,7 +51,7 @@ interface TodayDeps {
 }
 
 /**
- * The Today tab's handlers: Start opens the daily session, Back ends it and reads the count again,
+ * The Today tab's handlers: Start opens the daily session and marks the reminder acted, Back ends it and reads the count again,
  * Got it hides the weekly pace card for a week and stores when it was dismissed.
  */
 export function todayHandlers(
@@ -67,6 +68,9 @@ export function todayHandlers(
     async onStartDaily() {
       state.todaySession = true;
       draw();
+      // Starting the session answers the reminder, so it is not counted as ignored.
+      // A failed write is logged, as the card path does: the session is open already, and the panel button does not await it.
+      await markActed(api.storage.local, now()).catch((err: unknown) => console.error(err));
     },
     async onEndDaily() {
       // Back ends the session and reads the count again, so the suggestion shows the current number.

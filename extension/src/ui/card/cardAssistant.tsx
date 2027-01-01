@@ -140,6 +140,8 @@ interface CardAssistantProps {
   readonly calibration?: () => CalibrationWiring | undefined;
   /** The daily session client. When given, Today's five minutes mounts the session; otherwise it posts its turn only. */
   readonly daily?: DailyApi;
+  /** Runs when Today's five minutes starts the daily session, so the reminder counts the person as acted. */
+  readonly onDailyStart?: () => void;
   readonly onBack: () => void;
 }
 
@@ -222,6 +224,7 @@ export function CardAssistant({
   context,
   calibration,
   daily,
+  onDailyStart,
   onBack,
 }: CardAssistantProps): JSX.Element {
   const [turns, setTurns] = useState<StudyConversationOut["turns"]>([]);
@@ -413,6 +416,7 @@ export function CardAssistant({
                 return;
               }
               if (mode.view === "daily" && daily !== undefined) {
+                onDailyStart?.();
                 setView("daily");
                 return;
               }
