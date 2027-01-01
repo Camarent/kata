@@ -8,6 +8,7 @@ import type { PanelMessage, PanelReply } from "../src/messages";
 import type { StudyDailyOut } from "../src/coreClientStudyFront";
 import { PANEL_CSS } from "../src/ui/panelCss";
 import { TODAY_COPY } from "../src/ui/strings";
+import { studyMessage } from "../src/ui/userMessage";
 
 const session = { baseUrl: "http://localhost:8000" };
 const ITEM = {
@@ -153,6 +154,27 @@ describe("Today tab daily session", () => {
     draw();
     expect(state.todaySession).toBe(false);
     expect(root.querySelector(".card-daily")).toBeNull();
+  });
+
+  it("a daily read with a next step keeps it in the tab state", async () => {
+    const nextStep = { kind: "read" as const, goal_name: "Algebra", concept_id: 2, concept_name: "Eigenvalue" };
+    const state = todayState({ tab: "scan" });
+    const { handlers } = harness(state, (message) =>
+      message.type === "panel:studyDaily" ? { ok: true, data: { items: [], next_step: nextStep } } : { ok: true, data: {} },
+    );
+    await handlers.onTab("today");
+    expect(state.today).toEqual({ dailyDue: 0, nextStep });
+  });
+
+  it("a failed daily read keeps its error line on the Today tab and sets no next step", async () => {
+    const state = todayState({ tab: "scan" });
+    const { root, handlers, draw } = harness(state, (message) =>
+      message.type === "panel:studyDaily" ? { ok: false, error: "Daily is down" } : { ok: true, data: {} },
+    );
+    await handlers.onTab("today");
+    draw();
+    expect(state.today?.nextStep).toBeUndefined();
+    expect(root.querySelector(".status")?.textContent).toBe(studyMessage(new Error("Daily is down")));
   });
 
   it("styles the session controls in the panel stylesheet", () => {

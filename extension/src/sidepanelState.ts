@@ -1,4 +1,5 @@
 import type { ConceptRecord, OpenQuestion } from "./coreClientLearningRecord";
+import type { StudyDailyOut } from "./coreClientStudyFront";
 import type { EngineMissing } from "./engineStatus";
 import type { MonthUseLoad } from "./monthUse";
 import type { PriceEdits } from "./prices";
@@ -169,9 +170,11 @@ export type TrackScreen =
     }
   | { kind: "quiz"; trackId: number };
 
-/** Today tab state: the daily item count, or the text of a failed daily read; both unset when exam mode skipped the read. */
+/** Today tab state: the daily item count, the next step the daily read named, or the text of a failed daily read; all unset when exam mode skipped the read. */
 export interface TodayState {
   dailyDue?: number;
+  /** The next step of the daily read, set only when the read named one. */
+  nextStep?: NonNullable<StudyDailyOut["next_step"]> | undefined;
   dailyError?: string;
 }
 

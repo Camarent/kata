@@ -283,7 +283,24 @@ export const TODAY_COPY = {
   newConcepts: (count: number) => `${count} new ${count === 1 ? "concept" : "concepts"} on this page.`,
   noGoals: "No goals yet. Add one to start a track.",
   rest: "Nothing is due today. Rest.",
+  readStep: (goal: string, concept: string | null) =>
+    concept === null ? `Next step: read for ${goal}.` : `Next step: read ${concept} for ${goal}.`,
+  addSourceStep: (goal: string) => `Next step: add a source to ${goal}.`,
 } as const;
+
+/** The next step the daily read names: a page to read for a goal, or a source to add to it. */
+export interface NextStepCopyInput {
+  readonly kind: "read" | "add_source";
+  readonly goal_name: string;
+  readonly concept_name: string | null;
+}
+
+/** Text of a next step; the Today tab suggestion and the empty daily card show the same line. */
+export function nextStepCopy(step: NextStepCopyInput): string {
+  return step.kind === "read"
+    ? TODAY_COPY.readStep(step.goal_name, step.concept_name)
+    : TODAY_COPY.addSourceStep(step.goal_name);
+}
 
 /** Today tab: the lowering question card. The two buttons set the concept to Learning or keep it Known. */
 export const LOWER_QUESTION_COPY = {

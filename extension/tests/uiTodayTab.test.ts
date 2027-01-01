@@ -133,6 +133,36 @@ describe("Today tab: first tab, one suggestion", () => {
     expect(handlers.onTab).toHaveBeenCalledWith("tracks");
   });
 
+  it("a read next step names the goal and concept, and its button opens This page", async () => {
+    const handlers = panelHandlers();
+    const nextStep = { kind: "read" as const, goal_name: "Algebra", concept_id: 2, concept_name: "Eigenvalue" };
+    await drawPanel(root, today({ today: { dailyDue: 0, nextStep } }), handlers);
+    const shown = await suggestionOf(root);
+    expect(shown.text).toBe("Next step: read Eigenvalue for Algebra.");
+    expect(shown.button).toBe(SCAN_RESULTS_TEXT.scan);
+    root.querySelector<HTMLElement>(".today-action")?.click();
+    expect(handlers.onTab).toHaveBeenCalledWith("scan");
+  });
+
+  it("an add_source next step names the goal, comes before no goals, and its button opens Goals", async () => {
+    const handlers = panelHandlers();
+    const nextStep = { kind: "add_source" as const, goal_name: "Algebra", concept_id: null, concept_name: null };
+    const tracks: TracksTabProps = { state: "empty", rows: [], sort: "name" };
+    await drawPanel(root, today({ today: { dailyDue: 0, nextStep }, tracks }), handlers);
+    const shown = await suggestionOf(root);
+    expect(shown.text).toBe("Next step: add a source to Algebra.");
+    expect(shown.button).toBe(SCAN_RESULTS_TEXT.tracks);
+    root.querySelector<HTMLElement>(".today-action")?.click();
+    expect(handlers.onTab).toHaveBeenCalledWith("tracks");
+  });
+
+  it("due daily items win over a next step", async () => {
+    const nextStep = { kind: "add_source" as const, goal_name: "Algebra", concept_id: null, concept_name: null };
+    await drawPanel(root, today({ today: { dailyDue: 3, nextStep } }), panelHandlers());
+    const shown = await suggestionOf(root);
+    expect(shown.text).toBe("Five minutes: 3 due.");
+  });
+
   it("when no rule applies the rest line shows with no button", async () => {
     const tracks: TracksTabProps = {
       state: "ready",

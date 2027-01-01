@@ -330,6 +330,15 @@ describe("the daily session", () => {
     );
   });
 
+  it("shows the next step text instead of the rest text on a day with no items", async () => {
+    const nextStep = { kind: "add_source" as const, goal_name: "Algebra", concept_id: null, concept_name: null };
+    const base = fakeApi([]).api;
+    const api: DailyApi = { ...base, getStudyDaily: vi.fn(async (): Promise<StudyDailyOut> => ({ items: [], next_step: nextStep })) };
+    const root = await mountDaily(api);
+    expect(root.querySelector(".daily-rest")?.textContent).toBe("Next step: add a source to Algebra.");
+    expect(root.querySelector(".daily-session")).toBeNull();
+  });
+
   it("shows the error text when the session cannot load", async () => {
     const api: DailyApi = {
       getStudyDaily: async () => {

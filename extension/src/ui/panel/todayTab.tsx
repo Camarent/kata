@@ -2,7 +2,7 @@ import type { JSX } from "preact";
 import type { PanelTab } from "../../types";
 import type { PanelState } from "../../sidepanelState";
 import type { OpenQuestion } from "../../coreClientLearningRecord";
-import { SCAN_RESULTS_TEXT, TODAY_COPY } from "../strings";
+import { nextStepCopy, SCAN_RESULTS_TEXT, TODAY_COPY } from "../strings";
 import { stateOf } from "./graphRows";
 import { LowerQuestionCard } from "./lowerQuestion";
 
@@ -19,8 +19,8 @@ const START_DAILY_LABEL = "Start";
 
 /**
  * The suggestion for state, from the first rule that applies: daily items due, new concepts on the open page,
- * tracks loaded and empty, else rest. Exam mode on, its read failed, or state.today unset (the daily read has
- * not landed) shows no suggestion at all.
+ * the next step of the daily read, tracks loaded and empty, else rest. Exam mode on, its read failed, or
+ * state.today unset (the daily read has not landed) shows no suggestion at all.
  */
 export function todaySuggestion(state: PanelState): TodaySuggestion | null {
   if (state.examMode === true || state.examReadFailed === true || state.today === undefined) return null;
@@ -31,6 +31,14 @@ export function todaySuggestion(state: PanelState): TodaySuggestion | null {
   ).length;
   if (newCount > 0) {
     return { text: TODAY_COPY.newConcepts(newCount), action: { label: SCAN_RESULTS_TEXT.scan, tab: "scan" } };
+  }
+  const step = state.today.nextStep;
+  if (step !== undefined) {
+    const action =
+      step.kind === "read"
+        ? { label: SCAN_RESULTS_TEXT.scan, tab: "scan" as const }
+        : { label: SCAN_RESULTS_TEXT.tracks, tab: "tracks" as const };
+    return { text: nextStepCopy(step), action };
   }
   const tracks = state.tracks;
   if (tracks !== undefined && (tracks.state === "empty" || (tracks.state === "ready" && tracks.rows.length === 0))) {

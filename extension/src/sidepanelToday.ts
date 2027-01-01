@@ -7,7 +7,7 @@ import { studyMessage } from "./ui/userMessage";
 /**
  * Today tab read: the daily item count through the daily API, plus the tracks so the no-goals rule fires
  * on a fresh open, before Goals ever opened in the session. Exam mode on, or its read failed, sends no daily read;
- * a failed daily read keeps its error text for the tab.
+ * a failed daily read keeps its error text for the tab. The read's next step, when it names one, is kept for the tab.
  */
 export async function loadToday(api: PanelChromeLike, state: PanelState, loadTracks: () => Promise<void>): Promise<void> {
   if (state.examMode === true || state.examReadFailed === true) {
@@ -19,7 +19,7 @@ export async function loadToday(api: PanelChromeLike, state: PanelState, loadTra
   await loadTracks();
   try {
     const daily = await dailyApi(api.runtime).getStudyDaily();
-    state.today = { dailyDue: daily.items.length };
+    state.today = { dailyDue: daily.items.length, nextStep: daily.next_step ?? undefined };
   } catch (err) {
     state.today = { dailyError: studyMessage(err) };
   }
