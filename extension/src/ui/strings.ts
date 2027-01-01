@@ -288,6 +288,16 @@ export const TODAY_COPY = {
   addSourceStep: (goal: string) => `Next step: add a source to ${goal}.`,
 } as const;
 
+/** Today tab: the weekly pace card, one line per correction the weekly check picks, with its two buttons. */
+export const PACE_COPY = {
+  behind: (goal: string, conceptsPerWeek: number) =>
+    `${goal} is behind its date. Aim for ${conceptsPerWeek} ${conceptsPerWeek === 1 ? "concept" : "concepts"} a week.`,
+  moveDate: (goal: string) => `${goal} is past its date. Move the date.`,
+  onTrack: (goal: string) => `${goal} is on track for its date.`,
+  gotIt: "Got it",
+  changeDate: "Change date",
+} as const;
+
 /** The next step the daily read names: a page to read for a goal, or a source to add to it. */
 export interface NextStepCopyInput {
   readonly kind: "read" | "add_source";

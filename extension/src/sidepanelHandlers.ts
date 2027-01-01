@@ -251,7 +251,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     cloudKey,
     settingsPages,
     dailyApi: dailyApi(api.runtime),
-    ...todayHandlers({ api, state, draw, reloadTracks }),
+    ...todayHandlers({ api, state, draw, reloadTracks, now: Date.now }),
     ...(bearer === undefined ? {} : { bearer }),
     ...(onRetry === undefined ? {} : { onRetry }),
     ...examMode.handlers,

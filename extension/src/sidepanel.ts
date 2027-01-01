@@ -19,6 +19,7 @@ import { examLocked } from "./sidepanelExamMode";
 import { statusText } from "./ui/panel/statusText";
 import { isExamModeError, renderSettingsView } from "./sidepanelSettingsView";
 import { renderTracksView } from "./trackViews";
+import { weeklyPaceMessage, type PaceMessage } from "./weeklyPace";
 
 export type {
   PanelState,
@@ -144,11 +145,13 @@ function drawPanel(state: PanelState, handlers: PanelHandlers): HTMLElement[] {
           error: state.today?.dailyError,
           lowerQuestions: state.lowerQuestions,
           lowerQuestionError: state.lowerQuestionError,
+          pace: weeklyPaceCard(state),
         },
         {
           onOpen: handlers.onTab,
           onStartDaily: handlers.onStartDaily,
           onAnswerLowerQuestion: handlers.onAnswerLowerQuestion,
+          onPaceGotIt: handlers.onPaceGotIt,
         },
       ),
     );
@@ -158,6 +161,16 @@ function drawPanel(state: PanelState, handlers: PanelHandlers): HTMLElement[] {
   else if (tab === "settings") out.push(renderSettingsView(state, handlers));
   else out.push(routeScreen("scan-tab", state, handlers));
   return out;
+}
+
+/** The Today tab's weekly pace card: none in exam mode; else the weekly check over the loaded dated goals. */
+function weeklyPaceCard(state: PanelState): PaceMessage | null {
+  if (state.examMode === true) return null;
+  return weeklyPaceMessage({
+    goals: state.paceGoals ?? [],
+    lastDismissedAt: state.paceDismissedAt ?? null,
+    now: Date.now(),
+  });
 }
 
 /** Goals tab: an open track screen replaces the tracks list and the courses section; an open course screen replaces both too. */

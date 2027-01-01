@@ -31,6 +31,7 @@ import type { TrackDetailView } from "./ui/panel/trackDetail";
 import type { TracksTabProps } from "./ui/panel/tracksTab";
 import type { SortKey, SortOrder } from "./ui/sortControl";
 import type { TrackTree } from "./trackTree";
+import type { DatedGoal } from "./weeklyPace";
 
 /** Outcome of the last "Add" on the Allowed sources page; null until the first try. */
 export type QuizSourceNotice =
@@ -334,6 +335,10 @@ export interface PanelState {
   today?: TodayState;
   /** Today tab: the daily session is open in the tab in place of the suggestion. Ends on another tab, Back, or exam mode on. */
   todaySession?: boolean;
+  /** Dated goals of the loaded tracks (first goal of each track), the input of the weekly pace check; unset until the tracks load. */
+  paceGoals?: DatedGoal[];
+  /** When the weekly pace card was last dismissed (ms since epoch), read at boot; null or unset when never. */
+  paceDismissedAt?: number | null;
   /** Exam mode is on; the settings tab draws its switch in this state. */
   examMode?: boolean;
   /** True while the last exam-mode state read was refused or threw; the stored graph stays hidden until a read succeeds. */

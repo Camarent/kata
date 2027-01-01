@@ -2,9 +2,22 @@ import type { JSX } from "preact";
 import type { PanelTab } from "../../types";
 import type { PanelState } from "../../sidepanelState";
 import type { OpenQuestion } from "../../coreClientLearningRecord";
-import { nextStepCopy, SCAN_RESULTS_TEXT, TODAY_COPY } from "../strings";
+import { nextStepCopy, PACE_COPY, SCAN_RESULTS_TEXT, TODAY_COPY } from "../strings";
+import type { PaceMessage } from "../../weeklyPace";
 import { stateOf } from "./graphRows";
 import { LowerQuestionCard } from "./lowerQuestion";
+
+/** The weekly pace card's line for one correction. */
+export function paceText(pace: PaceMessage): string {
+  switch (pace.kind) {
+    case "behind":
+      return PACE_COPY.behind(pace.goal, pace.conceptsPerWeek);
+    case "move_date":
+      return PACE_COPY.moveDate(pace.goal);
+    case "on_track":
+      return PACE_COPY.onTrack(pace.goal);
+  }
+}
 
 /** The one suggestion the Today tab shows; `action` is the button that opens the tab it names. */
 export interface TodaySuggestion {
@@ -62,9 +75,13 @@ interface TodayTabProps {
   readonly onOpen: (tab: PanelTab) => void | Promise<void>;
   /** Starts the daily session from the daily suggestion's button. */
   readonly onStartDaily?: () => void | Promise<void>;
+  /** The weekly pace correction to show; null or unset shows no card (exam mode, dismissed, or no dated goal). */
+  readonly pace?: PaceMessage | null;
+  /** Got it on the pace card. */
+  readonly onPaceGotIt?: () => void | Promise<void>;
 }
 
-/** Today tab: the error line of a failed daily read, the lowering card, then the one suggestion with its button. */
+/** Today tab: the error line of a failed daily read, the lowering card, the one suggestion with its button, then the weekly pace card. */
 export function TodayTab({
   suggestion,
   error,
@@ -73,6 +90,8 @@ export function TodayTab({
   onAnswerLowerQuestion,
   onOpen,
   onStartDaily,
+  pace,
+  onPaceGotIt,
 }: TodayTabProps): JSX.Element {
   const action = suggestion?.action;
   return (
@@ -92,6 +111,17 @@ export function TodayTab({
               {START_DAILY_LABEL}
             </button>
           )}
+        </div>
+      )}
+      {pace === undefined || pace === null ? null : (
+        <div class="today-pace">
+          <p>{paceText(pace)}</p>
+          <button type="button" class="today-action" onClick={() => void onPaceGotIt?.()}>
+            {PACE_COPY.gotIt}
+          </button>
+          <button type="button" class="today-action" onClick={() => void onOpen("tracks")}>
+            {PACE_COPY.changeDate}
+          </button>
         </div>
       )}
     </section>

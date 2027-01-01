@@ -9,7 +9,7 @@ import type { PanelMessage, PanelReply } from "../src/messages";
 import type { GraphPageOut } from "../src/coreClientGraph";
 import type { TracksTabProps } from "../src/ui/panel/tracksTab";
 import { studyMessage } from "../src/ui/userMessage";
-import { SCAN_RESULTS_TEXT, TODAY_COPY } from "../src/ui/strings";
+import { PACE_COPY, SCAN_RESULTS_TEXT, TODAY_COPY } from "../src/ui/strings";
 
 const session = { baseUrl: "http://localhost:8000" };
 const DUE_ITEMS = { items: [{}, {}, {}] };
@@ -244,5 +244,93 @@ describe("Today tab: first tab, one suggestion", () => {
     const { handlers } = tabHarness(state, { ok: false, error: "Daily is down" });
     await handlers.onTab("today");
     expect(state.today).toEqual({ dailyError: studyMessage(new Error("Daily is down")) });
+  });
+});
+
+/** A goal due 31 days from today (UTC) with 90 concepts left at 5 a week: behind, 21 a week to make the date. */
+function behindGoal(): { name: string; known: number; total: number; velocityPerWeek: number; deadline: string } {
+  const deadline = new Date(Date.now() + 31 * 86_400_000).toISOString().slice(0, 10);
+  return { name: "Algebra", known: 10, total: 100, velocityPerWeek: 5, deadline };
+}
+
+/** Panel handlers built over a fake local storage area; returns the area so the tests read what was stored. */
+function paceHarness(state: PanelState) {
+  const items = new Map<string, unknown>();
+  const area = {
+    get: vi.fn((key: string) => Promise.resolve({ [key]: items.get(key) })),
+    set: vi.fn((stored: Record<string, unknown>) => {
+      for (const [key, value] of Object.entries(stored)) items.set(key, value);
+      return Promise.resolve();
+    }),
+    remove: vi.fn(() => Promise.resolve()),
+  };
+  const api = { runtime: { sendMessage: vi.fn() }, storage: { local: area } } as unknown as PanelChromeLike;
+  const handlers = buildPanelHandlers({
+    api,
+    state,
+    tokens: {} as unknown as TokenStore,
+    draw: vi.fn(),
+    send: <T>(message: PanelMessage) => panelSend<T>(api, message),
+    examMode: {
+      handlers: {},
+      loadExamMode: () => Promise.resolve(),
+      endInFlight: () => false,
+    } as unknown as ExamModeWiring,
+  });
+  return { area, handlers };
+}
+
+describe("Today tab: weekly pace card", () => {
+  let root: HTMLElement;
+
+  beforeEach(() => {
+    root = document.createElement("main");
+    document.body.append(root);
+  });
+
+  afterEach(() => {
+    root.remove();
+  });
+
+  it("a behind goal draws its weekly correction with Got it and Change date", async () => {
+    const state = today({ today: { dailyDue: 0 }, paceGoals: [behindGoal()] });
+    await drawPanel(root, state, panelHandlers());
+    await vi.waitFor(() => expect(root.querySelector(".today-pace")).not.toBeNull());
+    const card = root.querySelector(".today-pace");
+    expect(card?.querySelector("p")?.textContent).toBe(PACE_COPY.behind("Algebra", 21));
+    const labels = [...(card?.querySelectorAll("button") ?? [])].map((button) => button.textContent);
+    expect(labels).toEqual([PACE_COPY.gotIt, PACE_COPY.changeDate]);
+  });
+
+  it("Change date opens the Goals tab", async () => {
+    const handlers = panelHandlers();
+    await drawPanel(root, today({ today: { dailyDue: 0 }, paceGoals: [behindGoal()] }), handlers);
+    await vi.waitFor(() => expect(root.querySelector(".today-pace")).not.toBeNull());
+    const changeDate = [...(root.querySelectorAll<HTMLElement>(".today-pace button"))][1];
+    changeDate?.click();
+    expect(handlers.onTab).toHaveBeenCalledWith("tracks");
+  });
+
+  it("exam mode on shows no pace card even with a behind goal", async () => {
+    await drawPanel(root, today({ examMode: true, today: {}, paceGoals: [behindGoal()] }), panelHandlers());
+    await vi.waitFor(() => expect(root.querySelector(".today")).not.toBeNull());
+    expect(root.querySelector(".today-pace")).toBeNull();
+  });
+
+  it("Got it stores the dismissal time in local storage and hides the card", async () => {
+    const state = today({ today: { dailyDue: 0 }, paceGoals: [behindGoal()] });
+    const { area, handlers } = paceHarness(state);
+    await drawPanel(root, state, handlers);
+    await vi.waitFor(() => expect(root.querySelector(".today-pace")).not.toBeNull());
+    const before = Date.now();
+    const gotIt = root.querySelector<HTMLElement>(".today-pace button");
+    gotIt?.click();
+    await vi.waitFor(() => expect(area.set).toHaveBeenCalledTimes(1));
+    const stored = area.set.mock.calls[0]?.[0]["paceDismissedAt"];
+    expect(typeof stored).toBe("number");
+    expect(stored).toBeGreaterThanOrEqual(before);
+    await vi.waitFor(() => expect(state.paceDismissedAt).toBe(stored));
+    renderPanel(root, state, handlers);
+    expect(root.querySelector(".today-pace")).toBeNull();
   });
 });

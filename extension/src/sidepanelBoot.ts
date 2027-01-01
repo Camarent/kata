@@ -1,6 +1,7 @@
 import { isScanProgressMessage, type ChromeLike, type PanelMessage, type PanelReply, type SessionArea } from "./messages";
 import type { UserTabApi } from "./panelFallback";
 import { applyScanProgress, refreshScanUsage } from "./sidepanelScan";
+import { loadPaceDismissedAt } from "./sidepanelToday";
 import { LAST_SCAN_USE_STORAGE_KEY } from "./scanUsage";
 import { loadMonthUse } from "./monthUse";
 import { MODEL_PRICES_KEY, MONTH_LIMIT_KEY } from "./prices";
@@ -90,6 +91,7 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
     courses: [],
     storedEngineMissing: await loadEngineMissing(api.storage.local),
     answeredBy: await loadAnsweredByLevels(api.storage.local),
+    paceDismissedAt: await loadPaceDismissedAt(api.storage.local),
     localModel: {
       settings: await loadLocalModelSettings(api.storage.local),
       probe: null,
