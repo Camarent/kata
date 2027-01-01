@@ -24,8 +24,6 @@ from kata_core.trainer.lesson_store import (
     set_lesson_job,
     store_lesson_content,
 )
-from kata_core.jobs.queue import Job
-from kata_core.trainer.job_kinds import COURSE_LESSON_KIND, lesson_output_hook
 from kata_core.trainer.outline import OutlineLesson
 from kata_core.trainer.store import create_course, get_course
 from support.scratch_db import ScratchDatabase
@@ -404,32 +402,6 @@ def test_store_lesson_content_sets_content_and_refuses_foreign(
 
     lessons = list_lessons(conn, owner, course_id) or []
     assert lessons[0].content == {"body": "text", "check": []}
-
-
-def test_lesson_output_hook_stores_content_on_the_lesson_of_the_job(
-    conn: psycopg.Connection[Any],
-) -> None:
-    user = _user(conn, "oli")
-    course_id = _path(conn, user, _goal(conn, user, "Hook"), [("Only", ("1",))])
-    lesson_id = _lesson_ids(conn, course_id)[0]
-    job_id = _job(conn, user, "queued")
-    assert set_lesson_job(conn, user, lesson_id, job_id)
-
-    job = Job(
-        id=job_id,
-        user_id=user,
-        payload="{}",
-        status="queued",
-        lease_expires_at=None,
-        attempts=0,
-        result_topic_id=None,
-        kind=COURSE_LESSON_KIND,
-        output=None,
-    )
-    lesson_output_hook(conn, job, {"body": "hooked", "check": []})
-
-    lessons = list_lessons(conn, user, course_id) or []
-    assert lessons[0].content == {"body": "hooked", "check": []}
 
 
 # --- C6: next_lesson -----------------------------------------------------------------------

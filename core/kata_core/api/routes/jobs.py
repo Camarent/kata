@@ -50,6 +50,7 @@ from kata_core.trainer.job_kinds import (
     COURSE_PUBLISH_KIND,
     COURSE_UNPUBLISH_KIND,
 )
+from kata_core.trainer.lesson_job import LESSON_KIND
 
 router = APIRouter(prefix="/jobs")
 
@@ -61,6 +62,7 @@ WORKER_ONLY_KINDS = frozenset(
         COURSE_GENERATE_KIND,
         COURSE_PUBLISH_KIND,
         COURSE_UNPUBLISH_KIND,
+        LESSON_KIND,
         QUIZ_FETCH_KIND,
         QUIZ_GENERATE_KIND,
         READER_EXTRACT_KIND,

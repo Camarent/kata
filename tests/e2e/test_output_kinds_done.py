@@ -15,12 +15,16 @@ import httpx
 import pytest
 from kata_core.jobs.queue import enqueue
 from kata_core.jobs.runner import load_registry
+from kata_core.planning.goals_store import add_source
 from kata_core.quiz.service import generate_payload
 from kata_core.storage.quiz import put_source
 from kata_core.storage.reader_documents import insert_document
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
 from kata_core.study.asks import ASSISTANT, TUTOR
 from kata_core.study.assistant import start_conversation
+from kata_core.trainer.lesson_job import LESSON_KIND
+from kata_core.trainer.lesson_store import make_path, set_lesson_job
+from kata_core.trainer.outline import OutlineLesson
 from kata_core.trainer.store import create_course
 from support.scratch_db import ScratchDatabase
 
@@ -49,7 +53,14 @@ COURSE_ITEM = {
 
 # Kinds with an output hook in the core registry, with a payload seeded in the database and a
 # valid output for that hook. The payload function takes the open connection and the owner's id.
-OutputCase = tuple[str, Callable[[Any, int], str], dict[str, Any]]
+# An output that needs ids seeded by the payload function is a function of (connection, owner id).
+OutputCase = tuple[
+    str,
+    Callable[[Any, int], str],
+    dict[str, Any] | Callable[[Any, int], dict[str, Any]],
+]
+LESSON_TITLE = "Parts of a whole"
+LESSON_SOURCE = "Fractions notes"
 
 
 def _classify_payload(_conn: Any, _uid: int) -> str:
@@ -100,6 +111,60 @@ def _course_payload(conn: Any, uid: int) -> str:
     return json.dumps({"course_id": course.id, "concepts": concepts})
 
 
+def _lesson_payload(conn: Any, uid: int) -> str:
+    """A path lesson of a goal with one source. The job is linked to the lesson by the loop."""
+    track = conn.execute(
+        "INSERT INTO track (user_id, name, deadline, status) VALUES (%s, 'e2e track', '2030-01-01', "
+        "'active') RETURNING id",
+        (uid,),
+    ).fetchone()
+    goal = conn.execute(
+        "INSERT INTO track_goal (track_id, name) VALUES (%s, 'e2e goal') RETURNING id", (track[0],)
+    ).fetchone()
+    add_source(conn, uid, goal[0], "text", LESSON_SOURCE, ITEM_TEXT)
+    course = create_course(conn, uid, "Fractions path", [])
+    outline = [OutlineLesson(title=LESSON_TITLE, concept_ids=(str(CONCEPT_ID),))]
+    assert make_path(conn, uid, course.id, goal[0], outline)
+    return json.dumps({"lesson_title": LESSON_TITLE})
+
+
+def _link_lesson(conn: Any, uid: int, job_id: int) -> None:
+    """Link the lesson that `_lesson_payload` seeded to the job that carries its payload."""
+    row = conn.execute(
+        "SELECT l.id FROM course_lesson AS l JOIN course AS c ON c.id = l.course_id "
+        "WHERE l.title = %s AND c.user_id = %s",
+        (LESSON_TITLE, uid),
+    ).fetchone()
+    assert row is not None
+    assert set_lesson_job(conn, uid, row[0], job_id)
+
+
+def _lesson_output(conn: Any, uid: int) -> dict[str, Any]:
+    """A reply the lesson check accepts: a quote of the seeded source, a card, and a check question."""
+    source = conn.execute(
+        "SELECT s.id FROM track_goal_source AS s JOIN track_goal AS g ON g.id = s.goal_id "
+        "JOIN track AS t ON t.id = g.track_id WHERE s.label = %s AND t.user_id = %s",
+        (LESSON_SOURCE, uid),
+    ).fetchone()
+    assert source is not None
+    return {
+        "explanation": "A fraction is a part of a whole.",
+        "example": "Half of a pizza.",
+        "quotes": [{"source_id": str(source[0]), "text": QUOTE}],
+        "practice": [
+            {"type": "card", "prompt": "What is a fraction?", "back": "A part of a whole."}
+        ],
+        "check": [
+            {
+                "concept_id": str(CONCEPT_ID),
+                "question": "Which one is a fraction?",
+                "choices": ["1/2", "2"],
+                "answer_index": 0,
+            }
+        ],
+    }
+
+
 def _modelhost_payload(_conn: Any, _uid: int) -> str:
     return json.dumps({})
 
@@ -130,6 +195,7 @@ OUTPUT_CASES: list[OutputCase] = [
     ),
     ("quiz.generate", _quiz_payload, {"raw": json.dumps({"questions": [QUESTION]})}),
     ("course.generate", _course_payload, {"items": [COURSE_ITEM]}),
+    (LESSON_KIND, _lesson_payload, _lesson_output),
     (
         "scan.match",
         lambda _conn, _uid: json.dumps({"concept_id": CONCEPT_ID}),
@@ -177,7 +243,7 @@ def _owner_id(db: ScratchDatabase) -> int:
 def test_output_kind_job_reaches_done(
     kind: str,
     make_payload: Callable[[Any, int], str],
-    output: dict[str, Any],
+    output: dict[str, Any] | Callable[[Any, int], dict[str, Any]],
     db: ScratchDatabase,
     live_core: str,
     enrolled: Callable[[str, str], str],
@@ -187,6 +253,9 @@ def test_output_kind_job_reaches_done(
     owner = _owner_id(db)
     with db.connect() as conn:
         job_id = enqueue(conn, owner, make_payload(conn, owner), kind=kind)
+        if kind == LESSON_KIND:
+            _link_lesson(conn, owner, job_id)
+        reply = output(conn, owner) if callable(output) else output
         conn.commit()
 
     lease = httpx.get(
@@ -200,7 +269,7 @@ def test_output_kind_job_reaches_done(
 
     posted = httpx.post(
         f"{live_core}/jobs/{job_id}/output",
-        json={"output": output},
+        json={"output": reply},
         params={"lease_expires_at": lease.json()["lease_expires_at"]},
         headers=_bearer(worker),
         timeout=HTTP_TIMEOUT_SECONDS,
