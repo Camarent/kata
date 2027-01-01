@@ -43,6 +43,8 @@ import { applyThenReload } from "./panelApply";
 import { buildMatchHandlers } from "./sidepanelMatch";
 import { buildLearningRecordHandlers } from "./sidepanelLearningRecord";
 import { REMINDER_SETTINGS_KEY } from "./reminder";
+import { skipFirstRun, startFirstRun } from "./firstRun";
+import type { TrackPage } from "./coreClientTypes";
 
 /** HTTP 400 from the core on add: the host is pending trust. */
 const HTTP_BAD_REQUEST = 400;
@@ -246,6 +248,19 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
 
   const courses = courseHandlers({ api, state, draw, startCoursePoll });
   const review = reviewHandlers({ api, state, draw });
+  /** First sign-in of an account with no tracks and no record starts the first run. A failed track count starts none. */
+  const startFirstRunForSignIn = async (): Promise<boolean> => {
+    let trackCount: number;
+    try {
+      trackCount = (await send<TrackPage>({ type: "panel:tracks" })).items.length;
+    } catch {
+      return false;
+    }
+    const record = await startFirstRun(api.storage.local, trackCount);
+    if (record === null) return false;
+    state.firstRun = record;
+    return true;
+  };
 
   const handlers: PanelHandlers = {
     localModel,
@@ -265,7 +280,12 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       draw,
       clearSession: () => clearPanelSession(state),
       loadCourses,
+      startFirstRun: startFirstRunForSignIn,
     }),
+    async onFirstRunSkip() {
+      state.firstRun = await skipFirstRun(api.storage.local);
+      draw();
+    },
     onChangeServer() {
       state.changing = true;
       state.status = { kind: "idle" };

@@ -2,14 +2,29 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPanel, type PanelHandlers, type PanelState } from "../src/sidepanel";
 import { fakeDailyApi } from "./helpers/dailyApiFake";
 import { buildPanelHandlers, panelSend } from "../src/sidepanelHandlers";
-import type { PanelChromeLike } from "../src/sidepanelBoot";
+import { bootPanel, type PanelChromeLike } from "../src/sidepanelBoot";
 import type { ExamModeWiring } from "../src/sidepanelExamMode";
 import type { TokenStore } from "../src/tokenStore";
 import type { PanelMessage, PanelReply } from "../src/messages";
 import type { GraphPageOut } from "../src/coreClientGraph";
 import type { TracksTabProps } from "../src/ui/panel/tracksTab";
 import { studyMessage } from "../src/ui/userMessage";
-import { PACE_COPY, SCAN_RESULTS_TEXT, TODAY_COPY } from "../src/ui/strings";
+import { FIRST_RUN_COPY, PACE_COPY, SCAN_RESULTS_TEXT, TODAY_COPY } from "../src/ui/strings";
+import { completeFirstRunStep, FIRST_RUN_STEPS, loadFirstRun, skipFirstRun, startFirstRun } from "../src/firstRun";
+import type { StorageArea } from "../src/tokenStore";
+
+/** The state of the last renderPanel call; the panel-start test reads it after bootPanel. */
+const rendered = vi.hoisted(() => ({ state: undefined as PanelState | undefined }));
+vi.mock("../src/sidepanel", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../src/sidepanel")>();
+  return {
+    ...original,
+    renderPanel: (root: HTMLElement, state: PanelState, handlers: PanelHandlers): void => {
+      rendered.state = state;
+      original.renderPanel(root, state, handlers);
+    },
+  };
+});
 
 const session = { baseUrl: "http://localhost:8000" };
 const DUE_ITEMS = { items: [{}, {}, {}] };
@@ -332,5 +347,179 @@ describe("Today tab: weekly pace card", () => {
     await vi.waitFor(() => expect(state.paceDismissedAt).toBe(stored));
     renderPanel(root, state, handlers);
     expect(root.querySelector(".today-pace")).toBeNull();
+  });
+});
+
+/** An in-memory storage area for the first-run record; keys hold whatever was set. */
+function memoryArea(): StorageArea {
+  const data: Record<string, unknown> = {};
+  return {
+    get: (key: string) => Promise.resolve({ [key]: data[key] }),
+    set: (items: Record<string, unknown>) => {
+      Object.assign(data, items);
+      return Promise.resolve();
+    },
+    remove: (key: string) => {
+      delete data[key];
+      return Promise.resolve();
+    },
+  };
+}
+
+/** A scanned page for the first-page fact: the panel holds its concepts. */
+const GRAPH_PAGE: GraphPageOut = {
+  page_key: "first-run-page",
+  concepts: [{ id: 7, name: "Pregel", trust: "high" }],
+  contexts: [],
+  mentions: [],
+  points: [],
+};
+
+/** Done state of each first-run step in the card, in step order. */
+function firstRunDone(root: HTMLElement): boolean[] {
+  return Array.from(root.querySelectorAll(".today-first-run li")).map((li) => li.querySelector(".today-done") !== null);
+}
+
+describe("Today tab: first-run card", () => {
+  let root: HTMLElement;
+
+  beforeEach(() => {
+    root = document.createElement("main");
+    document.body.append(root);
+  });
+
+  afterEach(() => {
+    root.remove();
+  });
+
+  it("shows the three steps with done marks, opens each step's place and Skip ends the run", async () => {
+    const handlers = panelHandlers();
+    const onFirstRunSkip = vi.fn();
+    handlers.onFirstRunSkip = onFirstRunSkip;
+    const firstRun = { steps: { goal: false, model: false, firstPage: true }, skipped: false };
+    await drawPanel(root, today({ firstRun, modelReady: false, paceGoals: [] }), handlers);
+    const card = root.querySelector(".today-first-run");
+    expect(card?.querySelectorAll("li")).toHaveLength(3);
+    expect(card?.querySelector("h2")?.textContent).toBe(FIRST_RUN_COPY.title);
+    expect(firstRunDone(root)).toEqual([false, false, true]);
+    const buttons = [...(card?.querySelectorAll("button") ?? [])];
+    buttons.find((b) => b.textContent === FIRST_RUN_COPY.openGoal)?.click();
+    expect(handlers.onTab).toHaveBeenCalledWith("tracks");
+    buttons.find((b) => b.textContent === FIRST_RUN_COPY.skip)?.click();
+    expect(onFirstRunSkip).toHaveBeenCalledTimes(1);
+  });
+
+  it("the model step opens the Models settings page and the first-page step opens This page", async () => {
+    const handlers = panelHandlers();
+    handlers.onOpenSettingsPage = vi.fn();
+    const firstRun = { steps: { goal: true, model: false, firstPage: false }, skipped: false };
+    await drawPanel(root, today({ firstRun, modelReady: false }), handlers);
+    const buttons = [...(root.querySelector(".today-first-run")?.querySelectorAll("button") ?? [])];
+    buttons.find((b) => b.textContent === FIRST_RUN_COPY.openModel)?.click();
+    expect(handlers.onOpenSettingsPage).toHaveBeenCalledWith("models");
+    buttons.find((b) => b.textContent === FIRST_RUN_COPY.openFirstPage)?.click();
+    expect(handlers.onTab).toHaveBeenCalledWith("scan");
+  });
+
+  it("a step whose fact already holds shows Done: model from a saved model, goal from a dated goal, first page from a scanned concept", async () => {
+    const none = { steps: { goal: false, model: false, firstPage: false }, skipped: false };
+    const cases: [Partial<PanelState>, boolean[]][] = [
+      [{ modelReady: true }, [false, true, false]],
+      [{ paceGoals: [behindGoal()] }, [true, false, false]],
+      [{ graph: GRAPH_PAGE }, [false, false, true]],
+    ];
+    for (const [extra, done] of cases) {
+      await drawPanel(root, today({ firstRun: none, modelReady: false, ...extra }), panelHandlers());
+      expect(firstRunDone(root)).toEqual(done);
+    }
+  });
+
+  it("a finished run and a skipped run show no card, also when the record is read again", async () => {
+    const area = memoryArea();
+    await startFirstRun(area, 0);
+    for (const step of FIRST_RUN_STEPS) await completeFirstRunStep(area, step);
+    const finished = await loadFirstRun(area);
+    renderPanel(root, today({ firstRun: finished, modelReady: false }), panelHandlers());
+    expect(root.querySelector(".today-first-run")).toBeNull();
+
+    const skippedArea = memoryArea();
+    await startFirstRun(skippedArea, 0);
+    await skipFirstRun(skippedArea);
+    const skipped = await loadFirstRun(skippedArea);
+    renderPanel(root, today({ firstRun: skipped }), panelHandlers());
+    expect(root.querySelector(".today-first-run")).toBeNull();
+  });
+
+  it("sign-in starts the first run and opens Today with no tracks; with tracks the tab stays", async () => {
+    for (const items of [[], [{ id: 1 }]]) {
+      const area = memoryArea();
+      const state = today({ tab: "scan", session: null });
+      const sendMessage = vi.fn((message: PanelMessage) => {
+        if (message.type === "panel:tracks") return Promise.resolve({ ok: true, data: { items } });
+        return Promise.resolve({ ok: true, data: [] });
+      });
+      const api = {
+        runtime: { sendMessage },
+        permissions: { request: vi.fn(() => Promise.resolve(true)), remove: vi.fn(), contains: vi.fn(), onRemoved: { addListener: vi.fn() } },
+        storage: { local: area },
+      } as unknown as PanelChromeLike;
+      const handlers = buildPanelHandlers({
+        api,
+        state,
+        tokens: { loadSession: () => Promise.resolve(session) } as unknown as TokenStore,
+        draw: vi.fn(),
+        send: <T>(message: PanelMessage) => panelSend<T>(api, message),
+        examMode: { handlers: {}, loadExamMode: () => Promise.resolve(), endInFlight: () => false } as unknown as ExamModeWiring,
+      });
+      await handlers.onSignIn({ baseUrl: session.baseUrl });
+      expect(state.tab).toBe(items.length === 0 ? "today" : "scan");
+      if (items.length > 0) expect(state.firstRun ?? null).toBeNull();
+      else expect(state.firstRun).toEqual({ steps: { goal: false, model: false, firstPage: false }, skipped: false });
+    }
+  });
+
+  it("a failed sign-in starts no first run and keeps the tab and the stored record", async () => {
+    const area = memoryArea();
+    const seeded = await startFirstRun(area, 0);
+    const state = today({ tab: "scan", session: null });
+    const sendMessage = vi.fn(() => Promise.resolve({ ok: false, error: "core offline" }));
+    const api = {
+      runtime: { sendMessage },
+      permissions: { request: vi.fn(() => Promise.resolve(true)), remove: vi.fn(), contains: vi.fn(), onRemoved: { addListener: vi.fn() } },
+      storage: { local: area },
+    } as unknown as PanelChromeLike;
+    const handlers = buildPanelHandlers({
+      api,
+      state,
+      tokens: { loadSession: () => Promise.resolve(session) } as unknown as TokenStore,
+      draw: vi.fn(),
+      send: <T>(message: PanelMessage) => panelSend<T>(api, message),
+      examMode: { handlers: {}, loadExamMode: () => Promise.resolve(), endInFlight: () => false } as unknown as ExamModeWiring,
+    });
+    await expect(handlers.onSignIn({ baseUrl: session.baseUrl })).rejects.toThrow("core offline");
+    expect(state.tab).toBe("scan");
+    expect(state.firstRun).toBeUndefined();
+    expect(await loadFirstRun(area)).toEqual(seeded);
+  });
+
+  it("a panel start without a sign-in starts no first run and keeps the tab", async () => {
+    const area = memoryArea();
+    const sendMessage = vi.fn((_message: PanelMessage) => Promise.resolve({ ok: true } as PanelReply));
+    const api = {
+      runtime: { sendMessage },
+      permissions: {
+        request: vi.fn(() => Promise.resolve(true)),
+        remove: vi.fn(() => Promise.resolve(true)),
+        contains: vi.fn(() => Promise.resolve(false)),
+        onRemoved: { addListener: vi.fn() },
+      },
+      storage: { local: area },
+    } as unknown as PanelChromeLike;
+    await bootPanel(root, api);
+    window.dispatchEvent(new Event("pagehide"));
+    expect(rendered.state?.tab).toBe("scan");
+    expect(rendered.state?.firstRun).toBeUndefined();
+    expect(await loadFirstRun(area)).toBeUndefined();
+    expect(sendMessage.mock.calls.some(([message]) => message.type === "panel:tracks")).toBe(false);
   });
 });

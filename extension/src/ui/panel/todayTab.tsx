@@ -2,7 +2,8 @@ import type { JSX } from "preact";
 import type { PanelTab } from "../../types";
 import type { PanelState } from "../../sidepanelState";
 import type { OpenQuestion } from "../../coreClientLearningRecord";
-import { nextStepCopy, PACE_COPY, SCAN_RESULTS_TEXT, TODAY_COPY } from "../strings";
+import { FIRST_RUN_COPY, nextStepCopy, PACE_COPY, SCAN_RESULTS_TEXT, TODAY_COPY } from "../strings";
+import type { FirstRunStep } from "../../firstRun";
 import type { PaceMessage } from "../../weeklyPace";
 import { stateOf } from "./graphRows";
 import { LowerQuestionCard } from "./lowerQuestion";
@@ -60,7 +61,23 @@ export function todaySuggestion(state: PanelState): TodaySuggestion | null {
   return { text: TODAY_COPY.rest };
 }
 
+/** The first-run card: its three steps with done state, the button that opens each step's place, and Skip. */
+export interface FirstRunCard {
+  readonly steps: readonly { readonly step: FirstRunStep; readonly done: boolean }[];
+  readonly onOpen: (step: FirstRunStep) => void | Promise<void>;
+  readonly onSkip: () => void | Promise<void>;
+}
+
+/** Each step's sentence and its open button. */
+const FIRST_RUN_STEP_COPY: Record<FirstRunStep, { readonly text: string; readonly open: string }> = {
+  goal: { text: FIRST_RUN_COPY.goal, open: FIRST_RUN_COPY.openGoal },
+  model: { text: FIRST_RUN_COPY.model, open: FIRST_RUN_COPY.openModel },
+  firstPage: { text: FIRST_RUN_COPY.firstPage, open: FIRST_RUN_COPY.openFirstPage },
+};
+
 interface TodayTabProps {
+  /** The first-run card; unset when no first run is on or it is finished. */
+  readonly firstRun?: FirstRunCard;
   /** The suggestion to show; null shows none (exam mode). */
   readonly suggestion: TodaySuggestion | null;
   /** Text of a failed daily read, shown above the suggestion. */
@@ -83,6 +100,7 @@ interface TodayTabProps {
 
 /** Today tab: the error line of a failed daily read, the lowering card, the one suggestion with its button, then the weekly pace card. */
 export function TodayTab({
+  firstRun,
   suggestion,
   error,
   lowerQuestions,
@@ -97,6 +115,28 @@ export function TodayTab({
   return (
     <section class="today">
       {error === undefined ? null : <p class="status">{error}</p>}
+      {firstRun === undefined ? null : (
+        <div class="today-first-run">
+          <h2>{FIRST_RUN_COPY.title}</h2>
+          <ol>
+            {firstRun.steps.map(({ step, done }) => (
+              <li key={step}>
+                <p>{FIRST_RUN_STEP_COPY[step].text}</p>
+                {done ? (
+                  <span class="today-done">{FIRST_RUN_COPY.done}</span>
+                ) : (
+                  <button type="button" class="today-action" onClick={() => void firstRun.onOpen(step)}>
+                    {FIRST_RUN_STEP_COPY[step].open}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ol>
+          <button type="button" class="today-action" onClick={() => void firstRun.onSkip()}>
+            {FIRST_RUN_COPY.skip}
+          </button>
+        </div>
+      )}
       <LowerQuestionCard questions={lowerQuestions ?? []} error={lowerQuestionError} onAnswer={onAnswerLowerQuestion} />
       {suggestion === null ? null : (
         <div class="today-suggestion">

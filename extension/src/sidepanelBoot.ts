@@ -18,8 +18,9 @@ import { loadPanelCourses, loadPanelLists } from "./sidepanelCourse";
 import { coursePoll } from "./coursePoll";
 import { ENGINE_MISSING_STORAGE_KEY, loadEngineMissing, loadModelFallback } from "./engineStatus";
 import { answeredByStorageKey, loadAnsweredByLevels } from "./answeredBy";
-import { CLOUD_LEVELS } from "./cloudSetups";
-import { loadLocalModelSettings } from "./localModel";
+import { CLOUD_LEVELS, loadCloudSetups } from "./cloudSetups";
+import { hasSavedLocalModel, loadLocalModelSettings } from "./localModel";
+import { loadFirstRun } from "./firstRun";
 import { localModelHandlers } from "./sidepanelLocalModel";
 import { linkProbe } from "./sidepanelLink";
 import { cloudSetupsHandlers } from "./sidepanelCloudSetups";
@@ -89,7 +90,11 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
   const stored = await tokens.loadSession();
   // No OIDC tokens stored: signed out, so the first-run sign-in form is shown.
   const signedIn = stored !== null && (await tokens.loadOidcTokens()) !== null;
+  // The first-run model step: a cloud model setup or a saved local model counts.
+  const modelReady = (await loadCloudSetups(api.storage.local)).setups.length > 0 || (await hasSavedLocalModel(api.storage.local));
   const state: PanelState = {
+    firstRun: await loadFirstRun(api.storage.local),
+    modelReady,
     session: signedIn ? stored : null,
     status: { kind: "idle" },
     review: null,

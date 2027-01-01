@@ -288,6 +288,19 @@ export const TODAY_COPY = {
   addSourceStep: (goal: string) => `Next step: add a source to ${goal}.`,
 } as const;
 
+/** First-run card on the Today tab: its title, the three steps with their buttons, the done mark and Skip. Not in the approved inventory yet, kept out of the TEXT_ guards like TODAY_COPY. */
+export const FIRST_RUN_COPY = {
+  title: "Get started",
+  goal: "Set a goal with a date on a track",
+  model: "Choose a model in Settings",
+  firstPage: "Scan this page",
+  openGoal: "Open Goals",
+  openModel: "Open Models",
+  openFirstPage: "Open This page",
+  done: "Done",
+  skip: "Skip",
+};
+
 /** Today tab: the weekly pace card, one line per correction the weekly check picks, with its two buttons. */
 export const PACE_COPY = {
   behind: (goal: string, conceptsPerWeek: number) =>

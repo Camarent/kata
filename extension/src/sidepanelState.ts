@@ -33,6 +33,7 @@ import type { TracksTabProps } from "./ui/panel/tracksTab";
 import type { SortKey, SortOrder } from "./ui/sortControl";
 import type { TrackTree } from "./trackTree";
 import type { DatedGoal } from "./weeklyPace";
+import type { FirstRunRecord } from "./firstRun";
 
 /** Outcome of the last "Add" on the Allowed sources page; null until the first try. */
 export type QuizSourceNotice =
@@ -340,6 +341,10 @@ export interface PanelState {
   paceGoals?: DatedGoal[];
   /** When the weekly pace card was last dismissed (ms since epoch), read at boot; null or unset when never. */
   paceDismissedAt?: number | null;
+  /** First-run record (task-15), read at boot; null or unset means no first run is on. */
+  firstRun?: FirstRunRecord | null;
+  /** True when a cloud model setup or a saved local model exists; read at boot, feeds the first-run model step. */
+  modelReady?: boolean;
   /** Daily reminder settings (on and time), read at boot; unset counts as the defaults (off, 09:00). */
   reminder?: ReminderSettings;
   /** Exam mode is on; the settings tab draws its switch in this state. */

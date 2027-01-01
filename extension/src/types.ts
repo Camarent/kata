@@ -260,6 +260,8 @@ export interface PanelHandlers {
   onOpenSettingsPage?: (page: SettingsPage) => void | Promise<void>;
   /** Settings home: the daily reminder switch and time; unset draws no switch. */
   reminder?: ReminderHandlers;
+  /** Today tab first-run card: Skip ends the first run. */
+  onFirstRunSkip?: () => void | Promise<void>;
   /** Settings tab: the user flipped the exam-mode switch; true starts exam mode, false ends it. */
   onExamModeToggle?: (next: boolean) => void;
   /** Feed tabs: aliases, page summary, jokes and concept views; each sends one panel message. */

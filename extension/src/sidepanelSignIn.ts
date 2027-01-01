@@ -22,6 +22,8 @@ export interface SignInDeps {
   draw: () => void;
   clearSession: () => void;
   loadCourses: () => Promise<void>;
+  /** Starts the first-run record; resolves true when it started (an account with no tracks and no record). */
+  startFirstRun?: () => Promise<boolean>;
 }
 
 /** The sign-in and disconnect handlers of the panel. */
@@ -33,6 +35,7 @@ export function signInHandlers({
   draw,
   clearSession,
   loadCourses,
+  startFirstRun,
 }: SignInDeps): Pick<PanelHandlers, "onSignIn" | "onDisconnect"> {
   return {
     async onSignIn(input: ServerFormInput) {
@@ -80,6 +83,8 @@ export function signInHandlers({
       // Change server: the old origin goes once the new session is saved.
       if (previous !== null && previous !== server.pattern) await api.permissions.remove({ origins: [previous] });
       await loadCourses();
+      // The first run opens on Today only when its record starts; a later sign-in keeps the tab.
+      if (startFirstRun !== undefined && (await startFirstRun())) state.tab = "today";
       draw();
     },
 
