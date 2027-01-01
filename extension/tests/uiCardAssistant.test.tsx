@@ -1590,8 +1590,8 @@ const GRADED: StudyConversationOut = {
 
 /** The assistant screen with a check question shown: the free-text turn returns it, the answer post returns `post`'s reply. */
 function checkScreen(options: {
-  read: ReturnType<typeof vi.fn>;
-  post: ReturnType<typeof vi.fn>;
+  read: ReturnType<typeof vi.fn<NonNullable<AssistantApi["getStudyAssistant"]>>>;
+  post: ReturnType<typeof vi.fn<AssistantApi["postStudyAssistantTurn"]>>;
   status?: string;
 }): HTMLElement {
   const api: AssistantApi = {
