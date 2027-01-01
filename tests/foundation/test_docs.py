@@ -12,6 +12,7 @@ DECISIONS = ROOT / "docs" / "decisions.md"
 EXTENSION_DOC = ROOT / "docs" / "modules" / "extension.md"
 CORE_DOC = ROOT / "docs" / "modules" / "core.md"
 ROADMAP = ROOT / "docs" / "roadmap.md"
+DOJO_RULES_DOC = ROOT / "docs" / "research" / "course-path-dojo-rules.md"
 TRACK_GOALS_ROUTES = ROOT / "core" / "kata_core" / "api" / "routes" / "track_goals.py"
 SCHEDULING_HEADING = "## Scheduling and reminders: the roadmap replaces ruling 48"
 
@@ -205,4 +206,66 @@ def test_no_home_directory_paths_in_docs():
         text = path.read_text(encoding="utf-8")
         assert not HOME_PATH.search(text), (
             f"{path.relative_to(ROOT)} has a home-directory path"
+        )
+
+
+def _rule_rows(text: str) -> list[list[str]]:
+    """Return the cells of each rule row: the first cell is a backticked code."""
+    rows = []
+    for line in text.splitlines():
+        if not line.startswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if re.fullmatch(r"`[a-z_]+`", cells[0]):
+            rows.append(cells)
+    return rows
+
+
+def _section(text: str, heading: str) -> str:
+    match = re.search(rf"^## {re.escape(heading)}\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+    assert match, f"missing heading '## {heading}'"
+    return match.group(1)
+
+
+def test_dojo_rules_rows_name_code_and_source():
+    rows = _rule_rows(DOJO_RULES_DOC.read_text(encoding="utf-8"))
+    assert rows
+    for cells in rows:
+        assert len(cells) == 5, cells[0]
+        assert re.fullmatch(
+            r"`crates/dojo-core/src/validate/[a-z_]+\.rs` `[a-z_]+`", cells[3]
+        ), f"{cells[0]} has no source file and symbol"
+
+
+def test_dojo_rules_mark_each_rule_and_list_unmet_under_not_covered():
+    text = DOJO_RULES_DOC.read_text(encoding="utf-8")
+    rows = _rule_rows(text)
+    assert all(cells[4] in ("met", "not met") for cells in rows)
+    unmet = {cells[0].strip("`") for cells in rows if cells[4] == "not met"}
+    listed = set(re.findall(r"^- `([a-z_]+)`$", _section(text, "Not covered"), re.M))
+    assert unmet == listed
+
+
+def test_dojo_rules_not_found_section_names_files_read():
+    text = DOJO_RULES_DOC.read_text(encoding="utf-8")
+    header = text.split("## Rules")[0]
+    assert "Files read:" in header
+    header_files = set(re.findall(r"`([^`]+)`", header))
+    not_found = _section(text, "Not found")
+    assert "files read" in not_found.lower()
+    bullets = re.findall(r"^- (.+)$", not_found, re.M)
+    assert bullets
+    for bullet in bullets:
+        named = set(re.findall(r"`([^`]+)`", bullet))
+        assert named & header_files, f"Not found bullet names no file read: {bullet[:60]}"
+
+
+def test_dojo_rules_source_files_are_listed_in_files_read():
+    text = DOJO_RULES_DOC.read_text(encoding="utf-8")
+    header = text.split("## Rules")[0]
+    for cells in _rule_rows(text):
+        source_file = re.search(r"`crates/[^`]+/([a-z_]+\.rs)`", cells[3])
+        assert source_file, f"{cells[0]} has no source file"
+        assert f"`{source_file.group(1)}`" in header, (
+            f"{cells[0]} cites {source_file.group(1)}, which Files read does not list"
         )
