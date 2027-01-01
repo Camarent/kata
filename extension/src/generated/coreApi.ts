@@ -69,6 +69,7 @@ export interface Schemas {
   FailRequest: { attempts?: Schemas["Attempt"][] | null; found_in?: "system" | "user" | null; reason: Schemas["FailureReason"]; rule?: "aws_access_key" | "github_token" | "private_key" | "password_assignment" | "high_entropy" | null; };
   FailureReason: "model_error" | "timeout" | "refused" | "no_key" | "auth" | "model_rejected" | "no_engine" | "secret_blocked" | "local_unreachable" | "local_timeout" | "local_busy" | "cloud_error" | "all_failed" | "no_credit" | "key_rejected" | "model_not_found" | "too_large" | "offline" | "permission_missing";
   FollowUpOut: { point_id: number; question: string; };
+  GoalDeadlineIn: { deadline: string | null; };
   GoalListOut: { id: number; item_count: number; name: string; };
   GoalsBatchOut: { goals: { [key: string]: Schemas["kata_core__api__routes__track_goals__GoalOut"][]; }; };
   GradeOut: { ask_id: number; attempt_id?: number | null; quote: string; status: "pending" | "graded" | "failed"; verdict?: "correct" | "partial" | "wrong" | "skipped" | null; };
@@ -297,6 +298,7 @@ export interface Routes {
   "PATCH /v1/courses/{course_id}/progress": { path: { course_id: number; }; query: Record<string, never>; body: never; response: unknown; status: 200; };
   "PATCH /v1/lists/{list_id}": { path: { list_id: number; }; query: Record<string, never>; body: Schemas["ListNameIn"]; response: Schemas["ListOut"]; status: 200; };
   "PATCH /v1/tracks/{track_id}": { path: { track_id: number; }; query: Record<string, never>; body: Schemas["TrackPatch"]; response: Schemas["TrackOut"]; status: 200; };
+  "PATCH /v1/tracks/{track_id}/goals/{goal_id}": { path: { track_id: number; goal_id: number; }; query: Record<string, never>; body: Schemas["GoalDeadlineIn"]; response: Schemas["kata_core__api__routes__track_goals__GoalOut"]; status: 200; };
   "POST /concepts": { path: Record<string, never>; query: Record<string, never>; body: Schemas["ConceptIn"]; response: Schemas["ConceptOut"]; status: 200; };
   "POST /concepts/block-state": { path: Record<string, never>; query: Record<string, never>; body: Schemas["BlockStateIn"]; response: Schemas["BlockStateOut"]; status: 200; };
   "POST /concepts/merges/{merge_id}/undo": { path: { merge_id: number; }; query: Record<string, never>; body: never; response: void; status: 204; };

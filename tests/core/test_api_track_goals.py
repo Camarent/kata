@@ -317,6 +317,85 @@ def test_list_sources_is_404_for_goal_of_another_track_or_user(
     assert other_user.status_code == 404
 
 
+def _patch_deadline(
+    client: TestClient, headers: dict[str, str], track_id: int, goal_id: int, deadline: str | None
+) -> Any:
+    return client.patch(
+        f"/v1/tracks/{track_id}/goals/{goal_id}", json={"deadline": deadline}, headers=headers
+    )
+
+
+def test_patch_sets_deadline_and_returns_pace_for_it(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    headers = _token_for(client, db, cfg, "ana")
+    track_id = _track(client, headers)
+    goal = _goal(client, headers, track_id)
+    unmarked = _concept(client, headers, "vpc")  # one open concept, no velocity: the pace is slow
+    assert _add_source(client, headers, track_id, goal["id"], [unmarked]).status_code == 201
+    assert _goal_view(client, headers, track_id)["pace"] == "no_deadline"
+
+    resp = _patch_deadline(client, headers, track_id, goal["id"], "2030-06-01")
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["deadline"] == "2030-06-01"
+    assert resp.json()["pace"] == "slow"
+    assert _goal_view(client, headers, track_id)["deadline"] == "2030-06-01"
+
+
+def test_patch_null_clears_deadline(client: TestClient, db: ScratchDatabase, cfg: Config) -> None:
+    headers = _token_for(client, db, cfg, "ana")
+    track_id = _track(client, headers)
+    goal = _goal(client, headers, track_id, deadline="2030-06-01")
+
+    resp = _patch_deadline(client, headers, track_id, goal["id"], None)
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["deadline"] is None
+    assert resp.json()["pace"] == "no_deadline"
+    assert _goal_view(client, headers, track_id)["deadline"] is None
+
+
+def test_patch_deadline_of_foreign_other_track_or_unknown_goal_is_404_and_row_unchanged(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    ana = _token_for(client, db, cfg, "ana")
+    bob = _token_for(client, db, cfg, "bob")
+    first = _track(client, ana)
+    second = _track(client, ana)
+    goal = _goal(client, ana, first, deadline="2030-06-01")
+
+    foreign = _patch_deadline(client, bob, first, goal["id"], None)
+    other_track = _patch_deadline(client, ana, second, goal["id"], None)
+    unknown = _patch_deadline(client, ana, first, 2**40, None)
+
+    assert foreign.status_code == 404
+    assert other_track.status_code == 404
+    assert unknown.status_code == 404
+    assert _goal_view(client, ana, first)["deadline"] == "2030-06-01"
+
+
+def test_patch_deadline_keeps_name_sources_and_concepts(
+    client: TestClient, db: ScratchDatabase, cfg: Config
+) -> None:
+    headers = _token_for(client, db, cfg, "ana")
+    track_id = _track(client, headers)
+    concept = _concept(client, headers, "vpc")
+    _mark(client, headers, concept, "known")
+    goal = _goal(client, headers, track_id)
+    assert _add_source(client, headers, track_id, goal["id"], [concept]).status_code == 201
+    before = _goal_view(client, headers, track_id)
+
+    resp = _patch_deadline(client, headers, track_id, goal["id"], "2030-06-01")
+
+    assert resp.status_code == 200, resp.text
+    after = _goal_view(client, headers, track_id)
+    assert after["name"] == before["name"] == "AWS"
+    assert (after["known"], after["total"]) == (before["known"], before["total"]) == (1, 1)
+    sources = client.get(f"/v1/tracks/{track_id}/goals/{goal['id']}/sources", headers=headers)
+    assert len(sources.json()) == 1
+
+
 def _batch_goals(client: TestClient, headers: dict[str, str], track_ids: str) -> Any:
     return client.get("/v1/tracks/goals", params={"track_ids": track_ids}, headers=headers)
 

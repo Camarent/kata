@@ -92,6 +92,22 @@ def create_goal(
     return None if row is None else _goal(row)
 
 
+def set_goal_deadline(
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    goal_id: int,
+    deadline: date | None,
+) -> Goal | None:
+    """Set or clear (None) the deadline of a goal of `user_id`. None when the goal is missing or foreign."""
+    row = conn.execute(
+        "UPDATE track_goal g SET deadline = %s FROM track t "
+        "WHERE g.id = %s AND t.id = g.track_id AND t.user_id = %s "
+        "RETURNING g.id, g.track_id, g.name, g.deadline, g.created_at",
+        (deadline, goal_id, user_id),
+    ).fetchone()
+    return None if row is None else _goal(row)
+
+
 def list_goals(conn: psycopg.Connection[Any], user_id: int, track_id: int) -> list[Goal]:
     """Return the goals of a track of `user_id`, oldest id first. Empty when foreign or missing."""
     rows = conn.execute(
