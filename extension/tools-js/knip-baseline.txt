@@ -1,6 +1,2 @@
 # knip --production unused files, known debt (A1 unmounted modules). One path per line, relative to extension/.
 # The gate fails on any unused file not listed here. Remove a line when its module is mounted or deleted.
-# stage goals-daily-guidance: first-run record module, unmounted until the Today tab wires it
-src/firstRun.ts
-# stage goals-daily-guidance: weekly pace message module, unmounted in this stage (tested alone)
-src/weeklyPace.ts

@@ -52,8 +52,8 @@ def test_knip_baseline_entries_are_justified():
     text = (TOOLS / "knip-baseline.txt").read_text(encoding="utf-8")
     assert _unjustified_entries(text) == []
     assert "localModel" not in text
-    # exactly the two unmounted goals-daily-guidance modules; any other entry fails
-    assert sorted(_entries(TOOLS / "knip-baseline.txt")) == ["src/firstRun.ts", "src/weeklyPace.ts"]
+    # no unmounted modules are baselined: a listed file that an extension module imports hides a future unmount
+    assert sorted(_entries(TOOLS / "knip-baseline.txt")) == []
 
 
 def test_unjustified_entry_check_reports_entry_with_blank_line_above():
