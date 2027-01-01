@@ -11,11 +11,12 @@ from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from kata_core.api.deps import Conn, current_user, get_cfg
 from kata_core.auth.service import UserContext
 from kata_core.config import Config
+from kata_core.study.asks import without_jsonb_unsafe
 from kata_core.study.assistant import (
     AssistantLimits,
     Conversation,
@@ -56,6 +57,12 @@ class TurnIn(BaseModel):
     concept_id: int | None = Field(default=None, gt=0)
     # The tutor check turn this text answers; the text is then graded, not sent as a question.
     check_turn_id: int | None = Field(default=None, gt=0)
+
+    @field_validator("paragraph", mode="before")
+    @classmethod
+    def _strip_jsonb_unsafe(cls, paragraph: object) -> object:
+        """Remove NUL and lone surrogates before pydantic checks the text: it rejects a surrogate (422)."""
+        return without_jsonb_unsafe(paragraph) if isinstance(paragraph, str) else paragraph
 
 
 class TurnOut(BaseModel):

@@ -30,6 +30,9 @@ ASSISTANT = "assistant"
 CHECK_GRADE = "check_grade"
 PURPOSES = (REWRITE, GRADE, EXPLAIN_BACK, TRANSCRIPT, ASSISTANT, CHECK_GRADE)
 
+# Code points the jsonb cast of a payload rejects: NUL and the surrogates U+D800 to U+DFFF.
+_JSONB_UNSAFE = {code_point: None for code_point in (0, *range(0xD800, 0xE000))}
+
 AskStatus = Literal["pending", "answered", "failed"]
 
 # Job status -> ask status. A queued or leased job has no answer yet.
@@ -85,15 +88,23 @@ def queue_ask(
         raise ValueError(f"study ask task class {task_class!r} is not one of {TASK_CLASSES}")
     body: dict[str, Any] = {
         "task_class": task_class,
-        "purpose": purpose,
-        "prompt": prompt,
+        "purpose": without_jsonb_unsafe(purpose),
+        "prompt": without_jsonb_unsafe(prompt),
         "ref_ids": dict(ref_ids),
     }
     if answer is not None:
-        body["answer"] = answer
+        body["answer"] = without_jsonb_unsafe(answer)
     if scrub_prompt:
         body[PROMPT_SCRUB_KEY] = True
     return enqueue(conn, user_id, json.dumps(body), kind=STUDY_ASK_KIND)
+
+
+def without_jsonb_unsafe(text: str) -> str:
+    """Remove NUL and surrogate code points from `text`; the jsonb cast of a payload raises on them.
+
+    Public so the route that takes learner text can clean it at its boundary too.
+    """
+    return text.translate(_JSONB_UNSAFE)
 
 
 def ask_from_job(job: Job) -> Ask:
