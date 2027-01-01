@@ -19,6 +19,7 @@ import { CardExplainBack, type ExplainBackApi, type ExplainBackTarget } from "./
 import { CardStudyQuiz, type StudyQuizApi } from "./cardStudyQuiz";
 import { TUTOR_CHECK_REF_KIND, TutorCheck } from "./cardTutorCheck";
 import { studyMessage } from "../userMessage";
+import { ROLE_KATA, useAskPoll, type AskRetry, type CheckState } from "./useAskPoll";
 import type {
   StudyAssistantStartIn,
   StudyAssistantTurnIn,
@@ -54,22 +55,8 @@ const REPORT = "Report wrong";
 const PLACEHOLDER = "Type a question";
 const SEND = "Send";
 const YOU = "You";
-/** The role the core gives the assistant's own turns (core assistant_reply ROLE_KATA); also its label here. */
-const ROLE_KATA = "kata";
-/** Ask kata polling: the wait between reads of the conversation, and how many reads before it gives up. */
-const ASK_POLL_MS = 1000;
-const ASK_POLL_LIMIT = 30;
-/** Ask kata copy: the answer still pending at the poll limit, and the button that reads again. */
-const ASK_PENDING = "Kata has not answered yet.";
+/** The button that reads an Ask kata answer that did not show again. */
 const RETRY = "Retry";
-/** Check answer copy: the grade ask failed, or its reply gave no verdict turn; the answer can be sent again. */
-const CHECK_FAILED = "Kata could not grade the answer. Answer again.";
-const CHECK_NO_VERDICT = "Kata gave no verdict on the answer. Answer again.";
-
-/** Resolves after the given milliseconds: the wait between explain-back polls. */
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
 
 /** The page facts a call carries: url and title for the conversation, the selection for each turn. */
 export interface AssistantPageContext {
@@ -119,17 +106,6 @@ export interface AssistantApi {
   getStudyExplainBack?(jobId: number): Promise<StudyExplainResultOut>;
   getGraphConcept?(conceptId: StudyConceptId): Promise<GraphConceptOut>;
 }
-
-/** An Ask kata answer that did not show: the conversation and the ask to read again. */
-interface AskRetry {
-  readonly conversationId: number;
-  readonly askId: number;
-  /** The check turn the answer is for, or null for an ask that is no check answer. */
-  readonly checkTurnId: number | null;
-}
-
-/** A check turn whose answer is being graded (pending: its field is hidden) or was graded (answered). */
-type CheckState = "pending" | "answered";
 
 /** Why no study concept of the page is matched: none found (or no scan yet), or several match. */
 export type UnmatchedReason = "none" | "ambiguous";
@@ -287,129 +263,23 @@ export function CardAssistant({
   const [askRetry, setAskRetry] = useState<AskRetry | null>(null);
   // The quiz the Quiz me turn created: kept until a newer quiz turn replaces it, so free text sent mid-quiz keeps it mounted.
   const [quizId, setQuizId] = useState<number | null>(null);
-  // The check answers: the state of each check turn (absent: open, its field shows), and the typed answer kept per check.
-  const [checkStates, setCheckStates] = useState<Record<number, CheckState>>({});
-  const [checkDrafts, setCheckDrafts] = useState<Record<number, string>>({});
+  // The check answers and the Ask kata poll: the hook keeps the check states and drafts, and reads each ask.
+  const checks = useAskPoll({
+    api,
+    askPoll,
+    removed,
+    shown,
+    setTurns,
+    replaceQuizId,
+    setError,
+    setAskRetry,
+    post,
+  });
 
   /** A reply that carries a quiz turn replaces the quiz id; a reply without one keeps the current quiz. */
   function replaceQuizId(replied: StudyConversationOut["turns"]): void {
     const quiz = [...replied].reverse().find((turn) => turn.role === ROLE_KATA && turn.ref_kind === "quiz");
     if (quiz?.ref_id != null) setQuizId(quiz.ref_id);
-  }
-
-  /** Sets a check turn's state; null opens it again (its field shows with the typed answer kept). */
-  function setCheckState(checkTurnId: number, state: CheckState | null): void {
-    setCheckStates((current) => {
-      const next = { ...current };
-      if (state === null) delete next[checkTurnId];
-      else next[checkTurnId] = state;
-      return next;
-    });
-  }
-
-  /** The check is graded: its state is answered and its typed answer is dropped. */
-  function markChecked(checkTurnId: number): void {
-    setCheckState(checkTurnId, "answered");
-    setCheckDrafts((current) => {
-      const next = { ...current };
-      delete next[checkTurnId];
-      return next;
-    });
-  }
-
-  /**
-   * Reads the conversation until the kata turn of the ask appears, then shows the turns. Reads are spaced by
-   * ASK_POLL_MS and stop after ASK_POLL_LIMIT reads, or at a read error; both show a message with Retry.
-   * A check answer (checkTurnId set) also reads its ask status at the limit: a failed ask or an answered one
-   * without a verdict opens the answer field again, and only a pending ask shows Retry.
-   */
-  async function pollAnswer(
-    conversationId: number,
-    askId: number,
-    checkTurnId: number | null,
-  ): Promise<void> {
-    const read = api.getStudyAssistant;
-    if (read === undefined || removed.current) {
-      if (checkTurnId !== null) setCheckState(checkTurnId, null);
-      return;
-    }
-    // A free-text poll takes over the screen; a check poll keeps reading its own ask to the end, even when a newer ask
-    // moves the screen on. Only the poll that owns the screen shows messages and Retry.
-    const poll = checkTurnId === null ? ++askPoll.current : askPoll.current;
-    const owns = (): boolean => poll === askPoll.current;
-    const shownAtStart = shown.current;
-    if (checkTurnId === null) setAskRetry(null);
-    if (checkTurnId !== null) setCheckState(checkTurnId, "pending");
-    const retry: AskRetry = { conversationId, askId, checkTurnId };
-    for (let attempt = 0; attempt < ASK_POLL_LIMIT; attempt += 1) {
-      if (attempt > 0) await delay(ASK_POLL_MS);
-      if (removed.current || (checkTurnId === null && !owns())) return;
-      let out: StudyConversationOut;
-      try {
-        out = await read(conversationId);
-      } catch (err: unknown) {
-        if (checkTurnId !== null) setCheckState(checkTurnId, null);
-        if (owns()) {
-          setError(studyMessage(err));
-          setAskRetry(retry);
-        }
-        return;
-      }
-      if (removed.current || (checkTurnId === null && !owns())) return;
-      if (out.turns.some((turn) => turn.role === ROLE_KATA && turn.ask_id === askId)) {
-        // A newer reply shown since this poll began holds a newer conversation: this read does not replace it.
-        if (shown.current === shownAtStart) {
-          setTurns(out.turns);
-          replaceQuizId(out.turns);
-        } else if (checkTurnId !== null) {
-          // The verdict of this check is still missing from the screen: its kata turn is added, nothing else is.
-          const verdict = out.turns.filter((turn) => turn.role === ROLE_KATA && turn.ask_id === askId);
-          setTurns((current) => {
-            const shownIds = new Set(current.map((turn) => turn.id));
-            const missing = verdict.filter((turn) => !shownIds.has(turn.id));
-            return missing.length === 0 ? current : [...current, ...missing];
-          });
-        }
-        if (checkTurnId !== null) markChecked(checkTurnId);
-        return;
-      }
-    }
-    if (checkTurnId === null) {
-      setError(ASK_PENDING);
-      setAskRetry(retry);
-      return;
-    }
-    await settleCheck(owns, retry, checkTurnId);
-  }
-
-  /** At the poll limit of a check answer: reads the ask status and shows what it says. */
-  async function settleCheck(owns: () => boolean, retry: AskRetry, checkTurnId: number): Promise<void> {
-    let status = "pending";
-    if (api.getStudyAsk !== undefined) {
-      try {
-        status = (await api.getStudyAsk(retry.askId)).status;
-      } catch (err: unknown) {
-        if (removed.current) return;
-        setCheckState(checkTurnId, null);
-        if (owns()) {
-          setError(studyMessage(err));
-          setAskRetry(retry);
-        }
-        return;
-      }
-    }
-    if (removed.current) return;
-    // The field returns whether or not this check still owns the screen; only the owner shows a message.
-    setCheckState(checkTurnId, null);
-    if (!owns()) return;
-    if (status === "failed") {
-      setError(CHECK_FAILED);
-    } else if (status === "answered") {
-      setError(CHECK_NO_VERDICT);
-    } else {
-      setError(ASK_PENDING);
-      setAskRetry(retry);
-    }
   }
 
   /**
@@ -462,10 +332,10 @@ export function CardAssistant({
       const graded = askId !== null && out.turns.some((turn) => turn.role === ROLE_KATA && turn.ask_id === askId);
       // A reply shown later than this post does not poll a free-text ask; a check answer always polls its own ask.
       if (askId !== null && !graded) {
-        if (isShown || checkTurnId !== null) void pollAnswer(id, askId, checkTurnId);
+        if (isShown || checkTurnId !== null) void checks.pollAnswer(id, askId, checkTurnId);
       } else if (checkTurnId !== null) {
-        if (graded) markChecked(checkTurnId);
-        else setCheckState(checkTurnId, null);
+        if (graded) checks.markChecked(checkTurnId);
+        else checks.setCheckState(checkTurnId, null);
       }
       return true;
     } catch (err: unknown) {
@@ -485,22 +355,6 @@ export function CardAssistant({
       // Text typed while the post was in flight stays in the box.
       if (sent) setDraft((current) => (current.trim() === text ? "" : current));
     });
-  }
-
-  /** Sends the typed answer of a check turn; the field hides while it is graded. A blank answer sends nothing. */
-  function sendCheck(checkTurnId: number): void {
-    const text = (checkDrafts[checkTurnId] ?? "").trim();
-    if (text === "") return;
-    setCheckState(checkTurnId, "pending");
-    void post({ text, check_turn_id: checkTurnId }).then((sent) => {
-      // A refused answer opens the field again, with the typed text kept.
-      if (!sent) setCheckState(checkTurnId, null);
-    });
-  }
-
-  /** Keeps the typed answer of a check turn in its field. */
-  function setCheckDraft(checkTurnId: number, text: string): void {
-    setCheckDrafts((current) => ({ ...current, [checkTurnId]: text }));
   }
 
   const wiring = calibration?.();
@@ -607,7 +461,7 @@ export function CardAssistant({
         <Btn
           label={RETRY}
           onClick={() =>
-            void pollAnswer(askRetry.conversationId, askRetry.askId, askRetry.checkTurnId)
+            void checks.pollAnswer(askRetry.conversationId, askRetry.askId, askRetry.checkTurnId)
           }
           cls="retry"
         />
@@ -615,10 +469,10 @@ export function CardAssistant({
       <TurnList
         turns={turns}
         checks={{
-          states: checkStates,
-          drafts: checkDrafts,
-          onDraft: setCheckDraft,
-          onSend: sendCheck,
+          states: checks.checkStates,
+          drafts: checks.checkDrafts,
+          onDraft: checks.setCheckDraft,
+          onSend: checks.sendCheck,
         }}
       />
     </div>
