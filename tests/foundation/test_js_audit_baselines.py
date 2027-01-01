@@ -52,8 +52,8 @@ def test_knip_baseline_entries_are_justified():
     text = (TOOLS / "knip-baseline.txt").read_text(encoding="utf-8")
     assert _unjustified_entries(text) == []
     assert "localModel" not in text
-    # no entry: examRun.tsx was deleted (exams run in dojo, decision 58)
-    assert len(_entries(TOOLS / "knip-baseline.txt")) == 0
+    # exactly the two unmounted goals-daily-guidance modules; any other entry fails
+    assert sorted(_entries(TOOLS / "knip-baseline.txt")) == ["src/firstRun.ts", "src/weeklyPace.ts"]
 
 
 def test_unjustified_entry_check_reports_entry_with_blank_line_above():
