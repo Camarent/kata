@@ -127,4 +127,57 @@ describe("selectionParagraph", () => {
     document.getSelection()?.addRange(range);
     expect(selectionParagraph(document)).toBe("");
   });
+
+  // Each case puts a marker inside the selected block and checks that the reader's word is there and the marker is not.
+  it.each([
+    ["a script", '<div id="para">Shown words <script>SECRET_SCRIPT</script>after</div>', "SECRET_SCRIPT"],
+    ["a style", '<div id="para">Shown words <style style="display:block">SECRET_STYLE</style>after</div>', "SECRET_STYLE"],
+    ["a noscript", '<div id="para">Shown words <noscript>SECRET_NOSCRIPT</noscript>after</div>', "SECRET_NOSCRIPT"],
+    ["a template", '<div id="para">Shown words <template>SECRET_TEMPLATE</template>after</div>', "SECRET_TEMPLATE"],
+    ["a textarea default", '<div id="para">Shown words <textarea>SECRET_TEXTAREA</textarea>after</div>', "SECRET_TEXTAREA"],
+    ["a select option", '<div id="para">Shown words <select><option>SECRET_OPTION</option></select>after</div>', "SECRET_OPTION"],
+    ["an svg style", '<div id="para">Shown words <svg><style>SECRET_SVG_STYLE</style></svg>after</div>', "SECRET_SVG_STYLE"],
+    ["an svg script", '<div id="para">Shown words <svg><script>SECRET_SVG_SCRIPT</script></svg>after</div>', "SECRET_SVG_SCRIPT"],
+    ["a hidden attribute", '<div id="para">Shown words <span hidden style="display:block">SECRET_HIDDEN</span>after</div>', "SECRET_HIDDEN"],
+    ["display none", '<div id="para">Shown words <span style="display:none">SECRET_DISPLAY</span>after</div>', "SECRET_DISPLAY"],
+    ["visibility hidden", '<div id="para">Shown words <span style="visibility:hidden">SECRET_VISIBILITY</span>after</div>', "SECRET_VISIBILITY"],
+    ["a closed details body", '<div id="para">Shown words <details><summary>Summary</summary>SECRET_DETAILS</details></div>', "SECRET_DETAILS"],
+  ])("leaves %s out of the paragraph", (_label, html, marker) => {
+    setBody(html);
+    selectNode("para");
+    const text = selectionParagraph(document);
+    expect(text).not.toContain(marker);
+    expect(text).toContain("Shown");
+  });
+
+  it("keeps the summary of a closed details in the paragraph", () => {
+    setBody('<div id="para">Shown words <details><summary>Summary words</summary>SECRET_DETAILS</details></div>');
+    selectNode("para");
+    expect(selectionParagraph(document)).toContain("Summary words");
+  });
+
+  it("keeps the selection in the window when a skipped element before it is longer than the maximum", () => {
+    const skipped = "s".repeat(5000);
+    const picked = "PICKED words";
+    const tail = "z".repeat(3000);
+    setBody(`<p id="long"><script>${skipped}</script>Head ${picked} ${tail}</p>`);
+    // Select only the picked words, in the text node after the script: offsets must skip the script's 5000 characters.
+    const textNode = document.getElementById("long")?.lastChild;
+    if (textNode === undefined || textNode === null) throw new Error("no text");
+    const range = document.createRange();
+    range.setStart(textNode, "Head ".length);
+    range.setEnd(textNode, "Head ".length + picked.length);
+    document.getSelection()?.removeAllRanges();
+    document.getSelection()?.addRange(range);
+    const text = selectionParagraph(document);
+    expect(text.length).toBe(PARAGRAPH_MAX_CHARS);
+    expect(text.includes(picked)).toBe(true);
+    expect(text.includes(skipped)).toBe(false);
+  });
+
+  it("returns empty when the selection lies wholly inside skipped content", () => {
+    setBody('<p id="para">Shown words <script id="hidden">var secret = 1;</script> after</p>');
+    selectNode("hidden");
+    expect(selectionParagraph(document)).toBe("");
+  });
 });
