@@ -3,6 +3,23 @@ import type { PanelState } from "./sidepanelState";
 import type { Goal, GoalSource, TrackPage } from "./coreClientTypes";
 import { trackDetailView, trackRowView } from "./trackViews";
 import { sortTrackRows } from "./sidepanelTrackSort";
+import type { DatedGoal } from "./weeklyPace";
+
+const DAYS_PER_WEEK = 7;
+
+/** A goal as the weekly pace check reads it; a goal without a date is not checked, so it gives no entry. */
+export function paceGoalOf(goal: Goal): DatedGoal[] {
+  if (goal.deadline === null) return [];
+  return [
+    {
+      name: goal.name,
+      known: goal.known,
+      total: goal.total,
+      velocityPerWeek: goal.velocity_per_day * DAYS_PER_WEEK,
+      deadline: goal.deadline,
+    },
+  ];
+}
 
 /** Length of the date part of an ISO timestamp (`YYYY-MM-DD`). */
 const ISO_DATE_LENGTH = 10;
@@ -71,6 +88,10 @@ export async function loadTrackList(
       ),
     );
     state.trackSourcesError = undefined;
+    // The weekly pace check reads active tracks only, as the core's daily plan does: a paused or dropped track's goal stays out.
+    state.paceGoals = withGoal.flatMap(({ track, goal }) =>
+      goal === undefined || track.status !== "active" ? [] : paceGoalOf(goal),
+    );
     state.tracks = {
       state: rows.length === 0 ? "empty" : "ready",
       rows: sortTrackRows(rows, sort, order),
@@ -78,6 +99,8 @@ export async function loadTrackList(
       order,
     };
   } catch {
+    // A refused list leaves no pace entries: the last account's or last list's goals must not feed the weekly card.
+    state.paceGoals = undefined;
     state.tracks = { state: "error", rows: [], sort, order };
   }
   draw();

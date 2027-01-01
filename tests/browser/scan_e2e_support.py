@@ -34,6 +34,7 @@ from kata_worker.loop import run_forever
 
 PAGE_PATH = "/scan_once.html"
 SCAN_BUTTON_SELECTOR = "section.scan-results button.scan-page"
+SCAN_TAB_SELECTOR = "nav.tabs wa-tab.tab-scan"
 CONCEPT_NAMES = ("Photosynthesis", "Chlorophyll")
 # The cloud setups the add-on reads (extension/src/cloudSetups.ts), pointed at the fake: one setup in both level lists.
 CLOUD_SETUPS_STORAGE_KEY = "cloudSetups"
@@ -208,6 +209,15 @@ def open_page_and_signed_in_panel(
     open_panel(driver, browser_name)
     sign_in_panel(driver, oidc_core, fake_idp.issuer)
     wait_until(driver, PANEL_WAIT_SECONDS, lambda d: d.find_elements("css selector", "nav.tabs"))
+    # A new account has no tracks, so the panel opens on Today with the first-run card. Wait for that card
+    # first: its switch would undo a tab click made before it.
+    wait_until(
+        driver, PANEL_WAIT_SECONDS, lambda d: d.find_elements("css selector", ".today-first-run")
+    )
+    driver.execute_script(f"document.querySelector('{SCAN_TAB_SELECTOR}').click()")
+    wait_until(
+        driver, PANEL_WAIT_SECONDS, lambda d: d.find_elements("css selector", SCAN_BUTTON_SELECTOR)
+    )
     reply = driver.execute_async_script(
         SEED_SCRIPT, CLOUD_SETUPS_STORAGE_KEY, cloud_setups(anthropic)
     )

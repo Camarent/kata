@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPanel, type PanelHandlers, type PanelState } from "../src/sidepanel";
-import type { SettingsPageHandlers } from "../src/types";
+import type { Session, SettingsPageHandlers } from "../src/types";
 import { button } from "../src/ui/dom";
 import { routeScreen } from "../src/ui/panel/router";
 import { SCREENS } from "../src/ui/panel/screens";
@@ -18,13 +18,20 @@ const session = { baseUrl: "http://localhost:8000", token: "t" };
 /**
  * The real sign-in handlers over fakes of the browser APIs. sendMessage resolves with the given reply,
  * or rejects when given an Error (timeout, core offline). notice and draw are spies; a refused sign-in
- * must reach neither. The state is returned so a test can read the kept pendingUrl.
+ * must reach neither. The state is returned so a test can read the kept pendingUrl. previous is the
+ * session before the sign-in; stored is the session the token store holds after it (none when omitted).
+ * clearSession is a spy: it is returned so a test can count its calls.
  */
-function realSignIn(reply: PanelReply | Error) {
+function realSignIn(reply: PanelReply | Error, { previous = null, stored }: { previous?: Session | null; stored?: Session } = {}) {
   const notice = vi.fn();
   const draw = vi.fn();
-  const state: PanelState = { session: null, status: { kind: "idle" } };
-  const storage: StorageArea = { get: vi.fn(async () => ({})), set: vi.fn(async () => {}), remove: vi.fn(async () => {}) };
+  const state: PanelState = { session: previous, status: { kind: "idle" } };
+  const storage: StorageArea = {
+    get: vi.fn(async () => (stored === undefined ? {} : { "kata.session": stored })),
+    set: vi.fn(async () => {}),
+    remove: vi.fn(async () => {}),
+  };
+  const clearSession = vi.fn(async () => {});
   const { onSignIn } = signInHandlers({
     api: {
       runtime: {
@@ -43,11 +50,14 @@ function realSignIn(reply: PanelReply | Error) {
     tokens: new TokenStore(storage),
     notice,
     draw,
-    clearSession: vi.fn(),
+    clearSession,
     loadCourses: vi.fn(async () => {}),
   });
-  return { onSignIn, notice, draw, state };
+  return { onSignIn, notice, draw, state, clearSession };
 }
+
+const OLD_SERVER: Session = { baseUrl: "http://localhost:8000", token: "old" };
+const NEW_SERVER: Session = { baseUrl: "http://localhost:9000", token: "new" };
 
 function handlers(overrides: Partial<PanelHandlers> = {}): PanelHandlers {
   return {
@@ -88,6 +98,33 @@ function buttonNamed(root: HTMLElement, text: string): HTMLElement {
 function textsOf(root: HTMLElement, selector: string): (string | null)[] {
   return [...root.querySelectorAll(selector)].map((node) => node.textContent);
 }
+
+describe("sign-in clears the dropped account's data only on a server change", () => {
+  it("clears the previous account once when the server changes, and keeps the new session", async () => {
+    const real = realSignIn({ ok: true, data: null }, { previous: OLD_SERVER, stored: NEW_SERVER });
+
+    await real.onSignIn({ baseUrl: NEW_SERVER.baseUrl });
+
+    expect(real.clearSession).toHaveBeenCalledTimes(1);
+    expect(real.state.session).toEqual({ baseUrl: NEW_SERVER.baseUrl });
+  });
+
+  it("does not clear when the owner signs in again to the same server", async () => {
+    const real = realSignIn({ ok: true, data: null }, { previous: OLD_SERVER, stored: OLD_SERVER });
+
+    await real.onSignIn({ baseUrl: OLD_SERVER.baseUrl });
+
+    expect(real.clearSession).not.toHaveBeenCalled();
+  });
+
+  it("does not clear on a first sign-in with no previous session", async () => {
+    const real = realSignIn({ ok: true, data: null }, { stored: NEW_SERVER });
+
+    await real.onSignIn({ baseUrl: NEW_SERVER.baseUrl });
+
+    expect(real.clearSession).not.toHaveBeenCalled();
+  });
+});
 
 describe("button helper always carries the btn class", () => {
   it("button('x') has classes btn and x", () => {

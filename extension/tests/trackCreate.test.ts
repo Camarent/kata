@@ -3,8 +3,33 @@ import type { Goal, Track } from "../src/coreClientTypes";
 import type { PanelMessage } from "../src/messages";
 import type { PanelState } from "../src/sidepanelState";
 import { trackCreateHandlers } from "../src/sidepanelTracks";
+import { FIRST_RUN_STORAGE_KEY, loadFirstRun, type FirstRunRecord } from "../src/firstRun";
+import type { StorageArea } from "../src/tokenStore";
 
 const TRACK_ID = 7;
+
+/** In-memory local storage: a real StorageArea with no browser behind it. */
+function memoryArea(initial: Record<string, unknown> = {}): StorageArea & { values: Map<string, unknown> } {
+  const values = new Map<string, unknown>(Object.entries(initial));
+  return {
+    values,
+    async get(key: string): Promise<Record<string, unknown>> {
+      return values.has(key) ? { [key]: values.get(key) } : {};
+    },
+    async set(items: Record<string, unknown>): Promise<void> {
+      for (const [key, value] of Object.entries(items)) values.set(key, value);
+    },
+    async remove(key: string): Promise<void> {
+      values.delete(key);
+    },
+  };
+}
+
+/** A first-run record with no step done yet, as startFirstRun stores it. */
+const EMPTY_FIRST_RUN: FirstRunRecord = {
+  steps: { goal: false, model: false, firstPage: false },
+  skipped: false,
+};
 
 function makeTrack(id: number, name: string): Track {
   return {
@@ -162,5 +187,73 @@ describe("track create resume marker", () => {
     // Assert
     expect(state.trackCreated).toBeUndefined();
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("track create first-run goal step", () => {
+  it("marks the goal step when the goal is saved with a date during a first run", async () => {
+    // Arrange
+    const refuse = { value: false };
+    const { send } = makeSend(refuse);
+    const area = memoryArea({ [FIRST_RUN_STORAGE_KEY]: EMPTY_FIRST_RUN });
+    const state = makeState({ firstRun: EMPTY_FIRST_RUN });
+    const handlers = trackCreateHandlers({
+      state,
+      send,
+      loadTracks: vi.fn(() => Promise.resolve()),
+      onCancel: vi.fn(),
+      area,
+    });
+
+    // Act
+    await handlers.onCreate({ ...formWithGoal, deadline: "2027-03-01" });
+
+    // Assert
+    expect((await loadFirstRun(area))?.steps.goal).toBe(true);
+    expect(state.firstRun?.steps.goal).toBe(true);
+  });
+
+  it("persists nothing when the form has no date", async () => {
+    // Arrange
+    const refuse = { value: false };
+    const { send } = makeSend(refuse);
+    const area = memoryArea({ [FIRST_RUN_STORAGE_KEY]: EMPTY_FIRST_RUN });
+    const state = makeState({ firstRun: EMPTY_FIRST_RUN });
+    const handlers = trackCreateHandlers({
+      state,
+      send,
+      loadTracks: vi.fn(() => Promise.resolve()),
+      onCancel: vi.fn(),
+      area,
+    });
+
+    // Act
+    await handlers.onCreate(formWithGoal);
+
+    // Assert
+    expect(await loadFirstRun(area)).toEqual(EMPTY_FIRST_RUN);
+    expect(state.firstRun).toEqual(EMPTY_FIRST_RUN);
+  });
+
+  it("leaves the stored record unchanged when the goal with a date is refused", async () => {
+    // Arrange
+    const refuse = { value: true };
+    const { send } = makeSend(refuse);
+    const area = memoryArea({ [FIRST_RUN_STORAGE_KEY]: EMPTY_FIRST_RUN });
+    const state = makeState({ firstRun: EMPTY_FIRST_RUN });
+    const handlers = trackCreateHandlers({
+      state,
+      send,
+      loadTracks: vi.fn(() => Promise.resolve()),
+      onCancel: vi.fn(),
+      area,
+    });
+
+    // Act
+    await expect(handlers.onCreate({ ...formWithGoal, deadline: "2027-03-01" })).rejects.toThrow("goal refused");
+
+    // Assert
+    expect(await loadFirstRun(area)).toEqual(EMPTY_FIRST_RUN);
+    expect(state.firstRun).toEqual(EMPTY_FIRST_RUN);
   });
 });

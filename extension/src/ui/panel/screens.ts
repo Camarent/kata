@@ -9,7 +9,8 @@ import { keptElement } from "../jsx/keptHosts";
 import { mountPreact } from "../jsx/mount";
 import { renderScanTab } from "../../sidepanelViews";
 import type { OpenQuestion } from "../../coreClientLearningRecord";
-import { TodayTab, type TodaySuggestion } from "./todayTab";
+import { TodayTab, type FirstRunCard, type TodaySuggestion } from "./todayTab";
+import type { PaceMessage } from "../../weeklyPace";
 import { renderReview, type ReviewScreenProps } from "./review";
 import { renderConnectionDetail } from "./connection";
 import { renderSignIn, renderSignedOut } from "./signin";
@@ -73,10 +74,14 @@ interface ScreenArgs {
       error?: string;
       lowerQuestions?: readonly OpenQuestion[];
       lowerQuestionError?: string;
+      pace?: PaceMessage | null;
+      /** The first-run card; unset when no first run is on or it is finished. */
+      firstRun?: FirstRunCard;
     };
     ctx: {
       onOpen: (tab: PanelTab) => void | Promise<void>;
       onStartDaily?: () => void | Promise<void>;
+      onPaceGotIt?: () => void | Promise<void>;
       onAnswerLowerQuestion?: (questionId: number, lower: boolean) => Promise<void>;
     };
   };
@@ -145,6 +150,9 @@ export const SCREENS: InventoryRegistry = {
       onOpen: handlers.onOpen,
       onStartDaily: handlers.onStartDaily,
       onAnswerLowerQuestion: handlers.onAnswerLowerQuestion,
+      pace: props.pace,
+      onPaceGotIt: handlers.onPaceGotIt,
+      firstRun: props.firstRun,
     }),
   "scan-tab": (props, handlers) => renderScanTab(props, handlers),
   "list-detail": (props, actions) => renderListDetail(props, actions),

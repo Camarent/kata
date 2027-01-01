@@ -30,6 +30,7 @@ import {
   type HostPermissionsApi,
 } from "./localModelPermission";
 import type { StorageArea } from "./tokenStore";
+import { completeFirstRunStep } from "./firstRun";
 import type {
   LocalModelHandlers,
   LocalModelView,
@@ -216,6 +217,8 @@ export function localModelHandlers(deps: {
         // A failed probe never blocks the save.
         const probe = await probeModel(settings, fetchFn, permissions);
         await saveLocalModelSettings(area, settings);
+        // A model saved in a run on completes the model step now, not at the next panel open.
+        if (state.firstRun != null) state.firstRun = await completeFirstRunStep(area, "model");
         state.localModel = {
           settings: await loadLocalModelSettings(area),
           probe,

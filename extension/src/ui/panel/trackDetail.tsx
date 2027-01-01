@@ -2,7 +2,14 @@ import type { JSX } from "preact";
 import { useRef, useState } from "preact/hooks";
 import { askConfirm } from "../confirm";
 import { mountPreactRoot } from "../jsx/mount";
-import { PIN_TEXT, QUIZ_RUN_TEXT, SIGNIN_TEXT, TRACK_DELETE_TEXT, TRACK_DETAIL_TEXT } from "../strings";
+import {
+  GOAL_DATE_COPY,
+  PIN_TEXT,
+  QUIZ_RUN_TEXT,
+  SIGNIN_TEXT,
+  TRACK_DELETE_TEXT,
+  TRACK_DETAIL_TEXT,
+} from "../strings";
 import { SortControl, type SortOrder } from "../sortControl";
 import { deferCommit, type DeferredCommit } from "../undo";
 import type { TrackScreenState } from "./tracksTab";
@@ -45,6 +52,8 @@ export interface TrackDetailView {
   /** Progress as a whole percentage for the bar; null when the track has no goal to measure. */
   progressPercent: number | null;
   velocity: string;
+  /** The pace in words (ahead, on track or behind) of a dated goal with progress; unset otherwise. */
+  paceText?: string;
   finishEarly: boolean;
   tooSlow: boolean;
   /** Why progress dropped after a source was added; null when it did not drop. */
@@ -68,12 +77,18 @@ interface TrackDetailProps {
   serverDown: boolean;
   /** True when the last delete of this track was refused: the delete area shows its error line. */
   deleteFailed?: boolean;
+  /** True when the last goal date save was refused: the goal date area shows its error line. */
+  goalDateError?: boolean;
+  /** The date typed when the last goal date save was refused; the field shows it instead of the track's date. */
+  goalDateDraft?: string | undefined;
 }
 
-/** Handlers of the detail screen: go back, add a source, start a quiz, enter exam results, delete the track. */
+/** Handlers of the detail screen: go back, add a source, save the goal date, start a quiz, enter exam results, delete the track. */
 export interface TrackDetailHandlers {
   onBack: () => void;
   onAddSource: () => void;
+  /** Saves the typed goal date (YYYY-MM-DD, or "" when cleared); the panel sets the goal's date or creates the goal. */
+  onSaveGoalDate: (deadline: string) => void;
   /** Create list from missing concepts: makes one list on the track's goal; the button is disabled without a goal. */
   onCreateList: () => void;
   onQuiz: () => void;
@@ -160,6 +175,7 @@ function TrackFacts({ track }: { track: TrackDetailView }): JSX.Element {
         </div>
       )}
       <p class="velocity">{`${VELOCITY_LABEL}: ${factValue(track.velocity)}`}</p>
+      {track.paceText !== undefined && <p class="pace">{track.paceText}</p>}
       {track.finishEarly && <p class="finish-early">{FINISH_EARLY}</p>}
       {track.tooSlow && <p class="banner warn too-slow">{TOO_SLOW}</p>}
       {track.dropReason !== null && <p class="banner warn drop-reason">{DROP_REASON}</p>}
@@ -204,10 +220,56 @@ function Sources({ sources }: { sources: TrackSourceRow[] }): JSX.Element {
   );
 }
 
+/**
+ * Goal date field: a date input that starts at the track's date, or at the typed date after a refused save,
+ * then its save button and the error line. An emptied field saves "".
+ */
+function GoalDate({
+  deadline,
+  draft,
+  error,
+  onSave,
+}: {
+  deadline: string;
+  draft: string | undefined;
+  error: boolean;
+  onSave: (value: string) => void;
+}): JSX.Element {
+  // Uncontrolled: the save reads the field as it is at the click, not as of the last render.
+  const field = useRef<HTMLInputElement>(null);
+  return (
+    <div class="goal-date">
+      <label>
+        {GOAL_DATE_COPY.label}
+        <input type="date" name="goalDate" ref={field} defaultValue={draft ?? deadline} />
+      </label>
+      {error && <p class="error">{GOAL_DATE_COPY.error}</p>}
+      <button
+        type="button"
+        class="btn save-goal-date"
+        onClick={() => {
+          if (field.current !== null) onSave(field.current.value);
+        }}
+      >
+        {GOAL_DATE_COPY.save}
+      </button>
+    </div>
+  );
+}
+
 type TrackDetailViewProps = TrackDetailProps & { readonly handlers: TrackDetailHandlers };
 
-/** Track detail markup: the state message or the track facts and sources, then the action buttons and Delete track. */
-function TrackDetail({ state, trackId, track, serverDown, deleteFailed, handlers }: TrackDetailViewProps): JSX.Element {
+/** Track detail markup: the state message or the track facts, goal date and sources, then the action buttons and Delete track. */
+function TrackDetail({
+  state,
+  trackId,
+  track,
+  serverDown,
+  deleteFailed,
+  goalDateError,
+  goalDateDraft,
+  handlers,
+}: TrackDetailViewProps): JSX.Element {
   let body: JSX.Element = <></>;
   if (state === "error") {
     body = <p class="error">{LOAD_FAILED}</p>;
@@ -217,6 +279,12 @@ function TrackDetail({ state, trackId, track, serverDown, deleteFailed, handlers
     body = (
       <>
         <TrackFacts track={track} />
+        <GoalDate
+          deadline={track.deadline}
+          draft={goalDateDraft}
+          error={goalDateError === true}
+          onSave={(value) => handlers.onSaveGoalDate(value)}
+        />
         <Sources sources={track.sources} />
       </>
     );

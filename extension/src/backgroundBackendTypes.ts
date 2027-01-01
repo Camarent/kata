@@ -114,6 +114,8 @@ export interface Backend {
   /** The goals of a track, with progress and pace. */
   goals(trackId: number): Promise<Goal[]>;
   createGoal(trackId: number, input: GoalIn): Promise<Goal>;
+  /** Sets the date of a goal, or clears it with null. */
+  setGoalDeadline(trackId: number, goalId: number, deadline: string | null): Promise<Goal>;
   /** The goals of many tracks in one request, keyed by track id. */
   trackGoals(trackIds: number[]): Promise<Record<number, Goal[]>>;
   goalSources(trackId: number, goalId: number): Promise<GoalSource[]>;

@@ -34,6 +34,7 @@ from kata_core.planning.goals_store import (
     goal_marks,
     list_goals,
     list_sources,
+    set_goal_deadline,
 )
 from kata_core.planning.tracks_store import get_track
 from kata_core.planning.velocity import pace, progress, velocity
@@ -73,6 +74,10 @@ class SourceIn(BaseModel):
 
 class ListIn(BaseModel):
     name: Name
+
+
+class GoalDeadlineIn(BaseModel):
+    deadline: date | None
 
 
 class GoalOut(BaseModel):
@@ -204,6 +209,22 @@ def list_sources_route(track_id: Ident, goal_id: Ident, ctx: Caller, conn: Conn)
     """The text sources of a goal on the track, newest first. 404 when the goal is not on the track."""
     _goal_on_track(conn, ctx.user_id, track_id, goal_id)
     return [_source_out(source) for source in list_sources(conn, ctx.user_id, goal_id)]
+
+
+@router.patch(
+    "/{goal_id}",
+    response_model=GoalOut,
+    responses={404: {"description": "the goal is missing or not on the track"}},
+)
+def set_goal_deadline_route(
+    track_id: Ident, goal_id: Ident, body: GoalDeadlineIn, ctx: Caller, conn: Conn, cfg: Cfg
+) -> GoalOut:
+    """Set the goal's date, or clear it with null. 404 when the goal is not on the track."""
+    _goal_on_track(conn, ctx.user_id, track_id, goal_id)
+    goal = set_goal_deadline(conn, ctx.user_id, goal_id, body.deadline)
+    if goal is None:
+        raise _goal_not_found()
+    return goal_out(conn, ctx.user_id, goal, int(cfg.get("planning", "velocity_window_days")))
 
 
 @router.delete(

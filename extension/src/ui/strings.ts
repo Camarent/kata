@@ -283,7 +283,47 @@ export const TODAY_COPY = {
   newConcepts: (count: number) => `${count} new ${count === 1 ? "concept" : "concepts"} on this page.`,
   noGoals: "No goals yet. Add one to start a track.",
   rest: "Nothing is due today. Rest.",
+  readStep: (goal: string, concept: string | null) =>
+    concept === null ? `Next step: read for ${goal}.` : `Next step: read ${concept} for ${goal}.`,
+  addSourceStep: (goal: string) => `Next step: add a source to ${goal}.`,
 } as const;
+
+/** First-run card on the Today tab: its title, the three steps with their buttons, the done mark and Skip. Not in the approved inventory yet, kept out of the TEXT_ guards like TODAY_COPY. */
+export const FIRST_RUN_COPY = {
+  title: "Get started",
+  goal: "Set a goal with a date on a track",
+  model: "Choose a model in Settings",
+  firstPage: "Scan this page",
+  openGoal: "Open Goals",
+  openModel: "Open Models",
+  openFirstPage: "Open This page",
+  done: "Done",
+  skip: "Skip",
+};
+
+/** Today tab: the weekly pace card, one line per correction the weekly check picks, with its two buttons. */
+export const PACE_COPY = {
+  behind: (goal: string, conceptsPerWeek: number) =>
+    `${goal} is behind its date. Aim for ${conceptsPerWeek} ${conceptsPerWeek === 1 ? "concept" : "concepts"} a week.`,
+  moveDate: (goal: string) => `${goal} is past its date. Move the date.`,
+  onTrack: (goal: string) => `${goal} is on track for its date.`,
+  gotIt: "Got it",
+  changeDate: "Change date",
+} as const;
+
+/** The next step the daily read names: a page to read for a goal, or a source to add to it. */
+export interface NextStepCopyInput {
+  readonly kind: "read" | "add_source";
+  readonly goal_name: string;
+  readonly concept_name: string | null;
+}
+
+/** Text of a next step; the Today tab suggestion and the empty daily card show the same line. */
+export function nextStepCopy(step: NextStepCopyInput): string {
+  return step.kind === "read"
+    ? TODAY_COPY.readStep(step.goal_name, step.concept_name)
+    : TODAY_COPY.addSourceStep(step.goal_name);
+}
 
 /** Today tab: the lowering question card. The two buttons set the concept to Learning or keep it Known. */
 export const LOWER_QUESTION_COPY = {
@@ -1300,6 +1340,19 @@ export const TRACK_DETAIL_TEXT = {
   noSources: TEXT_TRACK_DETAIL[28],
   loadFailed: TEXT_TRACK_DETAIL[29],
   notSet: TEXT_TRACK_DETAIL[30],
+} as const;
+
+/**
+ * Goal date on the track detail (date field, save button, error line) and the pace words of a dated
+ * goal. Not in the approved inventory yet (screen-inventory.json), so kept out of the TEXT_ guards.
+ */
+export const GOAL_DATE_COPY = {
+  label: "Goal date",
+  save: "Save goal date",
+  error: "Could not save the goal date. Try again.",
+  onTrack: "On track",
+  ahead: "Ahead",
+  behind: "Behind",
 } as const;
 
 export const TRACKS_TAB_TEXT = {

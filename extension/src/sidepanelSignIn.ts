@@ -20,8 +20,10 @@ export interface SignInDeps {
   tokens: TokenStore;
   notice: (text: string) => void;
   draw: () => void;
-  clearSession: () => void;
+  clearSession: () => Promise<void>;
   loadCourses: () => Promise<void>;
+  /** Starts the first-run record; resolves true when it started (an account with no tracks and no record). */
+  startFirstRun?: () => Promise<boolean>;
 }
 
 /** The sign-in and disconnect handlers of the panel. */
@@ -33,6 +35,7 @@ export function signInHandlers({
   draw,
   clearSession,
   loadCourses,
+  startFirstRun,
 }: SignInDeps): Pick<PanelHandlers, "onSignIn" | "onDisconnect"> {
   return {
     async onSignIn(input: ServerFormInput) {
@@ -74,12 +77,16 @@ export function signInHandlers({
         throw new Error(reply.error);
       }
       state.pendingUrl = undefined;
+      // Server change: the dropped account's panel data and stored records go before the new session lands.
+      if (previous !== null && previous !== server.pattern) await clearSession();
       state.session = await tokens.loadSession();
       state.changing = false;
       state.status = { kind: "idle" };
       // Change server: the old origin goes once the new session is saved.
       if (previous !== null && previous !== server.pattern) await api.permissions.remove({ origins: [previous] });
       await loadCourses();
+      // The first run opens on Today only when its record starts; a later sign-in keeps the tab.
+      if (startFirstRun !== undefined && (await startFirstRun())) state.tab = "today";
       draw();
     },
 
@@ -92,7 +99,7 @@ export function signInHandlers({
         return;
       }
       if (pattern !== null) await api.permissions.remove({ origins: [pattern] });
-      clearSession();
+      await clearSession();
       draw();
     },
   };

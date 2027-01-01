@@ -24,6 +24,7 @@ import type { ExamModeProposalsHandlers } from "./ui/panel/examModeProposals";
 import type { ExamImportConfirmHandlers } from "./ui/panel/examImportConfirm";
 import type { ReportSend } from "./ui/reportWrong";
 import type { SettingsPage } from "./ui/panel/settingsHome";
+import type { ReminderSettings } from "./reminder";
 import type { LocalModelHandlers } from "./sidepanelLocalModel";
 import type { CloudSetupsPanelHandlers } from "./sidepanelCloudSetups";
 import type { ThemeChoice } from "./ui/panel/settingsPages";
@@ -92,6 +93,8 @@ export interface PanelHandlers {
   onStartDaily?: () => void | Promise<void>;
   /** Today tab: Back from the daily session; the count is read again and the suggestion returns. */
   onEndDaily?: () => void | Promise<void>;
+  /** Today tab: Got it on the weekly pace card; stores the dismissal time and hides the card for a week. */
+  onPaceGotIt?: () => void | Promise<void>;
   /** The daily client the Today tab session runs over; buildPanelHandlers always sets it. */
   dailyApi: DailyApi;
   /** The header's Focus mode button: turns focus on for the default hours, or off when it is on. */
@@ -255,6 +258,10 @@ export interface PanelHandlers {
   onOpenExamEntry?: () => void;
   /** Settings home: the user opened one settings page; the panel draws it when it has a screen for it. */
   onOpenSettingsPage?: (page: SettingsPage) => void | Promise<void>;
+  /** Settings home: the daily reminder switch and time; unset draws no switch. */
+  reminder?: ReminderHandlers;
+  /** Today tab first-run card: Skip ends the first run. */
+  onFirstRunSkip?: () => void | Promise<void>;
   /** Settings tab: the user flipped the exam-mode switch; true starts exam mode, false ends it. */
   onExamModeToggle?: (next: boolean) => void;
   /** Feed tabs: aliases, page summary, jokes and concept views; each sends one panel message. */
@@ -267,6 +274,14 @@ export interface PanelHandlers {
   onCachedSummary?: (url: string, textSha256: string) => Promise<string | null>;
   onNextJoke?: () => Promise<Joke | null>;
   onListJokeSources?: () => Promise<JokeSource[]>;
+}
+
+/** Daily reminder switch: asks the browser for notifications, and saves the reminder settings. */
+export interface ReminderHandlers {
+  /** Asks for the notifications permission; true when granted, false when refused or unsupported. Called from the switch click. */
+  requestNotifications: () => Promise<boolean>;
+  /** Saves the settings to storage; rejects when the write fails. */
+  save: (settings: ReminderSettings) => Promise<void>;
 }
 
 /** Actions of the settings pages that read the settings store, and the connection page's sign-out confirm. */

@@ -92,6 +92,22 @@ def create_goal(
     return None if row is None else _goal(row)
 
 
+def set_goal_deadline(
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    goal_id: int,
+    deadline: date | None,
+) -> Goal | None:
+    """Set or clear (None) the deadline of a goal of `user_id`. None when the goal is missing or foreign."""
+    row = conn.execute(
+        "UPDATE track_goal g SET deadline = %s FROM track t "
+        "WHERE g.id = %s AND t.id = g.track_id AND t.user_id = %s "
+        "RETURNING g.id, g.track_id, g.name, g.deadline, g.created_at",
+        (deadline, goal_id, user_id),
+    ).fetchone()
+    return None if row is None else _goal(row)
+
+
 def list_goals(conn: psycopg.Connection[Any], user_id: int, track_id: int) -> list[Goal]:
     """Return the goals of a track of `user_id`, oldest id first. Empty when foreign or missing."""
     rows = conn.execute(
@@ -237,3 +253,20 @@ def goal_marks(
         (int(concept_id), None if state is None else str(state), updated)
         for concept_id, state, updated in rows
     ]
+
+
+def active_track_goals(conn: psycopg.Connection[Any], user_id: int) -> list[tuple[str, list[int]]]:
+    """The goals of `user_id`'s active tracks as (goal name, concept ids), in goal id order."""
+    rows = conn.execute(
+        "SELECT g.id, g.name, c.concept_id FROM track_goal g "
+        "JOIN track t ON t.id = g.track_id "
+        "LEFT JOIN track_goal_concept c ON c.goal_id = g.id "
+        "WHERE t.user_id = %s AND t.status = 'active' ORDER BY g.id, c.concept_id",
+        (user_id,),
+    ).fetchall()
+    goals: dict[int, tuple[str, list[int]]] = {}
+    for goal_id, name, concept_id in rows:
+        _, concept_ids = goals.setdefault(int(goal_id), (str(name), []))
+        if concept_id is not None:
+            concept_ids.append(int(concept_id))
+    return list(goals.values())

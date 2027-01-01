@@ -13,6 +13,18 @@ A normal Windows app, always running, for the case "Blender is open and I do not
 - The same API will serve the planned VS Code client, so the client and API cleanup comes first.
 - Out of scope until then: an agent that clicks for the user.
 
+## Scheduling and reminders (owner decision 8)
+
+Owner decision 8: the roadmap replaces ruling 48 (kata does no scheduling). The decision record is in [decisions.md](decisions.md), "Scheduling and reminders: the roadmap replaces ruling 48". Done:
+
+- Goal date: a track goal has a date, set or cleared from the Goals tab (`PATCH /v1/tracks/{id}/goals/{goal_id}`).
+- Daily next step: the daily session names the next thing to read when the day is empty.
+- Weekly check: one goal per check, behind goals first, then the earliest date; a dismissed pace message stays away for 7 days.
+- Reminder: one reminder a day at the time the person sets, quieter after reminders are ignored; the notifications permission is optional and asked when reminders are turned on.
+- First run: goal, model and first page steps, with Skip.
+
+Open: none in this item.
+
 ## Latency log and summary
 
 The core API writes one latency log line per request, and `scripts/dev/latency_summary.py` summarises those lines per route, while the client and API cleanup item stays open for the owner because it is not a small job.

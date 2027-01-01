@@ -1627,6 +1627,16 @@
             },
             "title": "Items",
             "type": "array"
+          },
+          "next_step": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NextStepOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -2258,6 +2268,27 @@
           "question"
         ],
         "title": "FollowUpOut",
+        "type": "object"
+      },
+      "GoalDeadlineIn": {
+        "properties": {
+          "deadline": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline"
+          }
+        },
+        "required": [
+          "deadline"
+        ],
+        "title": "GoalDeadlineIn",
         "type": "object"
       },
       "GoalListOut": {
@@ -3724,6 +3755,52 @@
           "kind"
         ],
         "title": "NextResponse",
+        "type": "object"
+      },
+      "NextStepOut": {
+        "properties": {
+          "concept_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concept Id"
+          },
+          "concept_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concept Name"
+          },
+          "goal_name": {
+            "title": "Goal Name",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "read",
+              "add_source"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "goal_name",
+          "concept_id",
+          "concept_name"
+        ],
+        "title": "NextStepOut",
         "type": "object"
       },
       "OfferOut": {
@@ -15925,7 +16002,7 @@
     },
     "/v1/study/daily": {
       "get": {
-        "description": "The caller's items for today: due reviews, one new core point, then the cold test's point.",
+        "description": "The caller's items for today: due reviews, one new core point, then the cold test's point.\n\nWhen the day is empty, `next_step` names the next concept to read (or that a goal needs a source).",
         "operationId": "get_daily_v1_study_daily_get",
         "parameters": [
           {
@@ -17865,6 +17942,93 @@
           }
         ],
         "summary": "Delete Goal Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "planning"
+      },
+      "patch": {
+        "description": "Set the goal's date, or clear it with null. 404 when the goal is not on the track.",
+        "operationId": "set_goal_deadline_route_v1_tracks__track_id__goals__goal_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "track_id",
+            "required": true,
+            "schema": {
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Track Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "goal_id",
+            "required": true,
+            "schema": {
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Goal Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoalDeadlineIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/kata_core__api__routes__track_goals__GoalOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "the goal is missing or not on the track"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set Goal Deadline Route",
         "x-kata-auth": "user",
         "x-kata-feature": "planning"
       }

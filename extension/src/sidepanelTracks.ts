@@ -21,6 +21,8 @@ import type { TrackTreeInput } from "./trackTree";
 import { loadTrackList, loadTrackSources } from "./trackSources";
 import { pickTextFile, type PickedTextFile } from "./sourcePickers";
 import { applyThenReload } from "./panelApply";
+import { completeFirstRunStep } from "./firstRun";
+import type { StorageArea } from "./tokenStore";
 
 /** Steps between the track screens: back to the list, open add-source or quiz from the detail, back to the detail. */
 function trackScreenNav(
@@ -64,17 +66,20 @@ function trackScreenNav(
   };
 }
 
-/** What the create-track form needs from the panel: its state, the panel message sender, the list reload and the back step. */
+/** What the create-track form needs from the panel: its state, the panel message sender, the list reload, the back step and local storage. */
 interface TrackCreateDeps {
   state: PanelState;
   send: <T>(message: PanelMessage) => Promise<T>;
   loadTracks: () => Promise<void>;
   onCancel: () => void;
+  /** Local storage where the first-run record is kept; absent in tests that store no record. */
+  area?: StorageArea;
 }
 
 /**
  * Create-track form handlers: save sends the track, then its goal when the form has a goal name or a deadline,
- * then the list reloads; cancel goes back. A refused call rejects, so the form shows its error line and stays open.
+ * then the list reloads; cancel goes back. A goal saved with a date also marks the first-run goal step.
+ * A refused call rejects, so the form shows its error line and stays open.
  */
 export function trackCreateHandlers(
   deps: TrackCreateDeps,
@@ -101,6 +106,8 @@ export function trackCreateHandlers(
             deadline: input.deadline === "" ? null : input.deadline,
           },
         });
+        if (input.deadline !== "" && deps.area !== undefined && deps.state.firstRun != null)
+          deps.state.firstRun = await completeFirstRunStep(deps.area, "goal");
       }
       deps.state.trackCreated = undefined;
       deps.state.trackScreen = null;
@@ -127,6 +134,8 @@ interface TrackHandlerDeps {
   readSource?: (trackId: number, body: string) => Promise<readonly TrackTreeInput[]>;
   /** Opens the browser file chooser for one text file; the default is pickTextFile. */
   pickFile?: () => Promise<PickedTextFile | null>;
+  /** Local storage where the first-run record is kept; absent in tests that store no record. */
+  area?: StorageArea;
 }
 
 /** The track screen handlers (quiz run included) and the Tracks tab reload. */
@@ -156,7 +165,7 @@ type TrackHandlers = Pick<
  * entry), add-source and the create form. Each handler changes the panel state, then redraws.
  */
 export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
-  const { state, send, draw, openCourseGenerate } = deps;
+  const { state, send, draw, openCourseGenerate, area } = deps;
   const readSource = deps.readSource ?? defaultReadSource(send);
   const pickFile = deps.pickFile ?? pickTextFile;
   const { backFromTrack, openFromDetail, backToDetail } = trackScreenNav(
@@ -232,6 +241,53 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
     draw();
   }
 
+  /**
+   * Saves the goal date typed on the detail: a goal gets it with panel:setGoalDeadline, an emptied field clears
+   * it with null. A track without a goal gets one (panel:createGoal, named with the track name) only when a date
+   * is typed, so an emptied field on it sends nothing. A refused save keeps the typed date and sets the error
+   * line on that detail only.
+   */
+  async function saveGoalDateFromDetail(trackId: number, deadline: string): Promise<void> {
+    const goalId = state.trackGoalIds?.[trackId];
+    const showsTrack = (): boolean =>
+      state.trackScreen?.kind === "detail" && state.trackScreen.trackId === trackId;
+    try {
+      if (goalId !== undefined) {
+        await send<Goal>({
+          type: "panel:setGoalDeadline",
+          trackId,
+          goalId,
+          deadline: deadline === "" ? null : deadline,
+        });
+      } else {
+        const name = state.trackViews?.[trackId]?.name;
+        if (deadline === "" || name === undefined) {
+          // Nothing is sent here, so drop an earlier refused save's error line before the return.
+          state.goalDateFailed = undefined;
+          draw();
+          return;
+        }
+        await send<Goal>({
+          type: "panel:createGoal",
+          trackId,
+          input: { name, deadline },
+        });
+      }
+    } catch {
+      if (showsTrack()) {
+        state.goalDateFailed = { trackId, deadline };
+        draw();
+      }
+      return;
+    }
+    // A dated goal completes the goal step; an emptied field clears a goal and completes nothing.
+    if (deadline !== "" && area !== undefined && state.firstRun != null)
+      state.firstRun = await completeFirstRunStep(area, "goal");
+    state.goalDateFailed = undefined;
+    await reloadTracks();
+    draw();
+  }
+
   /** Opens the exam result entry form from the track detail screen. */
   function openExamEntry(): void {
     // The entry form draws in the Settings tab, so opening it from the panel selects that tab.
@@ -255,6 +311,7 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
       state.trackScreen = { kind: "detail", trackId };
       state.trackSourcesError = undefined;
       state.trackDeleteFailed = false;
+      state.goalDateFailed = undefined;
       draw();
       void loadTrackSources(state, send, draw, trackId);
     },
@@ -295,6 +352,10 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
         openCourseGenerate();
       },
       onExamEntry: openExamEntry,
+      onSaveGoalDate: (deadline) => {
+        const trackId = state.trackScreen?.kind === "detail" ? state.trackScreen.trackId : undefined;
+        if (trackId !== undefined) void saveGoalDateFromDetail(trackId, deadline);
+      },
       onDeleteTrack: (trackId) => {
         void deleteTrackFromDetail(trackId);
       },
@@ -305,6 +366,7 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
       send,
       loadTracks: reloadTracks,
       onCancel: backFromTrack,
+      area,
     }),
     onLoadTracks: (opts) =>
       send<TrackPage>({

@@ -127,6 +127,50 @@ describe("loadTrackSources", () => {
   });
 });
 
+describe("loadTrackList pace goals", () => {
+  function datedGoalOf(trackId: number): Goal {
+    return { ...goalOf(trackId), deadline: "2026-03-01" };
+  }
+
+  it("gives a pace entry only for the goal of an active track", async () => {
+    const send: Send = async <T>(message: PanelMessage): Promise<T> => {
+      if (message.type === "panel:tracks") {
+        const dropped = { ...trackOf(1), status: "dropped" as const };
+        const paused = { ...trackOf(2), status: "paused" as const };
+        return { items: [dropped, paused, trackOf(3)], next_before_id: null } as T;
+      }
+      if (message.type === "panel:trackGoals") {
+        return { 1: [datedGoalOf(1)], 2: [datedGoalOf(2)], 3: [datedGoalOf(3)] } as T;
+      }
+      throw new Error(`unexpected ${message.type}`);
+    };
+    const state = emptyListState();
+
+    await loadTrackList(state, send, vi.fn());
+
+    expect(state.paceGoals?.map((goal) => goal.name)).toEqual(["Goal 3"]);
+  });
+
+  it("leaves no pace entries when the track list is refused, even after an earlier load", async () => {
+    const loaded: Send = async <T>(message: PanelMessage): Promise<T> => {
+      if (message.type === "panel:tracks") {
+        return { items: [trackOf(1)], next_before_id: null } as T;
+      }
+      return { 1: [datedGoalOf(1)] } as T;
+    };
+    const refused: Send = async <T>(_message: PanelMessage): Promise<T> => {
+      throw new CoreOfflineError("refused");
+    };
+    const state = emptyListState();
+    await loadTrackList(state, loaded, vi.fn());
+    expect(state.paceGoals).toHaveLength(1);
+
+    await loadTrackList(state, refused, vi.fn());
+
+    expect(state.paceGoals).toBeUndefined();
+  });
+});
+
 function trackOf(id: number): Track {
   return {
     id,

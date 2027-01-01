@@ -823,6 +823,7 @@ describe("panel goal messages", () => {
     const backend = {
       goals: (...args: unknown[]) => answer("goals", args),
       createGoal: (...args: unknown[]) => answer("createGoal", args),
+      setGoalDeadline: (...args: unknown[]) => answer("setGoalDeadline", args),
       trackGoals: (...args: unknown[]) => answer("trackGoals", args),
       goalSources: (...args: unknown[]) => answer("goalSources", args),
       addGoalSource: (...args: unknown[]) => answer("addGoalSource", args),
@@ -843,6 +844,14 @@ describe("panel goal messages", () => {
         input: { name: "Fractions", deadline: null },
       }),
     ).toEqual({ ok: true, data: "createGoal" });
+    expect(
+      await handlePanelMessage(backend, {
+        type: "panel:setGoalDeadline",
+        trackId: 4,
+        goalId: 21,
+        deadline: "2027-03-01",
+      }),
+    ).toEqual({ ok: true, data: "setGoalDeadline" });
     expect(
       await handlePanelMessage(backend, {
         type: "panel:goalSources",
@@ -878,6 +887,7 @@ describe("panel goal messages", () => {
         method: "createGoal",
         args: [4, { name: "Fractions", deadline: null }],
       },
+      { method: "setGoalDeadline", args: [4, 21, "2027-03-01"] },
       { method: "goalSources", args: [4, 21] },
       { method: "createGoalList", args: [4, 21, { name: "Missing" }] },
       { method: "trackGoals", args: [[4, 5]] },
@@ -898,6 +908,14 @@ describe("panel goal messages", () => {
     };
     expect(
       await handlePanelMessage(backend, { type: "panel:goals", trackId: 4 }),
+    ).toEqual(refusal);
+    expect(
+      await handlePanelMessage(backend, {
+        type: "panel:setGoalDeadline",
+        trackId: 4,
+        goalId: 21,
+        deadline: null,
+      }),
     ).toEqual(refusal);
     expect(
       await handlePanelMessage(backend, {

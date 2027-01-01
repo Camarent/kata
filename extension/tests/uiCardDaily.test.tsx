@@ -20,6 +20,9 @@ import type {
 } from "../src/coreClientStudyFront";
 import type { StudyGradeOut } from "../src/coreClientStudy";
 import { GRADE_READ_LIMIT } from "../src/ui/gradeWait";
+import { mountFloatingUi } from "../src/content";
+import { loadReminderState } from "../src/reminder";
+import type { StorageArea } from "../src/tokenStore";
 
 const NOOP = (): void => undefined;
 
@@ -110,6 +113,32 @@ function clickButton(root: ParentNode, label: string): void {
   );
   if (!found) throw new Error(`no button ${label}`);
   found.click();
+}
+
+/** Storage fake: a plain map behind the StorageArea methods, for the reminder state the card start writes. */
+function memoryArea(): StorageArea {
+  const items = new Map<string, unknown>();
+  return {
+    async get(key) {
+      return items.has(key) ? { [key]: items.get(key) } : {};
+    },
+    async set(values) {
+      for (const [key, value] of Object.entries(values)) items.set(key, value);
+    },
+    async remove(key) {
+      items.delete(key);
+    },
+  };
+}
+
+/** The page's runtime: today's session answers with ITEMS, every other message with no data. */
+function cardRuntime(): { sendMessage(message: unknown): Promise<unknown> } {
+  return {
+    async sendMessage(message: unknown) {
+      const type = (message as { type?: string }).type;
+      return type === "panel:studyDaily" ? { ok: true, data: { items: ITEMS } } : { ok: true, data: null };
+    },
+  };
 }
 
 function typeAnswer(root: ParentNode, text: string): void {
@@ -330,6 +359,15 @@ describe("the daily session", () => {
     );
   });
 
+  it("shows the next step text instead of the rest text on a day with no items", async () => {
+    const nextStep = { kind: "add_source" as const, goal_name: "Algebra", concept_id: null, concept_name: null };
+    const base = fakeApi([]).api;
+    const api: DailyApi = { ...base, getStudyDaily: vi.fn(async (): Promise<StudyDailyOut> => ({ items: [], next_step: nextStep })) };
+    const root = await mountDaily(api);
+    expect(root.querySelector(".daily-rest")?.textContent).toBe("Next step: add a source to Algebra.");
+    expect(root.querySelector(".daily-session")).toBeNull();
+  });
+
   it("shows the error text when the session cannot load", async () => {
     const api: DailyApi = {
       getStudyDaily: async () => {
@@ -439,6 +477,100 @@ describe("the card host wires the daily session into the assistant", () => {
     } finally {
       cards.dispose();
       document.getElementById(OVERLAY_HOST_ID)?.remove();
+    }
+  });
+
+  it("the main card's daily line starts the session and runs onDailyStart", async () => {
+    const { api } = fakeApi(ITEMS);
+    const onDailyStart = vi.fn();
+    const runtime = { sendMessage: vi.fn(() => Promise.resolve({ ok: true, data: null })) };
+    const cards = mountCardHost(document, runtime as never, { daily: api, onDailyStart });
+    try {
+      cards.open();
+      const shadow = cards.shadow;
+      await vi.waitFor(() => {
+        if (shadow.querySelector(".daily-line") === null) throw new Error("not yet");
+      });
+      const line = shadow.querySelector<HTMLButtonElement>(".daily-line");
+      if (line === null) throw new Error("no daily line");
+      line.click();
+      await vi.waitFor(() => {
+        if (shadow.querySelector(".card-daily .question") === null) throw new Error("not yet");
+      });
+      expect(onDailyStart).toHaveBeenCalledTimes(1);
+    } finally {
+      cards.dispose();
+      document.getElementById(OVERLAY_HOST_ID)?.remove();
+    }
+  });
+
+  it("Today's five minutes in the assistant runs onDailyStart once", async () => {
+    const { api } = fakeApi(ITEMS);
+    const onDailyStart = vi.fn();
+    const runtime = { sendMessage: vi.fn(() => Promise.resolve({ ok: true, data: null })) };
+    const cards = mountCardHost(document, runtime as never, {
+      daily: api,
+      onDailyStart,
+      assistant: { startStudyAssistant: vi.fn(), postStudyAssistantTurn: vi.fn() },
+    });
+    try {
+      cards.open();
+      const shadow = cards.shadow;
+      const assistantButton = shadow.querySelector<HTMLButtonElement>(".assistant");
+      if (assistantButton === null) throw new Error("no assistant button");
+      assistantButton.click();
+      await flush();
+      clickButton(shadow, "Today's five minutes");
+      await vi.waitFor(() => {
+        if (shadow.querySelector(".card-daily .question") === null) throw new Error("not yet");
+      });
+      expect(onDailyStart).toHaveBeenCalledTimes(1);
+    } finally {
+      cards.dispose();
+      document.getElementById(OVERLAY_HOST_ID)?.remove();
+    }
+  });
+
+  it("the main card's daily line marks the reminder acted at the current time", async () => {
+    document.body.innerHTML = "";
+    const storage = memoryArea();
+    const now = 1_700_000_000_000;
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    const ui = await mountFloatingUi(document, storage, cardRuntime());
+    try {
+      ui.pin.element.querySelector<HTMLButtonElement>(".pinwrap .pinbtn")?.click();
+      await vi.waitFor(() => {
+        if (ui.cards.shadow.querySelector(".daily-line") === null) throw new Error("not yet");
+      });
+      ui.cards.shadow.querySelector<HTMLButtonElement>(".daily-line")?.click();
+      await vi.waitFor(async () => {
+        expect((await loadReminderState(storage)).lastActedAt).toBe(now);
+      });
+    } finally {
+      clock.mockRestore();
+      ui.dispose();
+    }
+  });
+
+  it("Today's five minutes in the assistant marks the reminder acted at the current time", async () => {
+    document.body.innerHTML = "";
+    const storage = memoryArea();
+    const now = 1_700_000_000_100;
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    const ui = await mountFloatingUi(document, storage, cardRuntime());
+    try {
+      ui.pin.element.querySelector<HTMLButtonElement>(".pinwrap .pinbtn")?.click();
+      await flush();
+      const shadow = ui.cards.shadow;
+      shadow.querySelector<HTMLButtonElement>(".assistant")?.click();
+      await flush();
+      clickButton(shadow, "Today's five minutes");
+      await vi.waitFor(async () => {
+        expect((await loadReminderState(storage)).lastActedAt).toBe(now);
+      });
+    } finally {
+      clock.mockRestore();
+      ui.dispose();
     }
   });
 });

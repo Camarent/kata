@@ -24,6 +24,7 @@ import { clearResolvedFatal, scanFatalOf } from "./scanFatal";
 import type { JobEnd, PanelState, PanelStatus, ScanFailure, ScanLeftOut, ScanProgress } from "./sidepanelState";
 import type { PanelChromeLike } from "./sidepanelBoot";
 import type { StorageArea } from "./tokenStore";
+import { completeFirstRunStep } from "./firstRun";
 import { loadLastScanUse, scanUsageOf } from "./scanUsage";
 import { loadModelPrices } from "./prices";
 import { hasFailureCopy, isPageRefusal, providerOutcomes } from "./ui/failureMessages";
@@ -301,8 +302,11 @@ export function scanHandlers(deps: {
   /** True while exam mode hides the stored rows: no row load runs. */
   const examOn = (): boolean => state.examMode === true || state.examReadFailed === true;
 
-  /** Stores a scan reply: idle on a result, the error status on a failure. */
-  const applyScanReply = (reply: PanelReply): void => {
+  /**
+   * Stores a scan reply: idle on a result, the error status on a failure. A result with extracted blocks
+   * also marks the first-page step of a running first run done, so Today and later panel opens show it.
+   */
+  const applyScanReply = async (reply: PanelReply): Promise<void> => {
     state.scanLeftOut = undefined;
     if (reply.ok && reply.cancelled === true) {
       // A stopped scan is not an error: Stop already set the Stopped state, and its jobs line stays empty.
@@ -315,6 +319,8 @@ export function scanHandlers(deps: {
         applyResultChunks(state, data);
         state.scanLeftOut = leftOutOf(data);
         state.status = { kind: "idle" };
+        // A finished scan puts its page on screen: the first-page step is done here too, not only when rows load.
+        if (data.blocks.length > 0) await recordFirstPage();
       } else {
         state.status = { kind: "error", reason: "failed" };
       }
@@ -324,7 +330,12 @@ export function scanHandlers(deps: {
   };
 
   /** The coalescing loader of the stored page rows: one load in flight, at most one waiting. */
-  const rowLoader = createRowLoader({ api, state, draw, graph, examOn });
+  const rowLoader = createRowLoader({ api, state, draw, graph, examOn, onConcepts: () => recordFirstPage() });
+
+  /** A page with concepts is on screen: the first-page step of a running first run is done. */
+  const recordFirstPage = async (): Promise<void> => {
+    if (area !== undefined && state.firstRun != null) state.firstRun = await completeFirstRunStep(area, "firstPage");
+  };
 
   /** Records the ended scan for the jobs line: failed when the rows load or the scan failed, else done. */
   const recordScanEnd = (loadResult: RowLoadResult): void => {
@@ -417,6 +428,8 @@ export function scanHandlers(deps: {
         );
         state.definitions = stored.pageStates.definitions;
       }
+      // A stored page has concepts (readStoredGraph returns null otherwise).
+      await recordFirstPage();
     }
     const restored = restoredStrip(state, page?.parts);
     // A late read with nothing to show or to clear must not redraw an open screen.
@@ -472,7 +485,7 @@ export function scanHandlers(deps: {
       const strip = state.stripRun;
       draw();
       try {
-        applyScanReply(await api.runtime.sendMessage({ type: "panel:scanConcepts" }));
+        await applyScanReply(await api.runtime.sendMessage({ type: "panel:scanConcepts" }));
       } catch (err) {
         state.status = { kind: "error", reason: "failed", failure: thrownFailureOf(err) };
       }

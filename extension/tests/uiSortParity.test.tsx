@@ -161,6 +161,7 @@ describe("one sort control everywhere, same markup as renderSortControl", () => 
         onGenerateCourse: vi.fn(),
         onExamEntry: vi.fn(),
         onDeleteTrack: vi.fn(),
+        onSaveGoalDate: vi.fn(),
       }),
     );
     expectParity(root, { sort: "added", order: "direct", hidden: ["name", "topic", "viewed", "relevance"] });

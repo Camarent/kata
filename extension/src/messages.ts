@@ -289,6 +289,7 @@ export type PanelMessage =
   | { type: "panel:readTrackSource"; trackId: number; body: string }
   | { type: "panel:goals"; trackId: number }
   | { type: "panel:createGoal"; trackId: number; input: GoalIn }
+  | { type: "panel:setGoalDeadline"; trackId: number; goalId: number; deadline: string | null }
   | { type: "panel:trackGoals"; trackIds: number[] }
   | { type: "panel:goalSources"; trackId: number; goalId: number }
   | { type: "panel:addGoalSource"; trackId: number; goalId: number; input: SourceIn }

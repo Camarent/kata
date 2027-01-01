@@ -47,7 +47,7 @@ export interface Schemas {
   CourseOut: { concept_ids: number[]; created_at: string; error: string | null; id: number; open_url: string | null; publish_state: string; status: string; title: string; updated_at: string; version: number; };
   CoursePageOut: { items: Schemas["CourseOut"][]; limit: number; next_before_id: number | null; total: number; };
   DailyItemOut: { concept_id: number; kind: "review" | "new" | "cold"; point_id: number; qtype: string; question_text: string; };
-  DailyOut: { items: Schemas["DailyItemOut"][]; };
+  DailyOut: { items: Schemas["DailyItemOut"][]; next_step?: Schemas["NextStepOut"] | null; };
   DecideIn: { choice: "continue" | "switch" | "drop"; target_track_id?: number | null; };
   DecisionOut: { concept_id: number | null; decision: string; };
   DeepHealthFailOut: { checks: Schemas["HealthChecksOut"]; cloud_usage: { [key: string]: Schemas["CloudTierUsageOut"]; }; failed: string[]; status: "fail"; };
@@ -69,6 +69,7 @@ export interface Schemas {
   FailRequest: { attempts?: Schemas["Attempt"][] | null; found_in?: "system" | "user" | null; reason: Schemas["FailureReason"]; rule?: "aws_access_key" | "github_token" | "private_key" | "password_assignment" | "high_entropy" | null; };
   FailureReason: "model_error" | "timeout" | "refused" | "no_key" | "auth" | "model_rejected" | "no_engine" | "secret_blocked" | "local_unreachable" | "local_timeout" | "local_busy" | "cloud_error" | "all_failed" | "no_credit" | "key_rejected" | "model_not_found" | "too_large" | "offline" | "permission_missing";
   FollowUpOut: { point_id: number; question: string; };
+  GoalDeadlineIn: { deadline: string | null; };
   GoalListOut: { id: number; item_count: number; name: string; };
   GoalsBatchOut: { goals: { [key: string]: Schemas["kata_core__api__routes__track_goals__GoalOut"][]; }; };
   GradeOut: { ask_id: number; attempt_id?: number | null; quote: string; status: "pending" | "graded" | "failed"; verdict?: "correct" | "partial" | "wrong" | "skipped" | null; };
@@ -117,6 +118,7 @@ export interface Schemas {
   NeutralUsage: { input_tokens: number; model: string; output_tokens: number; };
   NextOut: { choices: string[]; kind: string; picked: number | null; position: number; question: string; session_id: number; ticket: number; user_id: number; };
   NextResponse: { id: number; kind: string; lease_expires_at: string | null; request: string; route?: Schemas["RouteResponse"] | null; target?: "local" | "cloud" | null; };
+  NextStepOut: { concept_id: number | null; concept_name: string | null; goal_name: string; kind: "read" | "add_source"; };
   OfferOut: { concept_id: number | null; concept_name: string; offer_id: number; status: string; transcript_id: number; why: string; };
   OffersOut: { job_id: number; offers: Schemas["OfferOut"][]; status: string; };
   OpenQuestionOut: { answer: string; asked: string; concept_id: number; detail: string; id: number; kind: string; label: string; outcome: string; time: string; };
@@ -297,6 +299,7 @@ export interface Routes {
   "PATCH /v1/courses/{course_id}/progress": { path: { course_id: number; }; query: Record<string, never>; body: never; response: unknown; status: 200; };
   "PATCH /v1/lists/{list_id}": { path: { list_id: number; }; query: Record<string, never>; body: Schemas["ListNameIn"]; response: Schemas["ListOut"]; status: 200; };
   "PATCH /v1/tracks/{track_id}": { path: { track_id: number; }; query: Record<string, never>; body: Schemas["TrackPatch"]; response: Schemas["TrackOut"]; status: 200; };
+  "PATCH /v1/tracks/{track_id}/goals/{goal_id}": { path: { track_id: number; goal_id: number; }; query: Record<string, never>; body: Schemas["GoalDeadlineIn"]; response: Schemas["kata_core__api__routes__track_goals__GoalOut"]; status: 200; };
   "POST /concepts": { path: Record<string, never>; query: Record<string, never>; body: Schemas["ConceptIn"]; response: Schemas["ConceptOut"]; status: 200; };
   "POST /concepts/block-state": { path: Record<string, never>; query: Record<string, never>; body: Schemas["BlockStateIn"]; response: Schemas["BlockStateOut"]; status: 200; };
   "POST /concepts/merges/{merge_id}/undo": { path: { merge_id: number; }; query: Record<string, never>; body: never; response: void; status: 204; };

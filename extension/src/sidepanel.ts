@@ -6,7 +6,8 @@ import { isFocusOn } from "./ui/card/focus";
 import { renderJobsLine } from "./ui/panel/jobsLine";
 import { routeScreen } from "./ui/panel/router";
 import { TabBar } from "./ui/panel/TabBar";
-import { todaySuggestion } from "./ui/panel/todayTab";
+import { todaySuggestion, type FirstRunCard } from "./ui/panel/todayTab";
+import { FIRST_RUN_STEPS, isFirstRunFinished } from "./firstRun";
 import { CardDaily } from "./ui/card/cardDaily";
 import { mountPreact } from "./ui/jsx/mount";
 import { drawInScope, syncChildren } from "./ui/jsx/keptHosts";
@@ -19,6 +20,7 @@ import { examLocked } from "./sidepanelExamMode";
 import { statusText } from "./ui/panel/statusText";
 import { isExamModeError, renderSettingsView } from "./sidepanelSettingsView";
 import { renderTracksView } from "./trackViews";
+import { weeklyPaceMessage, type PaceMessage } from "./weeklyPace";
 
 export type {
   PanelState,
@@ -144,11 +146,14 @@ function drawPanel(state: PanelState, handlers: PanelHandlers): HTMLElement[] {
           error: state.today?.dailyError,
           lowerQuestions: state.lowerQuestions,
           lowerQuestionError: state.lowerQuestionError,
+          pace: weeklyPaceCard(state),
+          firstRun: firstRunCard(state, handlers),
         },
         {
           onOpen: handlers.onTab,
           onStartDaily: handlers.onStartDaily,
           onAnswerLowerQuestion: handlers.onAnswerLowerQuestion,
+          onPaceGotIt: handlers.onPaceGotIt,
         },
       ),
     );
@@ -158,6 +163,40 @@ function drawPanel(state: PanelState, handlers: PanelHandlers): HTMLElement[] {
   else if (tab === "settings") out.push(renderSettingsView(state, handlers));
   else out.push(routeScreen("scan-tab", state, handlers));
   return out;
+}
+
+/** The Today tab's weekly pace card: none in exam mode; else the weekly check over the loaded dated goals. */
+function weeklyPaceCard(state: PanelState): PaceMessage | null {
+  if (state.examMode === true) return null;
+  return weeklyPaceMessage({
+    goals: state.paceGoals ?? [],
+    lastDismissedAt: state.paceDismissedAt ?? null,
+    now: Date.now(),
+  });
+}
+
+/**
+ * The Today tab's first-run card, or undefined when no run is on or the run is finished. A step is done when its
+ * stored flag is set or its fact holds now: a dated goal, a model, a scanned concept. Goal opens Goals, model opens
+ * the Models page, first page opens This page; Skip ends the run.
+ */
+function firstRunCard(state: PanelState, handlers: PanelHandlers): FirstRunCard | undefined {
+  const record = state.firstRun;
+  if (record === null || record === undefined) return undefined;
+  const steps = {
+    goal: record.steps.goal || (state.paceGoals ?? []).length > 0,
+    model: record.steps.model || state.modelReady === true,
+    firstPage: record.steps.firstPage || (state.graph?.concepts ?? []).length > 0,
+  };
+  if (isFirstRunFinished({ skipped: record.skipped, steps })) return undefined;
+  return {
+    steps: FIRST_RUN_STEPS.map((step) => ({ step, done: steps[step] })),
+    onOpen: (step) => {
+      if (step === "model") return handlers.onOpenSettingsPage?.("models");
+      return handlers.onTab(step === "goal" ? "tracks" : "scan");
+    },
+    onSkip: () => handlers.onFirstRunSkip?.(),
+  };
 }
 
 /** Goals tab: an open track screen replaces the tracks list and the courses section; an open course screen replaces both too. */

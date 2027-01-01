@@ -5,7 +5,11 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from datetime import date
+
 from fastapi.testclient import TestClient
+from kata_core.planning.goals_store import add_source, attach_concepts, create_goal
+from kata_core.planning.tracks_store import create_track
 from kata_core.study.known import DEFAULT_CONFIDENCE
 from support.concepts import seed_concept
 from support.learning import seed_known
@@ -60,6 +64,16 @@ def _due(db: ScratchDatabase, user_id: int, point_id: int) -> None:
         )
 
 
+def _not_due(db: ScratchDatabase, user_id: int, point_id: int) -> None:
+    """A review point due in 2100: not due today, so only the fallback can offer it."""
+    with db.connect() as conn:
+        conn.execute(
+            "INSERT INTO study_point_state (user_id, point_id, stability, difficulty, last_seen, "
+            "next_review) VALUES (%s, %s, 2.0, 5.0, %s, '2100-01-01T00:00:00+00:00')",
+            (user_id, point_id, LAST_SEEN),
+        )
+
+
 def _known(db: ScratchDatabase, user_id: int, concept_id: int) -> None:
     with db.connect() as conn:
         seed_known(conn, user_id, concept_id, KNOWN, DEFAULT_CONFIDENCE, None)
@@ -88,6 +102,33 @@ def _get(client: TestClient, headers: dict[str, str]) -> list[dict[str, Any]]:
 
 def _answer(client: TestClient, headers: dict[str, str], point_id: int, answer: str) -> Any:
     return client.post(f"{DAILY}/items/{point_id}/answer", json={"answer": answer}, headers=headers)
+
+
+def _track_goal(db: ScratchDatabase, user_id: int, name: str, concept_ids: list[int]) -> None:
+    with db.connect() as conn:
+        track = create_track(conn, user_id, f"Track {name}", date(2027, 6, 30), 0, [])
+        goal = create_goal(conn, user_id, track.id, name, None)
+        assert goal is not None
+        if concept_ids:
+            source = add_source(conn, user_id, goal.id, "text", "notes", "body")
+            assert source is not None
+            attach_concepts(conn, user_id, goal.id, source.id, concept_ids)
+
+
+def _requires(db: ScratchDatabase, concept_id: int, prerequisite_id: int) -> None:
+    with db.connect() as conn:
+        conn.execute(
+            "INSERT INTO kg_edges (from_concept_id, to_concept_id, kind) "
+            "VALUES (%s, %s, 'requires')",
+            (concept_id, prerequisite_id),
+        )
+
+
+def _next_step(client: TestClient, headers: dict[str, str]) -> dict[str, Any] | None:
+    response = client.get(DAILY, headers=headers)
+    assert response.status_code == 200
+    step: dict[str, Any] | None = response.json()["next_step"]
+    return step
 
 
 def _count(db: ScratchDatabase, sql: str, params: tuple[Any, ...]) -> int:
@@ -312,6 +353,109 @@ def test_attempt_on_another_users_private_point_is_422(
     private = _private_point(db, user_b, _concept(db, user_b, "Secrets"), "b-private-attempt")
     response = client.post("/v1/study/attempts", json=_attempt_body(private), headers=headers_a)
     assert response.status_code == 422
+
+
+def test_next_step_reads_lowest_unknown_concept_whose_requires_are_ready(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    user_a, headers_a = bearer_and_user(db, "alice")
+    first = _concept(db, user_a, "First")
+    second = _concept(db, user_a, "Second")
+    _known(db, user_a, first)
+    _track_goal(db, user_a, "Goal", [first, second])
+    assert _next_step(client, headers_a) == {
+        "kind": "read",
+        "goal_name": "Goal",
+        "concept_id": second,
+        "concept_name": "Second",
+    }
+
+
+def test_next_step_takes_lowest_unknown_concept_when_requires_are_unmet(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    user_a, headers_a = bearer_and_user(db, "alice")
+    base = _concept(db, user_a, "Base")
+    first = _concept(db, user_a, "Needs base")
+    second = _concept(db, user_a, "Also needs base")
+    _requires(db, first, base)
+    _requires(db, second, base)
+    _track_goal(db, user_a, "Goal", [first, second])
+    step = _next_step(client, headers_a)
+    assert step is not None
+    assert (step["kind"], step["concept_id"]) == ("read", first)
+
+
+def test_next_step_skips_a_lower_concept_whose_requires_are_unmet(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    user_a, headers_a = bearer_and_user(db, "alice")
+    base = _concept(db, user_a, "Base unknown")
+    blocked = _concept(db, user_a, "Blocked")
+    prerequisite = _concept(db, user_a, "Prerequisite")
+    ready = _concept(db, user_a, "Ready")
+    _known(db, user_a, prerequisite)
+    _requires(db, blocked, base)
+    _requires(db, ready, prerequisite)
+    _track_goal(db, user_a, "Goal", [blocked, ready])
+    step = _next_step(client, headers_a)
+    assert step is not None
+    assert (step["kind"], step["concept_id"]) == ("read", ready)
+
+
+def test_next_step_is_lowest_goal_concept_when_all_are_known(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    user_a, headers_a = bearer_and_user(db, "alice")
+    first = _concept(db, user_a, "Known one")
+    second = _concept(db, user_a, "Known two")
+    _known(db, user_a, first)
+    _known(db, user_a, second)
+    _track_goal(db, user_a, "Goal", [second, first])
+    step = _next_step(client, headers_a)
+    assert step is not None
+    assert (step["kind"], step["concept_id"]) == ("read", first)
+
+
+def test_next_step_asks_for_a_source_when_no_goal_has_a_concept(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    user_a, headers_a = bearer_and_user(db, "alice")
+    _track_goal(db, user_a, "Empty goal", [])
+    assert _next_step(client, headers_a) == {
+        "kind": "add_source",
+        "goal_name": "Empty goal",
+        "concept_id": None,
+        "concept_name": None,
+    }
+
+
+def test_next_step_is_null_without_any_goal(client: TestClient, db: ScratchDatabase) -> None:
+    _, headers_a = bearer_and_user(db, "alice")
+    assert _next_step(client, headers_a) is None
+
+
+def test_next_step_is_null_while_the_day_has_items(client: TestClient, db: ScratchDatabase) -> None:
+    user_a, headers_a = bearer_and_user(db, "alice")
+    _seed(db, user_a)
+    _track_goal(db, user_a, "Goal", [_concept(db, user_a, "Goal concept")])
+    assert _get(client, headers_a) != []
+    response = client.get(DAILY, headers=headers_a)
+    assert response.json()["next_step"] is None
+
+
+def test_fallback_review_point_is_answered_once_and_not_offered_again(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    user_a, headers_a = bearer_and_user(db, "alice")
+    goal_concept = _concept(db, user_a, "Goal concept")
+    point = _point(db, goal_concept, "fallback", priority="core")
+    _source(db, user_a, point)
+    _not_due(db, user_a, point)
+    _track_goal(db, user_a, "Goal", [goal_concept])
+    assert [item["point_id"] for item in _get(client, headers_a)] == [point]
+    assert _answer(client, headers_a, point, "a").status_code == 200
+    assert _get(client, headers_a) == []
 
 
 def test_attempt_on_own_private_point_is_201(client: TestClient, db: ScratchDatabase) -> None:

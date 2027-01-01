@@ -1,4 +1,5 @@
 import type { ConceptRecord, OpenQuestion } from "./coreClientLearningRecord";
+import type { StudyDailyOut } from "./coreClientStudyFront";
 import type { EngineMissing } from "./engineStatus";
 import type { MonthUseLoad } from "./monthUse";
 import type { PriceEdits } from "./prices";
@@ -24,12 +25,15 @@ import type { LocalModelView } from "./ui/panel/LocalModelForm";
 import type { QueuedMarkView } from "./ui/panel/offlineQueue";
 import type { ScanStripChunk } from "./ui/panel/scanStrip";
 import type { SettingsPage } from "./ui/panel/settingsHome";
+import type { ReminderSettings } from "./reminder";
 import type { ThemeChoice } from "./ui/panel/settingsPages";
 import type { ChoiceRun } from "./ui/choiceQuizRun";
 import type { TrackDetailView } from "./ui/panel/trackDetail";
 import type { TracksTabProps } from "./ui/panel/tracksTab";
 import type { SortKey, SortOrder } from "./ui/sortControl";
 import type { TrackTree } from "./trackTree";
+import type { DatedGoal } from "./weeklyPace";
+import type { FirstRunRecord } from "./firstRun";
 
 /** Outcome of the last "Add" on the Allowed sources page; null until the first try. */
 export type QuizSourceNotice =
@@ -169,9 +173,11 @@ export type TrackScreen =
     }
   | { kind: "quiz"; trackId: number };
 
-/** Today tab state: the daily item count, or the text of a failed daily read; both unset when exam mode skipped the read. */
+/** Today tab state: the daily item count, the next step the daily read named, or the text of a failed daily read; all unset when exam mode skipped the read. */
 export interface TodayState {
   dailyDue?: number;
+  /** The next step of the daily read, set only when the read named one. */
+  nextStep?: NonNullable<StudyDailyOut["next_step"]> | undefined;
   dailyError?: string;
 }
 
@@ -299,6 +305,8 @@ export interface PanelState {
   trackSourcesError?: { trackId: number } | undefined;
   /** Set when the last panel:deleteTrack of the open track detail was refused; the detail shows its error line. Cleared when a detail opens or the delete succeeds. */
   trackDeleteFailed?: boolean | undefined;
+  /** Set when the last goal date save of a track detail was refused; keeps the typed date and shows the error line. Cleared when a detail opens or the save succeeds. */
+  goalDateFailed?: { trackId: number; deadline: string } | undefined;
   /** Add-source send state: "reading" while a pasted source is in flight (a second submit is ignored), "failed" when it was refused or the track has no goal. Cleared when the screen closes. */
   sourceAddStatus?: "idle" | "reading" | "failed" | undefined;
   /** Paste box of the add-source screen: unset means the box is closed, a string means it is open with that text. Cleared when the screen is left or a read succeeds. */
@@ -329,6 +337,16 @@ export interface PanelState {
   today?: TodayState;
   /** Today tab: the daily session is open in the tab in place of the suggestion. Ends on another tab, Back, or exam mode on. */
   todaySession?: boolean;
+  /** Dated goals of the loaded tracks (first goal of each track), the input of the weekly pace check; unset until the tracks load. */
+  paceGoals?: DatedGoal[];
+  /** When the weekly pace card was last dismissed (ms since epoch), read at boot; null or unset when never. */
+  paceDismissedAt?: number | null;
+  /** First-run record (task-15), read at boot; null or unset means no first run is on. */
+  firstRun?: FirstRunRecord | null;
+  /** True when a cloud model setup or a saved local model exists; read at boot, feeds the first-run model step. */
+  modelReady?: boolean;
+  /** Daily reminder settings (on and time), read at boot; unset counts as the defaults (off, 09:00). */
+  reminder?: ReminderSettings;
   /** Exam mode is on; the settings tab draws its switch in this state. */
   examMode?: boolean;
   /** True while the last exam-mode state read was refused or threw; the stored graph stays hidden until a read succeeds. */

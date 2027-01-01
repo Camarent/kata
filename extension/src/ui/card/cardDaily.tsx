@@ -9,6 +9,7 @@ import { useEffect, useState } from "preact/hooks";
 import { Btn } from "../jsx/Btn";
 import { QuizTurn } from "../studyTurns";
 import { studyMessage } from "../userMessage";
+import { nextStepCopy } from "../strings";
 import type {
   StudyDailyAnswerIn,
   StudyDailyAnswerOut,
@@ -67,14 +68,14 @@ export function CardDaily({
   onBack,
   delay = pause,
 }: CardDailyProps): JSX.Element {
-  const [loaded, setLoaded] = useState<StudyDailyOut["items"] | null>(null);
+  const [loaded, setLoaded] = useState<StudyDailyOut | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
     api.getStudyDaily().then(
       (out) => {
-        if (live) setLoaded(out.items);
+        if (live) setLoaded(out);
       },
       (err: unknown) => {
         if (live) setFailed(studyMessage(err));
@@ -90,10 +91,11 @@ export function CardDaily({
     body = <p class="daily-error err">{failed}</p>;
   } else if (loaded === null) {
     body = <p class="daily-status">{LOADING}</p>;
-  } else if (loaded.length === 0) {
-    body = <p class="daily-rest">{REST}</p>;
+  } else if (loaded.items.length === 0) {
+    const step = loaded.next_step ?? null;
+    body = <p class="daily-rest">{step === null ? REST : nextStepCopy(step)}</p>;
   } else {
-    body = <DailySession items={loaded} api={api} delay={delay} />;
+    body = <DailySession items={loaded.items} api={api} delay={delay} />;
   }
 
   return (

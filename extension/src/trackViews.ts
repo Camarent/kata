@@ -11,7 +11,7 @@ import type {
 import type { SortOrder } from "./ui/sortControl";
 import { routeScreen } from "./ui/panel/router";
 import { renderReviewQuiz } from "./sidepanelReviewView";
-import { VELOCITY_WEEK_SUFFIX } from "./ui/strings";
+import { GOAL_DATE_COPY,VELOCITY_WEEK_SUFFIX } from "./ui/strings";
 
 /** Scale of a progress fraction to a percentage. */
 const PERCENT = 100;
@@ -40,12 +40,32 @@ function goalLineText(goal: Goal): string {
   return goal.deadline === null ? goal.name : `${goal.name} - ${goal.deadline}`;
 }
 
+/**
+ * The pace in words for a dated goal with concepts and some progress: ahead, on track or behind, from the
+ * core's pace field. Undefined for a goal without a date, without concepts or without progress.
+ */
+function paceText(goal: Goal | undefined): string | undefined {
+  if (goal === undefined || goal.deadline === null || goal.total === 0 || !hasPaceClaim(goal)) return undefined;
+  switch (goal.pace) {
+    case "fast":
+      return GOAL_DATE_COPY.ahead;
+    case "ok":
+      return GOAL_DATE_COPY.onTrack;
+    case "slow":
+      return GOAL_DATE_COPY.behind;
+    default:
+      return undefined;
+  }
+}
+
 /** One track as the Tracks tab draws it: its first goal's line, progress and pace; no goal leaves them empty. */
 export function trackRowView(track: Track, goal?: Goal): TrackRowView {
+  const pace = paceText(goal);
   return {
     id: track.id,
     name: track.name,
     ...(goal === undefined ? {} : { goalLine: goalLineText(goal) }),
+    ...(pace === undefined ? {} : { paceText: pace }),
     progress: goalProgressText(goal),
     progressPercent:
       goal === undefined ? null : Math.round(goal.progress * PERCENT),
@@ -62,6 +82,7 @@ export function trackRowView(track: Track, goal?: Goal): TrackRowView {
  * they load when the detail opens (loadTrackSources).
  */
 export function trackDetailView(track: Track, goal?: Goal): TrackDetailView {
+  const pace = paceText(goal);
   return {
     name: track.name,
     goal: goal?.name ?? "",
@@ -70,6 +91,7 @@ export function trackDetailView(track: Track, goal?: Goal): TrackDetailView {
     progressPercent:
       goal === undefined ? null : Math.round(goal.progress * PERCENT),
     velocity: goalVelocityText(goal),
+    ...(pace === undefined ? {} : { paceText: pace }),
     finishEarly: hasPaceClaim(goal) && goal?.pace === "fast",
     tooSlow: hasPaceClaim(goal) && goal?.pace === "slow",
     dropReason: null,
@@ -95,9 +117,19 @@ export function renderTracksView(
         : track === null
           ? "loading"
           : "ready";
+    const goalDateFailed =
+      state.goalDateFailed?.trackId === trackId ? state.goalDateFailed : undefined;
     return routeScreen(
       "track-detail",
-      { state: screenState, trackId, track, serverDown, deleteFailed: state.trackDeleteFailed === true },
+      {
+        state: screenState,
+        trackId,
+        track,
+        serverDown,
+        deleteFailed: state.trackDeleteFailed === true,
+        goalDateError: goalDateFailed !== undefined,
+        goalDateDraft: goalDateFailed?.deadline,
+      },
       handlers.trackDetail,
     );
   }

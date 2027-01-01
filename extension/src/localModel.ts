@@ -353,3 +353,9 @@ export async function probeModel(
   }
   return { ok: true, model: ids[0] ?? "" };
 }
+
+/** True when the owner saved local model settings (the key is stored); the defaults that load without a save do not count. */
+export async function hasSavedLocalModel(area: StorageArea): Promise<boolean> {
+  const items = await area.get(LOCAL_MODEL_KEY);
+  return items[LOCAL_MODEL_KEY] !== undefined;
+}

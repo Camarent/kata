@@ -44,6 +44,8 @@ export interface CardHostOptions {
   calibrationApi?: CalibrationApi;
   /** The daily session client: its item count shows as the main card's daily line, and the line opens the session. Absent: no daily line. */
   daily?: DailyApi;
+  /** Runs when the card starts today's five minutes (the main card's daily line or the assistant's button), so the reminder counts the person as acted. */
+  onDailyStart?: () => void;
   /** Runs after each scan that found concepts; the page script starts watching for page changes. */
   onScanned?: () => void;
   /** Called when an undoable action happens (`undo` reverts it) or is gone (`null`). */
@@ -389,6 +391,7 @@ export function mountCardHost(
   function showDaily(): void {
     const daily = options.daily;
     if (daily === undefined) return;
+    options.onDailyStart?.();
     screen.draw(<CardDaily api={daily} onBack={() => screen.showMain()} />);
   }
   loadDailyCount();
@@ -419,6 +422,7 @@ export function mountCardHost(
           selection: doc.getSelection()?.toString() ?? "",
         })}
         daily={options.daily}
+        onDailyStart={options.onDailyStart}
         onBack={() => screen.showMain()}
       />,
     );

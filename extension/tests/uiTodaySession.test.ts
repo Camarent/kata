@@ -6,8 +6,10 @@ import type { PanelChromeLike } from "../src/sidepanelBoot";
 import type { TokenStore } from "../src/tokenStore";
 import type { PanelMessage, PanelReply } from "../src/messages";
 import type { StudyDailyOut } from "../src/coreClientStudyFront";
+import { REMINDER_STATE_KEY } from "../src/reminder";
 import { PANEL_CSS } from "../src/ui/panelCss";
 import { TODAY_COPY } from "../src/ui/strings";
+import { studyMessage } from "../src/ui/userMessage";
 
 const session = { baseUrl: "http://localhost:8000" };
 const ITEM = {
@@ -45,7 +47,15 @@ function harness(state: PanelState, reply: (message: PanelMessage) => PanelReply
   document.body.append(root);
   roots.push(root);
   const sendMessage = vi.fn(async (message: PanelMessage) => reply(message));
-  const api = { runtime: { sendMessage } } as unknown as PanelChromeLike;
+  // A fake local area: the reminder state written by a session start is read back from here.
+  const stored = new Map<string, unknown>();
+  const local = {
+    get: vi.fn(async (key: string) => ({ [key]: stored.get(key) })),
+    set: vi.fn(async (items: Record<string, unknown>) => {
+      for (const [key, value] of Object.entries(items)) stored.set(key, value);
+    }),
+  };
+  const api = { runtime: { sendMessage }, storage: { local } } as unknown as PanelChromeLike;
   const draw = (): void => renderPanel(root, state, handlers);
   const handlers = buildPanelHandlers({
     api,
@@ -60,7 +70,7 @@ function harness(state: PanelState, reply: (message: PanelMessage) => PanelReply
     } as unknown as ExamModeWiring,
   });
   draw();
-  return { root, sendMessage, handlers, draw };
+  return { root, sendMessage, handlers, draw, local };
 }
 
 /** The button of root with this text; the test fails when none shows. */
@@ -80,6 +90,23 @@ function dailyReply(items: StudyDailyOut["items"]): (message: PanelMessage) => P
 }
 
 describe("Today tab daily session", () => {
+  it("starting the session marks the reminder acted at the current time", async () => {
+    const state = todayState({});
+    const { root, local } = harness(state, dailyReply([ITEM]));
+    await vi.waitFor(() => expect(root.querySelector(".today-suggestion")).not.toBeNull());
+    const before = Date.now();
+    buttonNamed(root, "Start").click();
+    await vi.waitFor(() =>
+      expect(local.set).toHaveBeenCalledWith({
+        [REMINDER_STATE_KEY]: expect.objectContaining({ ignored: 0, lastActedAt: expect.any(Number) }),
+      }),
+    );
+    const written = local.set.mock.calls[0]?.[0] as Record<string, { lastActedAt: number }>;
+    const acted = written[REMINDER_STATE_KEY]?.lastActedAt ?? 0;
+    expect(acted).toBeGreaterThanOrEqual(before);
+    expect(acted).toBeLessThanOrEqual(Date.now());
+  });
+
   it("starts the session from the daily button and answers one item through the panel runtime", async () => {
     const state = todayState({});
     const { root, sendMessage, handlers } = harness(state, dailyReply([ITEM]));
@@ -153,6 +180,27 @@ describe("Today tab daily session", () => {
     draw();
     expect(state.todaySession).toBe(false);
     expect(root.querySelector(".card-daily")).toBeNull();
+  });
+
+  it("a daily read with a next step keeps it in the tab state", async () => {
+    const nextStep = { kind: "read" as const, goal_name: "Algebra", concept_id: 2, concept_name: "Eigenvalue" };
+    const state = todayState({ tab: "scan" });
+    const { handlers } = harness(state, (message) =>
+      message.type === "panel:studyDaily" ? { ok: true, data: { items: [], next_step: nextStep } } : { ok: true, data: {} },
+    );
+    await handlers.onTab("today");
+    expect(state.today).toEqual({ dailyDue: 0, nextStep });
+  });
+
+  it("a failed daily read keeps its error line on the Today tab and sets no next step", async () => {
+    const state = todayState({ tab: "scan" });
+    const { root, handlers, draw } = harness(state, (message) =>
+      message.type === "panel:studyDaily" ? { ok: false, error: "Daily is down" } : { ok: true, data: {} },
+    );
+    await handlers.onTab("today");
+    draw();
+    expect(state.today?.nextStep).toBeUndefined();
+    expect(root.querySelector(".status")?.textContent).toBe(studyMessage(new Error("Daily is down")));
   });
 
   it("styles the session controls in the panel stylesheet", () => {

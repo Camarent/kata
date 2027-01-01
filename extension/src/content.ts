@@ -4,6 +4,7 @@ import { redraw } from "./pageMarksRedraw";
 import { OWN_ELEMENT_ATTR, scanBlocks } from "./scanner";
 import type { StorageArea } from "./tokenStore";
 import { mountCardHost, type CardHost, type CardRuntime, type PageInfo, type PageState } from "./cardHost";
+import { markActed } from "./reminder";
 import { assistantApi, calibrationApi, dailyApi } from "./cardRequests";
 import { attachImageMenus, createOverlayHost, type OverlayHost } from "./overlayHost";
 import type { ScanStatus } from "./ui/card/cardScan";
@@ -382,6 +383,10 @@ export async function mountFloatingUi(
     assistant: assistantApi(runtime),
     calibrationApi: calibrationApi(runtime),
     daily: dailyApi(runtime),
+    // Starting today's five minutes from the card answers the reminder, so it is not counted as ignored.
+    onDailyStart: () => {
+      markActed(storage, Date.now()).catch((err: unknown) => console.error(err));
+    },
     onFocusWrite: (endsAt) => {
       new SettingsStore(storage).setFocusEnds(endsAt).catch((err: unknown) => console.error(err));
     },
