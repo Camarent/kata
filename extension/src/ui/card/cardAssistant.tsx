@@ -27,6 +27,7 @@ import type {
   StudyExplainIn,
   StudyExplainQueuedOut,
   StudyExplainResultOut,
+  StudyAskOut,
   StudyGradeOut,
   StudyQuizAnswerIn,
   StudyQuizAnswerOut,
@@ -89,6 +90,8 @@ export interface AssistantApi {
   getStudyAssistant?(conversationId: number): Promise<StudyConversationOut>;
   /** Reads the grade of one grade ask (`panel:studyGrade`); the card reads it the same way as the daily screen. */
   getStudyGrade?(jobId: number): Promise<StudyGradeOut>;
+  /** Reads the status of one ask job (`panel:studyAsk`): pending, answered or failed. */
+  getStudyAsk?(jobId: number): Promise<StudyAskOut>;
   /** Reads one quiz by its id (`panel:studyQuiz`). */
   getStudyQuiz?(quizId: number): Promise<StudyQuizOut>;
   /**

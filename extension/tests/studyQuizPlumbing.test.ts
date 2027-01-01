@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createBackend } from "../src/backgroundBackend";
+import { assistantApi } from "../src/cardRequests";
 import { handlePanelMessage } from "../src/backgroundPanel";
 import { ExamModeFlag, type StorageChangeSource } from "../src/examMode";
 import { gateBackend } from "../src/examModeGate";
@@ -110,6 +111,34 @@ describe("study quiz panel messages", () => {
     expect(reply).toEqual({ ok: true, data: grade });
     expect(sentTo(fetchImpl).url.pathname).toBe("/v1/study/asks/9/grade");
     expect(sentTo(fetchImpl).method).toBe("GET");
+  });
+
+  it("panel:studyAsk reads the status of the ask through the ask route", async () => {
+    const ask = { status: "pending", job_id: 12 };
+    const fetchImpl = answeringFetch(ask);
+    const reply = await handlePanelMessage(backendOver(fetchImpl), {
+      type: "panel:studyAsk",
+      jobId: 12,
+    });
+    expect(reply).toEqual({ ok: true, data: ask });
+    expect(sentTo(fetchImpl).url.pathname).toBe("/v1/study/asks/12");
+    expect(sentTo(fetchImpl).method).toBe("GET");
+  });
+});
+
+describe("card assistant getStudyAsk", () => {
+  it("sends panel:studyAsk with the job id and returns the ask status", async () => {
+    const ask = { status: "answered", job_id: 12 };
+    const sent: unknown[] = [];
+    const api = assistantApi({
+      sendMessage: async (message) => {
+        sent.push(message);
+        return { ok: true, data: ask };
+      },
+    });
+    const status = await api.getStudyAsk?.(12);
+    expect(sent).toEqual([{ type: "panel:studyAsk", jobId: 12 }]);
+    expect(status).toEqual(ask);
   });
 });
 

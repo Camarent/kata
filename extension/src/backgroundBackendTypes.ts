@@ -2,7 +2,7 @@ import type { ConceptMarkState, ModelhostFailure, TopicOverview } from "./coreCl
 import type { ReviewSortChoice } from "./coreClientTypes";
 import type { GraphConceptOut } from "./coreClientGraph";
 import type { MiniQuizAnswerOut, MiniQuizScope } from "./coreClientTracks";
-import type { StudyGradeOut, StudyQuizOut } from "./coreClientStudy";
+import type { StudyAskOut, StudyGradeOut, StudyQuizOut } from "./coreClientStudy";
 import type {
   ExamImportPreviewBody,
   ExamImportTicket,
@@ -144,6 +144,8 @@ export interface Backend {
   studyQuiz(quizId: number): Promise<StudyQuizOut>;
   /** Reads the grade of one grade ask: pending, graded with its verdict, or failed. */
   studyGrade(jobId: number): Promise<StudyGradeOut>;
+  /** Reads the status of one ask job: pending, answered or failed (`GET /v1/study/asks/{job_id}`). */
+  studyAsk(jobId: number): Promise<StudyAskOut>;
   /** Queues an explain-back check of the explanation; returns the job to poll. */
   studyExplainBack(input: StudyExplainIn): Promise<StudyExplainQueuedOut>;
   /** Reads one explain-back job: pending until the core has checked the explanation. */

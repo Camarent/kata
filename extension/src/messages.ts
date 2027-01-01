@@ -306,6 +306,7 @@ export type PanelMessage =
   | { type: "panel:studyQuizAnswer"; quizId: number; pos: number; input: StudyQuizAnswerIn }
   | { type: "panel:studyQuiz"; quizId: number }
   | { type: "panel:studyGrade"; jobId: number }
+  | { type: "panel:studyAsk"; jobId: number }
   | { type: "panel:studyExplainBack"; input: StudyExplainIn }
   | { type: "panel:studyExplainResult"; jobId: number }
   | { type: "panel:graphConcept"; conceptId: number }

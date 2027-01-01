@@ -7,7 +7,7 @@ import type { MiniQuestion } from "./coreClientTypes";
 import type { SummaryAnswer } from "./backgroundBackendTypes";
 import type { PanelMessage, PanelReply } from "./messages";
 import type { StudyConversationOut, StudyDailyAnswerOut, StudyDailyOut } from "./coreClientStudyFront";
-import type { StudyExplainQueuedOut, StudyExplainResultOut, StudyGradeOut, StudyQuizAnswerOut, StudyQuizOut } from "./coreClientStudy";
+import type { StudyAskOut, StudyExplainQueuedOut, StudyExplainResultOut, StudyGradeOut, StudyQuizAnswerOut, StudyQuizOut } from "./coreClientStudy";
 import type { AssistantApi } from "./ui/card/cardAssistant";
 import type { DailyApi } from "./ui/card/cardDaily";
 import type { CalibrationApi } from "./ui/card/cardCalibrate";
@@ -133,6 +133,7 @@ export function assistantApi(runtime: RequestRuntime): AssistantApi {
     getStudyExplainBack: (jobId) => send<StudyExplainResultOut>({ type: "panel:studyExplainResult", jobId }),
     getGraphConcept: (conceptId) => send<GraphConceptOut>({ type: "panel:graphConcept", conceptId }),
     getStudyGrade: (jobId) => send<StudyGradeOut>({ type: "panel:studyGrade", jobId }),
+    getStudyAsk: (jobId) => send<StudyAskOut>({ type: "panel:studyAsk", jobId }),
     getStudyQuiz: (quizId) => send<StudyQuizOut>({ type: "panel:studyQuiz", quizId }),
   };
 }
