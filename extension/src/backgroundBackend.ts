@@ -3,6 +3,7 @@ import { CoreAuthError, CoreClient, CoreHttpError, type BearerSource } from "./c
 import { OidcSession, type IdentityArea } from "./oidcAuth";
 import { createExamModeBackend } from "./backgroundBackendExamMode";
 import { createLibraryBackend } from "./backgroundBackendLibrary";
+import { createPathBackend } from "./backgroundBackendPath";
 import { createPublishBackend } from "./backgroundBackendPublish";
 import { createSignInBackend } from "./backgroundBackendSignIn";
 import type { Backend, PagePick } from "./backgroundBackendTypes";
@@ -314,6 +315,7 @@ export function createBackend(
       scanState,
     }),
     ...createPublishBackend({ api, requireSession, clientFor }),
+    ...createPathBackend({ requireSession, clientFor }),
     ...createLibraryBackend({ requireSession, clientFor }),
     progress: createProgressBridge((session) => clientFor(session).courses, tokens),
 

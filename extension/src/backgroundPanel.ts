@@ -137,6 +137,13 @@ const PANEL_HANDLERS: { [T in PanelMessage["type"]]: PanelHandler<T> } = {
     return { ok: true };
   },
   "panel:courseConcepts": (backend, message) => refusable(() => backend.courseConcepts(message.courseId)),
+  "panel:planPath": (backend, message) => refusable(() => backend.planPath(message.trackId, message.goalId)),
+  "panel:path": (backend, message) => refusable(() => backend.getPath(message.courseId)),
+  "panel:saveOutline": (backend, message) => refusable(() => backend.saveOutline(message.courseId, message.input)),
+  "panel:startPath": (backend, message) => refusable(() => backend.startPath(message.courseId)),
+  "panel:openLesson": (backend, message) => refusable(() => backend.openLesson(message.courseId, message.lessonId)),
+  "panel:answerCheck": (backend, message) =>
+    refusable(() => backend.answerCheck(message.courseId, message.lessonId, message.input)),
   "panel:createCourse": (backend, message) => refusable(() => backend.createCourse(message.title, message.listId)),
   "panel:regenerateCourse": (backend, message) => refusable(() => backend.regenerateCourse(message.courseId)),
   "panel:modelhost": async (backend, message) => ({ ok: true, data: await backend.modelhost(message.request) }),
