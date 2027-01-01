@@ -157,6 +157,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     draw,
     openCourseGenerate: () => courses.onOpenGenerate?.(),
     readSource: deps.readSource,
+    area: (api.storage as PanelChromeLike["storage"] | undefined)?.local,
   });
 
   /** A client for the open session, or null when signed out. Carries the session bearer: the authed routes (match, allowlist) answer 401 without it. */

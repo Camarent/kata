@@ -12,6 +12,12 @@ import { studyMessage } from "../src/ui/userMessage";
 import { FIRST_RUN_COPY, PACE_COPY, SCAN_RESULTS_TEXT, TODAY_COPY } from "../src/ui/strings";
 import { completeFirstRunStep, FIRST_RUN_STEPS, loadFirstRun, skipFirstRun, startFirstRun } from "../src/firstRun";
 import type { StorageArea } from "../src/tokenStore";
+import { DEFAULT_LOCAL_MODEL_SETTINGS } from "../src/localModel";
+import type { HostPermissionsApi } from "../src/localModelPermission";
+import { localModelHandlers } from "../src/sidepanelLocalModel";
+import { scanHandlers } from "../src/sidepanelScan";
+import type { RowsClient } from "../src/sidepanelRows";
+import { trackHandlers } from "../src/sidepanelTracks";
 
 /** The state of the last renderPanel call; the panel-start test reads it after bootPanel. */
 const rendered = vi.hoisted(() => ({ state: undefined as PanelState | undefined }));
@@ -521,5 +527,87 @@ describe("Today tab: first-run card", () => {
     expect(rendered.state?.firstRun).toBeUndefined();
     expect(await loadFirstRun(area)).toBeUndefined();
     expect(sendMessage.mock.calls.some(([message]) => message.type === "panel:tracks")).toBe(false);
+  });
+});
+
+/** The page the scan's stored read finds; its one concept is the stored graph. */
+const STORED_PAGE = { pageKey: "https://ex.test/p", url: "https://ex.test/p#top", title: "Example", text: "Body text" };
+const STORED_GRAPH: GraphPageOut = { page_key: STORED_PAGE.pageKey, concepts: [{ id: 7, name: "Pregel", trust: "high" }], contexts: [], mentions: [], points: [] };
+
+/** Panel api for the track and scan handlers: the track list, the page fields and empty rows for the rest. */
+function handlerApi(area: StorageArea): PanelChromeLike {
+  const sendMessage = vi.fn((message: PanelMessage) => {
+    if (message.type === "panel:tracks") return Promise.resolve({ ok: true, data: { items: [] } });
+    if (message.type === "panel:scanPage") return Promise.resolve({ ok: true, data: STORED_PAGE });
+    return Promise.resolve({ ok: true, data: [] });
+  });
+  return { runtime: { sendMessage }, storage: { local: area } } as unknown as PanelChromeLike;
+}
+
+/** Rows client holding the stored page: one concept, no topic tree, no marks. */
+function storedRows(): RowsClient {
+  return {
+    graphPage: vi.fn(async () => STORED_GRAPH),
+    graphTopics: vi.fn(async () => []),
+    listConceptMarks: vi.fn(async () => []),
+    getPageMarks: vi.fn(async () => null),
+  } as unknown as RowsClient;
+}
+
+describe("Today tab: first-run steps saved as they happen", () => {
+  let root: HTMLElement;
+
+  beforeEach(() => {
+    root = document.createElement("main");
+    document.body.append(root);
+  });
+
+  afterEach(() => {
+    root.remove();
+  });
+
+  // Fetch that fails before any answer, as when no model server listens: the save goes on anyway.
+  const offlineFetch = vi.fn(() => Promise.reject(new TypeError("offline"))) as unknown as typeof fetch;
+  const grantingPermissions = {
+    request: vi.fn(() => Promise.resolve(true)),
+    remove: vi.fn(() => Promise.resolve(true)),
+    contains: vi.fn(() => Promise.resolve(false)),
+    onRemoved: { addListener: vi.fn() },
+  } as unknown as HostPermissionsApi;
+
+  it("a dated goal, a saved model and a stored page each persist their step while the run is on, and the card stays gone", async () => {
+    const area = memoryArea();
+    await startFirstRun(area, 0);
+    const state = today({ tab: "tracks", firstRun: await loadFirstRun(area), trackScreen: { kind: "detail", trackId: 1 }, trackGoalIds: { 1: 5 } });
+    const api = handlerApi(area);
+    const draw = vi.fn();
+    const send = <T>(message: PanelMessage) => panelSend<T>(api, message);
+
+    const tracks = trackHandlers({ state, send, draw, openCourseGenerate: vi.fn(), area });
+    tracks.trackDetail?.onSaveGoalDate("2027-06-01");
+    await vi.waitFor(() => expect(state.firstRun?.steps.goal).toBe(true));
+
+    const localModel = localModelHandlers({ area, fetchFn: offlineFetch, permissions: grantingPermissions, state, draw });
+    await localModel.onSave(DEFAULT_LOCAL_MODEL_SETTINGS);
+    expect(state.firstRun?.steps.model).toBe(true);
+
+    const scan = scanHandlers({ api, area, state, draw, graph: { client: () => storedRows() } });
+    await scan.loadStoredGraph();
+    expect(state.firstRun?.steps.firstPage).toBe(true);
+
+    const saved = await loadFirstRun(area);
+    expect(saved?.steps).toEqual({ goal: true, model: true, firstPage: true });
+    // A later panel open: no page scanned and no dated goal loaded, so the card must not come back.
+    renderPanel(root, today({ firstRun: saved, modelReady: false, paceGoals: [] }), panelHandlers());
+    expect(root.querySelector(".today-first-run")).toBeNull();
+  });
+
+  it("a model saved with no run on creates no first-run record", async () => {
+    const area = memoryArea();
+    const state = today({ tab: "settings" });
+    const localModel = localModelHandlers({ area, fetchFn: offlineFetch, permissions: grantingPermissions, state, draw: vi.fn() });
+    await localModel.onSave(DEFAULT_LOCAL_MODEL_SETTINGS);
+    expect(state.firstRun).toBeUndefined();
+    expect(await loadFirstRun(area)).toBeUndefined();
   });
 });

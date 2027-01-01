@@ -11,6 +11,7 @@ import { saveEngineOrder } from "./engineOrder";
 import { requestHostPermission, type HostPermissionsApi } from "./localModelPermission";
 import type { PanelState } from "./sidepanelState";
 import type { StorageArea } from "./tokenStore";
+import { completeFirstRunStep } from "./firstRun";
 import { LEVEL_NAMES, type CloudLevelListsView } from "./ui/panel/CloudLevelLists";
 import type { CloudSetupDraft, CloudSetupsHandlers, CloudSetupsView } from "./ui/panel/CloudSetupsPage";
 import { TEXT_CLOUD_KEY } from "./ui/strings";
@@ -119,6 +120,8 @@ export function cloudSetupsHandlers(deps: CloudSetupsDeps): CloudSetupsPanelHand
         showNotice(userMessage(err));
         return false;
       }
+      // A saved model completes the model step now, while a run is on.
+      if (state.firstRun != null) state.firstRun = await completeFirstRunStep(area, "model");
       await reload(TEXT_CLOUD_KEY.saved);
       return true;
     },

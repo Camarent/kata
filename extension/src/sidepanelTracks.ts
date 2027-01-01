@@ -21,6 +21,8 @@ import type { TrackTreeInput } from "./trackTree";
 import { loadTrackList, loadTrackSources } from "./trackSources";
 import { pickTextFile, type PickedTextFile } from "./sourcePickers";
 import { applyThenReload } from "./panelApply";
+import { completeFirstRunStep } from "./firstRun";
+import type { StorageArea } from "./tokenStore";
 
 /** Steps between the track screens: back to the list, open add-source or quiz from the detail, back to the detail. */
 function trackScreenNav(
@@ -127,6 +129,8 @@ interface TrackHandlerDeps {
   readSource?: (trackId: number, body: string) => Promise<readonly TrackTreeInput[]>;
   /** Opens the browser file chooser for one text file; the default is pickTextFile. */
   pickFile?: () => Promise<PickedTextFile | null>;
+  /** Local storage where the first-run record is kept; absent in tests that store no record. */
+  area?: StorageArea;
 }
 
 /** The track screen handlers (quiz run included) and the Tracks tab reload. */
@@ -156,7 +160,7 @@ type TrackHandlers = Pick<
  * entry), add-source and the create form. Each handler changes the panel state, then redraws.
  */
 export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
-  const { state, send, draw, openCourseGenerate } = deps;
+  const { state, send, draw, openCourseGenerate, area } = deps;
   const readSource = deps.readSource ?? defaultReadSource(send);
   const pickFile = deps.pickFile ?? pickTextFile;
   const { backFromTrack, openFromDetail, backToDetail } = trackScreenNav(
@@ -266,6 +270,9 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
       }
       return;
     }
+    // A dated goal completes the goal step; an emptied field clears a goal and completes nothing.
+    if (deadline !== "" && area !== undefined && state.firstRun != null)
+      state.firstRun = await completeFirstRunStep(area, "goal");
     state.goalDateFailed = undefined;
     await reloadTracks();
     draw();

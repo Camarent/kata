@@ -24,6 +24,7 @@ import { clearResolvedFatal, scanFatalOf } from "./scanFatal";
 import type { JobEnd, PanelState, PanelStatus, ScanFailure, ScanLeftOut, ScanProgress } from "./sidepanelState";
 import type { PanelChromeLike } from "./sidepanelBoot";
 import type { StorageArea } from "./tokenStore";
+import { completeFirstRunStep } from "./firstRun";
 import { loadLastScanUse, scanUsageOf } from "./scanUsage";
 import { loadModelPrices } from "./prices";
 import { hasFailureCopy, isPageRefusal, providerOutcomes } from "./ui/failureMessages";
@@ -417,6 +418,9 @@ export function scanHandlers(deps: {
         );
         state.definitions = stored.pageStates.definitions;
       }
+      // A stored page has concepts (readStoredGraph returns null otherwise): the first-page step is done.
+      if (area !== undefined && state.firstRun != null)
+        state.firstRun = await completeFirstRunStep(area, "firstPage");
     }
     const restored = restoredStrip(state, page?.parts);
     // A late read with nothing to show or to clear must not redraw an open screen.
