@@ -115,6 +115,7 @@ def _assemble_assistant_prompt(
     anchor_line: str | None,
     page_lines: Sequence[str],
     selected: str | None,
+    paragraph: str | None,
     turn_lines: Sequence[str],
     question_line: str,
 ) -> str:
@@ -134,6 +135,8 @@ def _assemble_assistant_prompt(
     lines.extend(page_lines)
     if selected is not None:
         lines.append(f"Selected text: {selected}")
+    if paragraph is not None:
+        lines.append(f"Paragraph: {paragraph}")
     lines.extend(turn_lines)
     lines.append(DATA_END)
     lines.append(question_line)
@@ -175,13 +178,15 @@ def build_assistant_prompt(
     mistakes: Sequence[tuple[str, str, str]] = (),
     points: Sequence[tuple[str, str]] = (),
     points_more: int = 0,
+    paragraph: str = "",
 ) -> str:
     """Ask a tutor for one REPLY line answering `question`, as the learner's question.
 
-    The page title, the selection, the page part and each earlier turn sit between the data marker
-    lines and are cut or dropped to fit `budget` (the title is not cut). A blank selection is left
-    out, and so are `anchors` when empty: they are related concept names the learner already knows.
-    Each `earlier_turns` entry is (role, text), oldest first.
+    The page title, the selection, the paragraph, the page part and each earlier turn sit between
+    the data marker lines and are cut or dropped to fit `budget` (the title is not cut). A blank
+    selection or paragraph is left out, and so are `anchors` when empty: they are related concept
+    names the learner already knows. Each `earlier_turns` entry is (role, text), oldest first.
+    `paragraph` is the text around the selection on the page.
 
     The page part: `page_concepts` are page concept names, `page_concepts_more` and `points_more`
     are counts of the page items not named. `mistakes` are (concept, asked, wrong answer), newest
@@ -189,13 +194,15 @@ def build_assistant_prompt(
     prompt as written here; nothing else of the page is quoted.
 
     With `budget` (json bytes, see `json_bytes`) the prompt fits it. Dropping goes in this order:
-    the oldest earlier turns, then the selection is cut with `cut_text`, then the last mistakes,
-    then the last page points, then the last page concept names. The learner question is never
-    cut. With no `budget` nothing is dropped or cut.
+    the oldest earlier turns, then the paragraph is cut with `cut_text` (and dropped when nothing
+    is left), then the selection is cut, then the last mistakes, then the last page points, then
+    the last page concept names. The learner question is never cut. With no `budget` nothing is
+    dropped or cut.
     """
     title = _without_markers(page_title)
     anchor_line = _without_markers("; ".join(anchors)) if anchors else None
     selected = _without_markers(selection)[:SELECTION_CHAR_CAP] if selection.strip() else None
+    quoted = _without_markers(paragraph)[:SELECTION_CHAR_CAP] if paragraph.strip() else None
     turn_lines = [
         f"Earlier {role} turn: {_without_markers(text)[:SELECTION_CHAR_CAP]}"
         for role, text in earlier_turns
@@ -214,6 +221,7 @@ def build_assistant_prompt(
 
     def render(
         selected_part: str | None,
+        paragraph_part: str | None,
         turns: Sequence[str],
         mistakes_part: Sequence[str],
         points_part: Sequence[str],
@@ -221,27 +229,34 @@ def build_assistant_prompt(
     ) -> str:
         page = _page_lines(names_part, page_concepts_more, mistakes_part, points_part, points_more)
         return _assemble_assistant_prompt(
-            title, anchor_line, page, selected_part, turns, question_line
+            title, anchor_line, page, selected_part, paragraph_part, turns, question_line
         )
 
     if budget is None:
-        return render(selected, turn_lines, mistake_lines, point_lines, names)
+        return render(selected, quoted, turn_lines, mistake_lines, point_lines, names)
 
     turns, kept_mistakes, kept_points, kept_names = turn_lines, mistake_lines, point_lines, names
 
-    def size(selected_part: str | None) -> int:
-        return json_bytes(render(selected_part, turns, kept_mistakes, kept_points, kept_names))
+    def size(selected_part: str | None, paragraph_part: str | None) -> int:
+        return json_bytes(
+            render(selected_part, paragraph_part, turns, kept_mistakes, kept_points, kept_names)
+        )
 
-    while turns and size(selected) > budget:
+    def room_after(selected_part: str | None, paragraph_part: str | None) -> int:
+        """Bytes left for the quoted line being cut; the part passed as "" keeps its label line."""
+        # Adding the quoted line costs its text bytes; the two quote bytes are counted once.
+        return budget - size(selected_part, paragraph_part) + 2
+
+    while turns and size(selected, quoted) > budget:
         turns = turns[1:]
-    if selected is not None and size(selected) > budget:
-        # Adding the selection line costs its text bytes; the two quote bytes are counted once.
-        room = budget - json_bytes(render("", turns, kept_mistakes, kept_points, kept_names)) + 2
-        selected = cut_text(selected, room) or None
-    while kept_mistakes and size(selected) > budget:
+    if quoted is not None and size(selected, quoted) > budget:
+        quoted = cut_text(quoted, room_after(selected, "")) or None
+    if selected is not None and size(selected, quoted) > budget:
+        selected = cut_text(selected, room_after("", quoted)) or None
+    while kept_mistakes and size(selected, quoted) > budget:
         kept_mistakes = kept_mistakes[:-1]
-    while kept_points and size(selected) > budget:
+    while kept_points and size(selected, quoted) > budget:
         kept_points = kept_points[:-1]
-    while kept_names and size(selected) > budget:
+    while kept_names and size(selected, quoted) > budget:
         kept_names = kept_names[:-1]
-    return render(selected, turns, kept_mistakes, kept_points, kept_names)
+    return render(selected, quoted, turns, kept_mistakes, kept_points, kept_names)

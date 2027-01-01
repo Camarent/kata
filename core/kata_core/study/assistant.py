@@ -60,6 +60,8 @@ class TurnInput:
     page_url: str
     button: str | None
     concept_id: int | None
+    # The text around the selection: quoted in the tutor prompt only, never stored.
+    paragraph: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -211,6 +213,7 @@ def post_turn(
     """
     owned = _owned(conn, user_id, conversation_id, for_update=True)
     selection = turn.selection[: limits.selection_max_chars]
+    paragraph = turn.paragraph[: limits.selection_max_chars]
     if turn.page_url:
         conn.execute(
             "UPDATE study_conversations SET page_url = %s, updated_at = now() WHERE id = %s",
@@ -218,7 +221,9 @@ def post_turn(
         )
     ask_id = None
     if turn.button is None and turn.text:
-        ask_id = _queue_free_text(conn, user_id, conversation_id, owned, selection, turn, limits)
+        ask_id = _queue_free_text(
+            conn, user_id, conversation_id, owned, selection, paragraph, turn, limits
+        )
     _insert_turn(conn, conversation_id, ROLE_USER, turn.text, selection, None, None, ask_id)
     if turn.button is None:
         return
@@ -233,6 +238,7 @@ def _queue_free_text(
     conversation_id: int,
     owned: tuple[Any, ...],
     selection: str,
+    paragraph: str,
     turn: TurnInput,
     limits: AssistantLimits,
 ) -> int:
@@ -246,6 +252,7 @@ def _queue_free_text(
             selection,
             turn.concept_id,
             limits.history_turns,
+            paragraph=paragraph,
         )
     except LookupError as err:
         raise ButtonTargetMissing(f"no visible concept with id {turn.concept_id}") from err

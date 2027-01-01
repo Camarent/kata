@@ -48,6 +48,7 @@ class StartIn(BaseModel):
 class TurnIn(BaseModel):
     text: str = Field(default="", max_length=MAX_TEXT_CHARS)
     selection: str = Field(default="", max_length=MAX_SELECTION_CHARS)
+    paragraph: str = Field(default="", max_length=MAX_SELECTION_CHARS)
     page_url: str = Field(default="", max_length=MAX_TEXT_CHARS)
     button: Button | None = None
     concept_id: int | None = Field(default=None, gt=0)
@@ -113,6 +114,7 @@ def post_assistant_turn(
     turn = TurnInput(
         text=body.text,
         selection=body.selection,
+        paragraph=body.paragraph,
         page_url=body.page_url,
         button=body.button,
         concept_id=body.concept_id,

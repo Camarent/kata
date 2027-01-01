@@ -5645,6 +5645,12 @@
             "title": "Page Url",
             "type": "string"
           },
+          "paragraph": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Paragraph",
+            "type": "string"
+          },
           "selection": {
             "default": "",
             "maxLength": 20000,

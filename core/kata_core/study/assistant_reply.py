@@ -34,6 +34,7 @@ def queue_reply(
     selection: str,
     concept_id: int | None,
     history_turns: int,
+    paragraph: str = "",
 ) -> int:
     """Queue the tutor ask for one free-text turn and return the job id.
 
@@ -41,8 +42,9 @@ def queue_reply(
     first. The turn being asked is not stored yet, so it is never among them. The page is the
     conversation's page_url, which `post_turn` has already set to the turn's own page_url when the
     turn carries one. The page context and the nearby concepts come from `gather_tutor_context`
-    (`concept_id` gives the related concepts; no concept names none). The prompt fits one
-    `[relay] max_chunk_bytes` (see `build_assistant_prompt`).
+    (`concept_id` gives the related concepts; no concept names none). `paragraph` is the text
+    around the selection; it goes into the prompt only, never into study_turns. The prompt fits
+    one `[relay] max_chunk_bytes` (see `build_assistant_prompt`).
     Raises LookupError when `concept_id` is not visible to `user_id`.
     """
     context = gather_tutor_context(
@@ -62,6 +64,7 @@ def queue_reply(
         mistakes=[(m.concept, m.asked, m.answer) for m in context.mistakes],
         points=context.points,
         points_more=context.points_more,
+        paragraph=paragraph,
     )
     return queue_ask(conn, user_id, TUTOR, ASSISTANT, prompt, {CONVERSATION_KEY: conversation_id})
 
