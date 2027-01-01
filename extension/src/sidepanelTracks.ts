@@ -66,17 +66,20 @@ function trackScreenNav(
   };
 }
 
-/** What the create-track form needs from the panel: its state, the panel message sender, the list reload and the back step. */
+/** What the create-track form needs from the panel: its state, the panel message sender, the list reload, the back step and local storage. */
 interface TrackCreateDeps {
   state: PanelState;
   send: <T>(message: PanelMessage) => Promise<T>;
   loadTracks: () => Promise<void>;
   onCancel: () => void;
+  /** Local storage where the first-run record is kept; absent in tests that store no record. */
+  area?: StorageArea;
 }
 
 /**
  * Create-track form handlers: save sends the track, then its goal when the form has a goal name or a deadline,
- * then the list reloads; cancel goes back. A refused call rejects, so the form shows its error line and stays open.
+ * then the list reloads; cancel goes back. A goal saved with a date also marks the first-run goal step.
+ * A refused call rejects, so the form shows its error line and stays open.
  */
 export function trackCreateHandlers(
   deps: TrackCreateDeps,
@@ -103,6 +106,8 @@ export function trackCreateHandlers(
             deadline: input.deadline === "" ? null : input.deadline,
           },
         });
+        if (input.deadline !== "" && deps.area !== undefined && deps.state.firstRun != null)
+          deps.state.firstRun = await completeFirstRunStep(deps.area, "goal");
       }
       deps.state.trackCreated = undefined;
       deps.state.trackScreen = null;
@@ -361,6 +366,7 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
       send,
       loadTracks: reloadTracks,
       onCancel: backFromTrack,
+      area,
     }),
     onLoadTracks: (opts) =>
       send<TrackPage>({

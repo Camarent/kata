@@ -8,6 +8,8 @@ import type { Goal, Track } from "../src/coreClientTypes";
 import type { PanelMessage } from "../src/messages";
 import type { PanelState } from "../src/sidepanelState";
 import { trackHandlers } from "../src/sidepanelTracks";
+import { FIRST_RUN_STORAGE_KEY, loadFirstRun, type FirstRunRecord } from "../src/firstRun";
+import type { StorageArea } from "../src/tokenStore";
 import { sortTrackRows } from "../src/sidepanelTrackSort";
 import { loadTrackList } from "../src/trackSources";
 import { renderTracksView, trackDetailView, trackRowView } from "../src/trackViews";
@@ -659,6 +661,55 @@ describe("sortTrackRows", () => {
     const copy = [...sortRows];
     sortTrackRows(sortRows, "name", "inverse");
     expect(sortRows).toEqual(copy);
+  });
+});
+
+/** In-memory local storage: a real StorageArea with no browser behind it. */
+function memoryArea(initial: Record<string, unknown> = {}): StorageArea {
+  const values = new Map<string, unknown>(Object.entries(initial));
+  return {
+    async get(key: string): Promise<Record<string, unknown>> {
+      return values.has(key) ? { [key]: values.get(key) } : {};
+    },
+    async set(items: Record<string, unknown>): Promise<void> {
+      for (const [key, value] of Object.entries(items)) values.set(key, value);
+    },
+    async remove(key: string): Promise<void> {
+      values.delete(key);
+    },
+  };
+}
+
+describe("track create through trackHandlers", () => {
+  it("stores the goal step when the create form is saved with a date", async () => {
+    // Arrange
+    const emptyRecord: FirstRunRecord = {
+      steps: { goal: false, model: false, firstPage: false },
+      skipped: false,
+    };
+    const area = memoryArea({ [FIRST_RUN_STORAGE_KEY]: emptyRecord });
+    const createdTrack: Track = {
+      id: 7,
+      name: "Algebra",
+      deadline: "",
+      priority: 0,
+      status: "active",
+      items: [],
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+    };
+    const send = <T,>(message: PanelMessage): Promise<T> => {
+      if (message.type === "panel:createTrack") return Promise.resolve(createdTrack as T);
+      return Promise.resolve((message.type === "panel:tracks" ? { items: [] } : undefined) as T);
+    };
+    const state = { trackScreen: { kind: "create" }, firstRun: emptyRecord } as unknown as PanelState;
+    const handlers = trackHandlers({ state, send, draw: vi.fn(), openCourseGenerate: vi.fn(), area });
+
+    // Act
+    await handlers.trackCreate.onCreate({ name: "Algebra", goal: "", deadline: "2027-03-01" });
+
+    // Assert
+    expect((await loadFirstRun(area))?.steps.goal).toBe(true);
   });
 });
 

@@ -963,6 +963,32 @@ describe("Today tab: first-run steps saved as they happen", () => {
     expect(firstRunDone(root)).toEqual([false, false, true]);
   });
 
+  it("a finished scan persists the first-page step without any page rows loaded", async () => {
+    // Arrange: the scan reply is a finished result and the stored rows hold no concept, so only the reply can write the step.
+    const area = memoryArea();
+    await startFirstRun(area, 0);
+    const state = today({ tab: "scan", firstRun: await loadFirstRun(area) });
+    // One block: a finished scan with no blocks persists nothing.
+    const scanResult = { topicId: 7, blocks: [{ blockId: "b1", concepts: [] }], chunks: [] };
+    const api = {
+      runtime: {
+        sendMessage: vi.fn((message: PanelMessage) =>
+          Promise.resolve(message.type === "panel:scanConcepts" ? { ok: true, data: scanResult } : { ok: true, cancelled: true }),
+        ),
+      },
+      storage: { local: area },
+    } as unknown as PanelChromeLike;
+    const rows = { ...storedRows(), graphPage: vi.fn(async () => ({ ...STORED_GRAPH, concepts: [] })) };
+    const scan = scanHandlers({ api, area, state, draw: vi.fn(), graph: { client: () => rows } });
+
+    // Act
+    await scan.onScan();
+
+    // Assert
+    await vi.waitFor(async () => expect((await loadFirstRun(area))?.steps.firstPage).toBe(true));
+    expect(state.firstRun?.steps.firstPage).toBe(true);
+  });
+
   it("a model saved with no run on creates no first-run record", async () => {
     const area = memoryArea();
     const state = today({ tab: "settings" });

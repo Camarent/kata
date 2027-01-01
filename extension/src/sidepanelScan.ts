@@ -319,6 +319,7 @@ export function scanHandlers(deps: {
         applyResultChunks(state, data);
         state.scanLeftOut = leftOutOf(data);
         state.status = { kind: "idle" };
+        // A finished scan puts its page on screen: the first-page step is done here too, not only when rows load.
         if (data.blocks.length > 0) await recordFirstPage();
       } else {
         state.status = { kind: "error", reason: "failed" };
