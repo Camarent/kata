@@ -3,7 +3,7 @@ import { useRef, useState } from "preact/hooks";
 import { askConfirm } from "../confirm";
 import { mountPreactRoot } from "../jsx/mount";
 import {
-  GOAL_DATE_TEXT,
+  GOAL_DATE_COPY,
   PIN_TEXT,
   QUIZ_RUN_TEXT,
   SIGNIN_TEXT,
@@ -240,10 +240,10 @@ function GoalDate({
   return (
     <div class="goal-date">
       <label>
-        {GOAL_DATE_TEXT.label}
+        {GOAL_DATE_COPY.label}
         <input type="date" name="goalDate" ref={field} defaultValue={draft ?? deadline} />
       </label>
-      {error && <p class="error">{GOAL_DATE_TEXT.error}</p>}
+      {error && <p class="error">{GOAL_DATE_COPY.error}</p>}
       <button
         type="button"
         class="btn save-goal-date"
@@ -251,7 +251,7 @@ function GoalDate({
           if (field.current !== null) onSave(field.current.value);
         }}
       >
-        {GOAL_DATE_TEXT.save}
+        {GOAL_DATE_COPY.save}
       </button>
     </div>
   );

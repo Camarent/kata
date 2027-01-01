@@ -11,7 +11,7 @@ import type {
 import type { SortOrder } from "./ui/sortControl";
 import { routeScreen } from "./ui/panel/router";
 import { renderReviewQuiz } from "./sidepanelReviewView";
-import { GOAL_DATE_TEXT, VELOCITY_WEEK_SUFFIX } from "./ui/strings";
+import { GOAL_DATE_COPY,VELOCITY_WEEK_SUFFIX } from "./ui/strings";
 
 /** Scale of a progress fraction to a percentage. */
 const PERCENT = 100;
@@ -48,11 +48,11 @@ function paceText(goal: Goal | undefined): string | undefined {
   if (goal === undefined || goal.deadline === null || goal.total === 0 || !hasPaceClaim(goal)) return undefined;
   switch (goal.pace) {
     case "fast":
-      return GOAL_DATE_TEXT.ahead;
+      return GOAL_DATE_COPY.ahead;
     case "ok":
-      return GOAL_DATE_TEXT.onTrack;
+      return GOAL_DATE_COPY.onTrack;
     case "slow":
-      return GOAL_DATE_TEXT.behind;
+      return GOAL_DATE_COPY.behind;
     default:
       return undefined;
   }
