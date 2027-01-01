@@ -6,7 +6,6 @@
   "host_permissions": ["http://127.0.0.1/*", "http://localhost/*", "http://[::1]/*"],
   "optional_permissions": ["notifications"],
   "optional_host_permissions": ["https://*/*", "http://*/*", "https://api.anthropic.com/*"],
-  "optional_permissions": ["notifications"],
   "content_scripts": [
     {
       "matches": ["http://*/*", "https://*/*"],

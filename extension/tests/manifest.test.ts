@@ -123,6 +123,11 @@ describe("composeManifest", () => {
     }
   });
 
+  it("source manifest names optional_permissions exactly once; JSON.parse would keep the last duplicate silently", () => {
+    const raw = readFileSync(join(EXTENSION_DIR, "manifest.base.json"), "utf-8");
+    expect(raw.split('"optional_permissions"').length - 1).toBe(1);
+  });
+
   it("required host permissions list every loopback pattern the module can request", () => {
     for (const pattern of LOOPBACK_ORIGIN_PATTERNS) {
       expect(base.host_permissions).toContain(pattern);
