@@ -29,7 +29,9 @@ from kata_core.trainer.store import (
     delete_course,
     get_course,
     list_courses,
+    read_files,
     replace_course,
+    replace_files,
     set_status,
 )
 from support.scratch_db import CREATED_DB_NAMES, ScratchDatabase
@@ -289,3 +291,29 @@ def test_replace_course_foreign_returns_none_and_writes_nothing(
     assert replace_course(conn, bob, made.id, [], learning_rung=2) is None
     assert _count(conn, "course_file", made.id) == 1
     assert get_course(conn, alice, made.id) == made
+
+
+def test_replace_files_keeps_the_files_of_other_courses(conn: psycopg.Connection[Any]) -> None:
+    alice = _user(conn, "alice-files")
+    mine = create_course(conn, alice, "mine", [])
+    other = create_course(conn, alice, "other", [])
+    add_files(conn, alice, mine.id, {"old.md": "old"})
+    add_files(conn, alice, other.id, {"keep.md": "keep"})
+
+    assert replace_files(conn, alice, mine.id, {"new.md": "new"})
+
+    assert read_files(conn, alice, mine.id) == {"new.md": "new"}
+    assert read_files(conn, alice, other.id) == {"keep.md": "keep"}
+
+
+def test_replace_files_foreign_returns_false_and_writes_nothing(
+    conn: psycopg.Connection[Any],
+) -> None:
+    alice = _user(conn, "alice-foreign-files")
+    bob = _user(conn, "bob-foreign-files")
+    made = create_course(conn, alice, "made", [])
+    add_files(conn, alice, made.id, {"a.md": "a"})
+
+    assert not replace_files(conn, bob, made.id, {"b.md": "b"})
+
+    assert read_files(conn, alice, made.id) == {"a.md": "a"}
