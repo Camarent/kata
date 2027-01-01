@@ -24,6 +24,7 @@ from pydantic import BaseModel
 from kata_core.api.deps import Conn, current_user, get_cfg, require_feature
 from kata_core.auth.service import UserContext
 from kata_core.config import Config
+from kata_core.trainer.mastery_rules import mastery_rules
 from kata_core.trainer.progress import (
     RevisionConflict,
     SaveResult,
@@ -116,22 +117,6 @@ def _parse(raw: bytes) -> dict[str, Any]:
     return doc
 
 
-def _rules(cfg: Config) -> dict[str, Any]:
-    """The evidence and mastery rules, from `[knowledge]`."""
-    return {
-        "step": float(cfg.get("knowledge", "trainer_step")),
-        "max_step": float(cfg.get("knowledge", "trainer_max_step")),
-        "known": float(cfg.get("knowledge", "known_threshold")),
-        "learning": float(cfg.get("knowledge", "learning_threshold")),
-        "hold": int(cfg.get("knowledge", "assertion_hold")),
-        "bases": {
-            "known": float(cfg.get("knowledge", "base_known")),
-            "learning": float(cfg.get("knowledge", "base_learning")),
-            "new": float(cfg.get("knowledge", "base_new")),
-        },
-    }
-
-
 async def _read_doc(request: Request, cfg: Config) -> dict[str, Any]:
     """Read the body as a progress document or delta. 413 above the cap, 400 when malformed.
 
@@ -172,7 +157,9 @@ def _save(
     if course.status != READY:
         raise HTTPException(status_code=409, detail=f"course is {course.status}, not ready")
     try:
-        result = store(conn, user_id, course_id, expected, at=datetime.now(UTC), **_rules(cfg))
+        result = store(
+            conn, user_id, course_id, expected, at=datetime.now(UTC), **mastery_rules(cfg)
+        )
     except RevisionConflict as exc:
         return JSONResponse(
             status_code=412,

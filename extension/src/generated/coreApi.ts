@@ -24,6 +24,8 @@ export interface Schemas {
   CallStatusResponse: { output?: { [key: string]: unknown; } | null; status: string; };
   CandidateOut: { area: string; topic: string; topic_id: number; };
   CarriedConceptOut: { id: number; label: string; mastery: number; state: string; };
+  CheckAnswerOut: { correct: boolean; path: Schemas["PathOut"]; right_index: number; state: string; };
+  CheckIn: { choice: number; question: number; };
   CheckOut: { answered: boolean; choice: number | null; choices: string[]; correct: boolean | null; index: number; question: string; right_index: number | null; };
   ChoiceIn: { concept_id: number; topic_id: number; word: string; };
   ClaimResponse: { id: number; kind: string; lease_expires_at?: string | null; payload: string; user_id: number; };
@@ -358,6 +360,8 @@ export interface Routes {
   "POST /topics/{topic_id}/aliases": { path: { topic_id: number; }; query: Record<string, never>; body: Schemas["AliasIn"]; response: Schemas["AliasOut"]; status: 200; };
   "POST /usage": { path: Record<string, never>; query: Record<string, never>; body: Schemas["UsageIn"]; response: void; status: 204; };
   "POST /v1/courses": { path: Record<string, never>; query: Record<string, never>; body: Schemas["CourseIn"]; response: Schemas["CourseAcceptedOut"]; status: 202; };
+  "POST /v1/courses/{course_id}/lessons/{lesson_id}/check": { path: { course_id: number; lesson_id: number; }; query: Record<string, never>; body: Schemas["CheckIn"]; response: Schemas["CheckAnswerOut"]; status: 200; };
+  "POST /v1/courses/{course_id}/lessons/{lesson_id}/open": { path: { course_id: number; lesson_id: number; }; query: Record<string, never>; body: never; response: Schemas["PathOut"]; status: 202; };
   "POST /v1/courses/{course_id}/path/start": { path: { course_id: number; }; query: Record<string, never>; body: never; response: Schemas["PathOut"]; status: 200; };
   "POST /v1/courses/{course_id}/regenerate": { path: { course_id: number; }; query: Record<string, never>; body: never; response: Schemas["CourseAcceptedOut"]; status: 202; };
   "POST /v1/decision-points/{point_id}/decide": { path: { point_id: number; }; query: Record<string, never>; body: Schemas["DecideIn"]; response: Schemas["PointOut"]; status: 200; };

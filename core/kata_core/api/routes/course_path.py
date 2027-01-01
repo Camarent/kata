@@ -27,6 +27,13 @@ from kata_core.auth.service import UserContext
 from kata_core.config import Config
 from kata_core.planning.goals_store import goal_concepts, list_sources
 from kata_core.trainer.course_gaps import gap_inputs
+from kata_core.trainer.lesson_answers import (
+    AlreadyAnswered,
+    LessonNotReady,
+    QuestionOutOfRange,
+    answer_check,
+)
+from kata_core.trainer.lesson_job import NoSources, OutlineNotAccepted, PayloadTooLarge, open_lesson
 from kata_core.trainer.lesson_store import (
     Lesson,
     LessonAnswer,
@@ -102,6 +109,18 @@ class PathOut(BaseModel):
     open_url: str | None
     next_lesson_id: int | None  # the first lesson not done; null before the start
     lessons: list[LessonOut]
+
+
+class CheckIn(BaseModel):
+    question: int = Field(ge=0)  # the index of the question in the lesson's check
+    choice: int = Field(ge=0)  # the index of the chosen answer
+
+
+class CheckAnswerOut(BaseModel):
+    correct: bool
+    right_index: int  # shown at once: the answer is recorded
+    state: str  # the state of the question's concept now: new, learning or known
+    path: PathOut
 
 
 def _path_course(conn: psycopg.Connection[Any], user_id: int, course_id: int) -> tuple[Course, int]:
@@ -307,3 +326,89 @@ def start_path_route(course_id: Ident, ctx: Caller, conn: Conn, cfg: Cfg) -> Pat
         accept_outline(conn, ctx.user_id, course_id)
         course, _goal_id = _path_course(conn, ctx.user_id, course_id)
     return _path_out(conn, ctx.user_id, course, cfg)
+
+
+@router.post(
+    "/courses/{course_id}/lessons/{lesson_id}/open",
+    status_code=202,
+    response_model=PathOut,
+    responses={
+        404: {"description": "the path or the lesson is missing, foreign or a drill"},
+        409: {
+            "description": "`outline_not_started`: the outline is not accepted; `no_sources`: "
+            "the goal has no source"
+        },
+        422: {"description": "`payload_too_large`: the lesson payload is over the relay cap"},
+    },
+)
+def open_lesson_route(
+    course_id: Ident, lesson_id: Ident, ctx: Caller, conn: Conn, cfg: Cfg
+) -> PathOut:
+    """Queue the job of a lesson the learner reaches. A lesson already generating, ready or done queues none."""
+    with conn.transaction():
+        course, _goal_id = _path_course(conn, ctx.user_id, course_id)
+        try:
+            open_lesson(conn, ctx.user_id, course.id, lesson_id, cfg)
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail="lesson not found") from exc
+        except OutlineNotAccepted as exc:
+            raise HTTPException(
+                status_code=409, detail={"code": "outline_not_started", "message": str(exc)}
+            ) from exc
+        except NoSources as exc:
+            raise HTTPException(
+                status_code=409, detail={"code": "no_sources", "message": str(exc)}
+            ) from exc
+        except PayloadTooLarge as exc:
+            raise HTTPException(
+                status_code=422, detail={"code": "payload_too_large", "message": str(exc)}
+            ) from exc
+        return _path_out(conn, ctx.user_id, course, cfg)
+
+
+@router.post(
+    "/courses/{course_id}/lessons/{lesson_id}/check",
+    response_model=CheckAnswerOut,
+    responses={
+        404: {"description": "the path, the lesson or the concept is not the caller's"},
+        409: {
+            "description": "`lesson_not_ready`: the lesson has no content yet; `already_answered`: "
+            "the question was answered with another choice"
+        },
+        422: {
+            "description": "`question_out_of_range`: the question or the choice is not the lesson's"
+        },
+    },
+)
+def check_lesson_route(
+    course_id: Ident, lesson_id: Ident, body: CheckIn, ctx: Caller, conn: Conn, cfg: Cfg
+) -> CheckAnswerOut:
+    """Answer one check question of a lesson: the answer is stored once and its evidence written.
+
+    The same question with the same choice answers the same again and writes nothing. Another
+    choice for an answered question is 409 `already_answered`.
+    """
+    with conn.transaction():
+        course, _goal_id = _path_course(conn, ctx.user_id, course_id)
+        try:
+            result = answer_check(
+                conn, ctx.user_id, course.id, lesson_id, body.question, body.choice, cfg
+            )
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail="lesson or concept not found") from exc
+        except LessonNotReady as exc:
+            raise HTTPException(
+                status_code=409, detail={"code": "lesson_not_ready", "message": str(exc)}
+            ) from exc
+        except AlreadyAnswered as exc:
+            raise HTTPException(
+                status_code=409, detail={"code": "already_answered", "message": str(exc)}
+            ) from exc
+        except QuestionOutOfRange as exc:
+            raise HTTPException(
+                status_code=422, detail={"code": "question_out_of_range", "message": str(exc)}
+            ) from exc
+        path = _path_out(conn, ctx.user_id, course, cfg)
+    return CheckAnswerOut(
+        correct=result.correct, right_index=result.right_index, state=result.state, path=path
+    )

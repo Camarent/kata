@@ -762,6 +762,53 @@
         "title": "CarriedConceptOut",
         "type": "object"
       },
+      "CheckAnswerOut": {
+        "properties": {
+          "correct": {
+            "title": "Correct",
+            "type": "boolean"
+          },
+          "path": {
+            "$ref": "#/components/schemas/PathOut"
+          },
+          "right_index": {
+            "title": "Right Index",
+            "type": "integer"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "correct",
+          "right_index",
+          "state",
+          "path"
+        ],
+        "title": "CheckAnswerOut",
+        "type": "object"
+      },
+      "CheckIn": {
+        "properties": {
+          "choice": {
+            "minimum": 0.0,
+            "title": "Choice",
+            "type": "integer"
+          },
+          "question": {
+            "minimum": 0.0,
+            "title": "Question",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "question",
+          "choice"
+        ],
+        "title": "CheckIn",
+        "type": "object"
+      },
       "CheckOut": {
         "properties": {
           "answered": {
@@ -13378,6 +13425,166 @@
           }
         ],
         "summary": "Get Course Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "trainer"
+      }
+    },
+    "/v1/courses/{course_id}/lessons/{lesson_id}/check": {
+      "post": {
+        "description": "Answer one check question of a lesson: the answer is stored once and its evidence written.\n\nThe same question with the same choice answers the same again and writes nothing. Another\nchoice for an answered question is 409 `already_answered`.",
+        "operationId": "check_lesson_route_v1_courses__course_id__lessons__lesson_id__check_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Course Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "lesson_id",
+            "required": true,
+            "schema": {
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Lesson Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckAnswerOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "the path, the lesson or the concept is not the caller's"
+          },
+          "409": {
+            "description": "`lesson_not_ready`: the lesson has no content yet; `already_answered`: the question was answered with another choice"
+          },
+          "422": {
+            "description": "`question_out_of_range`: the question or the choice is not the lesson's"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Check Lesson Route",
+        "x-kata-auth": "user",
+        "x-kata-feature": "trainer"
+      }
+    },
+    "/v1/courses/{course_id}/lessons/{lesson_id}/open": {
+      "post": {
+        "description": "Queue the job of a lesson the learner reaches. A lesson already generating, ready or done queues none.",
+        "operationId": "open_lesson_route_v1_courses__course_id__lessons__lesson_id__open_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Course Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "lesson_id",
+            "required": true,
+            "schema": {
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Lesson Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PathOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "the path or the lesson is missing, foreign or a drill"
+          },
+          "409": {
+            "description": "`outline_not_started`: the outline is not accepted; `no_sources`: the goal has no source"
+          },
+          "422": {
+            "description": "`payload_too_large`: the lesson payload is over the relay cap"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Open Lesson Route",
         "x-kata-auth": "user",
         "x-kata-feature": "trainer"
       }
