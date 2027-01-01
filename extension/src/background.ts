@@ -23,6 +23,7 @@ import { createExamModeQueue, type ExamModeQueue, type ExamModeSend } from "./ex
 import type { ProgressBridge } from "./progressBridge";
 import { type RelayLoop, startLocalRelay } from "./relayLoop";
 import { type RelayAlarmsApi, wireKeepalivePort, wireRelayAlarm } from "./relayKeepalive";
+import { wireReminderBackground } from "./reminderBackground";
 
 export type { ChromeLike, PanelReply } from "./messages";
 export type { Backend, ServerSignIn } from "./backgroundBackend";
@@ -263,4 +264,18 @@ if (typeof chrome !== "undefined" && chrome.action) {
   chrome.storage.onChanged.addListener(startRelayIfIdle);
   // The alarm restarts the loop when Chrome suspended the worker and ended it.
   wireRelayAlarmFlush(chrome.alarms, startRelayIfIdle, () => backend.flush());
+  // The daily reminder: one alarm, armed again after each fire and each settings change.
+  wireReminderBackground(
+    {
+      alarms: chrome.alarms,
+      storage: chrome.storage.local,
+      storageChanges: chrome.storage.onChanged,
+      notifications: chrome.notifications,
+      permissions: chrome.permissions,
+      runtime: chrome.runtime,
+      tabs: chrome.tabs,
+      isExamOn: () => examFlag.isOn(),
+    },
+    () => Date.now(),
+  );
 }
