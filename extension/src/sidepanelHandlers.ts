@@ -33,7 +33,7 @@ import { trackHandlers } from "./sidepanelTracks";
 import type { TrackTreeInput } from "./trackTree";
 import { courseHandlers, loadPanelCourses, loadPanelLists } from "./sidepanelCourse";
 import { reviewHandlers } from "./sidepanelReview";
-import { loadToday, todayHandlers } from "./sidepanelToday";
+import { loadToday, PACE_DISMISSED_KEY, todayHandlers } from "./sidepanelToday";
 import { resultsHandlers } from "./sidepanelResults";
 import { listAllowedSources, removeAllowedSource, trustAllowedSource } from "./coreClientTracks";
 import { clearScanReadState, scanHandlers } from "./sidepanelScan";
@@ -43,7 +43,7 @@ import { applyThenReload } from "./panelApply";
 import { buildMatchHandlers } from "./sidepanelMatch";
 import { buildLearningRecordHandlers } from "./sidepanelLearningRecord";
 import { REMINDER_SETTINGS_KEY } from "./reminder";
-import { skipFirstRun, startFirstRun } from "./firstRun";
+import { FIRST_RUN_STORAGE_KEY, skipFirstRun, startFirstRun } from "./firstRun";
 import type { TrackPage } from "./coreClientTypes";
 
 /** HTTP 400 from the core on add: the host is pending trust. */
@@ -71,6 +71,12 @@ export interface PanelHandlerDeps {
   startCoursePoll?: () => void;
   /** Reads a pasted source into track tree rows for one track; unset means the production reader (panel:readTrackSource). */
   readSource?: (trackId: number, body: string) => Promise<readonly TrackTreeInput[]>;
+}
+
+/** Removes the stored first-run record and pace dismissal of the dropped account, so the next sign-in starts clean. */
+export async function clearStoredSessionRecords(area: { remove(key: string): Promise<void> }): Promise<void> {
+  await area.remove(FIRST_RUN_STORAGE_KEY);
+  await area.remove(PACE_DISMISSED_KEY);
 }
 
 /** Drops the panel's view of the session: first-run form, no courses. */
@@ -108,6 +114,12 @@ export function clearPanelSession(state: PanelState): void {
   state.lowerQuestions = undefined;
   state.lowerQuestionError = undefined;
   state.conceptEvidence = null;
+  // The pace card, the Today tab and the first-run record name the dropped account's goals and concepts: they go too.
+  state.paceGoals = undefined;
+  state.today = undefined;
+  state.firstRun = null;
+  state.goalDateFailed = undefined;
+  state.paceDismissedAt = null;
   state.status = { kind: "idle" };
 }
 
@@ -278,7 +290,11 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
       tokens,
       notice,
       draw,
-      clearSession: () => clearPanelSession(state),
+      // The stored first-run record and pace dismissal belong to the dropped account: remove them with the session.
+      clearSession: async () => {
+        clearPanelSession(state);
+        await clearStoredSessionRecords(api.storage.local);
+      },
       loadCourses,
       startFirstRun: startFirstRunForSignIn,
     }),

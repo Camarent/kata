@@ -12,7 +12,7 @@ export interface FirstRunRecord {
 }
 
 /** Storage key holding the first-run record as one object. */
-const FIRST_RUN_STORAGE_KEY = "firstRun";
+export const FIRST_RUN_STORAGE_KEY = "firstRun";
 
 const EMPTY_RECORD: FirstRunRecord = {
   steps: { goal: false, model: false, firstPage: false },

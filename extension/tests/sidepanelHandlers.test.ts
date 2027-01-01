@@ -86,6 +86,68 @@ describe("clearPanelSession", () => {
     expect(state.lowerQuestionError).toBeUndefined();
     expect(state.conceptEvidence).toBeNull();
   });
+
+  it("drops the pace goals, Today tab, first-run record, goal date error and pace dismissal of the dropped account", () => {
+    const state: PanelState = {
+      session: null,
+      status: { kind: "idle" },
+      paceGoals: [{ name: "Goal of old account", known: 1, total: 2, velocityPerWeek: 0, deadline: "2026-06-01" }],
+      today: {},
+      firstRun: { steps: { goal: true, model: false, firstPage: false }, skipped: false },
+      goalDateFailed: { trackId: 1, deadline: "2026-01-01" },
+      paceDismissedAt: 123,
+    };
+    clearPanelSession(state);
+    expect(state.paceGoals).toBeUndefined();
+    expect(state.today).toBeUndefined();
+    expect(state.firstRun).toBeNull();
+    expect(state.goalDateFailed).toBeUndefined();
+    expect(state.paceDismissedAt).toBeNull();
+  });
+});
+
+describe("disconnect removes the stored first-run record and pace dismissal", () => {
+  it("deletes both keys from storage and keeps other keys", async () => {
+    const stored = new Map<string, unknown>([
+      ["firstRun", { steps: {}, skipped: false }],
+      ["paceDismissedAt", 123],
+      ["otherKey", "kept"],
+    ]);
+    const storageArea = {
+      get: (key: string) => Promise.resolve({ [key]: stored.get(key) }),
+      set: (items: Record<string, unknown>) => {
+        for (const [key, value] of Object.entries(items)) stored.set(key, value);
+        return Promise.resolve();
+      },
+      remove: (key: string) => {
+        stored.delete(key);
+        return Promise.resolve();
+      },
+    };
+    const api = {
+      runtime: { sendMessage: vi.fn(() => Promise.resolve({ ok: true })) },
+      storage: { local: storageArea },
+    } as unknown as PanelChromeLike;
+    const state: PanelState = { session: null, status: { kind: "idle" } };
+    const handlers = buildPanelHandlers({
+      api,
+      state,
+      tokens: {} as unknown as TokenStore,
+      draw: vi.fn(),
+      send: <T>(message: PanelMessage) => panelSend<T>(api, message),
+      examMode: {
+        handlers: {},
+        loadExamMode: () => Promise.resolve(),
+        endInFlight: () => false,
+      } as unknown as ExamModeWiring,
+    });
+
+    await handlers.onDisconnect?.();
+
+    expect(stored.has("firstRun")).toBe(false);
+    expect(stored.has("paceDismissedAt")).toBe(false);
+    expect(stored.get("otherKey")).toBe("kept");
+  });
 });
 
 /** Settings page handlers with a given open; the other calls are never reached by these tests. */

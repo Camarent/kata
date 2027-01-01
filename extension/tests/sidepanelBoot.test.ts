@@ -705,6 +705,36 @@ describe("bootPanel", () => {
       expect(mounted.querySelector("wa-input")).not.toBeNull();
     });
 
+    it("removing kata.oidc also deletes the stored first-run record and pace dismissal of the dropped account", async () => {
+      const listeners: Array<
+        (changes: Record<string, { newValue?: unknown }>) => void
+      > = [];
+      const local = memoryArea({
+        "kata.session": signedIn,
+        "kata.oidc": OIDC_TOKENS,
+        firstRun: { steps: {}, skipped: false },
+        paceDismissedAt: 123,
+      });
+      const api: PanelChromeLike = {
+        runtime: {
+          sendMessage: vi.fn(async (): Promise<PanelReply> => ({ ok: true })),
+        },
+        storage: {
+          local,
+          onChanged: {
+            addListener: (listener) => void listeners.push(listener),
+          },
+        },
+        permissions: fakePermissions(),
+      };
+      await bootPanel(mountPoint(), api);
+      listeners.forEach((listener) => listener({ "kata.oidc": {} }));
+      await vi.waitFor(async () => {
+        expect(await local.get("firstRun")).toEqual({});
+        expect(await local.get("paceDismissedAt")).toEqual({});
+      });
+    });
+
     it("a failed first sign-in that clears kata.oidc keeps the URL the owner typed in the prefill", async () => {
       const listeners: Array<
         (changes: Record<string, { newValue?: unknown }>) => void

@@ -88,7 +88,10 @@ export async function loadTrackList(
       ),
     );
     state.trackSourcesError = undefined;
-    state.paceGoals = withGoal.flatMap(({ goal }) => (goal === undefined ? [] : paceGoalOf(goal)));
+    // The weekly pace check reads active tracks only, as the core's daily plan does: a paused or dropped track's goal stays out.
+    state.paceGoals = withGoal.flatMap(({ track, goal }) =>
+      goal === undefined || track.status !== "active" ? [] : paceGoalOf(goal),
+    );
     state.tracks = {
       state: rows.length === 0 ? "empty" : "ready",
       rows: sortTrackRows(rows, sort, order),
@@ -96,6 +99,8 @@ export async function loadTrackList(
       order,
     };
   } catch {
+    // A refused list leaves no pace entries: the last account's or last list's goals must not feed the weekly card.
+    state.paceGoals = undefined;
     state.tracks = { state: "error", rows: [], sort, order };
   }
   draw();

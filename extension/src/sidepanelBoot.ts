@@ -12,7 +12,7 @@ import { OIDC_KEY, TokenStore, type StorageArea } from "./tokenStore";
 import { EXAM_MODE_KEY, type StorageChangeSource } from "./examMode";
 import { examModeWiring } from "./sidepanelExamMode";
 import { originPattern } from "./sidepanelSignIn";
-import { buildPanelHandlers, clearPanelSession } from "./sidepanelHandlers";
+import { buildPanelHandlers, clearPanelSession, clearStoredSessionRecords } from "./sidepanelHandlers";
 import { panelSend } from "./panelSend";
 import { loadPanelCourses, loadPanelLists } from "./sidepanelCourse";
 import { coursePoll } from "./coursePoll";
@@ -234,6 +234,7 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
     // A failed sign-in clears the tokens after the owner typed a URL: keep it for the form prefill.
     const typedUrl = state.pendingUrl;
     clearPanelSession(state);
+    void clearStoredSessionRecords(api.storage.local);
     state.pendingUrl = typedUrl;
     draw();
   });
@@ -243,6 +244,7 @@ export async function bootPanel(root: HTMLElement, api: PanelChromeLike): Promis
     const pattern = originPattern(state.session);
     if (pattern === null || !removed.origins?.includes(pattern)) return;
     clearPanelSession(state);
+    void clearStoredSessionRecords(api.storage.local);
     draw();
   });
 

@@ -20,7 +20,7 @@ export interface SignInDeps {
   tokens: TokenStore;
   notice: (text: string) => void;
   draw: () => void;
-  clearSession: () => void;
+  clearSession: () => Promise<void>;
   loadCourses: () => Promise<void>;
   /** Starts the first-run record; resolves true when it started (an account with no tracks and no record). */
   startFirstRun?: () => Promise<boolean>;
@@ -97,7 +97,7 @@ export function signInHandlers({
         return;
       }
       if (pattern !== null) await api.permissions.remove({ origins: [pattern] });
-      clearSession();
+      await clearSession();
       draw();
     },
   };
