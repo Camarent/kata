@@ -17,6 +17,8 @@ from typing import Any
 import psycopg
 
 from kata_core.graph import identity
+from kata_core.jobs.queue import get_job
+from kata_core.study.asks import CHECK_GRADE, STUDY_ASK_KIND, ask_from_job, read_ask
 from kata_core.study.calibration import (
     RUN_MODE,
     chain_for,
@@ -26,9 +28,10 @@ from kata_core.study.calibration import (
 )
 from kata_core.study.daily_session import daily_items
 from kata_core.study.explain_back import queue_explain_back
-from kata_core.study.assistant_reply import ROLE_KATA, queue_reply
+from kata_core.study.assistant_reply import CHECK_REF_KIND, ROLE_KATA, queue_reply
 from kata_core.study.quizzes import create_quiz
 from kata_core.study.reports import ReportTargetNotFound, create_report
+from kata_core.study.tutor_check import CHECK_KEY, queue_check_grade
 
 ROLE_USER = "user"
 PAGE_TITLE_KEY = "page_title"
@@ -41,6 +44,14 @@ class ConversationNotFound(LookupError):
 
 class ButtonTargetMissing(LookupError):
     """The concept a mode button names does not exist or is not visible to the caller."""
+
+
+class CheckTurnNotFound(LookupError):
+    """No tutor check turn with this id in the conversation for the caller."""
+
+
+class CheckAlreadyAnswered(RuntimeError):
+    """The check turn already has an answer that is pending or graded."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,6 +73,8 @@ class TurnInput:
     concept_id: int | None
     # The text around the selection: quoted in the tutor prompt only, never stored.
     paragraph: str = ""
+    # The tutor check turn this text answers; the text is then graded, not sent as a question.
+    check_turn_id: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -209,7 +222,8 @@ def post_turn(
     """Store the user turn; a button turn also runs its target and stores the kata turn.
 
     A free-text turn (no button, text given) queues a tutor ask; the user turn carries its ask id
-    and the kata turn follows when the reply is applied.
+    and the kata turn follows when the reply is applied. A turn with `check_turn_id` answers that
+    tutor check turn: it queues the grade ask and stores no tutor reply ask.
     """
     owned = _owned(conn, user_id, conversation_id, for_update=True)
     selection = turn.selection[: limits.selection_max_chars]
@@ -219,6 +233,10 @@ def post_turn(
             "UPDATE study_conversations SET page_url = %s, updated_at = now() WHERE id = %s",
             (turn.page_url, conversation_id),
         )
+    check_turn_id = turn.check_turn_id
+    if check_turn_id is not None:
+        _answer_check(conn, user_id, conversation_id, check_turn_id, turn, selection)
+        return
     ask_id = None
     if turn.button is None and turn.text:
         ask_id = _queue_free_text(
@@ -230,6 +248,64 @@ def post_turn(
     handler = BUTTONS[turn.button]
     ref_kind, ref_id = handler(conn, user_id, turn, now, limits)
     _insert_turn(conn, conversation_id, ROLE_KATA, "", "", ref_kind, ref_id)
+
+
+def _answer_check(
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    conversation_id: int,
+    check_turn_id: int,
+    turn: TurnInput,
+    selection: str,
+) -> None:
+    """Queue the grade of `turn.text` for the check turn and store the user turn with its ask id.
+
+    Raises ValueError for a button or blank text, CheckTurnNotFound when the turn is not a tutor
+    check turn of this conversation, CheckAlreadyAnswered while an answer is pending or graded.
+    """
+    if turn.button is not None or not turn.text.strip():
+        raise ValueError("an answer to a check needs text and no button")
+    found = conn.execute(
+        "SELECT 1 FROM study_turns WHERE id = %s AND conversation_id = %s AND ref_kind = %s",
+        (check_turn_id, conversation_id, CHECK_REF_KIND),
+    ).fetchone()
+    if found is None:
+        raise CheckTurnNotFound(f"no tutor check turn with id {check_turn_id} in this conversation")
+    if _check_answered(conn, user_id, conversation_id, check_turn_id):
+        raise CheckAlreadyAnswered(f"check turn {check_turn_id} already has an answer")
+    ask_id = queue_check_grade(conn, user_id, check_turn_id, turn.text)
+    _insert_turn(conn, conversation_id, ROLE_USER, turn.text, selection, None, None, ask_id)
+
+
+def _check_answered(
+    conn: psycopg.Connection[Any], user_id: int, conversation_id: int, check_turn_id: int
+) -> bool:
+    """True when a grade ask for the check turn is pending, or its verdict turn is stored.
+
+    A failed grade ask, or a reply that gave no verdict, leaves the check open for a new answer.
+    """
+    rows = conn.execute(
+        "SELECT ask_id FROM study_turns WHERE conversation_id = %s AND role = %s "
+        "AND ask_id IS NOT NULL ORDER BY id",
+        (conversation_id, ROLE_USER),
+    ).fetchall()
+    for row in rows:
+        job = get_job(conn, int(row[0]), user_id)
+        if job is None or job.kind != STUDY_ASK_KIND:
+            continue
+        ask = ask_from_job(job)
+        if ask.purpose != CHECK_GRADE or ask.ref_ids.get(CHECK_KEY) != check_turn_id:
+            continue
+        state = read_ask(conn, ask.job_id, user_id)
+        if state is not None and state.status == "pending":
+            return True
+        verdict = conn.execute(
+            "SELECT 1 FROM study_turns WHERE ask_id = %s AND role = %s AND ref_kind IS NULL LIMIT 1",
+            (ask.job_id, ROLE_KATA),
+        ).fetchone()
+        if verdict is not None:
+            return True
+    return False
 
 
 def _queue_free_text(

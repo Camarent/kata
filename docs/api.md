@@ -187,7 +187,7 @@ Notes:
 | GET | /v1/study/asks/{job_id}/grade | user |  | job_id, authorization | none | 200 GradeOut | 404 no grade ask with this id for the caller; 422 Validation Error |
 | POST | /v1/study/assistant/conversations | user |  | authorization | kata_core__api__routes__study_assistant__StartIn | 201 ConversationOut | 422 Validation Error |
 | GET | /v1/study/assistant/conversations/{conversation_id} | user |  | conversation_id, authorization | none | 200 ConversationOut | 404 no conversation with this id for the caller; 422 Validation Error |
-| POST | /v1/study/assistant/conversations/{conversation_id}/turns | user |  | conversation_id, authorization | TurnIn | 200 ConversationOut | 404 no conversation or button target with this id for the caller; 422 a button turn without the concept it needs |
+| POST | /v1/study/assistant/conversations/{conversation_id}/turns | user |  | conversation_id, authorization | TurnIn | 200 ConversationOut | 404 no conversation, button target or check turn with this id for the caller; 409 the check turn already has an answer that is pending or graded; 422 a button turn without the concept it needs, or a check answer with a button or blank text |
 | GET | /v1/study/attempts | user |  | limit, authorization | none | 200 list of AttemptOut | 422 Validation Error |
 | POST | /v1/study/attempts | user |  | authorization | AttemptIn | 201 AttemptCreated | 422 the attempt names no point or concept, or a point or concept is unknown |
 | GET | /v1/study/daily | user |  | authorization | none | 200 DailyOut | 422 Validation Error |

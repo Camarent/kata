@@ -5627,6 +5627,18 @@
             ],
             "title": "Button"
           },
+          "check_turn_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check Turn Id"
+          },
           "concept_id": {
             "anyOf": [
               {
@@ -15817,7 +15829,7 @@
     },
     "/v1/study/assistant/conversations/{conversation_id}/turns": {
       "post": {
-        "description": "Store the caller's turn; a button turn creates its study object and records it.",
+        "description": "Store the caller's turn; a button turn creates its study object and records it.\n\nA turn with `check_turn_id` answers that tutor check: its text is graded, and the conversation\ngets the verdict when the grade is applied.",
         "operationId": "post_assistant_turn_v1_study_assistant_conversations__conversation_id__turns_post",
         "parameters": [
           {
@@ -15868,10 +15880,13 @@
             "description": "Successful Response"
           },
           "404": {
-            "description": "no conversation or button target with this id for the caller"
+            "description": "no conversation, button target or check turn with this id for the caller"
+          },
+          "409": {
+            "description": "the check turn already has an answer that is pending or graded"
           },
           "422": {
-            "description": "a button turn without the concept it needs"
+            "description": "a button turn without the concept it needs, or a check answer with a button or blank text"
           }
         },
         "security": [

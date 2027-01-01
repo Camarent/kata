@@ -173,7 +173,7 @@ export interface Schemas {
   TrackPatch: { deadline?: string | null; items?: Schemas["ItemIn"][] | null; name?: string | null; priority?: number | null; status?: "active" | "paused" | "dropped" | null; };
   TranscriptIn: { text: string; };
   TranscriptQueuedOut: { job_id: number; status: "pending"; };
-  TurnIn: { button?: "explain_back" | "quiz" | "calibrate" | "daily" | "report" | null; concept_id?: number | null; page_url?: string; paragraph?: string; selection?: string; text?: string; };
+  TurnIn: { button?: "explain_back" | "quiz" | "calibrate" | "daily" | "report" | null; check_turn_id?: number | null; concept_id?: number | null; page_url?: string; paragraph?: string; selection?: string; text?: string; };
   TurnOut: { ask_id: number | null; id: number; ref_id: number | null; ref_kind: string | null; role: string; selection: string; text: string; };
   UsageIn: { micro_usd: number; };
   UsageMonthOut: { addon?: Schemas["AddonModelUsageOut"][]; month: string; };
