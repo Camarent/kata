@@ -6,6 +6,8 @@ import type { ReminderSettings } from "../../reminder";
 export const TEXT_SETTINGS_NOTIFY = {
   label: "Daily notifications",
   time: "Reminder time",
+  heading: "Reminder",
+  line: "At most one a day, at the time you choose.",
   denied: "Notifications are blocked. Allow them in the browser to turn this on.",
   failed: "Could not save. Try again.",
 } as const;
@@ -68,6 +70,8 @@ export function SettingsNotify({ settings, requestNotifications, saveSettings }:
 
   return (
     <section class="settings-section settings-notify">
+      <h3>{TEXT_SETTINGS_NOTIFY.heading}</h3>
+      <p class="settings-section-line">{TEXT_SETTINGS_NOTIFY.line}</p>
       <wa-switch
         class="settings-notify-switch"
         checked={current.on}

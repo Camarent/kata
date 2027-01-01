@@ -173,4 +173,14 @@ describe("a failed save", () => {
     expect(host.textContent).toContain(TEXT_SETTINGS_NOTIFY.failed);
     expect(switchOf(host).getAttribute("aria-checked")).toBe("true");
   });
+
+  it("has a Reminder heading and a short line above the switch", () => {
+    const host = render(homeState(OFF), {
+      reminder: { requestNotifications: vi.fn(() => Promise.resolve(true)), save: vi.fn(() => Promise.resolve()) },
+    });
+    const heading = host.querySelector("section.settings-notify h3");
+    const line = host.querySelector("section.settings-notify p.settings-section-line");
+    expect(heading?.textContent).toBe(TEXT_SETTINGS_NOTIFY.heading);
+    expect(line?.textContent).toBe(TEXT_SETTINGS_NOTIFY.line);
+  });
 });

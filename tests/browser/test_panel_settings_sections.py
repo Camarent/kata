@@ -1,6 +1,7 @@
 """Browser proof of the Settings home sections: named headings, their controls, and no exam control.
 
-The settings home is one button per page, then an About section. The Settings tab holds no
+The settings home is one button per page, then a Reminder section and an About section, each with a
+short line. The Settings tab holds no
 exam mode control. Runs once per browser (browser_name param, see conftest.py). A missing browser,
 driver or selenium skips that case; nothing here reaches beyond 127.0.0.1.
 """
@@ -23,8 +24,10 @@ HOME_ROW_SELECTOR = "section.settings-home li.settings-row"
 SECTION_SELECTOR = "section.settings-section"
 EXAM_CONTROL_SELECTORS = ("wa-switch.exam-mode-switch", "button.open-exam-entry")
 
-OPEN_MODELS_SCRIPT = "document.querySelector('section.settings-home wa-button.open-models').click();"
-# The settings home is one button per page, in this order (the transcripts button last, signed in), then the About section.
+OPEN_MODELS_SCRIPT = (
+    "document.querySelector('section.settings-home wa-button.open-models').click();"
+)
+# The settings home is one button per page, in this order (the transcripts button last, signed in), then the Reminder and About sections.
 EXPECTED_HOME_BUTTONS = [
     "Connection",
     "Auto-scan sites",
@@ -92,8 +95,9 @@ def test_sections_and_controls(browser_name: str, driver: Any) -> None:
         _open_settings_tab(driver)
         assert _home_button_labels(driver) == EXPECTED_HOME_BUTTONS
         sections = _sections(driver)
-        assert list(sections) == ["About"]
-        assert sections["About"]["line"].strip()
+        assert list(sections) == ["Reminder", "About"]
+        for heading in ("Reminder", "About"):
+            assert sections[heading]["line"].strip()
 
 
 def test_rows_have_no_second_box(browser_name: str, driver: Any) -> None:

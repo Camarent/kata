@@ -49,6 +49,8 @@ a { color: var(--color-accent); }
 :focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }
 /* The focus lands on the inner input of a wa-input: the host carries the ring for it. */
 wa-input:focus-within { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }
+/* Chrome puts the focus in the inner fields of the time input, so :focus-visible does not match it. */
+input[type=time]:focus-within { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }
 .stack > * + * { margin-top: var(--space-2); }
 .course-card > span, .track-row .name, .track-row .progress { display: block; margin: 0 0 var(--space-1); }
 .course-card > .btn, .track-row .btn { margin-top: var(--space-1); }
