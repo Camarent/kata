@@ -267,7 +267,8 @@ def test_float_daily_next_step_shot(
         wait_for_pin(driver, wait, PIN_EXPANDED_SELECTOR)
         open_card_from_pin(driver, wait)
         wait.until(lambda d: click_when_present(d, DAILY_LINE_SELECTOR))
-        wait.until(lambda d: deep_exists(d, DAILY_CARD_SELECTOR))
+        # The card draws its loading line first: wait for the line the daily read fills in.
+        wait.until(lambda d: deep_exists(d, f"{DAILY_CARD_SELECTOR} .daily-rest"))
         assert_selector_inside_window(driver, f"{DAILY_CARD_SELECTOR} .daily-rest")
         _assert_no_horizontal_scroll(driver)
         shoot(driver, f"float-daily-next-step-{color_scheme}", browser_name, WIDTH)
