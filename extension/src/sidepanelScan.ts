@@ -302,8 +302,11 @@ export function scanHandlers(deps: {
   /** True while exam mode hides the stored rows: no row load runs. */
   const examOn = (): boolean => state.examMode === true || state.examReadFailed === true;
 
-  /** Stores a scan reply: idle on a result, the error status on a failure. */
-  const applyScanReply = (reply: PanelReply): void => {
+  /**
+   * Stores a scan reply: idle on a result, the error status on a failure. A result with extracted blocks
+   * also marks the first-page step of a running first run done, so Today and later panel opens show it.
+   */
+  const applyScanReply = async (reply: PanelReply): Promise<void> => {
     state.scanLeftOut = undefined;
     if (reply.ok && reply.cancelled === true) {
       // A stopped scan is not an error: Stop already set the Stopped state, and its jobs line stays empty.
@@ -316,6 +319,7 @@ export function scanHandlers(deps: {
         applyResultChunks(state, data);
         state.scanLeftOut = leftOutOf(data);
         state.status = { kind: "idle" };
+        if (data.blocks.length > 0) await recordFirstPage();
       } else {
         state.status = { kind: "error", reason: "failed" };
       }
@@ -480,7 +484,7 @@ export function scanHandlers(deps: {
       const strip = state.stripRun;
       draw();
       try {
-        applyScanReply(await api.runtime.sendMessage({ type: "panel:scanConcepts" }));
+        await applyScanReply(await api.runtime.sendMessage({ type: "panel:scanConcepts" }));
       } catch (err) {
         state.status = { kind: "error", reason: "failed", failure: thrownFailureOf(err) };
       }

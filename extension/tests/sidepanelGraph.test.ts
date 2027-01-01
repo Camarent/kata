@@ -3,6 +3,8 @@ import type { ConceptScanResult } from "../src/conceptScan";
 import type { CoreClient, GraphPageOut, GraphTopicOut } from "../src/coreClient";
 import type { PanelHandlers } from "../src/types";
 import type { PanelState } from "../src/sidepanelState";
+import { loadFirstRun } from "../src/firstRun";
+import type { StorageArea } from "../src/tokenStore";
 import { applyScanProgress, scanHandlers } from "../src/sidepanelScan";
 import { renderScanTab } from "../src/sidepanelViews";
 import { renderJobsLine } from "../src/ui/panel/jobsLine";
@@ -121,6 +123,68 @@ function stripState(state: PanelState): string | null | undefined {
 
 /** One macrotask: lets a queued scan reply and row load reach their pending request. */
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** In-memory local storage: a real StorageArea with no browser behind it. */
+function memoryArea(): StorageArea & { values: Map<string, unknown> } {
+  const values = new Map<string, unknown>();
+  return {
+    values,
+    async get(key: string): Promise<Record<string, unknown>> {
+      return values.has(key) ? { [key]: values.get(key) } : {};
+    },
+    async set(items: Record<string, unknown>): Promise<void> {
+      for (const [key, value] of Object.entries(items)) values.set(key, value);
+    },
+    async remove(key: string): Promise<void> {
+      values.delete(key);
+    },
+  };
+}
+
+/** A panel api whose scanConcepts answers `data` and scanPage answers the page fields. */
+function apiAnswering(data: unknown): ReturnType<typeof apiWith> {
+  return {
+    runtime: {
+      sendMessage: async (message) => {
+        if (message.type === "panel:scanConcepts") return { ok: true as const, data };
+        if (message.type === "panel:scanPage") return { ok: true as const, data: PAGE };
+        return { ok: true as const };
+      },
+    },
+  };
+}
+
+/** A first run that has started and has no step done yet. */
+const RUNNING_FIRST_RUN = { steps: { goal: false, model: false, firstPage: false }, skipped: false };
+
+describe("panel scan: a finished scan persists the first-page step of a running first run", () => {
+  it("a finished scan with blocks marks the first-page step done in storage and in the panel state", async () => {
+    const area = memoryArea();
+    const state = { ...stateWith(), firstRun: RUNNING_FIRST_RUN };
+    const scan = scanHandlers({ api: apiWith(), area, state, draw: () => {} });
+    await scan.onScan();
+    expect((await loadFirstRun(area))?.steps.firstPage).toBe(true);
+    expect(state.firstRun?.steps.firstPage).toBe(true);
+  });
+
+  it("a finished scan with no blocks persists nothing", async () => {
+    const area = memoryArea();
+    const state = { ...stateWith(), firstRun: RUNNING_FIRST_RUN };
+    const scan = scanHandlers({ api: apiAnswering({ ...scanResult(), blocks: [] }), area, state, draw: () => {} });
+    await scan.onScan();
+    expect(area.values.has("firstRun")).toBe(false);
+    expect(state.firstRun?.steps.firstPage).toBe(false);
+  });
+
+  it("a finished scan with no first run active creates no record in storage", async () => {
+    const area = memoryArea();
+    const state = { ...stateWith(), firstRun: null };
+    const scan = scanHandlers({ api: apiWith(), area, state, draw: () => {} });
+    await scan.onScan();
+    expect(area.values.has("firstRun")).toBe(false);
+    expect(state.firstRun).toBeNull();
+  });
+});
 
 describe("panel scan rows: a refused page read", () => {
   it("a page read the background refuses fails the load: the jobs line shows Failed and no rows load", async () => {
