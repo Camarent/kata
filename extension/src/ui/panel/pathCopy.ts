@@ -24,11 +24,14 @@ export const PATH_COPY = {
   start: "Start course",
   cancel: "Cancel",
   serverDown: "Server down. Saving and starting the course are off.",
+  removedNote: "A removed lesson is dropped when you save or start. Cancel restores it.",
   refusals: {
     no_sources: "This course has no sources to write lessons from.",
     outline_not_started: "Start the course before opening its lessons.",
     lesson_not_ready: "This lesson is not ready yet.",
     already_answered: "This check is already answered.",
+    lesson_started: "A lesson that is being written, ready or done cannot be removed or given other concepts.",
+    concept_not_in_goal: "A concept of this lesson is not in the goal. Take it out of the lesson, then save again.",
   },
   lessons: {
     heading: "Lessons",

@@ -2,6 +2,7 @@ import type { JSX } from "preact";
 import { flushSync } from "preact/compat";
 import { useRef, useState } from "preact/hooks";
 import type { OutlineIn, PathOut } from "../../coreClientPath";
+import { CoreHttpError } from "../../coreClientErrors";
 import { mountPreactRoot } from "../jsx/mount";
 import { userMessage } from "../userMessage";
 import { PATH_COPY } from "./pathCopy";
@@ -21,15 +22,43 @@ export interface PathOutlineHandlers {
 
 type PathLesson = PathOut["lessons"][number];
 
-/** One lesson row of the outline: its id, the title as typed, and its concept names. */
+/** One lesson row of the outline: its id, the title as typed, its concept names and its status. */
 interface OutlineRow {
   id: number;
   title: string;
   concepts: PathLesson["concepts"];
+  status: PathLesson["status"];
+}
+
+/** Lesson states the core refuses to remove or re-concept (409 lesson_started). */
+const STARTED_STATUSES: ReadonlySet<string> = new Set(["generating", "ready", "done"]);
+
+/** The refusals the core gives an outline save (409 lesson_started, 422 concept_not_in_goal) with their copy. */
+const OUTLINE_REFUSAL_COPY = {
+  lesson_started: PATH_COPY.refusals.lesson_started,
+  concept_not_in_goal: PATH_COPY.refusals.concept_not_in_goal,
+} as const;
+
+/** Whether a code is one of the outline refusals that have their own copy. */
+function isOutlineRefusal(code: string): code is keyof typeof OUTLINE_REFUSAL_COPY {
+  return Object.hasOwn(OUTLINE_REFUSAL_COPY, code);
+}
+
+/** Text of a failed Save or Start: the refusal copy for an outline refusal code, else the user message of the error. */
+function callFailureText(err: unknown): string {
+  if (err instanceof CoreHttpError && err.code !== undefined && isOutlineRefusal(err.code)) {
+    return OUTLINE_REFUSAL_COPY[err.code];
+  }
+  return userMessage(err);
 }
 
 function rowsOf(path: PathOut): OutlineRow[] {
-  return path.lessons.map((lesson) => ({ id: lesson.id, title: lesson.title, concepts: lesson.concepts }));
+  return path.lessons.map((lesson) => ({
+    id: lesson.id,
+    title: lesson.title,
+    concepts: lesson.concepts,
+    status: lesson.status,
+  }));
 }
 
 /** The outline the core takes: every row in shown order with its id, title and concept ids. */
@@ -53,6 +82,8 @@ function PathOutline(props: OutlineViewProps): JSX.Element {
   const savedOutline = useRef(JSON.stringify(outlineOf(rowsOf(path))));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // A row was removed since the last save: Cancel restores it.
+  const [removed, setRemoved] = useState(false);
 
   const setTitle = (id: number, title: string): void => {
     setRows((prev) => prev.map((row) => (row.id === id ? { ...row, title } : row)));
@@ -70,12 +101,14 @@ function PathOutline(props: OutlineViewProps): JSX.Element {
   };
   const remove = (id: number): void => {
     setRows((prev) => (prev.length > 1 ? prev.filter((row) => row.id !== id) : prev));
+    setRemoved(true);
   };
 
   const saveRows = async (): Promise<void> => {
     const outline = outlineOf(rows);
     await handlers.onSave(outline);
     savedOutline.current = JSON.stringify(outline);
+    setRemoved(false);
   };
   // One call at a time: the buttons are off while it runs; a failure shows its message and keeps the rows.
   const runCall = async (call: () => Promise<void>): Promise<void> => {
@@ -85,7 +118,7 @@ function PathOutline(props: OutlineViewProps): JSX.Element {
     try {
       await call();
     } catch (err) {
-      setError(userMessage(err));
+      setError(callFailureText(err));
     } finally {
       setBusy(false);
     }
@@ -136,7 +169,7 @@ function PathOutline(props: OutlineViewProps): JSX.Element {
               type="button"
               class="btn"
               aria-label={`${PATH_COPY.remove}: ${row.title}`}
-              disabled={busy || rows.length === 1}
+              disabled={busy || rows.length === 1 || STARTED_STATUSES.has(row.status)}
               onClick={() => remove(row.id)}
             >
               {PATH_COPY.remove}
@@ -144,6 +177,7 @@ function PathOutline(props: OutlineViewProps): JSX.Element {
           </li>
         ))}
       </ol>
+      {path.accepted && removed && <p class="path-outline-note">{PATH_COPY.removedNote}</p>}
       <p class="path-error" role="alert">
         {error}
       </p>

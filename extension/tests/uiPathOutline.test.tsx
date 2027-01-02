@@ -124,6 +124,25 @@ describe("course outline reorder and remove", () => {
     expect(buttonNamed(PATH_COPY.remove).disabled).toBe(true);
   });
 
+  it.each(["generating", "ready", "done"])("Remove is off for a %s lesson, the core refuses to remove it", (status) => {
+    mount(makePath({ lessons: [{ ...lesson(1, "Intro"), status }, lesson(2, "Loops")] }));
+    expect(buttonNamed(`${PATH_COPY.remove}: Intro`).disabled).toBe(true);
+    expect(buttonNamed(`${PATH_COPY.remove}: Loops`).disabled).toBe(false);
+  });
+
+  it.each(["outline", "planned", "failed"])("Remove is on for a %s lesson", (status) => {
+    mount(makePath({ lessons: [{ ...lesson(1, "Intro"), status }, lesson(2, "Loops")] }));
+    expect(buttonNamed(`${PATH_COPY.remove}: Intro`).disabled).toBe(false);
+  });
+
+  it("a removed row leaves a note that Cancel restores it, on an accepted path", async () => {
+    mount(makePath({ accepted: true }));
+    buttonNamed(`${PATH_COPY.remove}: Sums`).click();
+    await settle();
+    expect([...root.querySelectorAll(".path-outline-note")].map((p) => p.textContent)).toContain(PATH_COPY.removedNote);
+    expect(PATH_COPY.removedNote).toContain("Cancel restores it");
+  });
+
   it("Move down swaps the row with the next one", async () => {
     const handlers = mount();
     buttonNamed(`${PATH_COPY.moveDown}: Intro`).click();
@@ -202,6 +221,24 @@ describe("course outline failures and busy state", () => {
     await settle();
     expect(root.querySelector("[role=alert]")?.textContent).toBe(userMessage(err));
     expect(titleInputs()[1]?.value).toBe("Typed loops");
+  });
+
+  it("a Save refused with 409 lesson_started shows its refusal copy in role alert", async () => {
+    const handlers = handlersStub();
+    handlers.onSave.mockRejectedValue(new CoreHttpError(409, "lesson_started"));
+    mount(makePath(), false, handlers);
+    buttonText(PATH_COPY.save).click();
+    await settle();
+    expect(root.querySelector("[role=alert]")?.textContent).toBe(PATH_COPY.refusals.lesson_started);
+  });
+
+  it("a Save refused with 422 concept_not_in_goal shows its refusal copy in role alert", async () => {
+    const handlers = handlersStub();
+    handlers.onSave.mockRejectedValue(new CoreHttpError(422, "concept_not_in_goal"));
+    mount(makePath(), false, handlers);
+    buttonText(PATH_COPY.save).click();
+    await settle();
+    expect(root.querySelector("[role=alert]")?.textContent).toBe(PATH_COPY.refusals.concept_not_in_goal);
   });
 
   it("while a call runs every button is off", async () => {
