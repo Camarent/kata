@@ -440,3 +440,79 @@ def test_another_user_reads_or_changes_no_path(client: TestClient, db: ScratchDa
     )
     assert client.post(f"/v1/courses/{course_id}/path/start", headers=bob).status_code == 404
     assert _count(db, "SELECT count(*) FROM course WHERE outline_accepted_at IS NOT NULL") == 0
+
+
+def _goal_less_path(
+    client: TestClient, headers: dict[str, str], concept_id: int
+) -> tuple[int, int]:
+    """Plan a path, then delete its track: the goal goes and the path keeps goal_id NULL.
+
+    Returns the course id and the id of its first lesson.
+    """
+    track_id, goal_id = _goal_with_sources(client, headers, [concept_id])
+    course_id = _plan(client, headers, track_id, goal_id).json()["course_id"]
+    lesson_id = _path(client, headers, course_id)["lessons"][0]["id"]
+    resp = client.delete(f"/v1/tracks/{track_id}", headers=headers)
+    assert resp.status_code == 204, resp.text
+    return course_id, lesson_id
+
+
+def test_get_path_of_a_deleted_track_answers_200_with_no_goal(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    headers = _headers(db, "ana")
+    concept = _concept(client, headers, "vpc")
+    course_id, _ = _goal_less_path(client, headers, concept)
+
+    body = _path(client, headers, course_id)
+
+    assert body["course_id"] == course_id
+    assert body["goal_id"] is None
+    assert len(body["lessons"]) == 1
+
+
+def test_delete_course_of_a_deleted_track_removes_it(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    headers = _headers(db, "ana")
+    concept = _concept(client, headers, "vpc")
+    course_id, _ = _goal_less_path(client, headers, concept)
+
+    resp = client.delete(f"/v1/courses/{course_id}", headers=headers)
+
+    assert resp.status_code == 204, resp.text
+    assert _count(db, "SELECT count(*) FROM course WHERE id = %s", (course_id,)) == 0
+    assert client.get(f"/v1/courses/{course_id}/path", headers=headers).status_code == 404
+
+
+def test_outline_save_on_a_deleted_goal_path_is_409_goal_gone(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    headers = _headers(db, "ana")
+    concept = _concept(client, headers, "vpc")
+    course_id, lesson_id = _goal_less_path(client, headers, concept)
+    before = _path(client, headers, course_id)["lessons"]
+
+    resp = client.put(
+        f"/v1/courses/{course_id}/path/outline",
+        json=_outline([{"id": lesson_id, "title": "renamed", "concept_ids": [concept]}]),
+        headers=headers,
+    )
+
+    assert resp.status_code == 409, resp.text
+    assert resp.json()["detail"]["code"] == "goal_gone"
+    assert _path(client, headers, course_id)["lessons"] == before
+
+
+def test_open_lesson_on_a_deleted_goal_path_is_409_goal_gone(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    headers = _headers(db, "ana")
+    concept = _concept(client, headers, "vpc")
+    course_id, lesson_id = _goal_less_path(client, headers, concept)
+
+    resp = client.post(f"/v1/courses/{course_id}/lessons/{lesson_id}/open", headers=headers)
+
+    assert resp.status_code == 409, resp.text
+    assert resp.json()["detail"]["code"] == "goal_gone"
+    assert _count(db, "SELECT count(*) FROM jobs") == 0

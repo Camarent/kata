@@ -123,12 +123,28 @@ class CheckAnswerOut(BaseModel):
     path: PathOut
 
 
-def _path_course(conn: psycopg.Connection[Any], user_id: int, course_id: int) -> tuple[Course, int]:
-    """The path course of `user_id` and its goal id. 404 when it is missing, foreign or a drill."""
+def _path_course(conn: psycopg.Connection[Any], user_id: int, course_id: int) -> Course:
+    """The path course of `user_id`. 404 when it is missing, foreign or a drill.
+
+    A path whose goal was deleted is still a path: its goal_id is None.
+    """
     course = get_course(conn, user_id, course_id)
-    if course is None or course.kind != "path" or course.goal_id is None:
+    if course is None or course.kind != "path":
         raise HTTPException(status_code=404, detail="path not found")
-    return course, course.goal_id
+    return course
+
+
+def _goal_of(course: Course) -> int:
+    """The goal of a path. 409 `goal_gone` when the goal was deleted: a write needs its sources."""
+    if course.goal_id is None:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "goal_gone",
+                "message": "the goal of this path was deleted; remove the course instead",
+            },
+        )
+    return course.goal_id
 
 
 def _check_out(index: int, item: dict[str, Any], answer: LessonAnswer | None) -> CheckOut:
@@ -232,7 +248,7 @@ def plan_path_route(
         rung = int(cfg.get("trainer", "learning_start_rung"))
         course = create_course_row(conn, ctx.user_id, goal.name, _concept_ids(lessons), rung, cfg)
         make_path(conn, ctx.user_id, course.id, goal_id, lessons)
-        path, _goal_id = _path_course(conn, ctx.user_id, course.id)
+        path = _path_course(conn, ctx.user_id, course.id)
         return _path_out(conn, ctx.user_id, path, cfg)
 
 
@@ -246,7 +262,7 @@ def get_path_route(course_id: Ident, ctx: Caller, conn: Conn, cfg: Cfg) -> PathO
 
     A check question shows its right index only once it is answered.
     """
-    course, _goal_id = _path_course(conn, ctx.user_id, course_id)
+    course = _path_course(conn, ctx.user_id, course_id)
     return _path_out(conn, ctx.user_id, course, cfg)
 
 
@@ -255,7 +271,10 @@ def get_path_route(course_id: Ident, ctx: Caller, conn: Conn, cfg: Cfg) -> PathO
     response_model=PathOut,
     responses={
         404: {"description": "the path is missing, foreign or a drill"},
-        409: {"description": "`lesson_started`: a started lesson is removed or changes concepts"},
+        409: {
+            "description": "`lesson_started`: a started lesson is removed or changes concepts; "
+            "`goal_gone`: the goal was deleted"
+        },
         422: {
             "description": "an empty list or title, a title over 120 characters, a concept that "
             "is not one of the goal or stands twice, or a lesson id not of the path"
@@ -271,7 +290,8 @@ def replace_outline_route(
     the same concepts, else 409 `lesson_started`.
     """
     with conn.transaction():
-        course, goal_id = _path_course(conn, ctx.user_id, course_id)
+        course = _path_course(conn, ctx.user_id, course_id)
+        goal_id = _goal_of(course)
         allowed = {concept.concept_id for concept in goal_concepts(conn, ctx.user_id, goal_id)}
         seen: set[int] = set()
         entries: list[LessonEntry] = []
@@ -324,7 +344,7 @@ def start_path_route(course_id: Ident, ctx: Caller, conn: Conn, cfg: Cfg) -> Pat
     with conn.transaction():
         _path_course(conn, ctx.user_id, course_id)
         accept_outline(conn, ctx.user_id, course_id)
-        course, _goal_id = _path_course(conn, ctx.user_id, course_id)
+        course = _path_course(conn, ctx.user_id, course_id)
     return _path_out(conn, ctx.user_id, course, cfg)
 
 
@@ -336,7 +356,7 @@ def start_path_route(course_id: Ident, ctx: Caller, conn: Conn, cfg: Cfg) -> Pat
         404: {"description": "the path or the lesson is missing, foreign or a drill"},
         409: {
             "description": "`outline_not_started`: the outline is not accepted; `no_sources`: "
-            "the goal has no source"
+            "the goal has no source; `goal_gone`: the goal was deleted"
         },
         422: {"description": "`payload_too_large`: the lesson payload is over the relay cap"},
     },
@@ -346,7 +366,8 @@ def open_lesson_route(
 ) -> PathOut:
     """Queue the job of a lesson the learner reaches. A lesson already generating, ready or done queues none."""
     with conn.transaction():
-        course, _goal_id = _path_course(conn, ctx.user_id, course_id)
+        course = _path_course(conn, ctx.user_id, course_id)
+        _goal_of(course)
         try:
             open_lesson(conn, ctx.user_id, course.id, lesson_id, cfg)
         except LookupError as exc:
@@ -389,7 +410,7 @@ def check_lesson_route(
     choice for an answered question is 409 `already_answered`.
     """
     with conn.transaction():
-        course, _goal_id = _path_course(conn, ctx.user_id, course_id)
+        course = _path_course(conn, ctx.user_id, course_id)
         try:
             result = answer_check(
                 conn, ctx.user_id, course.id, lesson_id, body.question, body.choice, cfg
