@@ -221,7 +221,10 @@ def _concept_ids(lessons: Sequence[OutlineLesson]) -> list[int]:
     status_code=201,
     response_model=PathOut,
     responses={
-        200: {"description": "the goal already has its path; that path, and no second one"},
+        200: {
+            "model": PathOut,
+            "description": "the goal already has its path; that path, and no second one",
+        },
         404: {"description": "the goal is missing or not on the track"},
         409: {
             "description": "`no_sources` (the goal has no source), or `course_limit` or "

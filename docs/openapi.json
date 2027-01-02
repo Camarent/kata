@@ -18918,6 +18918,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PathOut"
+                }
+              }
+            },
             "description": "the goal already has its path; that path, and no second one"
           },
           "201": {
