@@ -16,7 +16,7 @@ import psycopg
 
 from kata_core.config import Config, process_config
 from kata_core.jobs.queue import Job, enqueue
-from kata_core.planning.goals_store import list_sources
+from kata_core.planning.goals_store import goal_concepts, list_sources
 from kata_core.storage.concepts import concept_definition
 from kata_core.text_fit import json_bytes, largest_fit
 from kata_core.trainer import publish
@@ -140,15 +140,26 @@ def _payload(
     if not sources:
         raise NoSources(f"the goal of course {course.id} has no source")
     states, _, labels = gap_inputs(conn, user_id, cfg)
+    # A concept deleted or detached from the goal since planning is no longer visible: left out.
+    goal_ids = (
+        {concept.concept_id for concept in goal_concepts(conn, user_id, course.goal_id)}
+        if course.goal_id is not None
+        else set()
+    )
+    visible_ids = [
+        concept_id
+        for concept_id in lesson.concept_ids
+        if concept_id in goal_ids and str(concept_id) in labels
+    ]
     concepts: list[dict[str, str]] = []
-    for concept_id in lesson.concept_ids:
+    for concept_id in visible_ids:
         key = str(concept_id)
         item = {"id": key, "label": labels[key], "state": states[key]}
         definition = concept_definition(conn, concept_id)[:DESCRIPTION_MAX_CHARS]
         if definition:
             item["description"] = definition
         concepts.append(item)
-    names = [labels[str(concept_id)] for concept_id in lesson.concept_ids]
+    names = [labels[str(concept_id)] for concept_id in visible_ids]
     texts = [_named_first(source.body, names) for source in sources]
     budget = int(cfg.get("relay", "max_chunk_bytes"))
 

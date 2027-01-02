@@ -148,6 +148,61 @@ def test_open_queues_one_job_and_a_second_press_queues_none(
     assert _count(db, "SELECT count(*) FROM jobs WHERE kind = %s", (LESSON_KIND,)) == 1
 
 
+def _own_concept(client: TestClient, headers: dict[str, str], label: str) -> int:
+    """A concept the caller owns (private), so it can be deleted, in the shared `Lang` topic."""
+    topic_resp = client.post("/topics", json={"category": "lang", "label": "Lang"}, headers=headers)
+    assert topic_resp.status_code == 200
+    resp = client.post(
+        "/concepts",
+        json={"topic_id": topic_resp.json()["id"], "label": label, "private": True},
+        headers=headers,
+    )
+    assert resp.status_code == 200, resp.text
+    concept_id: int = resp.json()["id"]
+    return concept_id
+
+
+def test_open_after_the_lesson_concept_is_deleted_queues_its_job(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    headers = bearer_for(db, "ana")
+    vpc = _own_concept(client, headers, "vpc")
+    course_id, _goal_id, lessons = _started_path(client, db, headers, [vpc])
+    lesson_id = lessons[0]["id"]
+    deleted = client.delete(f"/concepts/{vpc}", headers=headers)
+    assert deleted.status_code == 204, deleted.text
+
+    resp = client.post(f"/v1/courses/{course_id}/lessons/{lesson_id}/open", headers=headers)
+
+    assert resp.status_code == 202, resp.text
+    assert _lesson(resp.json(), lesson_id)["status"] == "generating"
+    assert _count(db, "SELECT count(*) FROM jobs WHERE kind = %s", (LESSON_KIND,)) == 1
+
+
+def test_check_after_the_lesson_concept_is_deleted_stores_the_answer(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    headers = bearer_for(db, "ana")
+    vpc = _own_concept(client, headers, "vpc")
+    course_id, _goal_id, lessons = _started_path(client, db, headers, [vpc])
+    lesson_id = lessons[0]["id"]
+    _set_content(db, lesson_id, [_check_item(vpc, right=1)])
+    deleted = client.delete(f"/concepts/{vpc}", headers=headers)
+    assert deleted.status_code == 204, deleted.text
+
+    resp = _check(client, headers, course_id, lesson_id, 0, 1)
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["correct"] is True
+    assert _lesson(resp.json()["path"], lesson_id)["status"] == "done"
+    assert (
+        _count(db, "SELECT count(*) FROM course_lesson_answer WHERE lesson_id = %s", (lesson_id,))
+        == 1
+    )
+    # No evidence is written for the deleted concept: its mastery row stays absent.
+    assert _count(db, "SELECT count(*) FROM concept_mastery WHERE concept_id = %s", (vpc,)) == 0
+
+
 def test_open_refusals_are_409_and_foreign_or_missing_is_404(
     client: TestClient, db: ScratchDatabase
 ) -> None:

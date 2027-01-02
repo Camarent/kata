@@ -318,6 +318,35 @@ def test_outline_rename_reorder_remove_and_add_are_kept(
     assert [lesson["id"] for lesson in removed.json()["lessons"]] == [added_id]
 
 
+def test_outline_save_keeps_a_started_lesson_after_a_concept_is_detached(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    headers = _headers(db, "ana")
+    vpc = _concept(client, headers, "vpc")
+    iam = _concept(client, headers, "iam")
+    track_id, goal_id = _goal_with_sources(client, headers, [vpc, iam])
+    course_id = _plan(client, headers, track_id, goal_id).json()["course_id"]
+    started = client.post(f"/v1/courses/{course_id}/path/start", headers=headers)
+    assert started.status_code == 200, started.text
+    lesson = _path(client, headers, course_id)["lessons"][0]
+    assert iam in [c["id"] for c in lesson["concepts"]]
+    opened = client.post(f"/v1/courses/{course_id}/lessons/{lesson['id']}/open", headers=headers)
+    assert opened.status_code == 202, opened.text
+    detached = client.delete(
+        f"/v1/tracks/{track_id}/goals/{goal_id}/concepts/{iam}", headers=headers
+    )
+    assert detached.status_code in (200, 204), detached.text
+    kept = [c["id"] for c in lesson["concepts"]]
+
+    resp = client.put(
+        f"/v1/courses/{course_id}/path/outline",
+        json=_outline([{"id": lesson["id"], "title": lesson["title"], "concept_ids": kept}]),
+        headers=headers,
+    )
+
+    assert resp.status_code == 200, resp.text
+
+
 def test_outline_refusals_write_nothing(client: TestClient, db: ScratchDatabase) -> None:
     headers = _headers(db, "ana")
     vpc = _concept(client, headers, "vpc")

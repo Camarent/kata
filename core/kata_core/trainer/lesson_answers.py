@@ -17,7 +17,7 @@ import psycopg
 
 from kata_core.config import Config
 from kata_core.knowledge.store import EvidenceDelta, apply_evidence_delta
-from kata_core.storage.concepts import COURSE_BASIS, COURSE_KIND
+from kata_core.storage.concepts import COURSE_BASIS, COURSE_KIND, concept_visible
 from kata_core.storage.concept_merges import effective_state
 from kata_core.storage.learning_record import (
     KNOWN_STATE,
@@ -115,6 +115,14 @@ def answer_check(
             )
         correct = choice == right_index
         now = datetime.now(UTC)
+        conn.execute(
+            "INSERT INTO course_lesson_answer (lesson_id, question_index, choice, correct) "
+            "VALUES (%s, %s, %s, %s)",
+            (lesson_id, question_index, choice, correct),
+        )
+        if not concept_visible(conn, user_id, concept_id):
+            # Deleted since planning: the answer counts, no evidence is written for the concept.
+            return CheckResult(correct=correct, right_index=right_index, state=NEW_STATE)
         delta = apply_evidence_delta(
             conn,
             user_id,
@@ -123,11 +131,6 @@ def answer_check(
             0 if correct else 1,
             at=now,
             **mastery_rules(cfg),
-        )
-        conn.execute(
-            "INSERT INTO course_lesson_answer (lesson_id, question_index, choice, correct) "
-            "VALUES (%s, %s, %s, %s)",
-            (lesson_id, question_index, choice, correct),
         )
         recorded = record_answer(
             conn,

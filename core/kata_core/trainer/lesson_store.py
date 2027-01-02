@@ -19,7 +19,7 @@ from kata_core.trainer.store import _COLUMNS, Course, _course, _owned
 
 # Lesson states that pin a lesson: its concepts and its presence are fixed once it started.
 # A planned or failed lesson is the only kind a new outline may remove.
-_STARTED = ("generating", "ready", "done")
+STARTED_STATUSES = ("generating", "ready", "done")
 
 
 class LessonStarted(Exception):
@@ -195,7 +195,7 @@ def replace_outline(
         if unknown:
             raise ValueError(f"lesson ids {unknown} are not lessons of course {course_id}")
         for lesson in current.values():
-            if lesson.status not in _STARTED:
+            if lesson.status not in STARTED_STATUSES:
                 continue
             entry = wanted.get(lesson.id)
             if entry is None or set(entry.concept_ids) != set(lesson.concept_ids):

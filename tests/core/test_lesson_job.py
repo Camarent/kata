@@ -14,8 +14,8 @@ import pytest
 from fastapi.testclient import TestClient
 from kata_core.config import Config
 from kata_core.jobs.queue import Job, get_job
-from kata_core.planning.goals_store import add_source
-from kata_core.storage.concepts import create_concept
+from kata_core.planning.goals_store import add_source, attach_concepts, detach_concept
+from kata_core.storage.concepts import create_concept, delete_concept
 from kata_core.storage.taxonomy import ensure_category, ensure_topic
 from kata_core.text_fit import json_bytes
 from kata_core.trainer import lesson_job, publish
@@ -99,6 +99,12 @@ def _path(
     course = create_course(conn, user_id, f"path of goal {goal_id}", [])
     outline = [OutlineLesson(title=title, concept_ids=ids) for title, ids in lessons]
     assert make_path(conn, user_id, course.id, goal_id, outline)
+    source = conn.execute(
+        "SELECT id FROM track_goal_source WHERE goal_id = %s ORDER BY id LIMIT 1", (goal_id,)
+    ).fetchone()
+    if source is not None:
+        concept_ids = [int(cid) for _, ids in lessons for cid in ids]
+        assert attach_concepts(conn, user_id, goal_id, int(source[0]), concept_ids)
     if accepted:
         assert accept_outline(conn, user_id, course.id)
     return course.id
@@ -207,6 +213,49 @@ def test_open_of_a_ready_or_done_lesson_queues_nothing(
 
     assert open_lesson(conn, user, course_id, lesson_id, cfg) is None
     assert _lesson_job_count(conn, user) == 0
+
+
+def test_open_skips_a_concept_deleted_after_planning(
+    conn: psycopg.Connection[Any], cfg: Config
+) -> None:
+    user = _user(conn, "ana")
+    goal = _goal(conn, user, "Fractions")
+    _source(conn, user, goal, "Notes", SOURCE_BODY)
+    kept = _concept(conn, "Fraction")
+    category = ensure_category(conn, "Maths")
+    own_topic = ensure_topic(conn, category, "Own", owner_user_id=user)
+    gone = create_concept(conn, own_topic, "Ratio", user)
+    course_id = _path(conn, user, goal, [("Parts", (str(kept), str(gone)))])
+    lesson_id = _lesson_ids(conn, course_id)[0]
+    delete_concept(conn, user, gone)
+
+    job_id = open_lesson(conn, user, course_id, lesson_id, cfg)
+
+    assert job_id is not None
+    payload = json.loads(_job(conn, user, job_id).payload)
+    assert [item["id"] for item in payload["concepts"]] == [str(kept)]
+    assert _lesson(conn, user, course_id, lesson_id).status == "generating"
+
+
+def test_open_skips_a_concept_detached_from_the_goal_after_planning(
+    conn: psycopg.Connection[Any], cfg: Config
+) -> None:
+    user = _user(conn, "ana")
+    goal = _goal(conn, user, "Fractions")
+    source_id = _source(conn, user, goal, "Notes", SOURCE_BODY)
+    kept = _concept(conn, "Fraction")
+    gone = _concept(conn, "Ratio")
+    assert attach_concepts(conn, user, goal, source_id, [kept, gone])
+    course_id = _path(conn, user, goal, [("Parts", (str(kept), str(gone)))])
+    lesson_id = _lesson_ids(conn, course_id)[0]
+    assert detach_concept(conn, user, goal, gone)
+
+    job_id = open_lesson(conn, user, course_id, lesson_id, cfg)
+
+    assert job_id is not None
+    payload = json.loads(_job(conn, user, job_id).payload)
+    assert [item["id"] for item in payload["concepts"]] == [str(kept)]
+    assert _lesson(conn, user, course_id, lesson_id).status == "generating"
 
 
 def test_open_refuses_a_path_whose_outline_is_not_accepted(

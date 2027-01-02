@@ -13529,7 +13529,7 @@
             "description": "Successful Response"
           },
           "404": {
-            "description": "the path, the lesson or the concept is not the caller's"
+            "description": "the path or the lesson is missing, foreign or a drill"
           },
           "409": {
             "description": "`lesson_not_ready`: the lesson has no content yet; `already_answered`: the question was answered with another choice"

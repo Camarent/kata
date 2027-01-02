@@ -40,6 +40,7 @@ from kata_core.trainer.lesson_store import (
     LessonEntry,
     LessonStarted,
     accept_outline,
+    STARTED_STATUSES,
     list_lessons,
     make_path,
     path_of_goal,
@@ -292,10 +293,17 @@ def replace_outline_route(
     with conn.transaction():
         course = _path_course(conn, ctx.user_id, course_id)
         goal_id = _goal_of(course)
-        allowed = {concept.concept_id for concept in goal_concepts(conn, ctx.user_id, goal_id)}
+        goal_ids = {concept.concept_id for concept in goal_concepts(conn, ctx.user_id, goal_id)}
+        # A started lesson keeps the concepts it holds, even one detached from the goal since.
+        held = {
+            lesson.id: set(lesson.concept_ids)
+            for lesson in list_lessons(conn, ctx.user_id, course.id) or []
+            if lesson.status in STARTED_STATUSES
+        }
         seen: set[int] = set()
         entries: list[LessonEntry] = []
         for lesson in body.lessons:
+            allowed = goal_ids | held.get(lesson.id, set()) if lesson.id is not None else goal_ids
             for cid in lesson.concept_ids:
                 if cid not in allowed:
                     raise HTTPException(
@@ -391,7 +399,7 @@ def open_lesson_route(
     "/courses/{course_id}/lessons/{lesson_id}/check",
     response_model=CheckAnswerOut,
     responses={
-        404: {"description": "the path, the lesson or the concept is not the caller's"},
+        404: {"description": "the path or the lesson is missing, foreign or a drill"},
         409: {
             "description": "`lesson_not_ready`: the lesson has no content yet; `already_answered`: "
             "the question was answered with another choice"
@@ -416,7 +424,7 @@ def check_lesson_route(
                 conn, ctx.user_id, course.id, lesson_id, body.question, body.choice, cfg
             )
         except LookupError as exc:
-            raise HTTPException(status_code=404, detail="lesson or concept not found") from exc
+            raise HTTPException(status_code=404, detail="lesson not found") from exc
         except LessonNotReady as exc:
             raise HTTPException(
                 status_code=409, detail={"code": "lesson_not_ready", "message": str(exc)}
