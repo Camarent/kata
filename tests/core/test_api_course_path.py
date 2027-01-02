@@ -455,6 +455,55 @@ def test_outline_refusals_write_nothing(client: TestClient, db: ScratchDatabase)
     assert _path(client, headers, course_id) == before
 
 
+def test_outline_lesson_without_concepts_is_422_empty_concepts(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    headers = _headers(db, "ana")
+    vpc = _concept(client, headers, "vpc")
+    track_id, goal_id = _goal_with_sources(client, headers, [vpc])
+    course_id = _plan(client, headers, track_id, goal_id).json()["course_id"]
+    before = _path(client, headers, course_id)
+
+    resp = client.put(
+        f"/v1/courses/{course_id}/path/outline",
+        json=_outline([{"id": None, "title": "Empty", "concept_ids": []}]),
+        headers=headers,
+    )
+
+    assert resp.status_code == 422
+    assert resp.json()["detail"]["code"] == "empty_concepts"
+    assert resp.json()["detail"]["message"]
+    assert _path(client, headers, course_id) == before
+
+
+def test_outline_lesson_id_sent_twice_is_422_lesson_id_repeated(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    headers = _headers(db, "ana")
+    vpc = _concept(client, headers, "vpc")
+    iam = _concept(client, headers, "iam")
+    track_id, goal_id = _goal_with_sources(client, headers, [vpc, iam])
+    course_id = _plan(client, headers, track_id, goal_id).json()["course_id"]
+    before = _path(client, headers, course_id)
+    lesson_id = before["lessons"][0]["id"]
+
+    resp = client.put(
+        f"/v1/courses/{course_id}/path/outline",
+        json=_outline(
+            [
+                {"id": lesson_id, "title": "One", "concept_ids": [vpc]},
+                {"id": lesson_id, "title": "Two", "concept_ids": [iam]},
+            ]
+        ),
+        headers=headers,
+    )
+
+    assert resp.status_code == 422
+    assert resp.json()["detail"]["code"] == "lesson_id_repeated"
+    assert resp.json()["detail"]["message"]
+    assert _path(client, headers, course_id) == before
+
+
 def test_outline_removing_a_started_lesson_is_409_lesson_started(
     client: TestClient, db: ScratchDatabase
 ) -> None:

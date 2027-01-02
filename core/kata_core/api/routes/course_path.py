@@ -284,7 +284,9 @@ def get_path_route(course_id: Ident, ctx: Caller, conn: Conn, cfg: Cfg) -> PathO
         },
         422: {
             "description": "an empty list or title, a title over 120 characters, a concept that "
-            "is not one of the goal or stands twice, or a lesson id not of the path"
+            "is not one of the goal or stands twice, a lesson with no concept "
+            "(`empty_concepts`), a lesson id sent twice (`lesson_id_repeated`), or a lesson id "
+            "not of the path"
         },
     },
 )
@@ -307,8 +309,27 @@ def replace_outline_route(
             if lesson.status in STARTED_STATUSES
         }
         seen: set[int] = set()
+        seen_lesson_ids: set[int] = set()
         entries: list[LessonEntry] = []
         for lesson in body.lessons:
+            if not lesson.concept_ids:
+                raise HTTPException(
+                    status_code=422,
+                    detail={
+                        "code": "empty_concepts",
+                        "message": f"lesson {lesson.title!r} has no concept",
+                    },
+                )
+            if lesson.id is not None:
+                if lesson.id in seen_lesson_ids:
+                    raise HTTPException(
+                        status_code=422,
+                        detail={
+                            "code": "lesson_id_repeated",
+                            "message": f"lesson {lesson.id} is sent more than once",
+                        },
+                    )
+                seen_lesson_ids.add(lesson.id)
             allowed = goal_ids | held.get(lesson.id, set()) if lesson.id is not None else goal_ids
             for cid in lesson.concept_ids:
                 if cid not in allowed:
