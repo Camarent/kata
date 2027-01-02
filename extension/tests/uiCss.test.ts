@@ -63,6 +63,15 @@ function lastCompound(selector: string): string {
   return selector.split(/[\s>+~]+/).pop() ?? "";
 }
 
+/** A size as px: a literal kept as written, a `var(--token)` resolved from the token sheet, undefined kept. */
+function sizePx(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  const token = /^var\((--[\w-]+)\)$/.exec(value);
+  if (!token) return value;
+  const declared = new RegExp(`${token[1]}:\\s*([^;]+);`).exec(TOKENS_CSS);
+  return declared?.[1]?.trim() ?? value;
+}
+
 /** Properties that give a rule a size; a sized control rule must carry a 36px minimum itself. */
 const SIZE_PROPS = ["width", "height", "min-width", "min-height"];
 
@@ -439,8 +448,8 @@ describe("panel and card stylesheets", () => {
           r.selectors.some((s) => s === target || s.endsWith(` ${target}`)),
       );
       expect(rule, target).toBeDefined();
-      expect(rule?.decls.get("min-height"), target).toBe("36px");
-      expect(rule?.decls.get("min-width"), target).toBe("36px");
+      expect(sizePx(rule?.decls.get("min-height")), target).toBe("36px");
+      expect(sizePx(rule?.decls.get("min-width")), target).toBe("36px");
     }
     for (const rule of RULES) {
       if (!rule.selectors.some((s) => INTERACTIVE.test(lastCompound(s))))
@@ -448,7 +457,7 @@ describe("panel and card stylesheets", () => {
       // A rule that sets no size (colour, hover or state rules) inherits the base size.
       if (!SIZE_PROPS.some((prop) => rule.decls.has(prop))) continue;
       for (const prop of ["min-height", "min-width"]) {
-        const value = rule.decls.get(prop);
+        const value = sizePx(rule.decls.get(prop));
         expect(
           value,
           `${prop} missing in ${rule.selectors.join(", ")}`,
