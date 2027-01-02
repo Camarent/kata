@@ -59,8 +59,11 @@ type LessonsViewProps = PathLessonsProps & { readonly handlers: PathLessonsHandl
 /** Lessons screen: a row per lesson with its number, title, concept states and state in words, then its action. */
 function PathLessons(props: LessonsViewProps): JSX.Element {
   const { handlers } = props;
-  // The path the screen shows: the one it mounted with, replaced by what each open or answer call returns.
-  const [path, setPath] = useState<PathOut>(props.path);
+  // The path the screen shows: what the last open or answer call returned, until the panel passes another path
+  // (the poll redraws this kept component with a new one).
+  const [own, setOwn] = useState({ from: props.path, path: props.path });
+  const path = own.from === props.path ? own.path : props.path;
+  const setPath = (next: PathOut): void => setOwn({ from: props.path, path: next });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
@@ -217,7 +220,8 @@ function failureLine(lesson: PathLesson): JSX.Element | null {
  * Remove course (behind a confirm) and, for a published path, Start exam (onOpenCourse, the exam runs on the
  * course page) sit under the rows. A refused or failed call shows its message in an alert. While a call runs
  * the buttons are off; serverDown turns Open lesson, Try again and Answer off and says why.
- * The path is taken once at mount; each open or answer call replaces it with what the core returns.
+ * Each open or answer call replaces the shown path with what the core returns; a redraw with another path
+ * replaces it too.
  */
 export function renderPathLessons(props: PathLessonsProps, handlers: PathLessonsHandlers): HTMLElement {
   return mountPreactRoot(PathLessons, { ...props, handlers });

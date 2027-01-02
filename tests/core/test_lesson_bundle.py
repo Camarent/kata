@@ -22,8 +22,8 @@ def _lesson_12() -> tuple[int, str, dict[str, Any]]:
             {
                 "type": "choice",
                 "prompt": "Which call sorts a list?",
-                "options": ["sorted", "len"],
-                "answer": 0,
+                "choices": ["sorted", "len"],
+                "answer_index": 0,
             },
             {
                 "type": "gap",

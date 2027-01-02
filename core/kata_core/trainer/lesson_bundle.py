@@ -15,12 +15,13 @@ PASS_MARK = 0.7
 COURSE_FILE = "course.json"
 STIMULI_FILE = "stimuli.jsonl"
 CONTENT_DIR = "content"
-# The practice types that count in the exam, and the keys each type takes from its item.
+# The practice types that count in the exam, and for each type the dojo keys of its item, each with the
+# key of the checked lesson content it comes from.
 EXAM_TYPES = ("choice", "gap")
-ANSWER_KEYS: dict[str, tuple[str, ...]] = {
-    "choice": ("options", "answer"),
-    "gap": ("answers",),
-    "card": ("back",),
+ANSWER_KEYS: dict[str, dict[str, str]] = {
+    "choice": {"options": "choices", "answer": "answer_index"},
+    "gap": {"answers": "answers"},
+    "card": {"back": "back"},
 }
 
 # A lesson as (lesson id, title, checked content). The content holds explanation, quotes,
@@ -87,8 +88,8 @@ def _practice_item(
         "prompt": raw["prompt"],
         "stimulus": unit_id,
     }
-    for key in ANSWER_KEYS[kind]:
-        item[key] = raw[key]
+    for key, source in ANSWER_KEYS[kind].items():
+        item[key] = raw[source]
     return item
 
 

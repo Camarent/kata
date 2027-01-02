@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { drawInScope, syncChildren } from "../src/ui/jsx/keptHosts";
 import { renderPathLessons, type PathLessonsHandlers } from "../src/ui/panel/pathLessons";
 import type { CheckAnswerOut, PathOut } from "../src/coreClientPath";
 import { CoreHttpError } from "../src/coreClientErrors";
@@ -125,6 +126,16 @@ describe("renderPathLessons rows", () => {
     expect(root.querySelector("[data-status=generating]")?.textContent).toBe(PATH_COPY.lessons.states.generating);
     expect(root.querySelector("[data-status=failed]")?.textContent).toBe(PATH_COPY.lessons.states.failed);
     expect(root.querySelector("[data-status=ready]")?.textContent).toBe(PATH_COPY.lessons.states.ready);
+  });
+
+  it("shows the new path when the panel redraws the kept screen, as the poll does", () => {
+    const draw = (status: Lesson["status"]): void =>
+      drawInScope(root, "goals", () => {
+        syncChildren(root, [renderPathLessons({ path: makePath({ lessons: [lesson(1, "A", { status })] }), serverDown: false }, handlersStub())]);
+      });
+    draw("generating");
+    draw("ready");
+    expect(root.querySelector("[data-status]")?.getAttribute("data-status")).toBe("ready");
   });
 
   it("draws a title with angle brackets as text, not markup", () => {

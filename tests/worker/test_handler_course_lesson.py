@@ -119,6 +119,22 @@ def test_parse_lesson_reads_every_field_with_line_breaks_kept() -> None:
     assert lesson_handler.parse_lesson(GOOD_REPLY) == GOOD_LESSON
 
 
+def test_parsed_lesson_passes_the_core_check_with_every_check_line() -> None:
+    lesson = lesson_handler.parse_lesson(
+        f"{GOOD_REPLY}CHECK: 8 | Which is lost? | Nothing. | All.\n"
+    )
+
+    kept = check_lesson(lesson, ["7", "8"], {"4": ("RFC 793", "TCP guarantees ordered delivery.")})
+
+    assert [quote["source_id"] for quote in kept["quotes"]] == ["4"]
+    assert [item["prompt"] for item in kept["practice"]] == [
+        "What does TCP guarantee?",
+        "TCP gives ___ delivery.",
+        "What is TCP?",
+    ]
+    assert [item["concept_id"] for item in kept["check"]] == ["7", "8"]
+
+
 def test_parse_lesson_reads_fenced_reply() -> None:
     fenced = f"```\n{GOOD_REPLY}```"
 
