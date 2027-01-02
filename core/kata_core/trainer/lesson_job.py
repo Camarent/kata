@@ -80,6 +80,9 @@ def open_lesson(
     if lesson is None:
         raise LookupError(f"lesson {lesson_id} of course {course_id} not found")
     if lesson.status not in OPEN_STATES:
+        # A written lesson whose publish failed is the retry: opening it queues the publish again.
+        if course.publish_state == "failed" and lesson.content is not None and publish.enabled(cfg):
+            publish.queue(conn, user_id, course.id)
         return None
     payload = _payload(conn, user_id, course, lesson, cfg)
     job_id = enqueue(conn, user_id, payload, kind=LESSON_KIND)
@@ -114,14 +117,30 @@ def lesson_output_hook(
     course = get_course(conn, job.user_id, int(course_id))
     if course is None:
         raise LookupError(f"course {course_id} of user {job.user_id} not found")
+    write_course_files(conn, job.user_id, course, process_config())
+
+
+def write_course_files(
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    course: Course,
+    cfg: Config,
+) -> None:
+    """Rewrite the source files of `course` from its lessons with content, and queue its publish when learn is on.
+
+    The files follow the outline order and titles. Nothing is written when no lesson has content.
+    Runs in the caller's transaction, so the files and the `queued` publish mark commit together.
+    """
     lessons = [
         (lesson.id, lesson.title, lesson.content)
-        for lesson in list_lessons(conn, job.user_id, course.id) or []
+        for lesson in list_lessons(conn, user_id, course.id) or []
         if lesson.content is not None
     ]
-    replace_files(conn, job.user_id, course.id, lesson_files(course.title, lessons))
-    if publish.enabled(process_config()):
-        enqueue(conn, job.user_id, json.dumps({"course_id": course.id}), kind=publish.KIND)
+    if not lessons:
+        return
+    replace_files(conn, user_id, course.id, lesson_files(course.title, lessons))
+    if publish.enabled(cfg):
+        publish.queue(conn, user_id, course.id)
 
 
 def _payload(

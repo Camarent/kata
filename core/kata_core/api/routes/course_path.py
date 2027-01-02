@@ -33,7 +33,13 @@ from kata_core.trainer.lesson_answers import (
     QuestionOutOfRange,
     answer_check,
 )
-from kata_core.trainer.lesson_job import NoSources, OutlineNotAccepted, PayloadTooLarge, open_lesson
+from kata_core.trainer.lesson_job import (
+    NoSources,
+    OutlineNotAccepted,
+    PayloadTooLarge,
+    open_lesson,
+    write_course_files,
+)
 from kata_core.trainer.lesson_store import (
     Lesson,
     LessonAnswer,
@@ -339,6 +345,7 @@ def replace_outline_route(
             raise HTTPException(
                 status_code=422, detail={"code": "lesson_not_in_path", "message": str(exc)}
             ) from exc
+        write_course_files(conn, ctx.user_id, course, cfg)
         return _path_out(conn, ctx.user_id, course, cfg)
 
 

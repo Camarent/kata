@@ -3,13 +3,18 @@ courses answer 404; regenerate refuses a path; user scope, against a real migrat
 
 from __future__ import annotations
 
+import json
+from collections.abc import Iterator
 from typing import Any
 
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
+from kata_core.api.app import create_app
+from kata_core.api.deps import get_conn, get_validator
 from kata_core.config import Config
 from psycopg.types.json import Jsonb
-from support.oidc import bearer_for
+from support.oidc import FakeOidcValidator, bearer_for
 from support.scratch_db import ScratchDatabase
 
 
@@ -316,6 +321,81 @@ def test_outline_rename_reorder_remove_and_add_are_kept(
 
     assert removed.status_code == 200, removed.text
     assert [lesson["id"] for lesson in removed.json()["lessons"]] == [added_id]
+
+
+def _written_path(
+    client: TestClient, db: ScratchDatabase
+) -> tuple[dict[str, str], int, dict[str, Any]]:
+    """A path whose first lesson has content, so the course has source files: (headers, course id, lesson)."""
+    headers = _headers(db, "ana")
+    vpc = _concept(client, headers, "vpc")
+    track_id, goal_id = _goal_with_sources(client, headers, [vpc])
+    course_id = _plan(client, headers, track_id, goal_id).json()["course_id"]
+    first = _path(client, headers, course_id)["lessons"][0]
+    _set_content(db, first["id"], vpc)
+    return headers, course_id, first
+
+
+def _course_json(db: ScratchDatabase, course_id: int) -> dict[str, Any]:
+    with db.connect() as conn:
+        row = conn.execute(
+            "SELECT content FROM course_file WHERE course_id = %s AND path = 'course.json'",
+            (course_id,),
+        ).fetchone()
+    assert row is not None
+    return json.loads(row[0])
+
+
+def test_rename_of_a_written_lesson_rewrites_the_course_files(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    headers, course_id, first = _written_path(client, db)
+    concept_ids = [concept["id"] for concept in first["concepts"]]
+
+    renamed = client.put(
+        f"/v1/courses/{course_id}/path/outline",
+        json=_outline([{"id": first["id"], "title": "Networks", "concept_ids": concept_ids}]),
+        headers=headers,
+    )
+
+    assert renamed.status_code == 200, renamed.text
+    assert [unit["title"] for unit in _course_json(db, course_id)["units"]] == ["1. Networks"]
+
+
+def test_rename_of_a_written_lesson_queues_the_publish_when_learn_is_on(
+    db: ScratchDatabase, cfg: Config
+) -> None:
+    sections = {name: dict(items) for name, items in cfg.sections.items()}
+    sections["learn_api"]["base_url"] = "https://learn.test"
+    app = create_app(Config(sections=sections))
+
+    def _test_conn() -> Iterator[psycopg.Connection[Any]]:
+        with db.connect() as conn:
+            yield conn
+
+    app.dependency_overrides[get_conn] = _test_conn
+    app.dependency_overrides[get_validator] = FakeOidcValidator
+    with TestClient(app) as client:
+        headers, course_id, first = _written_path(client, db)
+        concept_ids = [concept["id"] for concept in first["concepts"]]
+        renamed = client.put(
+            f"/v1/courses/{course_id}/path/outline",
+            json=_outline([{"id": first["id"], "title": "Networks", "concept_ids": concept_ids}]),
+            headers=headers,
+        )
+
+    assert renamed.status_code == 200, renamed.text
+    with db.connect() as conn:
+        state = conn.execute(
+            "SELECT publish_state FROM course WHERE id = %s", (course_id,)
+        ).fetchone()
+        jobs = conn.execute(
+            "SELECT count(*) FROM jobs WHERE kind = 'course.publish' "
+            "AND payload::jsonb ->> 'course_id' = %s",
+            (str(course_id),),
+        ).fetchone()
+    assert state is not None and state[0] == "queued"
+    assert jobs is not None and int(jobs[0]) == 1
 
 
 def test_outline_save_keeps_a_started_lesson_after_a_concept_is_detached(

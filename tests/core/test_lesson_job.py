@@ -445,6 +445,71 @@ def test_hook_queues_course_publish_only_when_learn_is_on(
     assert int(row[0]) == (1 if learn_on else 0)
 
 
+def test_hook_marks_the_course_queued_with_its_publish_job(
+    conn: psycopg.Connection[Any],
+    cfg: Config,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user = _user(conn, "ana")
+    goal = _goal(conn, user, "Fractions")
+    source = _source(conn, user, goal, "Notes", SOURCE_BODY)
+    concept = _concept(conn, "Fraction")
+    course_id = _path(conn, user, goal, [("Parts", (str(concept),))])
+    lesson_id = _lesson_ids(conn, course_id)[0]
+    job_id = open_lesson(conn, user, course_id, lesson_id, cfg)
+    assert job_id is not None
+    conn.execute(
+        "UPDATE course SET publish_state = 'failed', error = 'old error' WHERE id = %s",
+        (course_id,),
+    )
+    learn_cfg = _with_section(cfg, "learn_api", base_url="https://learn.test")
+    monkeypatch.setattr(lesson_job, "process_config", lambda: learn_cfg)
+
+    lesson_output_hook(conn, _job(conn, user, job_id), _reply(source, concept))
+
+    course = get_course(conn, user, course_id)
+    assert course is not None
+    assert (course.publish_state, course.error) == ("queued", None)
+
+
+def test_open_of_a_written_lesson_queues_the_publish_again_when_it_failed(
+    conn: psycopg.Connection[Any],
+    cfg: Config,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user = _user(conn, "ana")
+    goal = _goal(conn, user, "Fractions")
+    source = _source(conn, user, goal, "Notes", SOURCE_BODY)
+    concept = _concept(conn, "Fraction")
+    course_id = _path(conn, user, goal, [("Parts", (str(concept),))])
+    lesson_id = _lesson_ids(conn, course_id)[0]
+    job_id = open_lesson(conn, user, course_id, lesson_id, cfg)
+    assert job_id is not None
+    learn_off = _with_section(cfg, "learn_api", base_url="")
+    monkeypatch.setattr(lesson_job, "process_config", lambda: learn_off)
+    lesson_output_hook(conn, _job(conn, user, job_id), _reply(source, concept))
+    conn.execute(
+        "UPDATE course SET publish_state = 'failed', error = 'upstream down' WHERE id = %s",
+        (course_id,),
+    )
+    learn_cfg = _with_section(cfg, "learn_api", base_url="https://learn.test")
+
+    assert open_lesson(conn, user, course_id, lesson_id, learn_cfg) is None
+
+    assert _publish_job_count(conn, user) == 1
+    course = get_course(conn, user, course_id)
+    assert course is not None
+    assert course.publish_state == "queued"
+
+
+def _publish_job_count(conn: psycopg.Connection[Any], user_id: int) -> int:
+    row = conn.execute(
+        "SELECT count(*) FROM jobs WHERE user_id = %s AND kind = %s", (user_id, publish.KIND)
+    ).fetchone()
+    assert row is not None
+    return int(row[0])
+
+
 # --- C6: a reply that fails the check fails the job; the lesson opens again -----------------
 
 

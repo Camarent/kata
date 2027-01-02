@@ -215,5 +215,19 @@ def _mark(
     )
 
 
+def queue(conn: psycopg.Connection[Any], user_id: int, course_id: int) -> None:
+    """Mark a course of `user_id` `queued` and queue its `course.publish` job, in the caller's transaction.
+
+    The mark comes with the job, so the path shows the publish as pending until the runner
+    has sent the source. Also used to retry a course whose last publish failed.
+    """
+    conn.execute(
+        "UPDATE course SET publish_state = 'queued', error = NULL, updated_at = now() "
+        "WHERE id = %s AND user_id = %s",
+        (course_id, user_id),
+    )
+    enqueue(conn, user_id, json.dumps({"course_id": course_id}), kind=KIND)
+
+
 def _error_text(text: str) -> str:
     return text[:MAX_ERROR_CHARS]
