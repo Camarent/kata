@@ -7,6 +7,8 @@ import { COURSE_STATE_TEXT, COURSE_VERSION_LABEL, COURSE_WAIT_COPY, COURSES_TAB_
 import type { CourseLink } from "../../messages";
 import type { NamedList } from "../../coreClientTypes";
 import { userMessage } from "../userMessage";
+import { askConfirm } from "../confirm";
+import { PATH_COPY } from "./pathCopy";
 import { sortRows } from "./sortRows";
 
 const COURSES = COURSES_TAB_TEXT.courses;
@@ -37,6 +39,28 @@ async function openCourse(
     setError(userMessage(err));
   } finally {
     button.disabled = false;
+  }
+}
+
+/**
+ * Remove course of a path, behind a confirm in host: deletes the course through onDelete and resolves true when it
+ * was deleted. Resolves false on cancel or when there is no host; a failed delete goes to onFailed as its message.
+ */
+export async function removePathCourse(
+  host: HTMLElement | null,
+  courseId: number,
+  onDelete: (courseId: number) => Promise<void>,
+  onFailed: (text: string) => void,
+): Promise<boolean> {
+  if (host === null) return false;
+  const ok = await askConfirm(host, { message: PATH_COPY.lessons.removeQuestion, confirmLabel: PATH_COPY.lessons.removeConfirm });
+  if (!ok) return false;
+  try {
+    await onDelete(courseId);
+    return true;
+  } catch (err) {
+    onFailed(userMessage(err));
+    return false;
   }
 }
 
@@ -157,6 +181,23 @@ function CoursesBody(props: CoursesTabViewProps & { readonly withNewList: boolea
                     {OPEN_COURSE}
                   </button>
                 )}
+                {/* A path row stays removable when its goal is gone: its path screen cannot open, so Remove is the way out. */}
+                {course.kind === "path" ? (
+                  <button
+                    type="button"
+                    class="btn delete"
+                    onClick={(event) =>
+                      void removePathCourse(
+                        event.currentTarget.parentElement,
+                        course.id,
+                        handlers.onDeleteCourse,
+                        setError,
+                      )
+                    }
+                  >
+                    {PATH_COPY.lessons.removeCourse}
+                  </button>
+                ) : null}
               </wa-card>
             </li>
           ))}

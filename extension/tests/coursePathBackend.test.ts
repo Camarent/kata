@@ -204,6 +204,27 @@ describe("course list carries the course kind", () => {
   });
 });
 
+describe("path course removal", () => {
+  it("panel:deleteCourse removes a path course whose goal is gone: DELETE on its course route, answered ok", async () => {
+    // A path whose track was deleted keeps its course; the course delete route does not need the goal.
+    const fetchImpl = fakeCoreFetch({ "DELETE /v1/courses/{course_id}": () => undefined });
+    const client = new CoreClient({
+      baseUrl: BASE,
+      auth: { accessToken: async () => "t", refresh: async () => null },
+      timeoutMs: 1000,
+      fetchImpl,
+    });
+    const backend = createPublishBackend({
+      api: {} as ChromeLike,
+      requireSession: async () => SESSION,
+      clientFor: () => client,
+    });
+    const reply = await handlePanelMessage(backend as Backend, { type: "panel:deleteCourse", courseId: PATH.course_id });
+    expect(reply.ok).toBe(true);
+    expect(fetchImpl.calls.map((call) => `${call.method} ${call.url.pathname}`)).toEqual([`DELETE /v1/courses/${PATH.course_id}`]);
+  });
+});
+
 describe("path messages are panel messages", () => {
   it("isPanelMessage accepts each path message, so the panel router sends it to its handler", () => {
     const messages: PanelMessage[] = [

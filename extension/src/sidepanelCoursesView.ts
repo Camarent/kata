@@ -4,7 +4,8 @@ import { COURSE_WAIT_COPY } from "./ui/strings";
 import type { ListDetailState } from "./ui/panel/listDetail";
 import type { SortKey, SortOrder } from "./ui/sortControl";
 import { routeScreen } from "./ui/panel/router";
-import { renderGoalsCoursesTab, renderLibraryListsTab } from "./ui/panel/coursesTab";
+import { removePathCourse, renderGoalsCoursesTab, renderLibraryListsTab } from "./ui/panel/coursesTab";
+import { PATH_COPY } from "./ui/panel/pathCopy";
 
 /** Undo window of the delete-list screen, in milliseconds, before the list is deleted. */
 const LIST_DELETE_UNDO_WINDOW_MS = 3000;
@@ -74,7 +75,18 @@ function pathSubScreen(entry: CoursePathState, state: PanelState, handlers: Pane
     if (entry.loadFailed === true) {
       line.className = "error";
       line.textContent = PATH_TEXT.loadFailed;
-      wrapper.append(line, textButton(PATH_TEXT.tryAgain, "btn", () => void handlers.onRetryPath()));
+      // Remove course stays here: a path whose goal is gone cannot load, so this screen is its only way out.
+      const removeFromFailedScreen = async (): Promise<void> => {
+        const deleted = await removePathCourse(wrapper, entry.courseId, handlers.onDeleteCourse, (text) => {
+          line.textContent = text;
+        });
+        if (deleted) handlers.onClosePath();
+      };
+      wrapper.append(
+        line,
+        textButton(PATH_TEXT.tryAgain, "btn", () => void handlers.onRetryPath()),
+        textButton(PATH_COPY.lessons.removeCourse, "btn delete", () => void removeFromFailedScreen()),
+      );
     } else {
       line.className = "notice";
       line.textContent = PATH_TEXT.loading;
@@ -102,8 +114,8 @@ function pathSubScreen(entry: CoursePathState, state: PanelState, handlers: Pane
       { path, serverDown },
       {
         onOpenLesson: (lessonId) => handlers.onOpenLesson(lessonId),
-        // Read on the lesson opens the course site, as Read on the course site does.
-        onReadLesson: () => void handlers.onOpenCourse(entry.courseId),
+        // Read on the lesson opens the course site, as Read on the course site does; a failed open rejects to the screen.
+        onReadLesson: () => handlers.onOpenCourse(entry.courseId),
         onAnswer: (lessonId, question, choice) => handlers.onAnswerCheck(lessonId, question, choice),
         onOpenCourse: (courseId) => handlers.onOpenCourse(courseId),
         onEditOutline: () => handlers.onEditOutline(),

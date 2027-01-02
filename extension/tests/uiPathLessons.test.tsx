@@ -45,7 +45,7 @@ const checkResult: CheckAnswerOut = { correct: true, path: makePath(), right_ind
 function handlersStub() {
   return {
     onOpenLesson: vi.fn(async (_lessonId: number): Promise<PathOut> => makePath()),
-    onReadLesson: vi.fn((_lessonId: number) => {}),
+    onReadLesson: vi.fn(async (_lessonId: number) => {}),
     onAnswer: vi.fn(async (_lessonId: number, _question: number, _choice: number): Promise<CheckAnswerOut> => checkResult),
     onOpenCourse: vi.fn(async (_courseId: number) => {}),
     onEditOutline: vi.fn(() => {}),

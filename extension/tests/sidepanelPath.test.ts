@@ -13,6 +13,7 @@ import { clearPanelSession } from "../src/sidepanelHandlers";
 import { pathHandlers } from "../src/sidepanelPath";
 import type { PanelState } from "../src/sidepanelState";
 import type { PanelHandlers } from "../src/types";
+import { COURSE_ACTION_TEXT } from "../src/ui/courseStrings";
 import { PATH_COPY } from "../src/ui/panel/pathCopy";
 import { COURSES_TAB_TEXT, COURSE_WAIT_COPY } from "../src/ui/strings";
 import { fakeCoreFetch } from "./helpers/coreMocks";
@@ -115,6 +116,13 @@ function buttonNamed(root: ParentNode, text: string): HTMLButtonElement {
   const found = Array.from(root.querySelectorAll("button")).find((button) => button.textContent === text);
   if (found === undefined) throw new Error(`no button "${text}"`);
   return found;
+}
+
+/** The texts of the alert lines of `root` that have a text. */
+function alertTexts(root: ParentNode): string[] {
+  return Array.from(root.querySelectorAll('[role="alert"]'))
+    .map((line) => line.textContent)
+    .filter((text) => text !== "");
 }
 
 /** Lets the pending promise chain of a click run to its end (real timers only). */
@@ -256,6 +264,49 @@ describe("path screens in the Goals tab", () => {
     await settle();
     expect(handlers.onDeleteCourse).toHaveBeenCalledWith(COURSE_ID);
     expect(state.coursePath).toBeNull();
+  });
+
+  it("Remove course on a path screen that failed to load deletes the course and closes the path", async () => {
+    const state = panelState({ coursePath: { courseId: COURSE_ID, loadFailed: true } });
+    const { handlers } = build(state, () => ok());
+    buttonNamed(renderGoalsCourses(state, handlers).element, PATH_COPY.lessons.removeCourse).click();
+    await settle();
+    expect(handlers.onDeleteCourse).toHaveBeenCalledWith(COURSE_ID);
+    expect(state.coursePath).toBeNull();
+  });
+
+  it("Remove course on a path row deletes the course, so a path with no goal leaves the list", async () => {
+    const state = panelState({ courses: [pathRow()] });
+    const { handlers } = build(state, () => ok());
+    buttonNamed(renderGoalsCourses(state, handlers).element, PATH_COPY.lessons.removeCourse).click();
+    await settle();
+    expect(handlers.onDeleteCourse).toHaveBeenCalledWith(COURSE_ID);
+  });
+
+  it("Read on the course site shows a refused open in the alert line", async () => {
+    const state = panelState({ coursePath: { courseId: COURSE_ID, path: pathOut({ lessons: [lesson("ready")] }) } });
+    const { handlers } = build(state, () => ok());
+    handlers.onOpenCourse = vi.fn(async () => {
+      throw new Error(COURSES_TAB_TEXT.notPublished);
+    });
+    const root = renderGoalsCourses(state, handlers).element;
+    buttonNamed(root, PATH_COPY.lessons.readLesson).click();
+    await settle();
+    expect(alertTexts(root)).toEqual([COURSE_ACTION_TEXT.notReady]);
+  });
+
+  it("Read on the course site with the core down says so in the alert line and opens nothing", async () => {
+    const downLink = { serverUp: false } as unknown as PanelState["link"];
+    const state = panelState({
+      link: downLink,
+      coursePath: { courseId: COURSE_ID, path: pathOut({ lessons: [lesson("ready")] }) },
+    });
+    const { handlers } = build(state, () => ok());
+    const root = renderGoalsCourses(state, handlers).element;
+    buttonNamed(root, PATH_COPY.lessons.readLesson).click();
+    await settle();
+    expect(alertTexts(root)).toEqual([PATH_COPY.serverDown]);
+    expect(handlers.onOpenCourse).not.toHaveBeenCalled();
   });
 
   it("Start exam calls onOpenCourse with the course id", async () => {

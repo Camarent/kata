@@ -21,7 +21,8 @@ export interface PathLessonsProps {
 /** What the lessons screen calls. Each call rejects on a refusal or a failure; the screen shows why. */
 export interface PathLessonsHandlers {
   onOpenLesson: (lessonId: number) => Promise<PathOut>;
-  onReadLesson: (lessonId: number) => void;
+  /** Opens the course site for the lesson; rejects when the open is refused or fails, and the screen shows why. */
+  onReadLesson: (lessonId: number) => Promise<void>;
   onAnswer: (lessonId: number, question: number, choice: number) => Promise<CheckAnswerOut>;
   onOpenCourse: (courseId: number) => Promise<void>;
   onEditOutline: () => void;
@@ -96,14 +97,25 @@ function PathLessons(props: LessonsViewProps): JSX.Element {
       setPath(result.path);
     });
 
-  const openCourse = async (): Promise<void> => {
+  // Start exam and Read on the course site: a refused or failed open shows its line in the alert; with the core down, Read says so.
+  const courseAction = async (call: () => Promise<void>): Promise<void> => {
     setActionError("");
     try {
-      await handlers.onOpenCourse(path.course_id);
+      await call();
     } catch (err) {
       const notReady = err instanceof Error && err.message === COURSES_TAB_TEXT.notPublished;
       setActionError(notReady ? COURSE_ACTION_TEXT.notReady : userMessage(err));
     }
+  };
+
+  const openCourse = (): Promise<void> => courseAction(() => handlers.onOpenCourse(path.course_id));
+
+  const readLesson = (lessonId: number): Promise<void> => {
+    if (props.serverDown) {
+      setActionError(PATH_COPY.serverDown);
+      return Promise.resolve();
+    }
+    return courseAction(() => handlers.onReadLesson(lessonId));
   };
 
   const remove = async (): Promise<void> => {
@@ -161,7 +173,7 @@ function PathLessons(props: LessonsViewProps): JSX.Element {
                   type="button"
                   class="btn"
                   disabled={path.open_url === null}
-                  onClick={() => handlers.onReadLesson(lesson.id)}
+                  onClick={() => void readLesson(lesson.id)}
                 >
                   {PATH_COPY.lessons.readLesson}
                 </button>
@@ -200,7 +212,11 @@ function PathLessons(props: LessonsViewProps): JSX.Element {
           {PATH_COPY.lessons.removeCourse}
         </button>
       </div>
-      {actionError !== "" && <p class="path-error">{actionError}</p>}
+      {actionError !== "" && (
+        <p class="path-error" role="alert">
+          {actionError}
+        </p>
+      )}
       {props.serverDown && <p class="path-outline-notice">{PATH_COPY.serverDown}</p>}
     </section>
   );
