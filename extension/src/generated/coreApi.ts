@@ -26,7 +26,7 @@ export interface Schemas {
   CarriedConceptOut: { id: number; label: string; mastery: number; state: string; };
   CheckAnswerOut: { correct: boolean; path: Schemas["PathOut"]; right_index: number; state: string; };
   CheckIn: { choice: number; question: number; };
-  CheckOut: { answered: boolean; choice: number | null; choices: string[]; correct: boolean | null; index: number; question: string; right_index: number | null; };
+  CheckOut: { answered: boolean; choice: number | null; choices: string[]; concept_id: number; correct: boolean | null; index: number; question: string; right_index: number | null; };
   ChoiceIn: { concept_id: number; topic_id: number; word: string; };
   ClaimResponse: { id: number; kind: string; lease_expires_at?: string | null; payload: string; user_id: number; };
   ClassificationOut: { area: string; area_id: number; candidates: Schemas["CandidateOut"][]; topic: string; topic_id: number; };

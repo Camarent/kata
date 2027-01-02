@@ -11,6 +11,7 @@ function question(over: Partial<CheckQuestion> = {}): CheckQuestion {
     answered: false,
     choice: null,
     choices: ["Alpha", "Beta", "Gamma"],
+    concept_id: 7,
     correct: null,
     index: 0,
     question: "Which letter comes first?",
@@ -43,7 +44,7 @@ function mount(over: Partial<LessonCheckProps> = {}): { onAnswer: ReturnType<typ
   const props: LessonCheckProps = {
     lessonId: 4,
     checks: [question()],
-    knowsConcept: false,
+    knownConceptIds: [],
     off: false,
     onAnswer,
     ...over,
@@ -101,12 +102,12 @@ describe("LessonCheck", () => {
   });
 
   it("says kata asks first on a wrong answer when the lesson has a known concept", () => {
-    mount({ knowsConcept: true, checks: [question({ answered: true, choice: 0, correct: false, right_index: 1 })] });
+    mount({ knownConceptIds: [7], checks: [question({ answered: true, choice: 0, correct: false, right_index: 1 })] });
     expect(root.textContent).toContain(PATH_COPY.lessons.check.askKnown);
   });
 
   it("does not say kata asks on a wrong answer when no concept is known", () => {
-    mount({ knowsConcept: false, checks: [question({ answered: true, choice: 0, correct: false, right_index: 1 })] });
+    mount({ knownConceptIds: [], checks: [question({ answered: true, choice: 0, correct: false, right_index: 1 })] });
     expect(root.textContent).not.toContain(PATH_COPY.lessons.check.askKnown);
   });
 

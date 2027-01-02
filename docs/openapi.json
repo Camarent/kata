@@ -833,6 +833,10 @@
             "title": "Choices",
             "type": "array"
           },
+          "concept_id": {
+            "title": "Concept Id",
+            "type": "integer"
+          },
           "correct": {
             "anyOf": [
               {
@@ -867,6 +871,7 @@
         "required": [
           "index",
           "question",
+          "concept_id",
           "choices",
           "answered",
           "choice",

@@ -187,7 +187,7 @@ function PathLessons(props: LessonsViewProps): JSX.Element {
                 <LessonCheck
                   lessonId={lesson.id}
                   checks={lesson.check}
-                  knowsConcept={lesson.concepts.some((concept) => concept.state === "known")}
+                  knownConceptIds={lesson.concepts.filter((concept) => concept.state === "known").map((concept) => concept.id)}
                   off={callsOff}
                   onAnswer={(question, choice) => answer(lesson.id, question, choice)}
                 />

@@ -272,6 +272,21 @@ def test_get_path_lists_lessons_and_hides_right_index_until_answered(
     assert after["status"] == "done"
 
 
+def test_check_question_carries_the_id_of_its_own_concept(
+    client: TestClient, db: ScratchDatabase
+) -> None:
+    headers = _headers(db, "ana")
+    concept = _concept(client, headers, "vpc")
+    track_id, goal_id = _goal_with_sources(client, headers, [concept])
+    course_id = _plan(client, headers, track_id, goal_id).json()["course_id"]
+    lesson_id = _path(client, headers, course_id)["lessons"][0]["id"]
+    _set_content(db, lesson_id, concept)
+
+    lesson = _path(client, headers, course_id)["lessons"][0]
+
+    assert lesson["check"][0]["concept_id"] == concept
+
+
 def test_get_path_of_a_drill_or_a_foreign_course_is_404(
     client: TestClient, db: ScratchDatabase
 ) -> None:

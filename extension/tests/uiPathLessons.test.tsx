@@ -205,7 +205,7 @@ describe("renderPathLessons open and try again", () => {
   it("shows the refusal copy for a 409 already_answered on a check", async () => {
     const handlers = handlersStub();
     handlers.onAnswer.mockRejectedValue(new CoreHttpError(409, "already_answered", "again"));
-    mount(makePath({ lessons: [lesson(4, "Check", { status: "ready", check: [{ answered: false, choice: null, choices: ["p", "q"], correct: null, index: 0, question: "?", right_index: null }] })] }), false, handlers);
+    mount(makePath({ lessons: [lesson(4, "Check", { status: "ready", check: [{ answered: false, choice: null, choices: ["p", "q"], concept_id: 40, correct: null, index: 0, question: "?", right_index: null }] })] }), false, handlers);
     root.querySelectorAll<HTMLInputElement>("input[type=radio]")[0]?.click();
     await settle();
     buttonNamed(PATH_COPY.lessons.check.answer).click();
@@ -226,7 +226,7 @@ describe("renderPathLessons open and try again", () => {
   it("turns Open lesson, Try again and Answer off and shows the server-down line while serverDown is set", () => {
     mount(
       makePath({
-        lessons: [lesson(1, "A"), lesson(2, "B", { status: "failed", error: "x" }), lesson(3, "C", { status: "ready", check: [{ answered: false, choice: null, choices: ["p", "q"], correct: null, index: 0, question: "?", right_index: null }] })],
+        lessons: [lesson(1, "A"), lesson(2, "B", { status: "failed", error: "x" }), lesson(3, "C", { status: "ready", check: [{ answered: false, choice: null, choices: ["p", "q"], concept_id: 40, correct: null, index: 0, question: "?", right_index: null }] })],
       }),
       true,
     );
@@ -280,7 +280,7 @@ describe("renderPathLessons read and publish", () => {
 
 describe("renderPathLessons answers", () => {
   it("calls onAnswer with the lesson id, the question and the chosen choice", async () => {
-    const handlers = mount(makePath({ lessons: [lesson(4, "Check", { status: "ready", check: [{ answered: false, choice: null, choices: ["p", "q"], correct: null, index: 0, question: "?", right_index: null }] })] }));
+    const handlers = mount(makePath({ lessons: [lesson(4, "Check", { status: "ready", check: [{ answered: false, choice: null, choices: ["p", "q"], concept_id: 40, correct: null, index: 0, question: "?", right_index: null }] })] }));
     const radio = root.querySelectorAll<HTMLInputElement>("input[type=radio]")[1];
     radio?.click();
     await settle();
@@ -313,5 +313,38 @@ describe("renderPathLessons course actions", () => {
     buttonNamed(PATH_COPY.lessons.removeCourse).click();
     await settle();
     expect(handlers.onRemove).toHaveBeenCalledWith(7);
+  });
+});
+
+describe("renderPathLessons know line per question", () => {
+  /** An answered check question on `conceptId`, wrong or right. */
+  function answeredOn(index: number, conceptId: number, correct: boolean): PathOut["lessons"][number]["check"][number] {
+    return { answered: true, choice: 0, choices: ["p", "q"], concept_id: conceptId, correct, index, question: `Q${index}`, right_index: correct ? 0 : 1 };
+  }
+
+  /** A two-concept lesson: concept 1 is known, concept 2 is new; one question on each. */
+  function twoConceptLesson(firstCorrect: boolean, secondCorrect: boolean): Lesson {
+    return lesson(4, "Two", {
+      status: "ready",
+      concepts: [
+        { id: 1, label: "A", state: "known" },
+        { id: 2, label: "B", state: "new" },
+      ],
+      check: [answeredOn(0, 1, firstCorrect), answeredOn(1, 2, secondCorrect)],
+    });
+  }
+
+  it("does not say a concept is known when the wrong question is on a concept that is not known", () => {
+    mount(makePath({ lessons: [twoConceptLesson(true, false)] }));
+    const [firstQuestion, secondQuestion] = root.querySelectorAll("fieldset");
+    expect(firstQuestion?.textContent).not.toContain(PATH_COPY.lessons.check.askKnown);
+    expect(secondQuestion?.textContent).not.toContain(PATH_COPY.lessons.check.askKnown);
+  });
+
+  it("says a concept is known on the wrong question that checks it", () => {
+    mount(makePath({ lessons: [twoConceptLesson(false, true)] }));
+    const [firstQuestion, secondQuestion] = root.querySelectorAll("fieldset");
+    expect(firstQuestion?.textContent).toContain(PATH_COPY.lessons.check.askKnown);
+    expect(secondQuestion?.textContent).not.toContain(PATH_COPY.lessons.check.askKnown);
   });
 });

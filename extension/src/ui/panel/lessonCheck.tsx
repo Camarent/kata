@@ -6,12 +6,12 @@ import { PATH_COPY } from "./pathCopy";
 type LessonOut = PathOut["lessons"][number];
 type CheckQuestion = LessonOut["check"][number];
 
-/** Props of one lesson check: its questions, whether the lesson has a known concept, and the answer call. */
+/** Props of one lesson check: its questions, the concepts the learner already knows, and the answer call. */
 export interface LessonCheckProps {
   lessonId: number;
   checks: readonly CheckQuestion[];
-  /** True when the lesson has a concept the learner already knows: a wrong answer then says kata asks first. */
-  knowsConcept: boolean;
+  /** Ids of the known concepts of the lesson: a wrong answer on a question of one of them says kata asks first. */
+  knownConceptIds: readonly number[];
   /** True while a call runs or the core is down: the radio inputs and Answer are off. */
   off: boolean;
   /** Called with the question index and the chosen choice index, once per question. */
@@ -49,7 +49,9 @@ export function LessonCheck(props: LessonCheckProps): JSX.Element {
             {check.answered ? (
               <>
                 {answeredLines(check)}
-                {check.correct === false && props.knowsConcept && <p>{PATH_COPY.lessons.check.askKnown}</p>}
+                {check.correct === false && props.knownConceptIds.includes(check.concept_id) && (
+                  <p>{PATH_COPY.lessons.check.askKnown}</p>
+                )}
               </>
             ) : (
               <>

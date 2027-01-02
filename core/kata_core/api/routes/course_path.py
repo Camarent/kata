@@ -91,6 +91,7 @@ class LessonConceptOut(BaseModel):
 class CheckOut(BaseModel):
     index: int
     question: str
+    concept_id: int  # the concept this question checks; its state is in the lesson's concepts
     choices: list[str]
     answered: bool
     choice: int | None  # the chosen index; null until the question is answered
@@ -158,6 +159,7 @@ def _check_out(index: int, item: dict[str, Any], answer: LessonAnswer | None) ->
     return CheckOut(
         index=index,
         question=str(item["question"]),
+        concept_id=int(item["concept_id"]),
         choices=[str(choice) for choice in item["choices"]],
         answered=answer is not None,
         choice=None if answer is None else answer.choice,
