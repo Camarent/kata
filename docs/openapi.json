@@ -13752,7 +13752,7 @@
             "description": "`lesson_started`: a started lesson is removed or changes concepts; `goal_gone`: the goal was deleted"
           },
           "422": {
-            "description": "an empty list or title, a title over 120 characters, a concept that is not one of the goal or stands twice, or a lesson id not of the path"
+            "description": "an empty list or title, a title over 120 characters, a concept that is not one of the goal or stands twice, a lesson with no concept (`empty_concepts`), a lesson id sent twice (`lesson_id_repeated`), or a lesson id not of the path"
           }
         },
         "security": [
