@@ -206,7 +206,7 @@ describe("background jobs line", () => {
       state,
       send: async () => undefined as never,
       draw: () => {},
-      openCourseGenerate: () => {},
+      onPlanPath: () => Promise.resolve(),
     });
     track.sourceAdd?.onAddSource("some text");
     state.trackScreen = null;
@@ -237,7 +237,7 @@ describe("background jobs line", () => {
           refuse = reject;
         }),
       draw: () => {},
-      openCourseGenerate: () => {},
+      onPlanPath: () => Promise.resolve(),
       readSource: readOneConcept,
     });
     await submitAndConfirm(track, state);
@@ -277,7 +277,7 @@ describe("background jobs line", () => {
         });
       },
       draw: () => {},
-      openCourseGenerate: () => {},
+      onPlanPath: () => Promise.resolve(),
       readSource: readOneConcept,
     });
     await submitAndConfirm(track, state);
@@ -308,7 +308,7 @@ describe("background jobs line", () => {
       state,
       send: async () => ({ ok: true, data: [] }) as never,
       draw: () => {},
-      openCourseGenerate: () => {},
+      onPlanPath: () => Promise.resolve(),
       readSource: readOneConcept,
     });
     await submitAndConfirm(track, state);

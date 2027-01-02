@@ -313,6 +313,8 @@ export interface PanelState {
   trackViews?: Record<number, TrackDetailView>;
   /** First goal id per track, from the panel:goals replies; the detail reads its sources from this goal. */
   trackGoalIds?: Record<number, number> | undefined;
+  /** The line Generate course on this track's detail shows after a refusal or a lost core; it stays on the detail. */
+  trackPathNotice?: { trackId: number; text: string } | undefined;
   /** Set when the sources of a track detail were refused; the detail then shows its could-not-load state. */
   trackSourcesError?: { trackId: number } | undefined;
   /** Set when the last panel:deleteTrack of the open track detail was refused; the detail shows its error line. Cleared when a detail opens or the delete succeeds. */

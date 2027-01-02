@@ -61,7 +61,7 @@ function setup(overrides: { send?: (message: PanelMessage) => Promise<unknown> }
     state,
     send: send as never,
     draw: redraw,
-    openCourseGenerate: vi.fn(),
+    onPlanPath: vi.fn(),
     readSource,
     pickFile: () => Promise.resolve(null),
   });

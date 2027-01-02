@@ -28,7 +28,7 @@ function setup() {
     state,
     send: send as never,
     draw: vi.fn(),
-    openCourseGenerate: vi.fn(),
+    onPlanPath: vi.fn(),
   });
   const reads = () =>
     send.mock.calls.filter(([m]) => m.type === "panel:readTrackSource");

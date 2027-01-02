@@ -126,6 +126,8 @@ export function renderTracksView(
         trackId,
         track,
         serverDown,
+        hasGoal: state.trackGoalIds?.[trackId] !== undefined,
+        generateNotice: state.trackPathNotice?.trackId === trackId ? state.trackPathNotice.text : undefined,
         deleteFailed: state.trackDeleteFailed === true,
         goalDateError: goalDateFailed !== undefined,
         goalDateDraft: goalDateFailed?.deadline,

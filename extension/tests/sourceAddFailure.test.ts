@@ -34,7 +34,7 @@ function setup(readSource: () => Promise<readonly TrackTreeInput[]>, addReplies:
     state,
     send: send as never,
     draw: vi.fn(),
-    openCourseGenerate: vi.fn(),
+    onPlanPath: vi.fn(),
     readSource,
     pickFile: () => Promise.resolve(null),
   });

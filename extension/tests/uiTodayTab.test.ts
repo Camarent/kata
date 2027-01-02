@@ -848,7 +848,7 @@ describe("Today tab: first-run steps saved as they happen", () => {
       state,
       send,
       draw,
-      openCourseGenerate: vi.fn(),
+      onPlanPath: vi.fn(),
       area,
     });
     tracks.trackDetail?.onSaveGoalDate("2027-06-01");

@@ -1813,14 +1813,18 @@ describe("Goals tab poll", () => {
 });
 
 describe("track detail generate course", () => {
-  it("generating a course from a track leaves the Goals tab with the course generate page", () => {
-    const { state, handlers, draw } = trackPanel({});
+  it("generating a course from a track plans its goal's path and leaves the detail", async () => {
+    const { sendMessage, state, handlers, draw } = trackPanel({
+      "panel:planPath": { ok: true, data: { course_id: 5, lessons: [] } },
+    });
     state.trackScreen = { kind: "detail", trackId: 7 };
+    state.trackGoalIds = { 7: 3 };
     state.tab = "tracks";
     handlers.trackDetail?.onGenerateCourse();
-    expect(state.tab).toBe("tracks");
-    expect(state.trackScreen).toBeNull();
-    expect(state.courseGenerate).toBe(true);
+    await vi.waitFor(() => expect(state.trackScreen).toBeNull());
+    expect(sendMessage).toHaveBeenCalledWith({ type: "panel:planPath", trackId: 7, goalId: 3 });
+    expect(state.coursePath?.courseId).toBe(5);
+    expect(state.courseGenerate).toBeFalsy();
     expect(draw).toHaveBeenCalled();
   });
 });

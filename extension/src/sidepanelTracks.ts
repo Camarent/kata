@@ -23,6 +23,15 @@ import { pickTextFile, type PickedTextFile } from "./sourcePickers";
 import { applyThenReload } from "./panelApply";
 import { completeFirstRunStep } from "./firstRun";
 import type { StorageArea } from "./tokenStore";
+import { CoreHttpError } from "./coreClientErrors";
+import { PLAN_REFUSAL_COPY } from "./ui/panel/pathCopy";
+
+/** The line Generate course shows for a refused or failed planPath: the plain-words copy of its code, else the generic line. */
+function planRefusalText(err: unknown): string {
+  const code = err instanceof CoreHttpError ? err.code : undefined;
+  const copy = code === undefined ? undefined : PLAN_REFUSAL_COPY[code];
+  return copy ?? userMessage(err);
+}
 
 /** Steps between the track screens: back to the list, open add-source or quiz from the detail, back to the detail. */
 function trackScreenNav(
@@ -125,7 +134,8 @@ interface TrackHandlerDeps {
   state: PanelState;
   send: <T>(message: PanelMessage) => Promise<T>;
   draw: () => void;
-  openCourseGenerate: () => void;
+  /** Plans the path of a goal and opens its outline (the sidepanelPath handler); a refused call rejects. */
+  onPlanPath: (trackId: number, goalId: number) => Promise<void>;
   /**
    * Reads a pasted source's concepts as area, topic and concept rows for the confirm screen, for one track.
    * The default sends panel:readTrackSource, and the core route reads the source; the body is cut to
@@ -165,7 +175,7 @@ type TrackHandlers = Pick<
  * entry), add-source and the create form. Each handler changes the panel state, then redraws.
  */
 export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
-  const { state, send, draw, openCourseGenerate, area } = deps;
+  const { state, send, draw, onPlanPath, area } = deps;
   const readSource = deps.readSource ?? defaultReadSource(send);
   const pickFile = deps.pickFile ?? pickTextFile;
   const { backFromTrack, openFromDetail, backToDetail } = trackScreenNav(
@@ -213,6 +223,29 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
       state.status = { kind: "notice", text: userMessage(err) };
       draw();
     }
+  }
+
+  /**
+   * Generate course on the detail: plans the path of the track's goal (onPlanPath), then leaves the detail so the
+   * outline shows on the Goals tab. Nothing is sent without a goal or with the server down. A refusal or a lost
+   * core stays on the detail and sets its line there (trackPathNotice).
+   */
+  async function generateCourseFromDetail(): Promise<void> {
+    const screen = state.trackScreen;
+    if (screen == null || screen.kind !== "detail") return;
+    const { trackId } = screen;
+    const goalId = state.trackGoalIds?.[trackId];
+    if (goalId === undefined || state.link?.serverUp === false) return;
+    state.trackPathNotice = undefined;
+    try {
+      await onPlanPath(trackId, goalId);
+    } catch (err) {
+      state.trackPathNotice = { trackId, text: planRefusalText(err) };
+      draw();
+      return;
+    }
+    if (state.trackScreen?.kind === "detail" && state.trackScreen.trackId === trackId) state.trackScreen = null;
+    draw();
   }
 
   /**
@@ -347,9 +380,7 @@ export function trackHandlers(deps: TrackHandlerDeps): TrackHandlers {
         void loadMiniQuiz(state, send, draw, openTrackScope(state));
       },
       onGenerateCourse: () => {
-        state.trackScreen = null;
-        state.tab = "tracks";
-        openCourseGenerate();
+        void generateCourseFromDetail();
       },
       onExamEntry: openExamEntry,
       onSaveGoalDate: (deadline) => {

@@ -157,7 +157,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     state,
     send,
     draw,
-    openCourseGenerate: () => courses.onOpenGenerate?.(),
+    onPlanPath: (trackId, goalId) => paths.onPlanPath(trackId, goalId),
     readSource: deps.readSource,
     area: (api.storage as PanelChromeLike["storage"] | undefined)?.local,
   });

@@ -1,4 +1,15 @@
 /**
+ * Plain-words lines for a refusal of planPath from the track detail's Generate course, by the core's code.
+ * A code with no row here shows the generic line of userMessage.
+ */
+export const PLAN_REFUSAL_COPY: Readonly<Record<string, string>> = {
+  no_sources: "This goal has no source to plan from. Add a source to the track first, then generate the course.",
+  nothing_to_study: "Every concept of this goal is already known, so there is nothing to study. Add a source with new concepts, then try again.",
+  course_limit: "You have reached your course limit. Delete a course to add another.",
+  course_name_taken: "A course with this name already exists. Delete it or rename the goal, then try again.",
+};
+
+/**
  * Text of the course path screens: the outline (rename, reorder, remove, start) and the lessons screen.
  * The refusals are one text for each refusal code the lessons screen gets from the core.
  */

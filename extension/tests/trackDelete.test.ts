@@ -145,7 +145,7 @@ describe("track delete wiring", () => {
       return undefined;
     };
     const draw = vi.fn();
-    const handlers = trackHandlers({ state, send, draw, openCourseGenerate: vi.fn() });
+    const handlers = trackHandlers({ state, send, draw, onPlanPath: vi.fn() });
     handlers.trackDetail.onDeleteTrack(3);
     await vi.waitFor(() => expect(state.tracks?.state).toBe("empty"));
     expect(sent).toEqual(["panel:deleteTrack", "panel:tracks"]);
@@ -161,7 +161,7 @@ describe("track delete wiring", () => {
       return undefined;
     };
     const draw = vi.fn();
-    const handlers = trackHandlers({ state, send, draw, openCourseGenerate: vi.fn() });
+    const handlers = trackHandlers({ state, send, draw, onPlanPath: vi.fn() });
     handlers.trackDetail.onDeleteTrack(3);
     await vi.waitFor(() => expect(state.trackDeleteFailed).toBe(true));
     expect(state.trackScreen).toEqual({ kind: "detail", trackId: 3 });
@@ -178,7 +178,7 @@ describe("track delete wiring", () => {
       sent.push(message);
       return undefined;
     };
-    const handlers = trackHandlers({ state, send, draw: vi.fn(), openCourseGenerate: vi.fn() });
+    const handlers = trackHandlers({ state, send, draw: vi.fn(), onPlanPath: vi.fn() });
     const screen = document.body.appendChild(
       renderTracksView(state, { trackDetail: handlers.trackDetail }),
     );
@@ -198,7 +198,7 @@ describe("track delete wiring", () => {
       sent.push(message);
       return undefined;
     };
-    const handlers = trackHandlers({ state, send, draw: vi.fn(), openCourseGenerate: vi.fn() });
+    const handlers = trackHandlers({ state, send, draw: vi.fn(), onPlanPath: vi.fn() });
     const screen = document.body.appendChild(
       renderTracksView(state, { trackDetail: handlers.trackDetail }),
     );
