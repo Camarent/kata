@@ -3,6 +3,7 @@ import { useRef, useState } from "preact/hooks";
 import { askConfirm } from "../confirm";
 import { mountPreactRoot } from "../jsx/mount";
 import {
+  COURSE_GENERATE_TEXT,
   GOAL_DATE_COPY,
   PIN_TEXT,
   QUIZ_RUN_TEXT,
@@ -37,6 +38,8 @@ const {
 } = TRACK_DETAIL_TEXT;
 const UNREACHABLE = SIGNIN_TEXT.unreachable;
 const QUIZ_OFF = QUIZ_RUN_TEXT.offline;
+// The same server-down line the course generate form shows.
+const GENERATE_SERVER_DOWN = COURSE_GENERATE_TEXT.serverDown;
 
 /** A fact's value, or the "not set" placeholder when the core sent no text for it. */
 function factValue(value: string): string {
@@ -75,6 +78,10 @@ interface TrackDetailProps {
   track: TrackDetailView | null;
   /** True while the server is down: Quiz is disabled and says why. */
   serverDown: boolean;
+  /** True when the track's goal is known: Generate course plans that goal's path and is off without one. */
+  hasGoal?: boolean;
+  /** The line Generate course shows after a refusal or a lost core; absent when none. */
+  generateNotice?: string | undefined;
   /** True when the last delete of this track was refused: the delete area shows its error line. */
   deleteFailed?: boolean;
   /** True when the last goal date save was refused: the goal date area shows its error line. */
@@ -92,6 +99,7 @@ export interface TrackDetailHandlers {
   /** Create list from missing concepts: makes one list on the track's goal; the button is disabled without a goal. */
   onCreateList: () => void;
   onQuiz: () => void;
+  /** Generate course: plans the path of the track's goal and opens its outline; off without a goal or with the server down. */
   onGenerateCourse: () => void;
   onExamEntry: () => void;
   /**
@@ -265,6 +273,8 @@ function TrackDetail({
   trackId,
   track,
   serverDown,
+  hasGoal,
+  generateNotice,
   deleteFailed,
   goalDateError,
   goalDateDraft,
@@ -309,7 +319,14 @@ function TrackDetail({
         <button type="button" class="btn quiz" disabled={serverDown} onClick={() => handlers.onQuiz()}>
           {QUIZ}
         </button>
-        <button type="button" class="btn generate-course" onClick={() => handlers.onGenerateCourse()}>
+        {serverDown && <p class="server-down generate-server-down">{GENERATE_SERVER_DOWN}</p>}
+        {generateNotice !== undefined && <p class="error generate-notice">{generateNotice}</p>}
+        <button
+          type="button"
+          class="btn generate-course"
+          disabled={hasGoal !== true || serverDown}
+          onClick={() => handlers.onGenerateCourse()}
+        >
           {GENERATE_COURSE}
         </button>
         <button type="button" class="btn open-exam-entry" onClick={() => handlers.onExamEntry()}>

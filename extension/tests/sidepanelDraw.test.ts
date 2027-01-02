@@ -6,6 +6,7 @@ import { useLayoutEffect } from "preact/hooks";
 import { drawInScope, keptElement, syncChildren } from "../src/ui/jsx/keptHosts";
 import { mountPreact } from "../src/ui/jsx/mount";
 import { renderQuizEnd, type QuizEndActions } from "../src/ui/panel/quizEnd";
+import { fakePathHandlers } from "./helpers/pathHandlersFake";
 
 const session = { baseUrl: "http://localhost:8000", token: "t" };
 
@@ -25,6 +26,7 @@ function handlers(): PanelHandlers {
     onOpenCourse: vi.fn(async () => {}),
     onOpenCoursePreview: vi.fn(async () => {}),
     onDeleteCourse: vi.fn(async () => {}),
+    ...fakePathHandlers(),
     onCreateCourse: vi.fn(async () => {}),
     onRegenerateCourse: vi.fn(async () => {}),
     onModelhost: vi.fn(async () => ({ ok: true, text: "done" })),

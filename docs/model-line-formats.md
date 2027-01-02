@@ -66,6 +66,18 @@ Most model tasks reply in tagged lines, not JSON. The model writes one `TAG: bod
 - Job fails when: no usable ITEM line after the retries (`parse_error`), or the route fails. A reply with no other usable ITEM line is retried and then fails with `parse_error`.
 - Built output: `{"items": [{"concept_id", "prompt", "answer"}]}`. The core output hook checks that each concept id belongs to the job, and the text lengths.
 
+### course lesson (`course.lesson`, `handle` in `course_lesson.py`)
+
+- Reply: tagged lines, one item per line, no code fence:
+  - `EXPLAIN: <explanation>` and `EXAMPLE: <example>`: a long field. Lines after it, blank ones too, belong to it until the next known tag.
+  - `QUOTE: <source id> | <words copied from that source>`: the source id is a decimal number from the request.
+  - `PRACTICE: <prompt> | <right answer> | <wrong answer> | ...`, `GAP: <sentence with ___> | <answer>` and `CARD: <prompt> | <back>`: one practice item per line.
+  - `CHECK: <concept id> | <question> | <right answer> | <wrong answer> | ...`: the concept id is a decimal number from the request.
+- Request: the job payload `{course_title, lesson_title, concepts: [{id, label, state, description}], sources: [{id, label, text}]}`.
+- Parser: `parse_lesson`. It keeps the first `EXPLAIN` and the first `EXAMPLE` line, every `QUOTE` line, and every `PRACTICE`, `GAP`, `CARD` and `CHECK` line. The reply needs an `EXPLAIN`, an `EXAMPLE`, one practice item and a `CHECK` line, or it is asked again.
+- A pipe inside a field must have no spaces around it, as for `course generate`. A line with a bad field count, an empty field or a non-number id is dropped and counted in one log line.
+- Output: `{explanation, example, quotes, practice, check}`. `quotes` is a list of `{source_id, text}`, `practice` a list of `{type, prompt, choices | answers | back, answer_index}` items (`type` `choice`, `gap` or `card`) and `check` a list of `{concept_id, question, choices, answer_index}` questions; ids stay the decimal strings of the request. This is the shape core's `check_lesson` reads.
+
 ### exam analyse (`exam_mode_analyse.py`, one ticket per question)
 
 - The user message is JSON: `question`, `choices` and `picked` (the picked index, or null).

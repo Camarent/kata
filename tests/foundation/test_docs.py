@@ -12,6 +12,12 @@ DECISIONS = ROOT / "docs" / "decisions.md"
 EXTENSION_DOC = ROOT / "docs" / "modules" / "extension.md"
 CORE_DOC = ROOT / "docs" / "modules" / "core.md"
 ROADMAP = ROOT / "docs" / "roadmap.md"
+ARCHITECTURE = ROOT / "docs" / "ARCHITECTURE.md"
+WORKER_DOC = ROOT / "docs" / "modules" / "worker.md"
+LINE_FORMATS_DOC = ROOT / "docs" / "model-line-formats.md"
+OWNER_DECISION_10 = "## Owner decision 10: kata plans and tracks, the course site runs the lessons (F14)"
+PATH_DOCS = (DECISIONS, ARCHITECTURE, CORE_DOC, WORKER_DOC, LINE_FORMATS_DOC, EXTENSION_DOC, ROADMAP)
+DOJO_RULES_DOC = ROOT / "docs" / "research" / "course-path-dojo-rules.md"
 TRACK_GOALS_ROUTES = ROOT / "core" / "kata_core" / "api" / "routes" / "track_goals.py"
 SCHEDULING_HEADING = "## Scheduling and reminders: the roadmap replaces ruling 48"
 
@@ -191,6 +197,77 @@ def test_roadmap_marks_scheduling_and_reminders_done():
     assert "Open: none" in text
 
 
+def test_decisions_record_owner_decision_10_and_how_it_is_met():
+    text = DECISIONS.read_text(encoding="utf-8")
+    assert OWNER_DECISION_10 in text.splitlines()
+    section = text.split(OWNER_DECISION_10, 1)[1].split("\n## ", 1)[0]
+    assert "kata plans and tracks; the course site shows lessons and runs exams" in section
+    assert "The course site shows the lesson" in section
+    assert "the check stays in the side panel" in section
+    assert "A lesson is written when the person opens it" in section
+    assert "The outline needs no model" in section
+
+
+def test_core_doc_describes_path_course_tables_states_and_refusals():
+    text = CORE_DOC.read_text(encoding="utf-8")
+    assert "### Path course (`kind` `path`)" in text
+    for name in (
+        "0045",
+        "course_lesson_answer",
+        "course_path_goal_uidx",
+        "outline_accepted_at",
+        "`generating`",
+        "lesson_started",
+        "no_sources",
+        "course_is_path",
+        "quote_on_text",
+        "daily_next_step",
+    ):
+        assert name in text, f"docs/modules/core.md lacks {name!r}"
+    assert "13c. Course path (F14)" in ARCHITECTURE.read_text(encoding="utf-8")
+
+
+def test_core_doc_keeps_drill_flow_as_it_works():
+    text = CORE_DOC.read_text(encoding="utf-8")
+    assert "Drill course flow (`kind` `drill`, the default" in text
+    assert "1. `POST /v1/courses` (`create_course_route`" in text
+
+
+def test_worker_doc_and_line_formats_list_course_lesson():
+    worker = WORKER_DOC.read_text(encoding="utf-8")
+    assert "## Course lesson job (`course.lesson`)" in worker
+    assert "course_lesson.py" in worker
+    formats = LINE_FORMATS_DOC.read_text(encoding="utf-8")
+    assert "### course lesson (`course.lesson`, `handle` in `course_lesson.py`)" in formats
+    for tag in ("EXPLAIN:", "EXAMPLE:", "QUOTE:", "PRACTICE:", "GAP:", "CARD:", "CHECK:"):
+        assert f"`{tag}" in formats, f"model-line-formats lacks the {tag} line"
+
+
+def test_extension_doc_describes_path_screens_and_entries():
+    text = EXTENSION_DOC.read_text(encoding="utf-8")
+    assert "## Course path screens (F14)" in text
+    for name in ("PLAN_REFUSAL_COPY", "PATH_COPY", "TODAY_COPY.openPath", "generateNotice"):
+        assert name in text, f"docs/modules/extension.md lacks {name!r}"
+    assert "`exam_mode`" in text
+
+
+def test_roadmap_marks_f14_done():
+    text = ROADMAP.read_text(encoding="utf-8")
+    assert "## Courses as a guided path (F14, owner decision 10)" in text
+    section = text.split("## Courses as a guided path (F14, owner decision 10)", 1)[1]
+    section = section.split("\n## ", 1)[0]
+    assert "Done:" in section
+    assert "Open: none in this item." in section
+
+
+def test_course_path_docs_cite_no_lines():
+    for path in PATH_DOCS:
+        text = path.read_text(encoding="utf-8")
+        assert not re.search(r"\.(py|ts|tsx|md|sql|rs|json|toml):\d+", text), (
+            f"{path.name} cites a line number"
+        )
+
+
 def test_no_personal_or_provider_names_in_docs():
     for path in (README, DECISIONS):
         text = path.read_text(encoding="utf-8")
@@ -205,4 +282,66 @@ def test_no_home_directory_paths_in_docs():
         text = path.read_text(encoding="utf-8")
         assert not HOME_PATH.search(text), (
             f"{path.relative_to(ROOT)} has a home-directory path"
+        )
+
+
+def _rule_rows(text: str) -> list[list[str]]:
+    """Return the cells of each rule row: the first cell is a backticked code."""
+    rows = []
+    for line in text.splitlines():
+        if not line.startswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if re.fullmatch(r"`[a-z_]+`", cells[0]):
+            rows.append(cells)
+    return rows
+
+
+def _section(text: str, heading: str) -> str:
+    match = re.search(rf"^## {re.escape(heading)}\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+    assert match, f"missing heading '## {heading}'"
+    return match.group(1)
+
+
+def test_dojo_rules_rows_name_code_and_source():
+    rows = _rule_rows(DOJO_RULES_DOC.read_text(encoding="utf-8"))
+    assert rows
+    for cells in rows:
+        assert len(cells) == 5, cells[0]
+        assert re.fullmatch(
+            r"`crates/dojo-core/src/validate/[a-z_]+\.rs` `[a-z_]+`", cells[3]
+        ), f"{cells[0]} has no source file and symbol"
+
+
+def test_dojo_rules_mark_each_rule_and_list_unmet_under_not_covered():
+    text = DOJO_RULES_DOC.read_text(encoding="utf-8")
+    rows = _rule_rows(text)
+    assert all(cells[4] in ("met", "not met") for cells in rows)
+    unmet = {cells[0].strip("`") for cells in rows if cells[4] == "not met"}
+    listed = set(re.findall(r"^- `([a-z_]+)`$", _section(text, "Not covered"), re.M))
+    assert unmet == listed
+
+
+def test_dojo_rules_not_found_section_names_files_read():
+    text = DOJO_RULES_DOC.read_text(encoding="utf-8")
+    header = text.split("## Rules")[0]
+    assert "Files read:" in header
+    header_files = set(re.findall(r"`([^`]+)`", header))
+    not_found = _section(text, "Not found")
+    assert "files read" in not_found.lower()
+    bullets = re.findall(r"^- (.+)$", not_found, re.M)
+    assert bullets
+    for bullet in bullets:
+        named = set(re.findall(r"`([^`]+)`", bullet))
+        assert named & header_files, f"Not found bullet names no file read: {bullet[:60]}"
+
+
+def test_dojo_rules_source_files_are_listed_in_files_read():
+    text = DOJO_RULES_DOC.read_text(encoding="utf-8")
+    header = text.split("## Rules")[0]
+    for cells in _rule_rows(text):
+        source_file = re.search(r"`crates/[^`]+/([a-z_]+\.rs)`", cells[3])
+        assert source_file, f"{cells[0]} has no source file"
+        assert f"`{source_file.group(1)}`" in header, (
+            f"{cells[0]} cites {source_file.group(1)}, which Files read does not list"
         )

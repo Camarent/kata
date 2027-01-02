@@ -6,6 +6,7 @@ import { renderSettingsConnection, renderSignOutConfirm } from "../src/ui/panel/
 import { renderSignIn, renderSignedOut } from "../src/ui/panel/signin";
 import type { PanelHandlers } from "../src/types";
 import { fakeDailyApi } from "./helpers/dailyApiFake";
+import { fakePathHandlers } from "./helpers/pathHandlersFake";
 
 const hosts: HTMLElement[] = [];
 
@@ -43,6 +44,7 @@ function signInHandlers(): PanelHandlers {
     onOpenCourse: vi.fn(async () => {}),
     onOpenCoursePreview: vi.fn(async () => {}),
     onDeleteCourse: vi.fn(async () => {}),
+    ...fakePathHandlers(),
     onCreateCourse: vi.fn(async () => {}),
     onRegenerateCourse: vi.fn(async () => {}),
     onModelhost: vi.fn(async () => ({ ok: true, text: "done" })),

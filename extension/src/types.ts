@@ -1,3 +1,4 @@
+import type { CheckAnswerOut, OutlineIn, PathOut } from "./coreClientPath";
 import type { ModelhostRequest, ModelhostResult, ReviewState, ScanProgressMessage } from "./messages";
 import type { ReviewSortChoice } from "./coreClientTypes";
 import type { BearerSource, GraphConceptOut } from "./coreClient";
@@ -154,6 +155,28 @@ export interface PanelHandlers {
   /** Leaves the regenerate screen back to the preview. */
   onCloseCourseRegenerate?: () => void;
   onDeleteCourse: (courseId: number) => Promise<void>;
+  /** Opens a path course's path (Goals tab row of kind path): reads it and shows its outline or lessons. */
+  onOpenPath: (courseId: number) => Promise<void>;
+  /** Back from the open path to the Goals tab. */
+  onClosePath: () => void;
+  /** The Today tab's lesson step button: opens the course's path in the Goals tab at its lessons, in place of an open track screen. */
+  onOpenLessonPath?: (courseId: number) => Promise<void>;
+  /** Try again of the path read, and Check again of the wait line: reads the open path again and polls while it is in progress. */
+  onRetryPath: () => Promise<void>;
+  /** Plans the path of a goal on a track and opens it. */
+  onPlanPath: (trackId: number, goalId: number) => Promise<void>;
+  /** Saves the outline rows of the open path; a failed save rejects and keeps the outline open. */
+  onSaveOutline: (outline: OutlineIn) => Promise<void>;
+  /** Starts the open path's course; a failed start rejects and keeps the outline open. */
+  onStartPath: () => Promise<void>;
+  /** Edit outline on an accepted path: shows the outline until it is saved, started or cancelled. */
+  onEditOutline: () => void;
+  /** Cancel of the outline: leaves the outline without saving. */
+  onCancelOutline: () => void;
+  /** Opens one lesson of the open path (writes it when needed); resolves to the path the core sent. */
+  onOpenLesson: (lessonId: number) => Promise<PathOut>;
+  /** Answers one check question of the open path; resolves to the core's answer with the path. */
+  onAnswerCheck: (lessonId: number, question: number, choice: number) => Promise<CheckAnswerOut>;
   /** Opens the generate-course screen from the Courses tab. */
   onOpenGenerate?: () => void;
   /** Opens the New list screen from the Courses tab. */

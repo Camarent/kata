@@ -9,6 +9,7 @@ import { renderFailureDetails } from "../src/ui/panel/failureDetails";
 import { errorDetailLine, hasFailureCopy } from "../src/ui/failureMessages";
 import { scanFailureCopy } from "../src/ui/panel/statusText";
 import { SCAN_STATUS_COPY } from "../src/ui/strings";
+import { fakePathHandlers } from "./helpers/pathHandlersFake";
 
 /** The fake GitHub token shape the secret scan tests use; split so no key shape sits in source. */
 const GITHUB_TOKEN = "gh" + "p_" + "a1B2c3D4e5" + "F6g7H8i9J0" + "k1L2m3N4o5" + "P6q7R8";
@@ -81,6 +82,7 @@ function tabHandlers(): PanelHandlers {
     onOpenCourse: vi.fn(async () => {}),
     onOpenCoursePreview: vi.fn(async () => {}),
     onDeleteCourse: vi.fn(async () => {}),
+    ...fakePathHandlers(),
     onCreateCourse: vi.fn(async () => {}),
     onRegenerateCourse: vi.fn(async () => {}),
     onModelhost: vi.fn(),

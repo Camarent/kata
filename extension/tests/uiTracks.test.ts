@@ -371,7 +371,7 @@ describe("track detail", () => {
 
   it("ready: Generate course and Create list call their handlers", () => {
     const handlers = detailHandlers();
-    const screen = renderTrackDetail({ state: "ready", track, serverDown: false }, handlers);
+    const screen = renderTrackDetail({ state: "ready", track, serverDown: false, hasGoal: true }, handlers);
     screen.querySelector<HTMLButtonElement>(".generate-course")?.click();
     screen.querySelector<HTMLButtonElement>(".create-list")?.click();
     expect(handlers.onGenerateCourse).toHaveBeenCalledOnce();
@@ -516,7 +516,7 @@ describe("goal date", () => {
       trackGoalIds: { 1: 7 },
       trackViews: { 1: trackDetailView(track, datedGoal) },
     } as unknown as PanelState;
-    const handlers = trackHandlers({ state, send: recordingSend(sent), draw: vi.fn(), openCourseGenerate: vi.fn() });
+    const handlers = trackHandlers({ state, send: recordingSend(sent), draw: vi.fn(), onPlanPath: vi.fn() });
     handlers.trackDetail.onSaveGoalDate("2027-03-01");
     handlers.trackDetail.onSaveGoalDate("");
     await vi.waitFor(() => expect(sent.filter((m) => m.type === "panel:setGoalDeadline")).toHaveLength(2));
@@ -531,7 +531,7 @@ describe("goal date", () => {
       trackGoalIds: {},
       trackViews: { 1: trackDetailView(track) },
     } as unknown as PanelState;
-    const handlers = trackHandlers({ state, send: recordingSend(sent), draw: vi.fn(), openCourseGenerate: vi.fn() });
+    const handlers = trackHandlers({ state, send: recordingSend(sent), draw: vi.fn(), onPlanPath: vi.fn() });
     handlers.trackDetail.onSaveGoalDate("");
     expect(sent.filter((m) => m.type === "panel:createGoal")).toEqual([]);
     handlers.trackDetail.onSaveGoalDate("2027-03-01");
@@ -555,7 +555,7 @@ describe("goal date", () => {
       state,
       send: recordingSend(sent, "panel:setGoalDeadline"),
       draw,
-      openCourseGenerate: vi.fn(),
+      onPlanPath: vi.fn(),
     });
     handlers.trackDetail.onSaveGoalDate("2027-05-05");
     await vi.waitFor(() => expect(state.goalDateFailed).toEqual({ trackId: 1, deadline: "2027-05-05" }));
@@ -573,7 +573,7 @@ describe("goal date", () => {
       goalDateFailed: { trackId: 1, deadline: "2027-05-05" },
     } as unknown as PanelState;
     const draw = vi.fn();
-    const handlers = trackHandlers({ state, send: recordingSend(sent), draw, openCourseGenerate: vi.fn() });
+    const handlers = trackHandlers({ state, send: recordingSend(sent), draw, onPlanPath: vi.fn() });
     handlers.trackDetail.onSaveGoalDate("");
     expect(state.goalDateFailed).toBeUndefined();
     expect(draw).toHaveBeenCalled();
@@ -703,7 +703,7 @@ describe("track create through trackHandlers", () => {
       return Promise.resolve((message.type === "panel:tracks" ? { items: [] } : undefined) as T);
     };
     const state = { trackScreen: { kind: "create" }, firstRun: emptyRecord } as unknown as PanelState;
-    const handlers = trackHandlers({ state, send, draw: vi.fn(), openCourseGenerate: vi.fn(), area });
+    const handlers = trackHandlers({ state, send, draw: vi.fn(), onPlanPath: vi.fn(), area });
 
     // Act
     await handlers.trackCreate.onCreate({ name: "Algebra", goal: "", deadline: "2027-03-01" });

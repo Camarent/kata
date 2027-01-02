@@ -23,7 +23,7 @@ function setup(readSource: (trackId: number, body: string) => Promise<readonly T
     state,
     send: send as never,
     draw: vi.fn(),
-    openCourseGenerate: vi.fn(),
+    onPlanPath: vi.fn(),
     readSource,
   });
   const added = () => send.mock.calls.filter(([m]) => m.type === "panel:addGoalSource");

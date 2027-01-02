@@ -63,6 +63,18 @@ def test_schema_lists_review_routes() -> None:
     assert "/v1/review/concepts" in paths
 
 
+def test_plan_path_route_documents_200_with_the_existing_path() -> None:
+    responses = _schema()["paths"]["/v1/tracks/{track_id}/goals/{goal_id}/course"]["post"][
+        "responses"
+    ]
+    assert responses["200"]["content"]["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/PathOut"
+    }
+    assert responses["201"]["content"]["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/PathOut"
+    }
+
+
 def test_main_writes_all_three_files_under_given_root(tmp_path: Path) -> None:
     guide = tmp_path / "docs" / "api.md"
     guide.parent.mkdir()

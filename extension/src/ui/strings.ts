@@ -286,6 +286,11 @@ export const TODAY_COPY = {
   readStep: (goal: string, concept: string | null) =>
     concept === null ? `Next step: read for ${goal}.` : `Next step: read ${concept} for ${goal}.`,
   addSourceStep: (goal: string) => `Next step: add a source to ${goal}.`,
+  lessonStep: (title: string | null | undefined, goal: string) =>
+    title === null || title === undefined
+      ? `Next step: lesson for ${goal}.`
+      : `Next step: lesson ${title} for ${goal}.`,
+  openPath: "Open path",
 } as const;
 
 /** First-run card on the Today tab: its title, the three steps with their buttons, the done mark and Skip. Not in the approved inventory yet, kept out of the TEXT_ guards like TODAY_COPY. */
@@ -311,18 +316,28 @@ export const PACE_COPY = {
   changeDate: "Change date",
 } as const;
 
-/** The next step the daily read names: a page to read for a goal, or a source to add to it. */
+/** The next step the daily read names: a page to read for a goal, a source to add to it, or a lesson of a path. */
 export interface NextStepCopyInput {
-  readonly kind: "read" | "add_source";
+  readonly kind: "read" | "add_source" | "lesson";
   readonly goal_name: string;
   readonly concept_name: string | null;
+  readonly lesson_title?: string | null;
 }
 
 /** Text of a next step; the Today tab suggestion and the empty daily card show the same line. */
 export function nextStepCopy(step: NextStepCopyInput): string {
-  return step.kind === "read"
-    ? TODAY_COPY.readStep(step.goal_name, step.concept_name)
-    : TODAY_COPY.addSourceStep(step.goal_name);
+  switch (step.kind) {
+    case "read":
+      return TODAY_COPY.readStep(step.goal_name, step.concept_name);
+    case "add_source":
+      return TODAY_COPY.addSourceStep(step.goal_name);
+    case "lesson":
+      return TODAY_COPY.lessonStep(step.lesson_title, step.goal_name);
+    default: {
+      const unhandled: never = step.kind;
+      throw new Error(`no next step copy for kind ${String(unhandled)}`);
+    }
+  }
 }
 
 /** Today tab: the lowering question card. The two buttons set the concept to Learning or keep it Known. */

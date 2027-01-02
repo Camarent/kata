@@ -28,7 +28,7 @@ function setup(pickFile: () => Promise<PickedTextFile | null>) {
     state,
     send: send as never,
     draw,
-    openCourseGenerate: vi.fn(),
+    onPlanPath: vi.fn(),
     readSource: () => Promise.resolve(rows),
     pickFile,
   });

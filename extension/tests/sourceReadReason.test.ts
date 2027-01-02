@@ -20,7 +20,7 @@ function submitWithReadError(err: unknown) {
     state,
     send: send as never,
     draw: vi.fn(),
-    openCourseGenerate: vi.fn(),
+    onPlanPath: vi.fn(),
     readSource: () => Promise.reject(err),
     pickFile: () => Promise.resolve(null),
   });

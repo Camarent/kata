@@ -33,6 +33,7 @@ export function createPublishBackend({ api, requireSession, clientFor }: Publish
           error: course.error,
           created_at: course.created_at,
           concept_ids: course.concept_ids,
+          kind: course.kind,
         })),
         limit: list.limit,
         total: list.total,

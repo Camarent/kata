@@ -1,9 +1,11 @@
 import type { PanelHandlers } from "./types";
-import type { PanelState } from "./sidepanelState";
+import type { CoursePathState, PanelState } from "./sidepanelState";
+import { COURSE_WAIT_COPY } from "./ui/strings";
 import type { ListDetailState } from "./ui/panel/listDetail";
 import type { SortKey, SortOrder } from "./ui/sortControl";
 import { routeScreen } from "./ui/panel/router";
-import { renderGoalsCoursesTab, renderLibraryListsTab } from "./ui/panel/coursesTab";
+import { removePathCourse, renderGoalsCoursesTab, renderLibraryListsTab } from "./ui/panel/coursesTab";
+import { PATH_COPY } from "./ui/panel/pathCopy";
 
 /** Undo window of the delete-list screen, in milliseconds, before the list is deleted. */
 const LIST_DELETE_UNDO_WINDOW_MS = 3000;
@@ -33,7 +35,102 @@ function coursesTabProps(state: PanelState, handlers: PanelHandlers) {
   };
 }
 
-/** Goals sub-screen (course page, preview, regenerate, generate) that is open, or null when none is. */
+/** Copy of the path screen's own lines and its Back and Try again controls. */
+const PATH_TEXT = {
+  back: "Back",
+  loading: "Loading the course path.",
+  loadFailed: "The course path could not be loaded.",
+  tryAgain: "Try again",
+} as const;
+
+/** A plain button for the path screen's own controls; the click runs `onClick`. */
+function textButton(text: string, className: string, onClick: () => void): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = className;
+  button.textContent = text;
+  button.addEventListener("click", onClick);
+  return button;
+}
+
+/**
+ * The open path of a path course: its outline when the path is not accepted or Edit outline was pressed, else its
+ * lessons. Around it: Back, the loading or could-not-load line, and the wait line with Check again.
+ */
+function pathSubScreen(entry: CoursePathState, state: PanelState, handlers: PanelHandlers): HTMLElement {
+  const serverDown = state.link?.serverUp === false;
+  const wrapper = document.createElement("div");
+  wrapper.className = "path-screen";
+  wrapper.append(textButton(PATH_TEXT.back, "btn", () => handlers.onClosePath()));
+  if (entry.waitEnded === true) {
+    const line = document.createElement("p");
+    line.className = "notice course-wait-ended";
+    line.textContent = COURSE_WAIT_COPY.line;
+    line.append(" ", textButton(COURSE_WAIT_COPY.checkAgain, "btn course-check-again", () => void handlers.onRetryPath()));
+    wrapper.append(line);
+  }
+  const path = entry.path;
+  if (path === undefined) {
+    const line = document.createElement("p");
+    if (entry.loadFailed === true) {
+      line.className = "error";
+      line.textContent = PATH_TEXT.loadFailed;
+      // Remove course stays here: a path whose goal is gone cannot load, so this screen is its only way out.
+      const removeFromFailedScreen = async (): Promise<void> => {
+        const deleted = await removePathCourse(wrapper, entry.courseId, handlers.onDeleteCourse, (text) => {
+          line.textContent = text;
+        });
+        if (deleted) handlers.onClosePath();
+      };
+      wrapper.append(
+        line,
+        textButton(PATH_TEXT.tryAgain, "btn", () => void handlers.onRetryPath()),
+        textButton(PATH_COPY.lessons.removeCourse, "btn delete", () => void removeFromFailedScreen()),
+      );
+    } else {
+      line.className = "notice";
+      line.textContent = PATH_TEXT.loading;
+      wrapper.append(line);
+    }
+    return wrapper;
+  }
+  if (!path.accepted || entry.editing === true) {
+    wrapper.append(
+      routeScreen(
+        "path-outline",
+        { path, serverDown },
+        {
+          onSave: (outline) => handlers.onSaveOutline(outline),
+          onStart: () => handlers.onStartPath(),
+          onCancelOutline: () => handlers.onCancelOutline(),
+        },
+      ),
+    );
+    return wrapper;
+  }
+  wrapper.append(
+    routeScreen(
+      "path-lessons",
+      { path, serverDown },
+      {
+        onOpenLesson: (lessonId) => handlers.onOpenLesson(lessonId),
+        // Read on the lesson opens the course site, as Read on the course site does; a failed open rejects to the screen.
+        onReadLesson: () => handlers.onOpenCourse(entry.courseId),
+        onAnswer: (lessonId, question, choice) => handlers.onAnswerCheck(lessonId, question, choice),
+        onOpenCourse: (courseId) => handlers.onOpenCourse(courseId),
+        onEditOutline: () => handlers.onEditOutline(),
+        // Remove course deletes the course, then the Goals tab shows the list again.
+        onRemove: async (courseId) => {
+          await handlers.onDeleteCourse(courseId);
+          handlers.onClosePath();
+        },
+      },
+    ),
+  );
+  return wrapper;
+}
+
+/** Goals sub-screen (course page, path, preview, regenerate, generate) that is open, or null when none is. */
 function goalsSubScreen(state: PanelState, handlers: PanelHandlers): HTMLElement | null {
   const serverDown = state.link?.serverUp === false;
   if (state.coursePage) {
@@ -48,6 +145,7 @@ function goalsSubScreen(state: PanelState, handlers: PanelHandlers): HTMLElement
     };
     return routeScreen("course-page", props, undefined);
   }
+  if (state.coursePath) return pathSubScreen(state.coursePath, state, handlers);
   if (state.courseRegenerate && state.coursePreview) {
     const preview = state.coursePreview;
     return routeScreen(

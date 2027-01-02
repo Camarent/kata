@@ -5,6 +5,7 @@ import {
   type PanelState,
 } from "../src/sidepanel";
 import { fakeDailyApi } from "./helpers/dailyApiFake";
+import { fakePathHandlers } from "./helpers/pathHandlersFake";
 import { buildPanelHandlers, panelSend } from "../src/sidepanelHandlers";
 import { bootPanel, type PanelChromeLike } from "../src/sidepanelBoot";
 import type { ExamModeWiring } from "../src/sidepanelExamMode";
@@ -74,6 +75,7 @@ function panelHandlers(): PanelHandlers {
     onOpenCourse: vi.fn(async () => {}),
     onOpenCoursePreview: vi.fn(async () => {}),
     onDeleteCourse: vi.fn(async () => {}),
+    ...fakePathHandlers(),
     onCreateCourse: vi.fn(async () => {}),
     onRegenerateCourse: vi.fn(async () => {}),
     onModelhost: vi.fn(async () => ({ ok: true, text: "done" })),
@@ -238,6 +240,73 @@ describe("Today tab: first tab, one suggestion", () => {
     expect(shown.button).toBe(SCAN_RESULTS_TEXT.tracks);
     root.querySelector<HTMLElement>(".today-action")?.click();
     expect(handlers.onTab).toHaveBeenCalledWith("tracks");
+  });
+
+  it("a lesson next step names the lesson title and the goal", async () => {
+    const handlers = panelHandlers();
+    const nextStep = {
+      kind: "lesson" as const,
+      goal_name: "Algebra",
+      concept_id: null,
+      concept_name: null,
+      course_id: 7,
+      lesson_id: 11,
+      lesson_title: "Eigenvalues",
+    };
+    await drawPanel(root, today({ today: { dailyDue: 0, nextStep } }), handlers);
+    const shown = await suggestionOf(root);
+    expect(shown.text).toBe("Next step: lesson Eigenvalues for Algebra.");
+    expect(shown.button).toBe(TODAY_COPY.openPath);
+  });
+
+  it("the lesson step button opens the course path in Goals and sends panel:path only", async () => {
+    const nextStep = {
+      kind: "lesson" as const,
+      goal_name: "Algebra",
+      concept_id: null,
+      concept_name: null,
+      course_id: 7,
+      lesson_id: 11,
+      lesson_title: "Eigenvalues",
+    };
+    const state = today({ today: { dailyDue: 0, nextStep } });
+    const { sendMessage, handlers } = tabHarness(state, {
+      ok: true,
+      data: { course_id: 7, publish_state: "ready", lessons: [] },
+    });
+    await drawPanel(root, state, handlers);
+    root.querySelector<HTMLElement>(".today-action")?.click();
+    await vi.waitFor(() =>
+      expect(sendMessage).toHaveBeenCalledWith({ type: "panel:path", courseId: 7 }),
+    );
+    const types = sendMessage.mock.calls.map((call) => call[0].type);
+    expect(types).not.toContain("panel:openLesson");
+    expect(state.tab).toBe("tracks");
+    expect(state.coursePath).toEqual(expect.objectContaining({ courseId: 7 }));
+  });
+
+  it("the lesson step button clears a track screen that was open in Goals", async () => {
+    const nextStep = {
+      kind: "lesson" as const,
+      goal_name: "Algebra",
+      concept_id: null,
+      concept_name: null,
+      course_id: 7,
+      lesson_id: 11,
+      lesson_title: "Eigenvalues",
+    };
+    const state = today({
+      today: { dailyDue: 0, nextStep },
+      trackScreen: { kind: "detail", trackId: 3 },
+    });
+    const { handlers } = tabHarness(state, {
+      ok: true,
+      data: { course_id: 7, publish_state: "ready", lessons: [] },
+    });
+    await drawPanel(root, state, handlers);
+    root.querySelector<HTMLElement>(".today-action")?.click();
+    await vi.waitFor(() => expect(state.coursePath).toEqual(expect.objectContaining({ courseId: 7 })));
+    expect(state.trackScreen).toBeNull();
   });
 
   it("due daily items win over a next step", async () => {
@@ -830,7 +899,7 @@ describe("Today tab: first-run steps saved as they happen", () => {
       state,
       send,
       draw,
-      openCourseGenerate: vi.fn(),
+      onPlanPath: vi.fn(),
       area,
     });
     tracks.trackDetail?.onSaveGoalDate("2027-06-01");

@@ -82,6 +82,15 @@ One record holds each user's state of a concept: `study_known` (state, confidenc
 
 Older entries on `study_known` and `concept_marks` (sections "Study table: known concepts and history", "Marks" in the scan decisions, and "Cold tests: a wrong study answer lowers known (L19)") are kept for their history. Where they say that a wrong verdict lowers Known or that `concept_marks` is a live table, this section is current.
 
+## Owner decision 10: kata plans and tracks, the course site runs the lessons (F14)
+
+Owner decision 10: kata plans and tracks; the course site shows lessons and runs exams. How it is met:
+
+- **kata plans.** The outline of a path comes from the concepts of one goal and their states (`build_outline`, pure). The outline needs no model and queues no job. The person edits it, then starts the course, before any lesson exists.
+- **kata tracks.** Each lesson check answer is evidence in the one learning record (see "One learning record: evidence raises, only the person lowers Known" above). A wrong answer on a Known concept opens the lower question with the failed answer shown; only the person lowers Known.
+- **The course site shows the lesson.** A lesson's explanation, quotes, example and practice go into the course source that `course.publish` sends to the course site, and the site runs the exam. The site reports only counts to kata, so it cannot show a failed answer: the check stays in the side panel, where kata keeps each answer.
+- **A lesson is written when the person opens it.** `open_lesson` queues one `course.lesson` job for a planned or failed lesson. No lesson is generated before that.
+
 ## Study table: point state and profile
 
 `study_point_state` caches the stability, difficulty, counts and next review of each point and user. The pure replay

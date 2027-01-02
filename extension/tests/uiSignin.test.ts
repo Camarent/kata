@@ -3,6 +3,7 @@ import { renderSignIn, renderSignedOut } from "../src/ui/panel/signin";
 import { TEXT_APP_NAME, TEXT_CONN_DETAIL } from "../src/ui/strings";
 import type { PanelHandlers } from "../src/types";
 import { fakeDailyApi } from "./helpers/dailyApiFake";
+import { fakePathHandlers } from "./helpers/pathHandlersFake";
 
 /** Web Awesome form controls render as custom elements: the value is a property. */
 type WaInput = HTMLElement & { value: string };
@@ -37,6 +38,7 @@ function handlers(overrides: Partial<PanelHandlers> = {}): PanelHandlers {
     onOpenCourse: vi.fn(async () => {}),
     onOpenCoursePreview: vi.fn(async () => {}),
     onDeleteCourse: vi.fn(async () => {}),
+    ...fakePathHandlers(),
     onCreateCourse: vi.fn(async () => {}),
     onRegenerateCourse: vi.fn(async () => {}),
     onModelhost: vi.fn(async () => ({ ok: true, text: "done" })),

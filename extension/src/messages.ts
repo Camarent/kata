@@ -6,6 +6,7 @@ import type { IdentityArea } from "./oidcAuth";
 import type { ModelhostEngine, ModelhostFailure, ModelhostFailureDetail, ModelhostOutput } from "./coreClient";
 import type { ConceptMarkState, GoalIn, GoalListIn, PointIn, ReviewSortChoice, SourceIn, TrackIn, TrackPatch } from "./coreClientTypes";
 import type { ExamModeResultIn } from "./coreClientExamMode";
+import type { CheckIn, OutlineIn } from "./coreClientPath";
 import type {
   StudyAssistantStartIn,
   StudyAssistantTurnIn,
@@ -172,6 +173,8 @@ export interface CourseLink {
   created_at?: string;
   /** Concepts the course covers; the exam result looks up the course that covers a wrong concept. */
   concept_ids?: number[];
+  /** Course kind from the core: `path` for a goal's path, otherwise a plain course. */
+  kind?: string | undefined;
 }
 
 /** The Courses list: the ready courses, the course limit and the count against it. */
@@ -280,6 +283,12 @@ export type PanelMessage =
   | { type: "panel:createCourse"; title: string; listId?: number }
   | { type: "panel:regenerateCourse"; courseId: number }
   | { type: "panel:courseConcepts"; courseId: number }
+  | { type: "panel:planPath"; trackId: number; goalId: number }
+  | { type: "panel:path"; courseId: number }
+  | { type: "panel:saveOutline"; courseId: number; input: OutlineIn }
+  | { type: "panel:startPath"; courseId: number }
+  | { type: "panel:openLesson"; courseId: number; lessonId: number }
+  | { type: "panel:answerCheck"; courseId: number; lessonId: number; input: CheckIn }
   | { type: "panel:modelhost"; request: ModelhostRequest }
   | { type: "panel:tracks"; limit?: number; beforeId?: number }
   | { type: "panel:getTrack"; trackId: number }

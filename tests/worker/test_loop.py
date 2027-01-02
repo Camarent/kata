@@ -24,6 +24,7 @@ from kata_worker import core_client
 from kata_worker import loop as loop_module
 from kata_worker.core_client import CoreClient, CoreError, ExamAnalysisItem, Job
 from kata_worker.handlers import course as course_handler
+from kata_worker.handlers import course_lesson as course_lesson_handler
 from kata_worker.handlers import (
     exam_mode_analyse,
     exam_mode_extract,
@@ -266,6 +267,7 @@ def test_handler_registry_discovers_every_kind() -> None:
     assert load_handlers() == {
         tag_handler.KIND: tag_handler.handle,
         course_handler.KIND: course_handler.handle,
+        course_lesson_handler.KIND: course_lesson_handler.handle,
         quiz_handler.KIND: quiz_handler.handle,
         summary_handler.KIND: summary_handler.handle,
         reader_extract_handler.KIND: reader_extract_handler.handle,

@@ -78,6 +78,7 @@ class CourseOut(BaseModel):
     version: int  # the course version: 1 when created, +1 per regenerate
     publish_state: str  # learn-platform build: draft, queued, building, ready or failed
     open_url: str | None  # the learn course URL; set only when publish_state is `ready`
+    kind: str = "drill"  # drill (a course of items) or path (an outline of lessons for one goal)
 
 
 class CourseAcceptedOut(CourseOut):
@@ -123,6 +124,7 @@ def _course_out(course: Course, cfg: Config) -> CourseOut:
         version=course.version,
         publish_state=course.publish_state,
         open_url=_open_url(course, cfg),
+        kind=course.kind,
     )
 
 
@@ -157,6 +159,16 @@ def _nothing_to_study() -> HTTPException:
     )
 
 
+def _course_is_path() -> HTTPException:
+    return HTTPException(
+        status_code=409,
+        detail={
+            "code": "course_is_path",
+            "message": "a path is changed by its outline, not regenerated",
+        },
+    )
+
+
 def _carry_over(
     conn: psycopg.Connection[Any], user_id: int, course: Course, cfg: Config
 ) -> CarryOver:
@@ -183,19 +195,28 @@ def queue_course(
     `start_rung` (null for a known concept). Raises HTTPException (422, 409) before anything is written.
     Used by the create route and by the course-from-list and regenerate routes.
     """
-    _check_title(title)
-    lock_user(conn, user_id)
-    _check_course_limit(conn, user_id, cfg)
-    if title_taken(conn, user_id, title):
-        raise _name_taken(title)
+    check_new_course(conn, user_id, title, cfg)
     rung = (
         int(cfg.get("trainer", "learning_start_rung")) if learning_rung is None else learning_rung
     )
     states, scores, labels = gap_inputs(conn, user_id, cfg)
     chosen = _select_concepts(concept_ids, states, scores, cfg)
-    course = _create_course_row(conn, user_id, title, chosen, rung, cfg)
+    course = create_course_row(conn, user_id, title, chosen, rung, cfg)
     job_id = _enqueue_generate(conn, user_id, course.id, chosen, states, labels, rung)
     return course, job_id
+
+
+def check_new_course(conn: psycopg.Connection[Any], user_id: int, title: str, cfg: Config) -> None:
+    """The checks every new course row passes: title not empty, course limit, title not taken.
+
+    Shared by the gap course (`queue_course`) and the goal path. Takes the user lock, so the
+    checks and the insert that follows see one count. Raises HTTPException (422, 409) before any write.
+    """
+    _check_title(title)
+    lock_user(conn, user_id)
+    _check_course_limit(conn, user_id, cfg)
+    if title_taken(conn, user_id, title):
+        raise _name_taken(title)
 
 
 def _check_course_limit(conn: psycopg.Connection[Any], user_id: int, cfg: Config) -> None:
@@ -236,7 +257,7 @@ def _select_concepts(
     return [int(cid) for cid in chosen]
 
 
-def _create_course_row(
+def create_course_row(
     conn: psycopg.Connection[Any],
     user_id: int,
     title: str,
@@ -319,6 +340,8 @@ def regenerate_course(
         course = get_course(conn, user_id, course_id)
         if course is None:
             raise HTTPException(status_code=404, detail="course not found")
+        if course.kind == "path":
+            raise _course_is_path()
         if course.status in REGENERATE_BUSY_STATUSES:
             raise HTTPException(
                 status_code=409,
@@ -380,7 +403,10 @@ def create_course_route(body: CourseIn, ctx: Caller, conn: Conn, cfg: Cfg) -> Co
 @router.get(
     "/{course_id}/regenerate-preview",
     response_model=RegeneratePreviewOut,
-    responses={404: {"description": _COURSE_NOT_FOUND}},
+    responses={
+        404: {"description": _COURSE_NOT_FOUND},
+        409: {"description": "`course_is_path` for a path, which is changed by its outline"},
+    },
 )
 def regenerate_preview_route(
     course_id: int, ctx: Caller, conn: Conn, cfg: Cfg
@@ -388,11 +414,13 @@ def regenerate_preview_route(
     """What regenerating the course would keep, add and drop, against the caller's current marks.
 
     `dropped` lists the concepts that leave the course. 404 when the course is missing or belongs
-    to another user. Nothing is written.
+    to another user; 409 `course_is_path` for a path. Nothing is written.
     """
     course = get_course(conn, ctx.user_id, course_id)
     if course is None:
         raise HTTPException(status_code=404, detail="course not found")
+    if course.kind == "path":
+        raise _course_is_path()
     carry = _carry_over(conn, ctx.user_id, course, cfg)
     return RegeneratePreviewOut(
         carried=[_carry_item(cid, carry) for cid in carry.carried],
@@ -407,7 +435,10 @@ def regenerate_preview_route(
     response_model=CourseAcceptedOut,
     responses={
         404: {"description": _COURSE_NOT_FOUND},
-        409: {"description": "`course_busy` while the course is queued, generating or building"},
+        409: {
+            "description": "`course_busy` while the course is queued, generating or building; "
+            "`course_is_path` for a path"
+        },
         422: {"description": "`nothing_to_study` when no concept is left"},
     },
 )

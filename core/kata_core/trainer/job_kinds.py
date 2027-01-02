@@ -2,6 +2,7 @@
 
 `course.generate` has an output hook: it checks the worker's item drafts, stores them as course
 files and queues `course.publish` (see `publish.py`) when the learn integration is on.
+`course.lesson` has an output hook too: its output is the lesson content of the lesson whose job it is.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from kata_core.jobs.queue import Job, enqueue
 from kata_core.jobs.runner import Handler, OutputHook
 from kata_core.journal.store import write_entry
 from kata_core.trainer import publish, unpublish
+from kata_core.trainer.lesson_job import LESSON_KIND, lesson_output_hook
 from kata_core.trainer.store import add_files, get_course, set_status
 
 COURSE_GENERATE_KIND = "course.generate"
@@ -128,4 +130,7 @@ HANDLERS: dict[str, Handler] = {
     COURSE_PUBLISH_KIND: publish.handle,
     COURSE_UNPUBLISH_KIND: unpublish.handle,
 }
-OUTPUT_HOOKS: dict[str, OutputHook] = {COURSE_GENERATE_KIND: generate_output_hook}
+OUTPUT_HOOKS: dict[str, OutputHook] = {
+    COURSE_GENERATE_KIND: generate_output_hook,
+    LESSON_KIND: lesson_output_hook,
+}

@@ -7,6 +7,8 @@ import { COURSE_STATE_TEXT, COURSE_VERSION_LABEL, COURSE_WAIT_COPY, COURSES_TAB_
 import type { CourseLink } from "../../messages";
 import type { NamedList } from "../../coreClientTypes";
 import { userMessage } from "../userMessage";
+import { askConfirm } from "../confirm";
+import { PATH_COPY } from "./pathCopy";
 import { sortRows } from "./sortRows";
 
 const COURSES = COURSES_TAB_TEXT.courses;
@@ -22,9 +24,9 @@ const NEW_LIST = COURSES_TAB_TEXT.newList;
 /** The courses sort control offers the name key only, as the reference shows; the other keys are hidden. */
 const COURSE_HIDDEN_KEYS: readonly SortKey[] = ["added", "viewed", "relevance"];
 
-/** Opens a course's preview; a refused open shows its error text on the error line and turns the button on again. */
+/** Opens a course's preview or a path; a refused open shows its error text on the error line and turns the button on again. */
 async function openCourse(
-  handlers: PanelHandlers,
+  open: (courseId: number) => Promise<void>,
   button: HTMLButtonElement,
   courseId: number,
   setError: (text: string) => void,
@@ -32,7 +34,7 @@ async function openCourse(
   setError("");
   button.disabled = true;
   try {
-    await handlers.onOpenCoursePreview(courseId);
+    await open(courseId);
   } catch (err) {
     setError(userMessage(err));
   } finally {
@@ -40,9 +42,31 @@ async function openCourse(
   }
 }
 
+/**
+ * Remove course of a path, behind a confirm in host: deletes the course through onDelete and resolves true when it
+ * was deleted. Resolves false on cancel or when there is no host; a failed delete goes to onFailed as its message.
+ */
+export async function removePathCourse(
+  host: HTMLElement | null,
+  courseId: number,
+  onDelete: (courseId: number) => Promise<void>,
+  onFailed: (text: string) => void,
+): Promise<boolean> {
+  if (host === null) return false;
+  const ok = await askConfirm(host, { message: PATH_COPY.lessons.removeQuestion, confirmLabel: PATH_COPY.lessons.removeConfirm });
+  if (!ok) return false;
+  try {
+    await onDelete(courseId);
+    return true;
+  } catch (err) {
+    onFailed(userMessage(err));
+    return false;
+  }
+}
+
 /** Props of the courses sections: the courses in any build state and the state of the core connection. */
 export interface CoursesTabProps {
-  courses: Pick<CourseLink, "id" | "title" | "version" | "state" | "error" | "created_at">[];
+  courses: Pick<CourseLink, "id" | "title" | "version" | "state" | "error" | "created_at" | "kind">[];
   /** True when the courses could not be loaded; shows the could-not-load text instead of the list. */
   loadFailed: boolean;
   /** True when the core is down; Generate course is then off. */
@@ -139,16 +163,41 @@ function CoursesBody(props: CoursesTabViewProps & { readonly withNewList: boolea
                 <span class="course-version">{`${COURSE_VERSION_LABEL} ${course.version}`}</span>
                 <span class="course-state">{COURSE_STATE_TEXT[course.state]}</span>
                 {course.state === "failed" && course.error ? <p class="course-error">{course.error}</p> : null}
-                {course.state === "queued" || course.state === "running" ? null : (
+                {/* A path stays open while it builds: its lessons screen reads the build state. */}
+                {(course.state === "queued" || course.state === "running") && course.kind !== "path" ? null : (
                   <button
                     type="button"
                     class="btn"
                     disabled={props.serverDown}
-                    onClick={(event) => void openCourse(handlers, event.currentTarget, course.id, setError)}
+                    onClick={(event) =>
+                      void openCourse(
+                        course.kind === "path" ? handlers.onOpenPath : handlers.onOpenCoursePreview,
+                        event.currentTarget,
+                        course.id,
+                        setError,
+                      )
+                    }
                   >
                     {OPEN_COURSE}
                   </button>
                 )}
+                {/* A path row stays removable when its goal is gone: its path screen cannot open, so Remove is the way out. */}
+                {course.kind === "path" ? (
+                  <button
+                    type="button"
+                    class="btn delete"
+                    onClick={(event) =>
+                      void removePathCourse(
+                        event.currentTarget.parentElement,
+                        course.id,
+                        handlers.onDeleteCourse,
+                        setError,
+                      )
+                    }
+                  >
+                    {PATH_COPY.lessons.removeCourse}
+                  </button>
+                ) : null}
               </wa-card>
             </li>
           ))}

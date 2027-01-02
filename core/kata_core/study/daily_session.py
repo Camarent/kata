@@ -27,6 +27,7 @@ from kata_core.study.cold_tests import (
 from kata_core.planning.goals_store import active_track_goals
 from kata_core.study.daily import NextStep, plan_daily, plan_next_step
 from kata_core.study.goals import list_goals
+from kata_core.trainer.lesson_store import next_lesson
 from kata_core.study.grading import (
     GRADER_EXACT,
     GradeResult,
@@ -129,10 +130,23 @@ def answer_daily_item(
 
 
 def daily_next_step(conn: psycopg.Connection[Any], user_id: int) -> NextStep | None:
-    """The next thing to read for `user_id` when the day is empty; None when there is no goal.
+    """The next thing to do for `user_id` when the day is empty.
 
+    The next lesson of the oldest accepted unfinished path comes first (see `next_lesson`). Else the
+    next concept to read; None when there is no goal.
     Goals are the user's unarchived study goals and the goals of the user's active tracks.
     """
+    lesson = next_lesson(conn, user_id)
+    if lesson is not None:
+        return NextStep(
+            kind="lesson",
+            goal_name=lesson.goal_name,
+            concept_id=None,
+            concept_name=None,
+            course_id=lesson.course_id,
+            lesson_id=lesson.lesson_id,
+            lesson_title=lesson.title,
+        )
     goals = _goals_with_concepts(conn, user_id)
     concept_ids = {concept_id for _, ids in goals for concept_id in ids}
     return plan_next_step(

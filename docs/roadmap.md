@@ -25,6 +25,18 @@ Owner decision 8: the roadmap replaces ruling 48 (kata does no scheduling). The 
 
 Open: none in this item.
 
+## Courses as a guided path (F14, owner decision 10)
+
+Owner decision 10: kata plans and tracks; the course site shows lessons and runs exams. The decision record is in [decisions.md](decisions.md), "Owner decision 10: kata plans and tracks, the course site runs the lessons (F14)". Done:
+
+- Outline: a goal's path is planned from its concepts without a model; the person edits it, then starts it.
+- Lessons: written by a `course.lesson` job when the person opens one; each has an explanation, quotes from its sources, an example, practice and a check.
+- Check: answers are evidence in the learning record; a Known concept is lowered only after asking, with the failed answer shown.
+- Today and track detail: the lesson step opens its path; Generate course plans the goal's path.
+- Migration `0045` adds the path tables and drops nothing.
+
+Open: none in this item.
+
 ## Latency log and summary
 
 The core API writes one latency log line per request, and `scripts/dev/latency_summary.py` summarises those lines per route, while the client and API cleanup item stays open for the owner because it is not a small job.

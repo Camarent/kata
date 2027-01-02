@@ -9,6 +9,7 @@ import type { HeaderMenuState } from "./ui/panel/connection";
 import type { ProposalEmptyReason } from "./ui/panel/examModeProposals";
 import type { ScanUsage } from "./scanUsage";
 import type { CourseLink, ReviewRow } from "./messages";
+import type { PathOut } from "./coreClientPath";
 import type { CourseConcept } from "./coreClientCourses";
 import type { MiniQuizScope } from "./coreClientTracks";
 import type { GraphPageOut, GraphTopicOut } from "./coreClient";
@@ -36,11 +37,7 @@ import type { DatedGoal } from "./weeklyPace";
 import type { FirstRunRecord } from "./firstRun";
 
 /** Outcome of the last "Add" on the Allowed sources page; null until the first try. */
-export type QuizSourceNotice =
-  | { kind: "refused" }
-  | { kind: "accepted" }
-  | { kind: "pending" }
-  | { kind: "failed"; text: string };
+export type QuizSourceNotice = { kind: "refused" } | { kind: "accepted" } | { kind: "pending" } | { kind: "failed"; text: string };
 
 /** The add-a-source form: the typed address, whether a request runs, and the last outcome. */
 export type QuizSourceAddState = {
@@ -68,6 +65,19 @@ export interface CoursePreviewState {
   concepts?: CourseConcept[];
   /** True when the concepts could not be loaded: the preview shows its could-not-load line. */
   conceptsFailed?: boolean;
+}
+
+/** The open path of a path course: the course id, the path once read, and the panel's own view flags of it. */
+export interface CoursePathState {
+  courseId: number;
+  /** The path the core sent; unset while the first read runs. */
+  path?: PathOut;
+  /** True when the read failed with no path shown yet; shows the could-not-load line with Try again. */
+  loadFailed?: boolean;
+  /** True while the outline is open on an accepted path (Edit outline was pressed). */
+  editing?: boolean;
+  /** True when the poll stopped waiting on a path still in progress; shows the wait line with Check again. */
+  waitEnded?: boolean;
 }
 
 /** The list-detail screen the Courses tab opened: its name, and its concepts once loaded. */
@@ -275,6 +285,8 @@ export interface PanelState {
   coursesOrder?: SortOrder;
   /** Course the Courses tab opened: its course page replaces the list; null or unset shows the list. */
   coursePage?: CoursePageState | null;
+  /** The open path of a path course (Goals tab); null or unset when none is open. */
+  coursePath?: CoursePathState | null;
   /** Course the Courses tab opened as the preview (course-detail screen); null or unset shows the tab or the course page. */
   coursePreview?: CoursePreviewState | null;
   /** Regenerate screen open for the preview's course; it replaces the preview until Cancel or an accepted regenerate. */
@@ -301,6 +313,8 @@ export interface PanelState {
   trackViews?: Record<number, TrackDetailView>;
   /** First goal id per track, from the panel:goals replies; the detail reads its sources from this goal. */
   trackGoalIds?: Record<number, number> | undefined;
+  /** The line Generate course on this track's detail shows after a refusal or a lost core; it stays on the detail. */
+  trackPathNotice?: { trackId: number; text: string } | undefined;
   /** Set when the sources of a track detail were refused; the detail then shows its could-not-load state. */
   trackSourcesError?: { trackId: number } | undefined;
   /** Set when the last panel:deleteTrack of the open track detail was refused; the detail shows its error line. Cleared when a detail opens or the delete succeeds. */

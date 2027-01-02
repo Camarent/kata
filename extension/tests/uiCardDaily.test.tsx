@@ -368,6 +368,22 @@ describe("the daily session", () => {
     expect(root.querySelector(".daily-session")).toBeNull();
   });
 
+  it("shows the lesson step text through nextStepCopy on a day with no items", async () => {
+    const nextStep = {
+      kind: "lesson" as const,
+      goal_name: "Algebra",
+      concept_id: null,
+      concept_name: null,
+      course_id: 7,
+      lesson_id: 11,
+      lesson_title: "Eigenvalues",
+    };
+    const base = fakeApi([]).api;
+    const api: DailyApi = { ...base, getStudyDaily: vi.fn(async (): Promise<StudyDailyOut> => ({ items: [], next_step: nextStep })) };
+    const root = await mountDaily(api);
+    expect(root.querySelector(".daily-rest")?.textContent).toBe("Next step: lesson Eigenvalues for Algebra.");
+  });
+
   it("shows the error text when the session cannot load", async () => {
     const api: DailyApi = {
       getStudyDaily: async () => {

@@ -122,6 +122,32 @@ describe("gateBackend with exam mode on", () => {
   });
 });
 
+/** Each path method with its arguments; the outline and check input are not read by the gate. */
+const PATH_CALLS: Array<[string, (backend: ReturnType<typeof gateBackend>) => Promise<unknown>]> = [
+  ["planPath", (b) => b.planPath(3, 4)],
+  ["getPath", (b) => b.getPath(3)],
+  ["saveOutline", (b) => b.saveOutline(3, {} as never)],
+  ["startPath", (b) => b.startPath(3)],
+  ["openLesson", (b) => b.openLesson(3, 5)],
+  ["answerCheck", (b) => b.answerCheck(3, 5, {} as never)],
+];
+
+describe("gateBackend path methods with exam mode on", () => {
+  it.each(PATH_CALLS)("refuses %s with the exam mode code and sends nothing to the core", async (_name, call) => {
+    const { backend, fetchImpl } = await gatedBackend(true);
+    await expect(call(backend)).rejects.toMatchObject({ status: 403, code: "exam_mode" });
+    expect(fetchImpl).toHaveBeenCalledTimes(0);
+  });
+});
+
+describe("gateBackend path methods with exam mode off", () => {
+  it.each(PATH_CALLS)("passes %s through to the core", async (_name, call) => {
+    const { backend, fetchImpl } = await gatedBackend(false);
+    await call(backend).catch(() => undefined);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("gateBackend with exam mode off", () => {
   it("passes a gated method through to the core", async () => {
     const { backend, fetchImpl } = await gatedBackend(false);
@@ -185,21 +211,11 @@ describe("contentGate", () => {
     const off = new ExamModeFlag(memoryArea(), noChanges());
     await off.load();
     const offGate = contentGate(off);
-    expect([offGate.highlightAllowed(), offGate.overlayAllowed(), offGate.jokeAllowed(), offGate.quizPinAllowed()]).toEqual([
-      true,
-      true,
-      true,
-      true,
-    ]);
+    expect([offGate.highlightAllowed(), offGate.overlayAllowed(), offGate.jokeAllowed(), offGate.quizPinAllowed()]).toEqual([true, true, true, true]);
 
     const on = new ExamModeFlag(memoryArea({ [FLAG_KEY]: flagOnValue() }), noChanges());
     await on.load();
     const onGate = contentGate(on);
-    expect([onGate.highlightAllowed(), onGate.overlayAllowed(), onGate.jokeAllowed(), onGate.quizPinAllowed()]).toEqual([
-      false,
-      false,
-      false,
-      false,
-    ]);
+    expect([onGate.highlightAllowed(), onGate.overlayAllowed(), onGate.jokeAllowed(), onGate.quizPinAllowed()]).toEqual([false, false, false, false]);
   });
 });

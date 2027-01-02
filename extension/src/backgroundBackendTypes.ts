@@ -32,6 +32,7 @@ import type { ProgressBridge } from "./progressBridge";
 import type { ScanResult } from "./scanSession";
 import type { CourseList, ModelhostRequest, ModelhostResult, PageRefusal, ReviewRow, ScanPageInfo } from "./messages";
 import type { CourseConcept } from "./coreClientCourses";
+import type { CheckAnswerOut, CheckIn, OutlineIn, PathOut } from "./coreClientPath";
 import type { TrackTreeInput } from "./trackTree";
 
 /**
@@ -103,6 +104,18 @@ export interface Backend {
   regenerateCourse(courseId: number): Promise<void>;
   /** The concepts of a course (carried, then dropped; no added, no missing) for the course detail. */
   courseConcepts(courseId: number): Promise<CourseConcept[]>;
+  /** Plans the path of a goal, or answers the one it already has (the course of kind path). */
+  planPath(trackId: number, goalId: number): Promise<PathOut>;
+  /** The path of a course: its lessons, the next lesson and the publish state. */
+  getPath(courseId: number): Promise<PathOut>;
+  /** Replaces the lessons of a path with the outline; answers the path. */
+  saveOutline(courseId: number, outline: OutlineIn): Promise<PathOut>;
+  /** Starts the path; answers it with the first lesson not done. */
+  startPath(courseId: number): Promise<PathOut>;
+  /** Opens one lesson of the path; answers the path. */
+  openLesson(courseId: number, lessonId: number): Promise<PathOut>;
+  /** Answers one lesson check question; answers the result with the path. */
+  answerCheck(courseId: number, lessonId: number, input: CheckIn): Promise<CheckAnswerOut>;
   /** One page of the caller's tracks, newest first; `beforeId` asks for the page before that track. */
   tracks(opts: { limit?: number; beforeId?: number }): Promise<TrackPage>;
   getTrack(trackId: number): Promise<Track>;

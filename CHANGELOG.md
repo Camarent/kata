@@ -5,6 +5,12 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries are grouped by component: core, worker, extension, trainer, deploy.
 
+## [0.6.31] - 2027-01-02
+
+### Fixed
+
+- turn a goal into a guided path of lessons
+
 ## [0.6.30] - 2027-01-01
 
 ### Fixed

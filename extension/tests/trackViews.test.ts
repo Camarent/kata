@@ -198,7 +198,7 @@ describe("track quiz close", () => {
       trackScreen: { kind: "quiz", trackId: 4 },
       reviewQuiz: { status: "ready", scope: { kind: "track", trackId: 4 } },
     };
-    const handlers = trackHandlers({ state, send: vi.fn(), draw: vi.fn(), openCourseGenerate: vi.fn() });
+    const handlers = trackHandlers({ state, send: vi.fn(), draw: vi.fn(), onPlanPath: vi.fn() });
     handlers.quizRun.onFinish();
     expect(state.reviewQuiz).toBeNull();
     expect(state.trackScreen).toEqual({ kind: "detail", trackId: 4 });

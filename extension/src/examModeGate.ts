@@ -5,6 +5,7 @@ import type { CourseConcept } from "./coreClientCourses";
 import type { TopicOverview, Joke, JokeSource, MiniQuestion } from "./coreClientTypes";
 import type { ModelhostResult } from "./messages";
 import type { MiniQuizAnswerOut, MiniQuizScope } from "./coreClientTracks";
+import type { CheckAnswerOut, CheckIn, OutlineIn, PathOut } from "./coreClientPath";
 import { CoreHttpError } from "./coreClientErrors";
 
 /** The one question the gate asks: is an exam session on? `ExamModeFlag` satisfies it. */
@@ -45,7 +46,8 @@ const EXAM_MODE_STATUS = 403;
 
 /**
  * Wraps the backend so every method that starts a scan, hint, quiz, summary or model job
- * answers its empty or no-op value while exam mode is on. The core is not called then.
+ * answers its empty or no-op value while exam mode is on, and a path method throws the refusal instead,
+ * since a path has no empty value. The core is not called then.
  * Session, exam-mode and mark methods are never gated; they pass through unchanged.
  */
 export function gateBackend(backend: Backend, flag: ExamFlagLike): Backend {
@@ -117,6 +119,31 @@ export function gateBackend(backend: Backend, flag: ExamFlagLike): Backend {
     },
     async courseConcepts(courseId: number): Promise<CourseConcept[]> {
       return flag.isOn() ? [] : backend.courseConcepts(courseId);
+    },
+    // Path methods answer a path, and a path has no empty value: refused with the mini quiz status.
+    async planPath(trackId: number, goalId: number): Promise<PathOut> {
+      if (flag.isOn()) throw new CoreHttpError(EXAM_MODE_STATUS, EXAM_MODE_CODE);
+      return backend.planPath(trackId, goalId);
+    },
+    async getPath(courseId: number): Promise<PathOut> {
+      if (flag.isOn()) throw new CoreHttpError(EXAM_MODE_STATUS, EXAM_MODE_CODE);
+      return backend.getPath(courseId);
+    },
+    async saveOutline(courseId: number, outline: OutlineIn): Promise<PathOut> {
+      if (flag.isOn()) throw new CoreHttpError(EXAM_MODE_STATUS, EXAM_MODE_CODE);
+      return backend.saveOutline(courseId, outline);
+    },
+    async startPath(courseId: number): Promise<PathOut> {
+      if (flag.isOn()) throw new CoreHttpError(EXAM_MODE_STATUS, EXAM_MODE_CODE);
+      return backend.startPath(courseId);
+    },
+    async openLesson(courseId: number, lessonId: number): Promise<PathOut> {
+      if (flag.isOn()) throw new CoreHttpError(EXAM_MODE_STATUS, EXAM_MODE_CODE);
+      return backend.openLesson(courseId, lessonId);
+    },
+    async answerCheck(courseId: number, lessonId: number, input: CheckIn): Promise<CheckAnswerOut> {
+      if (flag.isOn()) throw new CoreHttpError(EXAM_MODE_STATUS, EXAM_MODE_CODE);
+      return backend.answerCheck(courseId, lessonId, input);
     },
   };
 }

@@ -10,6 +10,7 @@ import { mountPreact } from "../src/ui/jsx/mount";
 import { MergeReasonRow } from "../src/ui/panel/matchQuestion";
 import { TEXT_MATCH } from "../src/ui/strings";
 import { fakeCoreFetch } from "./helpers/coreMocks";
+import { fakePathHandlers } from "./helpers/pathHandlersFake";
 
 const BASE = "http://127.0.0.1:8080";
 
@@ -95,6 +96,7 @@ function tabHandlers(overrides: Partial<PanelHandlers>): PanelHandlers {
     onOpenCourse: vi.fn(async () => {}),
     onOpenCoursePreview: vi.fn(async () => {}),
     onDeleteCourse: vi.fn(async () => {}),
+    ...fakePathHandlers(),
     onCreateCourse: vi.fn(async () => {}),
     onRegenerateCourse: vi.fn(async () => {}),
     onModelhost: vi.fn(),

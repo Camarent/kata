@@ -45,11 +45,14 @@ class Course:
     learning_rung: int
     learn_course_id: str | None  # the learn-platform course id; set at creation
     publish_state: str  # draft, queued, building, ready or failed (the learn-platform build)
+    kind: str  # drill (a course of items) or path (an outline of lessons for one goal)
+    goal_id: int | None  # the track goal a path is for; None for drill courses
+    outline_accepted_at: datetime | None  # when the learner accepted the outline of a path
 
 
 _COLUMNS = (
     "id, user_id, title, status, concept_ids, error, created_at, updated_at, "
-    "version, learning_rung, learn_course_id, publish_state"
+    "version, learning_rung, learn_course_id, publish_state, kind, goal_id, outline_accepted_at"
 )
 
 
@@ -67,6 +70,9 @@ def _course(row: tuple[Any, ...]) -> Course:
         learning_rung=int(row[9]),
         learn_course_id=row[10],
         publish_state=str(row[11]),
+        kind=str(row[12]),
+        goal_id=None if row[13] is None else int(row[13]),
+        outline_accepted_at=row[14],
     )
 
 
@@ -249,6 +255,28 @@ def add_files(
             "INSERT INTO course_file (course_id, path, content) VALUES (%s, %s, %s)",
             [(course_id, path, content) for path, content in files.items()],
         )
+    return True
+
+
+def replace_files(
+    conn: psycopg.Connection[Any],
+    user_id: int,
+    course_id: int,
+    files: Mapping[str, str],
+) -> bool:
+    """Replace the source files of a course of `user_id` with `files` (path -> text), in one transaction.
+
+    Files of other courses stay. False, with nothing written, when the course is missing or foreign.
+    """
+    with conn.transaction():
+        if not _owned(conn, user_id, course_id):
+            return False
+        conn.execute("DELETE FROM course_file WHERE course_id = %s", (course_id,))
+        with conn.cursor() as cur:
+            cur.executemany(
+                "INSERT INTO course_file (course_id, path, content) VALUES (%s, %s, %s)",
+                [(course_id, path, content) for path, content in files.items()],
+            )
     return True
 
 

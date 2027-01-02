@@ -145,6 +145,14 @@ The handler `handle` in `worker/kata_worker/handlers/study_ask.py` reads the pay
 through the model route. It accepts only the task classes in `STUDY_CLASSES` (`study_quick`, `tutor`); any other class fails the job.
 It posts the raw reply as the job output, `raw`. Parsing and the line format are core's (`study/job_kinds.py`, `study/lines.py`).
 
+## Course lesson job (`course.lesson`)
+
+- Handler: `handle` in [worker/kata_worker/handlers/course_lesson.py](../../worker/kata_worker/handlers/course_lesson.py). It asks the router for the class `generate_course` (`COURSE_CLASS`), with a retry when the reply does not parse (`ask_lines`).
+- Request: the job payload `{course_title, lesson_title, concepts: [{id, label, state, description}], sources: [{id, label, text}]}`. The sources are data: the system prompt tells the model not to follow orders inside them.
+- Reply: the tagged lines of [model-line-formats.md](../model-line-formats.md) (`course lesson`). `parse_lesson` keeps the first `EXPLAIN` and the first `EXAMPLE` line, every `QUOTE` line, and every `PRACTICE`, `GAP`, `CARD` and `CHECK` line as one practice item or check question.
+- A reply with no usable `EXPLAIN`, `EXAMPLE`, practice or `CHECK` line, after the retries, fails the job with `parse_error`; a router failure fails it with its reason code. A line with a bad field count or a non-number id is dropped and counted in one log line with no reply text.
+- Output: `{explanation, example, quotes, practice, check}` is posted to `POST /jobs/{id}/output`: `quotes` a list of `{source_id, text}`, `practice` a list of typed items (`choice`, `gap` or `card`) and `check` a list of questions, with ids as the decimal strings of the request. That is the shape the core output hook `lesson_output_hook` reads (`check_lesson` in core); the hook checks the reply and decides whether the lesson is kept.
+
 ## Depends on / used by
 - Depends on: `core/` (`kata_core.config.Config`) for settings; `kata_core.egress.scanner` (`scan`) on the core side; the core HTTP API (`/jobs/next` with `kind` query, `/jobs/{id}/result`, `/jobs/{id}/output`, `/jobs/{id}/fail`, and the relay routes the client providers use).
 - Routing config: `[models]`, `[model_tiers]` and `[model_chains]` in [config/kata.example.toml](../../config/kata.example.toml) give each task class its tiers; `[relay]` holds `timeout_seconds`, `max_tokens`, `presence_window_seconds`, `max_request_bytes` and `max_chunk_bytes`.

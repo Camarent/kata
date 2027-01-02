@@ -33,18 +33,22 @@ CORE_PRIORITY = 0
 # A requires concept gates a goal point when it is learning or known (the known-state names).
 GATE_OK_STATES: frozenset[str] = frozenset({"learning", KNOWN_STATE})
 
-NextStepKind = Literal["read", "add_source"]
+NextStepKind = Literal["read", "add_source", "lesson"]
 
 
 @dataclass(frozen=True, slots=True)
 class NextStep:
     """The next thing to do when the day is empty. `concept_id` and `concept_name` are None
-    for `add_source`, when no goal has a concept yet."""
+    for `add_source`, when no goal has a concept yet. For `lesson`, `course_id`, `lesson_id` and
+    `lesson_title` name the lesson of the path; the concept fields stay None."""
 
     kind: NextStepKind
     goal_name: str
     concept_id: int | None
     concept_name: str | None
+    course_id: int | None = None
+    lesson_id: int | None = None
+    lesson_title: str | None = None
 
 
 def plan_daily(

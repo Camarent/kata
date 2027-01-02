@@ -9,6 +9,7 @@ import pytest
 from fakes.fake_provider import FakeProvider, fake_router
 from kata_worker.core_client import CoreClient, Job
 from kata_worker.handlers import course as course_handler
+from kata_worker.handlers import course_lesson as course_lesson_handler
 from kata_worker.handlers import load_handlers
 from kata_worker.providers.base import ProviderError
 
@@ -50,6 +51,10 @@ def _job() -> Job:
 
 def test_registry_discovers_course_handler() -> None:
     assert load_handlers()[course_handler.KIND] is course_handler.handle
+
+
+def test_registry_discovers_course_lesson_handler() -> None:
+    assert load_handlers()[course_lesson_handler.KIND] is course_lesson_handler.handle
 
 
 def test_success_posts_item_drafts_as_output_and_sends_course_prompt() -> None:

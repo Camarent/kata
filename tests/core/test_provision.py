@@ -104,6 +104,8 @@ SCHEMA_TABLES = {
     "study_cold_tests",
     "study_transcripts",
     "study_offers",
+    "course_lesson",
+    "course_lesson_answer",
 }
 
 
