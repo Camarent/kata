@@ -20,6 +20,7 @@ import { renderCourseDetail, renderCourseRegenerate } from "./courseDetail";
 import { renderCourseGenerate } from "./courseGenerate";
 import { renderCoursePage } from "./coursePage";
 import { renderPathOutline } from "./pathOutline";
+import { renderPathLessons } from "./pathLessons";
 import { renderExamEntry } from "./examEntry";
 import { renderExamProposals } from "./examProposals";
 import {
@@ -95,6 +96,7 @@ interface ScreenArgs {
   "course-regenerate": { props: Arg<typeof renderCourseRegenerate, 1>; ctx: Arg<typeof renderCourseRegenerate, 0> };
   "course-page": { props: Arg<typeof renderCoursePage, 0>; ctx: undefined };
   "path-outline": { props: Arg<typeof renderPathOutline, 0>; ctx: Arg<typeof renderPathOutline, 1> };
+  "path-lessons": { props: Arg<typeof renderPathLessons, 0>; ctx: Arg<typeof renderPathLessons, 1> };
   "quiz-run": { props: Arg<typeof renderQuizRun, 0>; ctx: Arg<typeof renderQuizRun, 1> };
   "quiz-end": { props: Arg<typeof renderQuizEnd, 0>; ctx: Arg<typeof renderQuizEnd, 1> };
   "tracks-tab": { props: Arg<typeof renderTracksTab, 0>; ctx: Arg<typeof renderTracksTab, 1> };
@@ -165,6 +167,7 @@ export const SCREENS: InventoryRegistry = {
   "course-regenerate": (props, handlers) => renderCourseRegenerate(handlers, props),
   "course-page": (props) => renderCoursePage(props),
   "path-outline": (props, handlers) => renderPathOutline(props, handlers),
+  "path-lessons": (props, handlers) => renderPathLessons(props, handlers),
   "quiz-run": (props, actions) => renderQuizRun(props, actions),
   "quiz-end": (props, actions) => renderQuizEnd(props, actions),
   "tracks-tab": (props, handlers) => renderTracksTab(props, handlers),
