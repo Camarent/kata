@@ -290,6 +290,7 @@ export const TODAY_COPY = {
     title === null || title === undefined
       ? `Next step: lesson for ${goal}.`
       : `Next step: lesson ${title} for ${goal}.`,
+  openPath: "Open path",
 } as const;
 
 /** First-run card on the Today tab: its title, the three steps with their buttons, the done mark and Skip. Not in the approved inventory yet, kept out of the TEXT_ guards like TODAY_COPY. */

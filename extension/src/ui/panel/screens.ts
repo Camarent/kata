@@ -83,6 +83,7 @@ interface ScreenArgs {
     ctx: {
       onOpen: (tab: PanelTab) => void | Promise<void>;
       onStartDaily?: () => void | Promise<void>;
+      onOpenPath?: (courseId: number) => void | Promise<void>;
       onPaceGotIt?: () => void | Promise<void>;
       onAnswerLowerQuestion?: (questionId: number, lower: boolean) => Promise<void>;
     };
@@ -153,6 +154,7 @@ export const SCREENS: InventoryRegistry = {
       lowerQuestionError: props.lowerQuestionError,
       onOpen: handlers.onOpen,
       onStartDaily: handlers.onStartDaily,
+      onOpenPath: handlers.onOpenPath,
       onAnswerLowerQuestion: handlers.onAnswerLowerQuestion,
       pace: props.pace,
       onPaceGotIt: handlers.onPaceGotIt,

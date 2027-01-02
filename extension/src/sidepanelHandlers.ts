@@ -498,6 +498,13 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     ...courses,
     ...paths,
 
+    onOpenLessonPath: async (courseId: number) => {
+      // The track screen open in Goals would hide the path: it goes first, then the tab opens and the path reads.
+      state.trackScreen = null;
+      await handlers.onTab("tracks");
+      await paths.onOpenPath(courseId);
+    },
+
     async onModelhost(request: ModelhostRequest) {
       const reply = await api.runtime.sendMessage({
         type: "panel:modelhost",

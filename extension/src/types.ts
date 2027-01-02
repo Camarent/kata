@@ -159,6 +159,8 @@ export interface PanelHandlers {
   onOpenPath: (courseId: number) => Promise<void>;
   /** Back from the open path to the Goals tab. */
   onClosePath: () => void;
+  /** The Today tab's lesson step button: opens the course's path in the Goals tab at its lessons, in place of an open track screen. */
+  onOpenLessonPath?: (courseId: number) => Promise<void>;
   /** Try again of the path read, and Check again of the wait line: reads the open path again and polls while it is in progress. */
   onRetryPath: () => Promise<void>;
   /** Plans the path of a goal on a track and opens it. */

@@ -152,6 +152,7 @@ function drawPanel(state: PanelState, handlers: PanelHandlers): HTMLElement[] {
         {
           onOpen: handlers.onTab,
           onStartDaily: handlers.onStartDaily,
+          onOpenPath: handlers.onOpenLessonPath,
           onAnswerLowerQuestion: handlers.onAnswerLowerQuestion,
           onPaceGotIt: handlers.onPaceGotIt,
         },

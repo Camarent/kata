@@ -24,6 +24,8 @@ export function paceText(pace: PaceMessage): string {
 export interface TodaySuggestion {
   readonly text: string;
   readonly action?: { readonly label: string; readonly tab: PanelTab };
+  /** The lesson step: its button opens the path of the course in the Goals tab at its lessons. */
+  readonly openPath?: { readonly label: string; readonly courseId: number };
   /** The daily suggestion: its button starts the daily session in the tab. */
   readonly daily?: true;
 }
@@ -48,11 +50,15 @@ export function todaySuggestion(state: PanelState): TodaySuggestion | null {
   }
   const step = state.today.nextStep;
   if (step !== undefined) {
+    const text = nextStepCopy(step);
+    if (step.kind === "lesson" && typeof step.course_id === "number") {
+      return { text, openPath: { label: TODAY_COPY.openPath, courseId: step.course_id } };
+    }
     const action =
       step.kind === "read"
         ? { label: SCAN_RESULTS_TEXT.scan, tab: "scan" as const }
         : { label: SCAN_RESULTS_TEXT.tracks, tab: "tracks" as const };
-    return { text: nextStepCopy(step), action };
+    return { text, action };
   }
   const tracks = state.tracks;
   if (tracks !== undefined && (tracks.state === "empty" || (tracks.state === "ready" && tracks.rows.length === 0))) {
@@ -92,6 +98,8 @@ interface TodayTabProps {
   readonly onOpen: (tab: PanelTab) => void | Promise<void>;
   /** Starts the daily session from the daily suggestion's button. */
   readonly onStartDaily?: () => void | Promise<void>;
+  /** Opens the path of the lesson step's course from its button. */
+  readonly onOpenPath?: (courseId: number) => void | Promise<void>;
   /** The weekly pace correction to show; null or unset shows no card (exam mode, dismissed, or no dated goal). */
   readonly pace?: PaceMessage | null;
   /** Got it on the pace card. */
@@ -108,10 +116,12 @@ export function TodayTab({
   onAnswerLowerQuestion,
   onOpen,
   onStartDaily,
+  onOpenPath,
   pace,
   onPaceGotIt,
 }: TodayTabProps): JSX.Element {
   const action = suggestion?.action;
+  const openPath = suggestion?.openPath;
   return (
     <section class="today">
       {error === undefined ? null : <p class="status">{error}</p>}
@@ -144,6 +154,11 @@ export function TodayTab({
           {action === undefined ? null : (
             <button type="button" class="today-action" onClick={() => void onOpen(action.tab)}>
               {action.label}
+            </button>
+          )}
+          {openPath === undefined ? null : (
+            <button type="button" class="today-action" onClick={() => void onOpenPath?.(openPath.courseId)}>
+              {openPath.label}
             </button>
           )}
           {suggestion.daily !== true ? null : (
