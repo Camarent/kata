@@ -50,7 +50,6 @@ CARD_TAG = "CARD"
 CHECK_TAG = "CHECK"
 # Tags whose field runs over several lines: untagged and blank lines after them belong to the field.
 LONG_TAGS = frozenset({EXPLAIN_TAG, EXAMPLE_TAG})
-# GAP and CARD lines are asked for but not part of the output object: they are read past, not parsed.
 KNOWN_TAGS = frozenset(
     {EXPLAIN_TAG, EXAMPLE_TAG, QUOTE_TAG, PRACTICE_TAG, GAP_TAG, CARD_TAG, CHECK_TAG}
 )
@@ -58,6 +57,8 @@ KNOWN_TAGS = frozenset(
 CHECK_MIN_FIELDS = 4
 # A PRACTICE line holds a prompt, a right answer and at least one wrong answer.
 PRACTICE_MIN_FIELDS = 3
+# A GAP or CARD line holds a prompt and an answer or back.
+ITEM_MIN_FIELDS = 2
 
 log = logging.getLogger(__name__)
 
@@ -94,12 +95,23 @@ def _quote(body: str) -> dict[str, Any]:
     source_text, words = require_fields(body, 2)
     if not source_text.isdecimal():
         raise BadLine
-    return {"source_id": int(source_text), "text": words}
+    # The id stays the decimal string of the request payload, the key core checks sources by.
+    return {"source_id": source_text, "text": words}
 
 
 def _practice(body: str) -> dict[str, Any]:
     parts = _fields_at_least(body, PRACTICE_MIN_FIELDS)
-    return {"prompt": parts[0], "answers": parts[1:], "answer_index": 0}
+    return {"type": "choice", "prompt": parts[0], "choices": parts[1:], "answer_index": 0}
+
+
+def _gap(body: str) -> dict[str, Any]:
+    parts = _fields_at_least(body, ITEM_MIN_FIELDS)
+    return {"type": "gap", "prompt": parts[0], "answers": parts[1:]}
+
+
+def _card(body: str) -> dict[str, Any]:
+    parts = _fields_at_least(body, ITEM_MIN_FIELDS)
+    return {"type": "card", "prompt": parts[0], "back": " | ".join(parts[1:])}
 
 
 def _check(body: str) -> dict[str, Any]:
@@ -107,9 +119,9 @@ def _check(body: str) -> dict[str, Any]:
     if not parts[0].isdecimal():
         raise BadLine
     return {
-        "concept_id": int(parts[0]),
+        "concept_id": parts[0],
         "question": parts[1],
-        "answers": parts[2:],
+        "choices": parts[2:],
         "answer_index": 0,
     }
 
@@ -122,24 +134,33 @@ def _fields_at_least(body: str, minimum: int) -> list[str]:
     return parts
 
 
-# Parsers of the single-value fields, by tag. The first valid line of each tag is kept.
+# Parsers of the single-value long fields, by tag. The first valid line of each tag is kept.
 SINGLE_PARSERS: dict[str, Callable[[str], Any]] = {
     EXPLAIN_TAG: single_value,
     EXAMPLE_TAG: single_value,
+}
+# Parsers of the practice item lines, by tag. Every usable line is kept.
+PRACTICE_PARSERS: dict[str, Callable[[str], dict[str, Any]]] = {
     PRACTICE_TAG: _practice,
-    CHECK_TAG: _check,
+    GAP_TAG: _gap,
+    CARD_TAG: _card,
 }
 
 
 def parse_lesson(text: str) -> dict[str, Any]:
-    """Read the reply lines of one lesson into {explanation, example, quotes, practice, check}.
+    """Read the reply lines of one lesson into the shape core's `check_lesson` reads.
 
-    A line with a wrong field count or a concept or source id that is not a number is dropped and
-    counted in one log line that holds no reply text. A reply with no usable EXPLAIN, PRACTICE or
-    CHECK line raises TypeError, so ask_lines asks again. example is None when the reply has none.
+    EXPLAIN and EXAMPLE are single long fields, of which the first valid line is kept. Every QUOTE
+    line becomes {source_id, text} and every PRACTICE, GAP, CARD or CHECK line one practice item or
+    check question, with ids as the decimal strings of the request. A line with a wrong field count
+    or an id that is not a number is dropped and counted in one log line that holds no reply text.
+    A reply with no usable EXPLAIN or EXAMPLE line, no practice item or no check question raises
+    TypeError, so ask_lines asks again.
     """
     sections: dict[str, Any] = {}
     quotes: list[dict[str, Any]] = []
+    practice: list[dict[str, Any]] = []
+    check: list[dict[str, Any]] = []
     bad_lines = 0
     for tag, body in _blocks(text):
         if tag == QUOTE_TAG:
@@ -148,24 +169,36 @@ def parse_lesson(text: str) -> dict[str, Any]:
             except BadLine:
                 bad_lines += 1
             continue
-        if tag not in SINGLE_PARSERS or tag in sections:
+        if tag in SINGLE_PARSERS:
+            if tag not in sections:
+                try:
+                    sections[tag] = SINGLE_PARSERS[tag](body)
+                except BadLine:
+                    bad_lines += 1
             continue
-        try:
-            sections[tag] = SINGLE_PARSERS[tag](body)
-        except BadLine:
-            bad_lines += 1
+        if tag in PRACTICE_PARSERS:
+            try:
+                practice.append(PRACTICE_PARSERS[tag](body))
+            except BadLine:
+                bad_lines += 1
+            continue
+        if tag == CHECK_TAG:
+            try:
+                check.append(_check(body))
+            except BadLine:
+                bad_lines += 1
     if bad_lines:
         log.warning(
             "course lesson reply: %d line(s) dropped for a bad field count or id", bad_lines
         )
-    if EXPLAIN_TAG not in sections or PRACTICE_TAG not in sections or CHECK_TAG not in sections:
-        raise TypeError("reply holds no usable EXPLAIN, PRACTICE or CHECK line")
+    if EXPLAIN_TAG not in sections or EXAMPLE_TAG not in sections or not practice or not check:
+        raise TypeError("reply holds no usable EXPLAIN, EXAMPLE, practice or CHECK line")
     return {
         "explanation": sections[EXPLAIN_TAG],
-        "example": sections.get(EXAMPLE_TAG),
+        "example": sections[EXAMPLE_TAG],
         "quotes": quotes,
-        "practice": sections[PRACTICE_TAG],
-        "check": sections[CHECK_TAG],
+        "practice": practice,
+        "check": check,
     }
 
 

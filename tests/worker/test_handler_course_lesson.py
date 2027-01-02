@@ -8,6 +8,7 @@ from typing import Any, cast
 
 import pytest
 from fakes.fake_provider import FakeProvider, fake_router
+from kata_core.trainer.lesson_content import check_lesson
 from kata_worker.core_client import CoreClient, Job
 from kata_worker.handlers import course_lesson as lesson_handler
 from kata_worker.handlers import load_handlers
@@ -33,18 +34,25 @@ CHECK: 7 | Which holds for TCP? | Ordered delivery. | Broadcast to all.
 GOOD_LESSON: dict[str, Any] = {
     "explanation": "A TCP socket sends bytes\nin order.\n\nIt retries lost packets.",
     "example": "A download that arrives whole.",
-    "quotes": [{"source_id": 4, "text": "TCP guarantees ordered delivery"}],
-    "practice": {
-        "prompt": "What does TCP guarantee?",
-        "answers": ["Ordered delivery.", "Lower latency.", "Multicast."],
-        "answer_index": 0,
-    },
-    "check": {
-        "concept_id": 7,
-        "question": "Which holds for TCP?",
-        "answers": ["Ordered delivery.", "Broadcast to all."],
-        "answer_index": 0,
-    },
+    "quotes": [{"source_id": "4", "text": "TCP guarantees ordered delivery"}],
+    "practice": [
+        {
+            "type": "choice",
+            "prompt": "What does TCP guarantee?",
+            "choices": ["Ordered delivery.", "Lower latency.", "Multicast."],
+            "answer_index": 0,
+        },
+        {"type": "gap", "prompt": "TCP gives ___ delivery.", "answers": ["ordered"]},
+        {"type": "card", "prompt": "What is TCP?", "back": "A reliable byte stream."},
+    ],
+    "check": [
+        {
+            "concept_id": "7",
+            "question": "Which holds for TCP?",
+            "choices": ["Ordered delivery.", "Broadcast to all."],
+            "answer_index": 0,
+        }
+    ],
 }
 
 pytestmark = pytest.mark.usefixtures("config_example")
@@ -118,19 +126,46 @@ def test_parse_lesson_reads_fenced_reply() -> None:
 
 
 def test_parse_lesson_keeps_pipe_without_spaces_inside_a_field() -> None:
-    reply = "EXPLAIN: Bits.\nPRACTICE: What is a|b? | a|b | c\nCHECK: 7 | Pick one | x|y | z\n"
+    reply = (
+        "EXPLAIN: Bits.\nEXAMPLE: One bit.\n"
+        "PRACTICE: What is a|b? | a|b | c\nCHECK: 7 | Pick one | x|y | z\n"
+    )
 
     lesson = lesson_handler.parse_lesson(reply)
 
-    assert lesson["practice"]["answers"] == ["a|b", "c"]
-    assert lesson["practice"]["prompt"] == "What is a|b?"
-    assert lesson["check"]["answers"] == ["x|y", "z"]
+    assert lesson["practice"] == [
+        {"type": "choice", "prompt": "What is a|b?", "choices": ["a|b", "c"], "answer_index": 0}
+    ]
+    assert lesson["check"] == [
+        {"concept_id": "7", "question": "Pick one", "choices": ["x|y", "z"], "answer_index": 0}
+    ]
 
 
-def test_parse_lesson_example_is_none_when_reply_has_none() -> None:
-    reply = "EXPLAIN: Bits.\nPRACTICE: Q? | a | b\nCHECK: 7 | Q? | a | b\n"
+def test_parse_lesson_keeps_every_item_line() -> None:
+    reply = (
+        "EXPLAIN: Bits.\nEXAMPLE: One bit.\n"
+        "PRACTICE: Q1? | a | b\nPRACTICE: Q2? | c | d\n"
+        "GAP: G ___ hole | e\nCARD: Q3? | f\n"
+        "CHECK: 7 | C1? | x | y\nCHECK: 8 | C2? | z | w\n"
+    )
 
-    assert lesson_handler.parse_lesson(reply)["example"] is None
+    lesson = lesson_handler.parse_lesson(reply)
+
+    assert [item["prompt"] for item in lesson["practice"]] == ["Q1?", "Q2?", "G ___ hole", "Q3?"]
+    assert [question["question"] for question in lesson["check"]] == ["C1?", "C2?"]
+
+
+def test_parsed_lesson_passes_core_check_lesson() -> None:
+    kept = check_lesson(
+        lesson_handler.parse_lesson(GOOD_REPLY),
+        {"7"},
+        {"4": ("RFC 793", "TCP guarantees ordered delivery.")},
+    )
+
+    assert kept["explanation"] == GOOD_LESSON["explanation"]
+    assert [quote["source_id"] for quote in kept["quotes"]] == ["4"]
+    assert [item["type"] for item in kept["practice"]] == ["choice", "gap", "card"]
+    assert [question["concept_id"] for question in kept["check"]] == ["7"]
 
 
 def test_parse_lesson_drops_bad_lines_and_logs_count_without_reply_text(
@@ -153,12 +188,21 @@ def test_parse_lesson_drops_bad_lines_and_logs_count_without_reply_text(
 
 
 @pytest.mark.parametrize(
-    "missing",
-    ["EXPLAIN", "PRACTICE", "CHECK"],
+    ("missing", "tags"),
+    [
+        ("EXPLAIN", ("EXPLAIN",)),
+        ("EXAMPLE", ("EXAMPLE",)),
+        ("CHECK", ("CHECK",)),
+        ("practice item", ("PRACTICE", "GAP", "CARD")),
+    ],
 )
-def test_parse_lesson_without_required_line_raises_type_error(missing: str) -> None:
+def test_parse_lesson_without_required_line_raises_type_error(
+    missing: str, tags: tuple[str, ...]
+) -> None:
     reply = "\n".join(
-        line for line in GOOD_REPLY.splitlines() if not line.startswith(f"{missing}:")
+        line
+        for line in GOOD_REPLY.splitlines()
+        if not line.startswith(tuple(f"{tag}:" for tag in tags))
     )
 
     with pytest.raises(TypeError):
