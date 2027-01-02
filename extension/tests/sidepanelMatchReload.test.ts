@@ -9,6 +9,7 @@ import type { PanelHandlers } from "../src/types";
 import { fakeDailyApi } from "./helpers/dailyApiFake";
 import type { StorageArea } from "../src/tokenStore";
 import { fakeCoreFetch } from "./helpers/coreMocks";
+import { fakePathHandlers } from "./helpers/pathHandlersFake";
 
 const BASE = "http://127.0.0.1:8080";
 const OTHER_BASE = "http://127.0.0.1:9090";
@@ -300,6 +301,7 @@ function scanTabHandlers(): PanelHandlers {
     onOpenCourse: vi.fn(async () => {}),
     onOpenCoursePreview: vi.fn(async () => {}),
     onDeleteCourse: vi.fn(async () => {}),
+    ...fakePathHandlers(),
     onCreateCourse: vi.fn(async () => {}),
     onRegenerateCourse: vi.fn(async () => {}),
     onModelhost: vi.fn(),

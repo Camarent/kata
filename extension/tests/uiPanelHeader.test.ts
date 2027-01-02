@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderPanel, type PanelHandlers, type PanelState } from "../src/sidepanel";
 import { fakeDailyApi } from "./helpers/dailyApiFake";
+import { fakePathHandlers } from "./helpers/pathHandlersFake";
 import { renderConnection, type ConnectionDetailProps, type HeaderMenuState } from "../src/ui/panel/connection";
 import { EXAM_MODE_TEXT, INLINE_PENDING_COPY, TEXT_CONN_CHECKING, TEXT_CONN_DETAIL, TEXT_FOCUS_CONFIRM } from "../src/ui/strings";
 import type { MonthUse } from "../src/monthUse";
@@ -203,6 +204,7 @@ describe("header menu across a panel redraw", () => {
       onOpenCourse: vi.fn(async () => {}),
       onOpenCoursePreview: vi.fn(async () => {}),
       onDeleteCourse: vi.fn(async () => {}),
+      ...fakePathHandlers(),
       onCreateCourse: vi.fn(async () => {}),
       onRegenerateCourse: vi.fn(async () => {}),
       onModelhost: vi.fn(async () => ({ ok: true, text: "done" })),

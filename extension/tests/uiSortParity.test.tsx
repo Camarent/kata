@@ -5,6 +5,7 @@ import { renderScanTab } from "../src/sidepanelViews";
 import type { PanelState } from "../src/sidepanelState";
 import type { PanelHandlers } from "../src/types";
 import { fakeDailyApi } from "./helpers/dailyApiFake";
+import { fakePathHandlers } from "./helpers/pathHandlersFake";
 import { renderReview } from "../src/ui/panel/review";
 import { renderCoursesTabParts } from "./helpers/coursesTabParts";
 import { renderTracksTab, type TrackRowView } from "../src/ui/panel/tracksTab";
@@ -27,6 +28,7 @@ function handlers(overrides: Partial<PanelHandlers> = {}): PanelHandlers {
     onOpenCourse: vi.fn(async () => {}),
     onOpenCoursePreview: vi.fn(async () => {}),
     onDeleteCourse: vi.fn(async () => {}),
+    ...fakePathHandlers(),
     onCreateCourse: vi.fn(async () => {}),
     onRegenerateCourse: vi.fn(async () => {}),
     onModelhost: vi.fn(async () => ({ ok: true, text: "done" })),

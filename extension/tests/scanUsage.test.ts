@@ -7,6 +7,7 @@ import { scanUsageText } from "../src/ui/scanStateStrings";
 import type { StorageArea } from "../src/tokenStore";
 import type { PanelHandlers } from "../src/types";
 import { fakeDailyApi } from "./helpers/dailyApiFake";
+import { fakePathHandlers } from "./helpers/pathHandlersFake";
 
 /** An in-memory storage area: the usage record only needs get, set and remove. */
 function memoryArea(): StorageArea {
@@ -39,6 +40,7 @@ function tabHandlers(): PanelHandlers {
     onOpenCourse: vi.fn(async () => {}),
     onOpenCoursePreview: vi.fn(async () => {}),
     onDeleteCourse: vi.fn(async () => {}),
+    ...fakePathHandlers(),
     onCreateCourse: vi.fn(async () => {}),
     onRegenerateCourse: vi.fn(async () => {}),
     onModelhost: vi.fn(),

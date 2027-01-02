@@ -6,6 +6,7 @@ import type { ModelhostResult } from "../src/messages";
 import type { LocalModelView } from "../src/ui/panel/LocalModelForm";
 import { EMPTY_CLOUD_SETUPS_VIEW } from "../src/sidepanelCloudSetups";
 import type { ExamImportConfirmProps } from "../src/ui/panel/examImportConfirm";
+import { fakePathHandlers } from "./helpers/pathHandlersFake";
 
 const session = { baseUrl: "http://localhost:8000", token: "t" };
 
@@ -26,6 +27,7 @@ function handlers(overrides: Partial<PanelHandlers> = {}): PanelHandlers {
     onOpenCourse: vi.fn(async () => {}),
     onOpenCoursePreview: vi.fn(async () => {}),
     onDeleteCourse: vi.fn(async () => {}),
+    ...fakePathHandlers(),
     onCreateCourse: vi.fn(async () => {}),
     onRegenerateCourse: vi.fn(async () => {}),
     onModelhost: vi.fn(async () => ({ ok: true, text: "done" })),

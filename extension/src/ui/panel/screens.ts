@@ -19,8 +19,8 @@ import { renderSummaryPanel } from "./summaryPanel";
 import { renderCourseDetail, renderCourseRegenerate } from "./courseDetail";
 import { renderCourseGenerate } from "./courseGenerate";
 import { renderCoursePage } from "./coursePage";
-import { renderPathOutline } from "./pathOutline";
 import { renderPathLessons } from "./pathLessons";
+import { renderPathOutline } from "./pathOutline";
 import { renderExamEntry } from "./examEntry";
 import { renderExamProposals } from "./examProposals";
 import {

@@ -11,6 +11,7 @@ import { JOBS_LINE_TEXT } from "../src/ui/panel/jobsLine";
 import { SCAN_RESULTS_TEXT } from "../src/ui/strings";
 import type { PanelTab } from "../src/types";
 import { fakeDailyApi } from "./helpers/dailyApiFake";
+import { fakePathHandlers } from "./helpers/pathHandlersFake";
 import type { TrackTreeInput } from "../src/trackTree";
 
 const session = { baseUrl: "http://localhost:8000", token: "t" };
@@ -53,6 +54,7 @@ function handlers(overrides: Partial<PanelHandlers> = {}): PanelHandlers {
     onOpenCourse: vi.fn(async () => {}),
     onOpenCoursePreview: vi.fn(async () => {}),
     onDeleteCourse: vi.fn(async () => {}),
+    ...fakePathHandlers(),
     onCreateCourse: vi.fn(async () => {}),
     onRegenerateCourse: vi.fn(async () => {}),
     onModelhost: vi.fn(async () => ({ ok: true, text: "done" })),

@@ -32,6 +32,7 @@ import { signInHandlers } from "./sidepanelSignIn";
 import { trackHandlers } from "./sidepanelTracks";
 import type { TrackTreeInput } from "./trackTree";
 import { courseHandlers, loadPanelCourses, loadPanelLists } from "./sidepanelCourse";
+import { pathHandlers } from "./sidepanelPath";
 import { reviewHandlers } from "./sidepanelReview";
 import { loadToday, PACE_DISMISSED_KEY, todayHandlers } from "./sidepanelToday";
 import { resultsHandlers } from "./sidepanelResults";
@@ -92,6 +93,7 @@ export function clearPanelSession(state: PanelState): void {
   state.courses = [];
   state.coursesFailed = false;
   state.coursePage = null;
+  state.coursePath = null;
   state.coursePreview = null;
   state.courseRegenerate = null;
   state.courseGenerate = false;
@@ -260,6 +262,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
   };
 
   const courses = courseHandlers({ api, state, draw, startCoursePoll });
+  const paths = pathHandlers({ api, state, draw, loadLowerQuestions: learningRecordHandlers.loadLowerQuestions });
   const review = reviewHandlers({ api, state, draw });
   /** First sign-in of an account with no tracks and no record starts the first run. A failed track count starts none. */
   const startFirstRunForSignIn = async (): Promise<boolean> => {
@@ -493,6 +496,7 @@ export function buildPanelHandlers(deps: PanelHandlerDeps): PanelHandlers {
     },
 
     ...courses,
+    ...paths,
 
     async onModelhost(request: ModelhostRequest) {
       const reply = await api.runtime.sendMessage({

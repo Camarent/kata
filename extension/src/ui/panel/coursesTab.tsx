@@ -22,9 +22,9 @@ const NEW_LIST = COURSES_TAB_TEXT.newList;
 /** The courses sort control offers the name key only, as the reference shows; the other keys are hidden. */
 const COURSE_HIDDEN_KEYS: readonly SortKey[] = ["added", "viewed", "relevance"];
 
-/** Opens a course's preview; a refused open shows its error text on the error line and turns the button on again. */
+/** Opens a course's preview or a path; a refused open shows its error text on the error line and turns the button on again. */
 async function openCourse(
-  handlers: PanelHandlers,
+  open: (courseId: number) => Promise<void>,
   button: HTMLButtonElement,
   courseId: number,
   setError: (text: string) => void,
@@ -32,7 +32,7 @@ async function openCourse(
   setError("");
   button.disabled = true;
   try {
-    await handlers.onOpenCoursePreview(courseId);
+    await open(courseId);
   } catch (err) {
     setError(userMessage(err));
   } finally {
@@ -42,7 +42,7 @@ async function openCourse(
 
 /** Props of the courses sections: the courses in any build state and the state of the core connection. */
 export interface CoursesTabProps {
-  courses: Pick<CourseLink, "id" | "title" | "version" | "state" | "error" | "created_at">[];
+  courses: Pick<CourseLink, "id" | "title" | "version" | "state" | "error" | "created_at" | "kind">[];
   /** True when the courses could not be loaded; shows the could-not-load text instead of the list. */
   loadFailed: boolean;
   /** True when the core is down; Generate course is then off. */
@@ -139,12 +139,20 @@ function CoursesBody(props: CoursesTabViewProps & { readonly withNewList: boolea
                 <span class="course-version">{`${COURSE_VERSION_LABEL} ${course.version}`}</span>
                 <span class="course-state">{COURSE_STATE_TEXT[course.state]}</span>
                 {course.state === "failed" && course.error ? <p class="course-error">{course.error}</p> : null}
-                {course.state === "queued" || course.state === "running" ? null : (
+                {/* A path stays open while it builds: its lessons screen reads the build state. */}
+                {(course.state === "queued" || course.state === "running") && course.kind !== "path" ? null : (
                   <button
                     type="button"
                     class="btn"
                     disabled={props.serverDown}
-                    onClick={(event) => void openCourse(handlers, event.currentTarget, course.id, setError)}
+                    onClick={(event) =>
+                      void openCourse(
+                        course.kind === "path" ? handlers.onOpenPath : handlers.onOpenCoursePreview,
+                        event.currentTarget,
+                        course.id,
+                        setError,
+                      )
+                    }
                   >
                     {OPEN_COURSE}
                   </button>
